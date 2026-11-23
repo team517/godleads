@@ -10,10 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConnectConfirmDialog } from "@/components/zapmail/ConnectConfirmDialog";
 import { canUseZapmail } from "@/lib/zapmail";
 
 /* Zapmail (30-10-2026): pegar dominios de IONOS → nameservers de Zapmail en IONOS → Zapmail los
@@ -42,6 +39,10 @@ const STEP: Record<string, { label: string; cls: string }> = {
   error: { label: "Error", cls: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" },
 };
 
+/** Dominios por llamada al conectar: cada uno son varias peticiones a IONOS y, con 100 de golpe, la
+ *  función podía cortarse con los nameservers ya cambiados y sin avisar a Zapmail. */
+const CONNECT_BATCH = 15;
+
 async function call(action: string, extra: Record<string, unknown> = {}) {
   const { data, error } = await supabase.functions.invoke("zapmail-domains", { body: { action, ...extra } });
   if (error) throw new Error(error.message);
@@ -57,6 +58,7 @@ export default function Zapmail() {
   const [invalid, setInvalid] = useState<string[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [connectProgress, setConnectProgress] = useState<{ done: number; total: number } | null>(null);
   const [tracked, setTracked] = useState<TrackedRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -111,18 +113,28 @@ export default function Zapmail() {
   };
 
   const doConnect = async () => {
-    setConfirmOpen(false); setConnecting(true);
+    const todos = connectable.map((x) => x.domain);
+    setConfirmOpen(false); setConnecting(true); setConnectProgress({ done: 0, total: todos.length });
+    let ok = 0, bad = 0, done = 0;
     try {
-      const r = await call("connect", { domains: connectable.map((x) => x.domain) });
-      const res = (r.results || []) as { ok: boolean }[];
-      const ok = res.filter((x) => x.ok).length;
-      const bad = res.length - ok;
+      for (let i = 0; i < todos.length; i += CONNECT_BATCH) {
+        const tanda = todos.slice(i, i + CONNECT_BATCH);
+        const r = await call("connect", { domains: tanda });
+        const res = (r.results || []) as { ok: boolean }[];
+        ok += res.filter((x) => x.ok).length;
+        bad += res.filter((x) => !x.ok).length;
+        done += tanda.length;
+        setConnectProgress({ done, total: todos.length });
+      }
+      setRows(null); setText("");
+    } catch (e) {
+      toast.error(`Se ha parado en ${done} de ${todos.length}: ${(e as Error).message}. Pulsa Comprobar y vuelve a conectar para seguir.`);
+    } finally {
       if (ok) toast.success(`${ok} dominio${ok === 1 ? "" : "s"} enviados a Zapmail. Tardan unos minutos (a veces horas) en salir como "Connected".`);
       if (bad) toast.error(`${bad} dominio${bad === 1 ? "" : "s"} con error: mira la tabla de abajo.`);
-      setRows(null); setText("");
       await loadTracked();
-    } catch (e) { toast.error(`No se pudo conectar: ${(e as Error).message}`); }
-    finally { setConnecting(false); }
+      setConnecting(false); setConnectProgress(null);
+    }
   };
 
   const doConnectMailboxes = async () => {
@@ -209,7 +221,9 @@ export default function Zapmail() {
             )}
             <Button onClick={() => setConfirmOpen(true)} disabled={!connectable.length || connecting} className="gap-1.5">
               {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
-              Conectar {connectable.length} dominio{connectable.length === 1 ? "" : "s"} a Zapmail
+              {connectProgress
+                ? `Conectando ${connectProgress.done} de ${connectProgress.total}…`
+                : `Conectar ${connectable.length} dominio${connectable.length === 1 ? "" : "s"} a Zapmail`}
             </Button>
           </CardContent>
         </Card>
@@ -312,28 +326,7 @@ export default function Zapmail() {
         </CardContent>
       </Card>
 
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Pasar {connectable.length} dominio{connectable.length === 1 ? "" : "s"} a Zapmail?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm">
-                <p>En IONOS se cambian sus nameservers por los de Zapmail y Zapmail pasa a gestionar su DNS. La web y el correo de IONOS de esos dominios dejan de funcionar.</p>
-                {withMailboxes.length > 0 && (
-                  <p className="font-medium text-amber-700 dark:text-amber-400">
-                    Atención: {withMailboxes.map((r) => `${r.domain} (${r.mailboxes} buzón${r.mailboxes === 1 ? "" : "es"})`).join(", ")} tienen buzones de IONOS en la plataforma.
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground">Los nameservers anteriores quedan guardados por si hubiera que volver atrás.</p>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={doConnect}>Sí, conectar</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConnectConfirmDialog open={confirmOpen} onOpenChange={setConfirmOpen} domains={connectable} onConfirm={doConnect} />
     </div>
   );
 }
