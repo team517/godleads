@@ -8,6 +8,7 @@ import {
   type BounceCandidate, type BounceMatch, type BouncedSend,
 } from "../_shared/bounce-match.ts";
 import { bounceRetryable, resentNote } from "../_shared/reply-retry.ts";
+import { isDmarcReport } from "../_shared/dmarc-report.ts";
 import { extractAttachments, looksInline } from "../_shared/mail-attachments.ts";
 import {
   INBOUND_FETCH_ITEMS, addressOf, autoSignal, decodeMimeWords, headerValue, imapCompleted, parseInboundItem, pickFolders, refIds, splitFetchItems,
@@ -1221,6 +1222,16 @@ serve(async (req) => {
         }
         if (bounceMsgs.length > 0) console.log(`Rebotes ${account.email}: ${JSON.stringify(matchTally)}`);
         result.messages = result.messages.filter((m) => m.kind !== "bounce");
+
+        // Informes DMARC (27-11-2026): los mandan Google, Microsoft… al `rua` de cada dominio. No
+        // son respuestas ni de nadie: no entran en el Unibox (ni se atan a un lead de google.com),
+        // sólo quedan anotados. Ver _shared/dmarc-report.ts.
+        const dmarcMsgs = result.messages.filter((m) => isDmarcReport(m.from_email, m.subject));
+        if (dmarcMsgs.length > 0) {
+          for (const d of dmarcMsgs) logRows.push(logRow(d, { kind: "auto", result: "ignorado", reason: "informe_dmarc" }));
+          const dmarcSet = new Set(dmarcMsgs);
+          result.messages = result.messages.filter((m) => !dmarcSet.has(m));
+        }
 
         // Cierre del buzón en esta pasada: anotaciones, marca de UID y estado del repaso. La marca
         // sólo avanza si TODO lo leído quedó guardado o anotado; si no, se relee la próxima vez.

@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import RichReplyEditor, { type RichReplyHandle } from "@/components/unibox/RichReplyEditor";
 import { buildForwardHtml, forwardSubject, plainToForwardHtml } from "@/lib/forward";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star } from "lucide-react";
+import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star, CalendarClock } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -33,6 +33,9 @@ import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMo
 import { es } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { ReplyDraftPanel } from "@/components/reply-agent/ReplyDraftPanel";
+import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
+import { ScheduledReplyCard, type ScheduledReply } from "@/components/unibox/ScheduledReplyCard";
+import { scheduleError, whenLabel } from "@/lib/schedule-send";
 import {
   ATTACHMENT_CUT_RE,
   HTML_QUOTE_START_RE,
@@ -1335,6 +1338,7 @@ export default function Unibox() {
 
 
 
+
   // Initial load + reminders + blocklist (for filtering).
   // Sin sincronización IMAP desde el navegador (05-10-2026): los crons del servidor revisan TODOS
   // los buzones cada 1-2 min (support@ con su cron propio: 889 de 891 al día en 5 min) y el correo
@@ -1413,6 +1417,68 @@ export default function Unibox() {
   // respuesta de campaña fuera de la ventana de 500 del resto de pestañas salía en la lista pero al
   // pulsarla no se abría nada.
   const selected = useMemo(() => messages.find(m => m.id === selectedId) || (searchResults || []).find(m => m.id === selectedId) || importantItems.find(m => m.id === selectedId) || sentItems.find(m => m.id === selectedId) || campaignItems.find(m => m.id === selectedId) || (campaignFeed?.rows || []).find(m => m.id === selectedId) || null, [messages, sentItems, searchResults, importantItems, campaignItems, campaignFeed, selectedId]);
+
+  // ── Respuestas programadas (27-11-2026) ────────────────────────────────────────────────────
+  // Las del hilo abierto (pendientes, enviándose o fallidas) y, para la lista, qué conversaciones
+  // tienen alguna pendiente. La tabla es nueva y el tipo generado aún no la conoce → cast.
+  const [scheduledThread, setScheduledThread] = useState<ScheduledReply[]>([]);
+  const [scheduledIndex, setScheduledIndex] = useState<Map<string, string>>(new Map());
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduledBusy, setScheduledBusy] = useState<string | null>(null);
+  const scheduledKey = (accountId?: string | null, email?: string | null) => `${accountId || ""}|${String(email || "").toLowerCase()}`;
+  const selectedAccountId = selected?.account_id || null;
+  const selectedContact = (selected?.from_email || "").toLowerCase();
+
+  const loadScheduledIndex = useCallback(async () => {
+    if (!user) return;
+    const { data } = await (supabase as any).from("scheduled_replies")
+      .select("account_id, to_email, send_at")
+      .eq("user_id", user.id).in("status", ["pending", "sending", "failed"])
+      .order("send_at", { ascending: true }).limit(1000);
+    const next = new Map<string, string>();
+    for (const r of (data || []) as { account_id: string; to_email: string; send_at: string }[]) {
+      const k = scheduledKey(r.account_id, r.to_email);
+      if (!next.has(k)) next.set(k, r.send_at);
+    }
+    setScheduledIndex(next);
+  }, [user]);
+
+  const loadScheduledThread = useCallback(async () => {
+    if (!user || !selectedAccountId || !selectedContact) { setScheduledThread([]); return; }
+    const { data } = await (supabase as any).from("scheduled_replies")
+      .select("id, account_id, to_email, subject, body_text, attachment_names, cc, send_at, status, error")
+      .eq("user_id", user.id).eq("account_id", selectedAccountId).eq("to_email", selectedContact)
+      .in("status", ["pending", "sending", "failed"])
+      .order("send_at", { ascending: true });
+    setScheduledThread((data || []) as ScheduledReply[]);
+  }, [user, selectedAccountId, selectedContact]);
+
+  useEffect(() => { void loadScheduledIndex(); }, [loadScheduledIndex]);
+  useEffect(() => { void loadScheduledThread(); }, [loadScheduledThread]);
+  // Con algo esperando en el hilo abierto, se mira cada 30 s: cuando sale, desaparece la tarjeta
+  // y aparece como enviada en el hilo.
+  const scheduledPollRef = useRef({ selected, loadThread, loadScheduledIndex, items: scheduledThread });
+  scheduledPollRef.current = { selected, loadThread, loadScheduledIndex, items: scheduledThread };
+  const scheduledSignature = scheduledThread.map((s) => `${s.id}:${s.status}`).join(",");
+  useEffect(() => {
+    if (!scheduledSignature) return;
+    const t = setInterval(async () => {
+      const { items, selected: sel, loadThread: reloadThread, loadScheduledIndex: reloadIndex } = scheduledPollRef.current;
+      if (!items.length) return;
+      const waiting = items.filter((s) => s.status !== "failed").length;
+      const { data } = await (supabase as any).from("scheduled_replies")
+        .select("id, account_id, to_email, subject, body_text, attachment_names, cc, send_at, status, error")
+        .in("id", items.map((s) => s.id)).in("status", ["pending", "sending", "failed"])
+        .order("send_at", { ascending: true });
+      const fresh = (data || []) as ScheduledReply[];
+      setScheduledThread(fresh);
+      if (fresh.filter((s) => s.status !== "failed").length < waiting) {
+        void reloadIndex();
+        if (sel) void reloadThread(sel);
+      }
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [scheduledSignature]);
 
   // ── "Añadir persona" (persistent per-conversation Cc) ──
   const ccThreadKey = (selected?.from_email || "").toLowerCase();
@@ -2292,34 +2358,12 @@ export default function Unibox() {
   };
 
   /**
-   * Envía la respuesta del hilo. `bodyOverride` permite enviar un texto que no
-   * está en el cuadro de respuesta (el borrador del agente) POR EL MISMO CAMINO:
-   * mismo send-email, mismo In-Reply-To/References, mismos límites. Se comprueba
-   * con typeof porque también se usa como onClick (allí llega un MouseEvent).
-   * Devuelve true solo si el correo ha salido de verdad.
+   * La petición COMPLETA de una respuesta del hilo, tal cual se manda a send-email: la usan
+   * "Responder" (sale ahora) y "Programar" (se guarda y el servidor la manda a su hora), así que
+   * una respuesta programada lleva la misma firma, cita, adjuntos, copias e hilo que una normal.
    */
-
-  const handleReply = async (bodyOverride?: string): Promise<boolean> => {
-    const usingOverride = typeof bodyOverride === "string";
-    const bodyToSend = usingOverride ? bodyOverride : getReply();
-    if (!selected || (!bodyToSend.trim() && (usingOverride || replyFiles.length === 0)) || !user) return false;
-    if (containsProfanity(bodyToSend)) {
-      toast.error("Tu respuesta contiene lenguaje inapropiado. Por favor, modifícala antes de enviar.");
-      return false;
-    }
-    setSending(true);
-    // Never hang forever waiting for a slow/overloaded server.
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        toast.error("Sesión no válida. Vuelve a iniciar sesión y reintenta.");
-        return false;
-      }
-      // WYSIWYG: send EXACTLY what's in the box. If the user wants it in the lead's
-      // language, they click "Su idioma" first (translateReplyToLeadLang) and review it.
-      const finalBody = bodyToSend;
+  const buildReplyPayload = async (finalBody: string): Promise<Record<string, unknown>> => {
+      if (!selected || !user) throw new Error("No hay conversación abierta");
       // The sending account's RICH signature (logo/colours/badges) is sent as a SEPARATE
       // field so send-email keeps it intact (the strict body sanitizer would flatten it).
       const acctSignature = (await getAccountSignature(selected.account_id)).trim();
@@ -2369,24 +2413,56 @@ export default function Unibox() {
       const quoteHeader = quoteWho ? `El ${quoteWhen}, ${quoteWho} escribió:`.replace("El ,", "") : "";
       const quoteHtml = buildReplyQuoteHtml(quoteSrc);
 
+      return {
+        account_id: selected.account_id,
+        to_email: selected.from_email,
+        subject: replySubject,
+        body: finalBody,
+        in_reply_to: targetMsgId || undefined,
+        // Full thread chain (original References + the target's Message-ID) so the
+        // reply threads perfectly in every client, not just by subject.
+        references: ([targetRefChain, targetMsgId].filter(Boolean).join(" ").trim()) || undefined,
+        signature_html: acctSignature || undefined,
+        quote_html: quoteHtml || undefined,
+        quote_header: quoteHeader || undefined,
+        attachments: replyFiles.map(({ filename, mime, base64 }) => ({ filename, mime, base64 })),
+        cc: ccList,   // extra people added to the thread ("Añadir persona")
+      };
+  };
+
+  /**
+   * Envía la respuesta del hilo. `bodyOverride` permite enviar un texto que no
+   * está en el cuadro de respuesta (el borrador del agente) POR EL MISMO CAMINO:
+   * mismo send-email, mismo In-Reply-To/References, mismos límites. Se comprueba
+   * con typeof porque también se usa como onClick (allí llega un MouseEvent).
+   * Devuelve true solo si el correo ha salido de verdad.
+   */
+  const handleReply = async (bodyOverride?: string): Promise<boolean> => {
+    const usingOverride = typeof bodyOverride === "string";
+    const bodyToSend = usingOverride ? bodyOverride : getReply();
+    if (!selected || (!bodyToSend.trim() && (usingOverride || replyFiles.length === 0)) || !user) return false;
+    if (containsProfanity(bodyToSend)) {
+      toast.error("Tu respuesta contiene lenguaje inapropiado. Por favor, modifícala antes de enviar.");
+      return false;
+    }
+    setSending(true);
+    // Never hang forever waiting for a slow/overloaded server.
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45000);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        toast.error("Sesión no válida. Vuelve a iniciar sesión y reintenta.");
+        return false;
+      }
+      // WYSIWYG: send EXACTLY what's in the box. If the user wants it in the lead's
+      // language, they click "Su idioma" first (translateReplyToLeadLang) and review it.
+      const payload = await buildReplyPayload(bodyToSend);
+
       const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-email`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({
-          account_id: selected.account_id,
-          to_email: selected.from_email,
-          subject: replySubject,
-          body: finalBody,
-          in_reply_to: targetMsgId || undefined,
-          // Full thread chain (original References + the target's Message-ID) so the
-          // reply threads perfectly in every client, not just by subject.
-          references: ([targetRefChain, targetMsgId].filter(Boolean).join(" ").trim()) || undefined,
-          signature_html: acctSignature || undefined,
-          quote_html: quoteHtml || undefined,
-          quote_header: quoteHeader || undefined,
-          attachments: replyFiles.map(({ filename, mime, base64 }) => ({ filename, mime, base64 })),
-          cc: ccList,   // extra people added to the thread ("Añadir persona")
-        }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
       let result: any = null;
@@ -2428,6 +2504,101 @@ export default function Unibox() {
     } finally {
       clearTimeout(timeoutId);
       setSending(false);
+    }
+  };
+
+  /**
+   * "Programar": guarda la respuesta tal cual saldría ahora y el servidor la manda a su hora
+   * (send-scheduled-replies, cada minuto). El cuadro se vacía como al responder y el hilo la
+   * enseña como "Se enviará …". Devuelve true si quedó programada.
+   */
+  const handleSchedule = async (when: Date): Promise<boolean> => {
+    const bodyToSend = getReply();
+    if (!selected || !user || (!bodyToSend.trim() && replyFiles.length === 0)) return false;
+    const problem = scheduleError(when);
+    if (problem) { toast.error(problem); return false; }
+    if (containsProfanity(bodyToSend)) {
+      toast.error("Tu respuesta contiene lenguaje inapropiado. Por favor, modifícala antes de programarla.");
+      return false;
+    }
+    setScheduling(true);
+    try {
+      const payload = await buildReplyPayload(bodyToSend);
+      const { error } = await (supabase as any).from("scheduled_replies").insert({
+        user_id: user.id,
+        inbox_message_id: (selected as { _sent?: boolean })._sent ? null : (selected.id || null),
+        account_id: selected.account_id,
+        to_email: String(selected.from_email || "").toLowerCase(),
+        subject: (payload.subject as string) || null,
+        body_text: bodyToSend,
+        attachment_names: replyFiles.map((f) => f.filename),
+        cc: ccList,
+        payload,
+        send_at: when.toISOString(),
+      });
+      if (error) {
+        toast.error(/payload_size/.test(error.message)
+          ? "Los adjuntos pesan demasiado para programarlos. Quita alguno o envíalo ahora."
+          : `No se pudo programar: ${error.message}`);
+        return false;
+      }
+      toast.success(`Programado: se enviará ${whenLabel(when)}`);
+      setReplySource("");
+      setReplyFiles([]);
+      setReplyLang(null);
+      setCcInput(""); setCcOpen(false);
+      void loadScheduledThread();
+      void loadScheduledIndex();
+      return true;
+    } catch (e: any) {
+      toast.error(`No se pudo programar: ${e?.message || e}`);
+      return false;
+    } finally {
+      setScheduling(false);
+    }
+  };
+
+  /** Enviar ya una programada (o reintentar una fallida): el servidor la recoge en menos de un minuto. */
+  const sendScheduledNow = async (item: ScheduledReply) => {
+    setScheduledBusy(item.id);
+    try {
+      const { data, error } = await (supabase as any).from("scheduled_replies")
+        .update({ status: "pending", send_at: new Date().toISOString(), error: null, updated_at: new Date().toISOString() })
+        .eq("id", item.id).in("status", ["pending", "failed"]).select("id");
+      if (error || !data?.length) { toast.error(error?.message || "Ya se está enviando."); return; }
+      toast.success("Se envía ahora mismo (en menos de un minuto)");
+      void loadScheduledThread();
+    } finally {
+      setScheduledBusy(null);
+    }
+  };
+
+  const cancelScheduled = async (item: ScheduledReply, quiet = false): Promise<boolean> => {
+    setScheduledBusy(item.id);
+    try {
+      const { data, error } = await (supabase as any).from("scheduled_replies")
+        .update({ status: "cancelled", updated_at: new Date().toISOString() })
+        .eq("id", item.id).in("status", ["pending", "failed"]).select("id");
+      if (error || !data?.length) { toast.error(error?.message || "Ya se está enviando, no se puede cancelar."); return false; }
+      if (!quiet) toast.success("Envío programado cancelado");
+      void loadScheduledThread();
+      void loadScheduledIndex();
+      return true;
+    } finally {
+      setScheduledBusy(null);
+    }
+  };
+
+  /** Editar: vuelve al cuadro de respuesta con su texto, adjuntos y copias, y se quita de la cola. */
+  const editScheduled = async (item: ScheduledReply) => {
+    if (!getReply().trim() || window.confirm("Se sustituirá lo que tienes escrito en el cuadro de respuesta. ¿Seguir?")) {
+      const { data } = await (supabase as any).from("scheduled_replies").select("payload").eq("id", item.id).maybeSingle();
+      const p = (data?.payload || {}) as { attachments?: { filename: string; mime: string; base64: string }[] };
+      if (!(await cancelScheduled(item, true))) return;
+      setReplySource(item.body_text || "");
+      setReplyFiles((p.attachments || []).map((a) => ({ ...a, size: Math.round((a.base64.length * 3) / 4) })));
+      toast.info("Edítalo y pulsa Responder o vuelve a programarlo");
+      setTimeout(() => replyRef.current?.focus(), 0);
     }
   };
 
@@ -2858,6 +3029,7 @@ export default function Unibox() {
                 const catCfg = categoryConfig[category];
                 const due = isReminderDue(msg.id);
                 const hasReminder = !!reminders[msg.id];
+                const scheduledAt = scheduledIndex.get(scheduledKey(msg.account_id, msg.from_email));
                 const msgFolder = msg.folder_id ? folders.find((f) => f.id === msg.folder_id) : null;
                 const msgCampaignId = msg.campaign_id || campaignMatch.get(msg.id) || null; // los compañeros traen la campaña de su lead
                 const msgCampaign = msgCampaignId ? (campaigns.find((c) => c.id === msgCampaignId) || null) : null;
@@ -2978,6 +3150,11 @@ export default function Unibox() {
                       <div className="flex flex-col items-center gap-1 flex-shrink-0">
                         {hasReminder && (
                           <Bell className={`h-3.5 w-3.5 ${due ? "text-amber-500" : "text-muted-foreground/40 dark:text-muted-foreground/60"}`} />
+                        )}
+                        {scheduledAt && (
+                          <span title={`Respuesta programada: se enviará ${whenLabel(new Date(scheduledAt))}`} aria-label="Respuesta programada">
+                            <CalendarClock className="h-3.5 w-3.5 text-primary" />
+                          </span>
                         )}
                         {isUnread && (
                           <span className="h-2 w-2 rounded-full bg-primary" />
@@ -3330,6 +3507,20 @@ export default function Unibox() {
                       </div>
                     )}
 
+                    {/* Respuestas programadas: después de todo, porque aún no han salido */}
+                    {scheduledThread.map((s) => (
+                      <ScheduledReplyCard
+                        key={s.id}
+                        item={s}
+                        fromEmail={accountEmailMap[s.account_id]}
+                        bodyClassName={`${MAIL_PAPER} ${MAIL_PROSE}`}
+                        busy={scheduledBusy === s.id}
+                        onSendNow={() => void sendScheduledNow(s)}
+                        onEdit={() => void editScheduled(s)}
+                        onCancel={() => void cancelScheduled(s)}
+                      />
+                    ))}
+
                     {threadMessages.length > 1 && (
                       <div className="flex items-center justify-center">
                         <span className="text-xs text-muted-foreground bg-muted px-3 py-1 rounded-md">
@@ -3523,9 +3714,16 @@ export default function Unibox() {
                         </PopoverContent>
                       </Popover>
                     </div>
-                    <Button size="sm" className="gap-2" onClick={() => { void handleReply(); }} disabled={sending || autoTranslating || (replyEmpty && replyFiles.length === 0)}>
-                      <Send className="h-3.5 w-3.5" /> {sending ? "Enviando…" : "Responder"}
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <ScheduleSendButton
+                        disabled={sending || autoTranslating || (replyEmpty && replyFiles.length === 0)}
+                        busy={scheduling}
+                        onSchedule={handleSchedule}
+                      />
+                      <Button size="sm" className="gap-2" onClick={() => { void handleReply(); }} disabled={sending || scheduling || autoTranslating || (replyEmpty && replyFiles.length === 0)}>
+                        <Send className="h-3.5 w-3.5" /> {sending ? "Enviando…" : "Responder"}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </>

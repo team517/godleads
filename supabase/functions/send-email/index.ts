@@ -578,6 +578,20 @@ serve(async (req) => {
       userId = row.user_id;
       input = row.payload || {};
       resendAttempt = row.attempt + 1;
+    } else if (svcKey && bearer === svcKey && typeof input.scheduled_id === "string") {
+      // Respuesta programada del Unibox (27-11-2026): send-scheduled-replies pide enviar una que ya
+      // ha vencido. Se reclama una sola vez (pending → sending) y se envía tal cual la dejó su dueño.
+      const { data: claimed } = await adminClient.from("scheduled_replies")
+        .update({ status: "sending", updated_at: new Date().toISOString() })
+        .eq("id", input.scheduled_id).eq("status", "pending").lte("send_at", new Date().toISOString())
+        .select("user_id, payload").maybeSingle();
+      const row = claimed as { user_id: string; payload: Record<string, any> } | null;
+      if (!row) {
+        return new Response(JSON.stringify({ skipped: true }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      userId = row.user_id;
+      const { retry_of: _r, scheduled_id: _s, ...saved } = row.payload || {};
+      input = saved;
     } else {
       const supabase = createClient(
         Deno.env.get("SUPABASE_URL")!,
