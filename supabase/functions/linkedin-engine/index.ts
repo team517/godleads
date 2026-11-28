@@ -315,7 +315,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
         }
         if (chatId) {
           const since = Date.parse(lead.connected_at || lead.invited_at || lead.created_at);
-          const msgs = await unipile<{ data?: Any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(chatId)}/messages`, { query: { limit: 30 } });
+          const msgs = await unipile<{ data?: Any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(chatId)}/messages`, { query: { limit: 25 } });
           const theirs = (msgs?.data || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
           if (theirs.length) {
             const last = theirs.sort((a: Any, b: Any) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
@@ -331,7 +331,16 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
           const r = await unipile<{ message_id?: string }>(cfg, "POST", `${A}/chats/${encodeURIComponent(chatId)}/messages/send`, { json: { text } });
           messageId = r?.message_id || null;
         } else {
-          const r = await unipile<{ chat_id?: string; message_id?: string | string[] | null }>(cfg, "POST", `${A}/chats/send`, { json: { users_ids: lead.provider_id, text } });
+          // LinkedIn usa bandejas: una conversación nueva se empieza desde la principal (CLASSIC_PRIMARY).
+          // La referencia dice …/chats/send y la guía de migración …/chat: si la primera no existe (404/405),
+          // se prueba la otra (un 404 no ha enviado nada).
+          const startBody = { json: { users_ids: lead.provider_id, text } };
+          let r: { chat_id?: string; message_id?: string | string[] | null };
+          try { r = await unipile(cfg, "POST", `${A}/inboxes/CLASSIC_PRIMARY/chats/send`, startBody); }
+          catch (e) {
+            if (e instanceof UnipileError && (e.status === 404 || e.status === 405)) r = await unipile(cfg, "POST", `${A}/inboxes/CLASSIC_PRIMARY/chat`, startBody);
+            else throw e;
+          }
           chatId = r?.chat_id || null;
           messageId = (Array.isArray(r?.message_id) ? r.message_id[0] : r?.message_id) || null;
         }

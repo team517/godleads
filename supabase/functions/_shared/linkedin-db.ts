@@ -1,7 +1,7 @@
 // LinkedIn (28-11-2026): cambios en la base de datos que hacen igual el webhook y el motor
 // (cuenta conectada, invitación aceptada, respuesta), para que dé igual quién se entere primero.
 import { unipile, type UnipileConfig } from "./unipile.ts";
-import { jitterMs } from "./linkedin.ts";
+import { jitterMs, publicIdFromUrl } from "./linkedin.ts";
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -43,8 +43,8 @@ export async function upsertAccount(admin: Admin, cfg: UnipileConfig, userId: st
 }
 
 /** La clave de Unipile de la plataforma (una sola fila; sólo la ve el servidor). */
-export async function loadPlatform(admin: Admin): Promise<{ api_key: string; webhook_id: string | null; webhook_secret: string | null; validated_at: string | null } | null> {
-  const { data } = await admin.from("linkedin_platform").select("api_key, webhook_id, webhook_secret, validated_at").eq("id", true).maybeSingle();
+export async function loadPlatform(admin: Admin): Promise<{ api_key: string; webhook_id: string | null; webhook_secret: string | null; validated_at: string | null; service_key: string | null } | null> {
+  const { data } = await admin.from("linkedin_platform").select("api_key, webhook_id, webhook_secret, validated_at, service_key").eq("id", true).maybeSingle();
   return data || null;
 }
 
@@ -103,7 +103,8 @@ type Obj = any;
 export const attendeeFromSender = (s: Obj) => ({
   provider_id: s?.id || null,
   name: s?.display_name || [s?.first_name, s?.last_name].filter(Boolean).join(" ") || null,
-  public_identifier: s?.public_identifier || null,
+  // En la V2 el remitente trae profile_url (no public_identifier): se saca de ahí.
+  public_identifier: s?.public_identifier || publicIdFromUrl(s?.profile_url) || null,
   picture_url: s?.public_picture_url || null,
   headline: s?.description || null,
 });
@@ -122,15 +123,19 @@ export async function storeMessage(admin: Admin, userId: string, accountId: stri
   return (data as string) || null;
 }
 
-/** Guarda una conversación de la lista de Unipile (objeto Chat V2) sin sus mensajes. */
+/** Guarda una conversación de la lista de Unipile (objeto Chat V2, con `user` y `last_message`
+ *  completos en LinkedIn; comprobado en vivo) sin sus mensajes. Grupos: sólo el nombre. */
 export async function storeChat(admin: Admin, userId: string, accountId: string, c: Obj): Promise<string | null> {
   if (!c?.id) return null;
   const lm = c.last_message || {};
-  const at = lm.timestamp || c.last_message_timestamp || c.timestamp || null;
+  const at = lm.timestamp || c.last_message_timestamp || c.updated_at || null;
+  const person = c.is_group ? { name: c.name || null, picture_url: c.public_picture_url || null } : { ...attendeeFromSender(c.user || {}), provider_id: c.user?.id || c.user_id || null };
+  if (!person.name) person.name = c.name || null;
+  // unread_count -1 = marcada como no leída a mano en LinkedIn.
+  const unread = Number(c.unread_count) === -1 ? 1 : Math.max(0, Number(c.unread_count) || 0);
   const { data, error } = await admin.rpc("linkedin_store_message", {
-    p_user: userId, p_account: accountId, p_chat_id: String(c.id),
-    p_attendee: { provider_id: c.user_id || c.attendee_provider_id || null, name: c.name || null, picture_url: c.picture_url || c.public_picture_url || null },
-    p_last: at ? { text: typeof lm.text === "string" ? lm.text : null, at, is_sender: typeof lm.is_sender === "boolean" ? lm.is_sender : null, unread: Number(c.unread_count ?? (c.is_unread ? 1 : 0)) || 0 } : null,
+    p_user: userId, p_account: accountId, p_chat_id: String(c.id), p_attendee: person,
+    p_last: at ? { text: typeof lm.text === "string" ? lm.text : (Array.isArray(lm.attachments) && lm.attachments.length ? "[adjunto]" : null), at, is_sender: typeof lm.is_sender === "boolean" ? lm.is_sender : null, unread } : null,
   });
   if (error) console.error("linkedin_store_message (chat):", error.message);
   return (data as string) || null;

@@ -14,6 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
 import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
 import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
+import { ServiceKeyCard } from "@/components/linkedin/ServiceKeyCard";
 import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/LinkedInAccountCard";
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
 import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
@@ -22,7 +23,7 @@ import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount,
    plataforma (la pone el administrador una vez); cada usuario sólo pulsa "Conectar LinkedIn" e inicia
    sesión. De momento, sólo las cuentas de LINKEDIN_EMAILS (la función aplica la misma lista). */
 
-type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: LiAccount[] };
+type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service_key: boolean; unclaimed: number; accounts: LiAccount[] };
 type Usage = Record<string, { invite: number; message: number; visit: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
@@ -211,6 +212,8 @@ export default function LinkedIn() {
       <LinkedInHeader action={okAccounts.length > 0 ? (
         <Button className="h-11 gap-2 rounded-xl px-5 shadow-lg shadow-primary/25" onClick={() => { setNewAccount(okAccounts[0]?.id || ""); setNewOpen(true); }}><Plus className="h-4 w-4" /> Nueva campaña</Button>
       ) : undefined} />
+
+      {status.is_admin && !status.webhooks && <ServiceKeyCard onDone={() => void load()} />}
 
       {accounts.length === 0 ? (
         <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-8 text-center md:p-12">

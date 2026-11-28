@@ -53,8 +53,16 @@ serve(async (req) => {
     const { data } = await admin.from("linkedin_accounts").select("*").eq("user_id", user.id).neq("status", "deleted").order("created_at");
     return data || [];
   };
-  const dropWebhook = async (cfg: UnipileConfig, id: string | null) => {
-    if (id) { try { await unipile(cfg, "DELETE", `/webhooks/endpoints/${encodeURIComponent(id)}`); } catch { /* ya no estaba */ } }
+  // Los endpoints de avisos sólo se gestionan con una clave de SERVICIO de Unipile (no con la de cuentas).
+  const dropWebhook = async (serviceKey: string | null, id: string | null) => {
+    if (id && serviceKey) { try { await unipile({ apiKey: serviceKey }, "DELETE", `/webhooks/endpoints/${encodeURIComponent(id)}`); } catch { /* ya no estaba */ } }
+  };
+  const createWebhook = async (serviceKey: string): Promise<{ id: string; secret: string }> => {
+    const w = await unipile<{ id: string; secret: string }>({ apiKey: serviceKey }, "POST", "/webhooks/endpoints/", {
+      json: { url: webhookUrl, trigger_events: EVENTS, description: "Funnyleads · LinkedIn" },
+    });
+    if (!w?.id || !w?.secret) throw new Error("Unipile no ha devuelto el endpoint de avisos.");
+    return w;
   };
   const listUnipileLinkedIn = async (cfg: UnipileConfig) => {
     const items: any[] = [];
@@ -79,7 +87,7 @@ serve(async (req) => {
           unclaimed = all.filter((a) => !ownedSet.has(a.id)).length;
         } catch { /* sólo es el aviso */ }
       }
-      return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, unclaimed, accounts: await myAccounts() });
+      return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, has_service_key: !!platform?.service_key, unclaimed, accounts: await myAccounts() });
     }
 
     if (action === "save_key") {
@@ -94,14 +102,11 @@ serve(async (req) => {
           ? "Unipile no acepta esa clave. Crea una clave global en dashboardv2.unipile.com › API Keys."
           : `No se pudo comprobar con Unipile: ${unipileErrorText(e)}` }, 400);
       }
-      if (platform) await dropWebhook({ apiKey: platform.api_key }, platform.webhook_id);
-      let hookId: string | null = null, hookSecret: string | null = null, hookError: string | null = null;
-      try {
-        const w = await unipile<{ id: string; secret: string }>(cfg, "POST", "/webhooks/endpoints/", {
-          json: { url: webhookUrl, trigger_events: EVENTS, description: "Funnyleads · LinkedIn" },
-        });
-        hookId = w?.id || null; hookSecret = w?.secret || null;
-      } catch (e) { hookError = unipileErrorText(e); }
+      // Avisos: si ya hay clave de servicio, se rehace el endpoint; si no, se activan luego con ella.
+      let hookId: string | null = platform?.webhook_id || null, hookSecret: string | null = platform?.webhook_secret || null, hookError: string | null = null;
+      if (platform?.service_key && !hookId) {
+        try { const w = await createWebhook(platform.service_key); hookId = w.id; hookSecret = w.secret; } catch (e) { hookError = unipileErrorText(e); }
+      }
       const { error } = await admin.from("linkedin_platform").upsert({
         id: true, api_key: apiKey, webhook_id: hookId, webhook_secret: hookSecret,
         validated_at: new Date().toISOString(), updated_by: user.id, updated_at: new Date().toISOString(),
@@ -120,9 +125,28 @@ serve(async (req) => {
     if (!platform) return json({ error: "La conexión con LinkedIn aún no está configurada." }, 400);
     const cfg: UnipileConfig = { apiKey: platform.api_key };
 
+    if (action === "save_service_key") {
+      if (!isAdmin) return json({ error: "Solo el administrador configura la conexión." }, 403);
+      const serviceKey = String(body?.service_key || "").trim();
+      if (serviceKey.length < 20 || serviceKey.length > 400 || /\s/.test(serviceKey)) return json({ error: "La clave de servicio no parece válida." }, 400);
+      try { await unipile({ apiKey: serviceKey }, "GET", "/webhooks/endpoints"); } catch (e) {
+        return json({ error: e instanceof UnipileError && (e.status === 401 || e.status === 403)
+          ? "Unipile no acepta esa clave como clave de servicio. Créala en el panel de Unipile › API Keys › Service Keys."
+          : `No se pudo comprobar con Unipile: ${unipileErrorText(e)}` }, 400);
+      }
+      await dropWebhook(serviceKey, platform.webhook_id);
+      let w: { id: string; secret: string };
+      try { w = await createWebhook(serviceKey); } catch (e) { return json({ error: `No se pudieron activar los avisos: ${unipileErrorText(e)}` }, 502); }
+      const { error } = await admin.from("linkedin_platform").update({
+        service_key: serviceKey, webhook_id: w.id, webhook_secret: w.secret, updated_by: user.id, updated_at: new Date().toISOString(),
+      }).eq("id", true);
+      if (error) return json({ error: error.message }, 500);
+      return json({ ok: true, webhooks: 1 });
+    }
+
     if (action === "remove_key") {
       if (!isAdmin) return json({ error: "Solo el administrador configura la conexión." }, 403);
-      await dropWebhook(cfg, platform.webhook_id);
+      await dropWebhook(platform.service_key, platform.webhook_id);
       await admin.from("linkedin_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("status", "active");
       await admin.from("linkedin_platform").delete().eq("id", true);
       return json({ ok: true });
@@ -204,8 +228,15 @@ serve(async (req) => {
       for (const a of accs) {
         if (a.inbox_synced_at && Date.now() - Date.parse(a.inbox_synced_at) < minGap) continue;
         try {
-          const r = await unipile<{ data?: any[] }>(cfg, "GET", `/${encodeURIComponent(a.unipile_account_id)}/chats`, { query: { limit: "50" } });
-          for (const c of r?.data || []) { if (await storeChat(admin, user.id, a.id, c)) chats++; }
+          // LinkedIn usa bandejas: la principal es CLASSIC_PRIMARY (GET /chats da "not implemented").
+          // En LinkedIn Unipile da como mucho 25 por página (comprobado en vivo): dos páginas = 50.
+          let cursor: string | undefined;
+          for (let page = 0; page < 2; page++) {
+            const r = await unipile<{ data?: any[]; next_cursor?: string }>(cfg, "GET", `/${encodeURIComponent(a.unipile_account_id)}/inboxes/CLASSIC_PRIMARY/chats`, { query: { limit: "25", cursor } });
+            for (const c of r?.data || []) { if (await storeChat(admin, user.id, a.id, c)) chats++; }
+            cursor = r?.next_cursor || undefined;
+            if (!cursor) break;
+          }
           await admin.from("linkedin_accounts").update({ inbox_synced_at: new Date().toISOString() }).eq("id", a.id);
           synced++;
         } catch (e) { errors.push(unipileErrorText(e)); }
@@ -224,7 +255,7 @@ serve(async (req) => {
       const stale = !c.messages_synced_at || Date.now() - Date.parse(c.messages_synced_at) > 15 * 60_000;
       if (acc && (stale || body?.force)) {
         try {
-          const r = await unipile<{ data?: any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(c.chat_id)}/messages`, { query: { limit: "50" } });
+          const r = await unipile<{ data?: any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(c.chat_id)}/messages`, { query: { limit: "25" } });
           for (const m of r?.data || []) {
             if (m?.is_event) continue;
             const own = !!m.is_sender;
