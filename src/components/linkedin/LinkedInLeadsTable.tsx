@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, MoreHorizontal, Plus, Search, SkipForward, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Mail, MoreHorizontal, Plus, Search, SkipForward, Trash2, UserRound } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
@@ -49,7 +49,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey 
     const f = FILTERS.find((x) => x.key === filter)!;
     if (f.statuses) query = query.in("status", f.statuses);
     const term = q.trim().replace(/[,%()]/g, " ");
-    if (term) query = query.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,company_name.ilike.%${term}%,public_identifier.ilike.%${term}%`);
+    if (term) query = query.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,company_name.ilike.%${term}%,public_identifier.ilike.%${term}%,email.ilike.%${term}%`);
     const { data, count: c } = await query.order("created_at", { ascending: true }).range(page * PAGE, page * PAGE + PAGE - 1);
     setRows((data || []) as LiLead[]);
     setCount(c || 0);
@@ -113,6 +113,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey 
                       <ExternalLink className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
                     </div>
                     <p className="truncate text-xs text-muted-foreground">{[l.title, l.company_name].filter(Boolean).join(" · ") || "—"}</p>
+                    {l.email && <p className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground/90"><Mail className="h-3 w-3 flex-shrink-0 text-amber-600" /><span className="truncate">{l.email}</span></p>}
                   </div>
                   <p className="hidden min-w-0 max-w-[40%] flex-shrink truncate text-xs text-muted-foreground md:block" title={nextLine(l, steps, live)}>
                     {l.last_error && (l.status === "failed" || l.status === "skipped") ? <span className="text-destructive">{nextLine(l, steps, live)}</span> : nextLine(l, steps, live)}

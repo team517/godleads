@@ -1,18 +1,13 @@
 import { useRef } from "react";
-import { ArrowDown, ArrowUp, Clock, Eye, MessageSquare, Plus, Trash2, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Eye, Mail, MessageSquare, Plus, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { delayLabel, INVITE_NOTE_MAX, renderText, SAMPLE_LEAD, STEP_META, VARIABLES, type LiStep, type StepKind } from "@/lib/linkedin";
 
-const ICON: Record<StepKind, typeof Eye> = { visit: Eye, invite: UserPlus, message: MessageSquare };
-const TONE: Record<StepKind, string> = {
-  visit: "bg-sky-50 text-sky-600 ring-sky-100 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/20",
-  invite: "bg-violet-50 text-primary ring-violet-100 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/20",
-  message: "bg-emerald-50 text-emerald-600 ring-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/20",
-};
+import { STEP_ICON as ICON, STEP_TONE as TONE } from "./step-style";
 
-function StepBody({ step, onBody }: { step: LiStep; onBody: (v: string) => void }) {
+function StepBody({ step, onBody, onSubject }: { step: LiStep; onBody: (v: string) => void; onSubject: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const insert = (key: string) => {
     const el = ref.current;
@@ -24,19 +19,25 @@ function StepBody({ step, onBody }: { step: LiStep; onBody: (v: string) => void 
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(s + token.length, s + token.length); });
   };
   const isInvite = step.kind === "invite";
+  const isEmail = step.kind === "email";
   const preview = renderText(step.body, SAMPLE_LEAD);
+  const previewSubject = isEmail ? renderText(step.subject || "", SAMPLE_LEAD) : "";
   const over = isInvite && step.body.length > INVITE_NOTE_MAX;
   const previewOver = isInvite && preview.length > INVITE_NOTE_MAX;
 
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="space-y-2">
+        {isEmail && (
+          <Input value={step.subject || ""} onChange={(e) => onSubject(e.target.value)} maxLength={250} placeholder="Asunto del correo"
+            className="rounded-xl border-amber-300/70 bg-background font-medium focus-visible:ring-amber-300/40" aria-label="Asunto del correo" />
+        )}
         <Textarea
           ref={ref}
           value={step.body}
           onChange={(e) => onBody(e.target.value)}
           rows={isInvite ? 4 : 6}
-          placeholder={isInvite ? "Nota opcional. Sin nota, LinkedIn deja enviar más invitaciones." : "Escribe el mensaje…"}
+          placeholder={isInvite ? "Nota opcional. Sin nota, LinkedIn deja enviar más invitaciones." : isEmail ? "Texto del correo. Se añade la firma de tu buzón." : "Escribe el mensaje…"}
           className={`resize-y rounded-xl border-primary/40 bg-background text-[15px] leading-relaxed focus-visible:border-primary focus-visible:ring-primary/30 ${over ? "border-destructive focus-visible:ring-destructive" : ""}`}
         />
         <div className="flex flex-wrap items-center gap-1.5">
@@ -53,6 +54,7 @@ function StepBody({ step, onBody }: { step: LiStep; onBody: (v: string) => void 
       </div>
       <div className="rounded-xl border bg-muted/20 p-4">
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Así le llega a {SAMPLE_LEAD.first_name} ({SAMPLE_LEAD.company_name})</p>
+        {isEmail && <p className="mb-2 border-b pb-2 text-sm font-semibold text-foreground">{previewSubject || <span className="font-normal italic text-muted-foreground">Sin asunto</span>}</p>}
         {preview
           ? <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">{preview}</p>
           : <p className="text-sm italic text-muted-foreground">{isInvite ? "Invitación sin nota." : "Mensaje vacío."}</p>}
@@ -76,7 +78,7 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
     onChange(next.map((s, k) => ({ ...s, step_order: k })));
   };
   const remove = (i: number) => onChange(steps.filter((_, j) => j !== i).map((s, k) => ({ ...s, step_order: k })));
-  const add = (kind: StepKind) => onChange([...steps, { step_order: steps.length, kind, delay_days: steps.length ? (kind === "message" ? 2 : 1) : 0, body: "" }]);
+  const add = (kind: StepKind) => onChange([...steps, { step_order: steps.length, kind, delay_days: steps.length ? (kind === "message" ? 2 : kind === "email" ? 3 : 1) : 0, body: "", subject: "" }]);
   const hasInvite = steps.some((s) => s.kind === "invite");
 
   return (
@@ -113,7 +115,7 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
                   </div>
                 )}
               </div>
-              {s.kind !== "visit" && <StepBody step={s} onBody={(v) => set(i, { body: v })} />}
+              {s.kind !== "visit" && <StepBody step={s} onBody={(v) => set(i, { body: v })} onSubject={(v) => set(i, { subject: v })} />}
             </div>
           </div>
         );
@@ -127,6 +129,7 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("visit")}><Eye className="h-3.5 w-3.5" /> Visitar perfil</Button>
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("invite")} disabled={hasInvite} title={hasInvite ? "Ya hay una invitación" : undefined}><UserPlus className="h-3.5 w-3.5" /> Invitación</Button>
             <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("message")}><MessageSquare className="h-3.5 w-3.5" /> Mensaje</Button>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("email")}><Mail className="h-3.5 w-3.5" /> Correo</Button>
           </div>
         </div>
       ) : (

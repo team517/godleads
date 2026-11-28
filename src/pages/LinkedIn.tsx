@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, KeyRound, Loader2, MessageSquareReply, Network, Plus, RefreshCw, Rocket, Send, Unplug, UserCheck, UserPlus } from "lucide-react";
+import { ArrowRight, KeyRound, Loader2, Mail, MessageSquareReply, Plus, RefreshCw, Rocket, Send, Unplug, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,7 +17,9 @@ import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
 import { ServiceKeyCard } from "@/components/linkedin/ServiceKeyCard";
 import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/LinkedInAccountCard";
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
-import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
+import { FlowTemplatePicker } from "@/components/linkedin/FlowTemplatePicker";
+import { MailboxSelect, useMailboxes } from "@/components/linkedin/MailboxSelect";
+import { CAMPAIGN_STATUS, FLOW_TEMPLATES, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
 
 /* LinkedIn (28-11-2026): pestaña de campañas de LinkedIn. Unipile va por debajo con una clave de la
    plataforma (la pone el administrador una vez); cada usuario sólo pulsa "Conectar LinkedIn" e inicia
@@ -54,6 +56,10 @@ export default function LinkedIn() {
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newAccount, setNewAccount] = useState("");
+  const [newFlow, setNewFlow] = useState(FLOW_TEMPLATES[0].id);
+  const [newMailbox, setNewMailbox] = useState("");
+  const mailboxes = useMailboxes();
+  useEffect(() => { if (mailboxes?.length) setNewMailbox((m) => m || mailboxes[0].id); }, [mailboxes]);
   const [creating, setCreating] = useState(false);
   const [removeAcc, setRemoveAcc] = useState<LiAccount | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -157,20 +163,36 @@ export default function LinkedIn() {
   };
   const setTab = (v: string) => { const next = new URLSearchParams(params); if (v === "cuentas") next.set("v", "cuentas"); else next.delete("v"); next.delete("c"); setParams(next); };
 
+  const flow = FLOW_TEMPLATES.find((f) => f.id === newFlow) || FLOW_TEMPLATES[0];
+  const flowHasEmail = flow.steps.some((s) => s.kind === "email");
+  const openNew = () => {
+    setNewAccount(okAccounts[0]?.id || "");
+    setNewFlow(FLOW_TEMPLATES[0].id);
+    setNewMailbox((m) => m || mailboxes?.[0]?.id || "");
+    setNewOpen(true);
+  };
+
   const create = async () => {
     if (!user || !newName.trim()) return;
     setCreating(true);
     try {
       const { data, error } = await (supabase as any).from("linkedin_campaigns")
-        .insert({ user_id: user.id, name: newName.trim().slice(0, 120), account_id: newAccount || okAccounts[0]?.id || null })
+        .insert({
+          user_id: user.id, name: newName.trim().slice(0, 120), account_id: newAccount || okAccounts[0]?.id || null,
+          email_account_id: flowHasEmail && newMailbox ? newMailbox : null,
+        })
         .select("*").single();
       if (error) throw new Error(error.message);
-      const { error: e2 } = await (supabase as any).from("linkedin_steps").insert(DEFAULT_STEPS.map((s) => ({ ...s, campaign_id: data.id })));
-      if (e2) throw new Error(e2.message);
+      if (flow.steps.length) {
+        const { error: e2 } = await (supabase as any).from("linkedin_steps").insert(flow.steps.map((s, i) => ({
+          campaign_id: data.id, step_order: i, kind: s.kind, delay_days: s.delay_days, body: s.body, subject: s.subject || "",
+        })));
+        if (e2) throw new Error(e2.message);
+      }
       setNewOpen(false); setNewName("");
       await loadData();
       open(data.id);
-      toast.success("Campaña creada con una secuencia de ejemplo: adáptala a tu mensaje");
+      toast.success(flow.steps.length ? `Campaña creada con el flujo «${flow.name}»` : "Campaña creada", { description: flow.steps.length ? "Adapta los textos a tu mensaje y añade contactos." : "Añade los pasos de tu secuencia." });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -217,7 +239,7 @@ export default function LinkedIn() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
       <LinkedInHeader action={okAccounts.length > 0 ? (
-        <Button className="h-11 gap-2 rounded-xl px-5 shadow-lg shadow-primary/25" onClick={() => { setNewAccount(okAccounts[0]?.id || ""); setNewOpen(true); }}><Plus className="h-4 w-4" /> Nueva campaña</Button>
+        <Button className="h-11 gap-2 rounded-xl px-5 shadow-lg shadow-primary/25" onClick={openNew}><Plus className="h-4 w-4" /> Nueva campaña</Button>
       ) : undefined} />
 
       {status.is_admin && !status.webhooks && <ServiceKeyCard onDone={() => void load()} />}
@@ -258,8 +280,8 @@ export default function LinkedIn() {
               <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-14 text-center">
                 <Rocket className="h-9 w-9 text-primary/60" />
                 <p className="mt-3 font-medium">Crea tu primera campaña</p>
-                <p className="mt-1 max-w-sm text-sm text-muted-foreground">Te dejamos una secuencia de ejemplo (visita, invitación y dos mensajes) para que solo tengas que adaptar el texto y añadir contactos.</p>
-                <Button className="mt-5 gap-1.5" onClick={() => { setNewAccount(okAccounts[0]?.id || ""); setNewOpen(true); }} disabled={!okAccounts.length}><Plus className="h-4 w-4" /> Nueva campaña</Button>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">Elige un flujo ya hecho (por ejemplo, LinkedIn y un correo si no responde), adapta el texto y añade contactos.</p>
+                <Button className="mt-5 gap-1.5" onClick={openNew} disabled={!okAccounts.length}><Plus className="h-4 w-4" /> Nueva campaña</Button>
               </div>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
@@ -327,22 +349,40 @@ export default function LinkedIn() {
       )}
 
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[92vh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="border-b px-5 py-4 sm:px-6">
             <DialogTitle>Nueva campaña</DialogTitle>
-            <DialogDescription>Empieza con una secuencia de ejemplo que luego cambias a tu gusto.</DialogDescription>
+            <DialogDescription>Elige un flujo ya preparado. Los textos y las esperas se cambian después.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5"><Label htmlFor="li-name">Nombre</Label><Input id="li-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Directores de operaciones · logística" maxLength={120} autoFocus onKeyDown={(e) => { if (e.key === "Enter") void create(); }} /></div>
-            <div className="space-y-1.5">
-              <Label>Cuenta de LinkedIn</Label>
-              <Select value={newAccount} onValueChange={setNewAccount}>
-                <SelectTrigger><SelectValue placeholder="Elige cuenta" /></SelectTrigger>
-                <SelectContent>{okAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name || a.username || "Cuenta de LinkedIn"}</SelectItem>)}</SelectContent>
-              </Select>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label htmlFor="li-name">Nombre</Label><Input id="li-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Directores de operaciones · logística" maxLength={120} autoFocus onKeyDown={(e) => { if (e.key === "Enter") void create(); }} /></div>
+              <div className="space-y-1.5">
+                <Label>Cuenta de LinkedIn</Label>
+                <Select value={newAccount} onValueChange={setNewAccount}>
+                  <SelectTrigger><SelectValue placeholder="Elige cuenta" /></SelectTrigger>
+                  <SelectContent>{okAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name || a.username || "Cuenta de LinkedIn"}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
             </div>
+            <div className="space-y-2">
+              <Label>Flujo</Label>
+              <FlowTemplatePicker value={newFlow} onChange={setNewFlow} />
+            </div>
+            {flowHasEmail && (
+              <div className="space-y-2 rounded-2xl border border-amber-300/60 bg-amber-50/60 p-4 dark:border-amber-500/25 dark:bg-amber-500/5">
+                <div className="flex items-start gap-2.5">
+                  <Mail className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium text-foreground">Correo si no responde</p>
+                    <p className="text-xs text-muted-foreground">Se envía desde tu buzón a quien no conteste por LinkedIn (o no acepte la invitación). Añade contactos con su correo; a los que no lo tengan se les salta.</p>
+                  </div>
+                </div>
+                <MailboxSelect value={newMailbox} onChange={setNewMailbox} boxes={mailboxes} className="w-full" />
+              </div>
+            )}
           </div>
-          <DialogFooter>
+          <DialogFooter className="border-t px-5 py-3 sm:px-6">
             <Button variant="ghost" onClick={() => setNewOpen(false)}>Cancelar</Button>
             <Button onClick={() => void create()} disabled={creating || !newName.trim()} className="gap-1.5">{creating && <Loader2 className="h-4 w-4 animate-spin" />}Crear campaña</Button>
           </DialogFooter>

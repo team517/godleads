@@ -112,8 +112,14 @@ export function classifyUnipileError(status: number, type?: string | null, detai
   return "retry";
 }
 
-export type StepKind = "visit" | "invite" | "message";
-export interface StepLite { kind: StepKind; body: string; delay_days: number }
+export type StepKind = "visit" | "invite" | "message" | "email";
+export interface StepLite { kind: StepKind; body: string; delay_days: number; subject?: string }
+
+/** Correo de un contacto: válido o null. */
+export function cleanEmail(raw: string | null | undefined): string | null {
+  const s = String(raw || "").trim().toLowerCase().replace(/^mailto:/, "");
+  return /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[a-z]{2,}$/.test(s) && s.length <= 254 ? s : null;
+}
 
 /** Problemas de una secuencia antes de lanzarla (null = lista). */
 export function sequenceProblem(steps: StepLite[]): string | null {
@@ -125,6 +131,7 @@ export function sequenceProblem(steps: StepLite[]): string | null {
   if (firstInvite >= 0 && firstMessage >= 0 && firstMessage < firstInvite) return "Los mensajes van después de la invitación: solo se puede escribir a quien ya es contacto.";
   for (const s of steps) {
     if (s.kind === "message" && !s.body.trim()) return "Hay un mensaje vacío.";
+    if (s.kind === "email" && (!s.body.trim() || !(s.subject || "").trim())) return "El correo necesita asunto y texto.";
     if (s.kind === "invite" && s.body.length > INVITE_NOTE_MAX) return `La nota de la invitación pasa de ${INVITE_NOTE_MAX} caracteres.`;
     if (s.body.length > MESSAGE_MAX) return "Un mensaje es demasiado largo.";
     if (!Number.isInteger(s.delay_days) || s.delay_days < 0 || s.delay_days > 60) return "Las esperas van de 0 a 60 días.";

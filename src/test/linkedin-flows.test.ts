@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { delayLabel, FLOW_TEMPLATES, parseLeadsText, renderText, SAMPLE_LEAD } from "@/lib/linkedin";
+import { cleanEmail, INVITE_NOTE_MAX, sequenceProblem } from "../../supabase/functions/_shared/linkedin";
+
+describe("Flujos predeterminados", () => {
+  it("todos los flujos con pasos son secuencias válidas", () => {
+    for (const t of FLOW_TEMPLATES.filter((f) => f.steps.length)) {
+      expect(sequenceProblem(t.steps), t.id).toBeNull();
+      t.steps.forEach((s, i) => expect(s.step_order).toBe(i));
+    }
+  });
+
+  it("los ids no se repiten y hay uno desde cero", () => {
+    const ids = FLOW_TEMPLATES.map((f) => f.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(FLOW_TEMPLATES.find((f) => f.id === "vacia")?.steps).toEqual([]);
+  });
+
+  it("LinkedIn + correo: tres mensajes y después el correo con asunto", () => {
+    const t = FLOW_TEMPLATES.find((f) => f.id === "multicanal")!;
+    expect(t.steps.map((s) => s.kind)).toEqual(["visit", "invite", "message", "message", "message", "email"]);
+    const mail = t.steps[t.steps.length - 1];
+    expect(mail.subject?.trim()).toBeTruthy();
+    expect(renderText(mail.subject || "", SAMPLE_LEAD)).toContain(SAMPLE_LEAD.first_name);
+    expect(delayLabel(t.steps, t.steps.length - 1)).toMatch(/después del paso anterior/);
+  });
+
+  it("las notas de invitación caben con un nombre y empresa reales", () => {
+    for (const t of FLOW_TEMPLATES) for (const s of t.steps.filter((x) => x.kind === "invite")) {
+      expect(renderText(s.body, { first_name: "Maximiliano", company_name: "Transportes y Logística del Mediterráneo" }).length).toBeLessThanOrEqual(INVITE_NOTE_MAX);
+    }
+  });
+});
+
+describe("Paso de correo", () => {
+  it("necesita asunto y texto", () => {
+    expect(sequenceProblem([{ kind: "email", body: "Hola", delay_days: 0, subject: "" }])).toMatch(/asunto/);
+    expect(sequenceProblem([{ kind: "email", body: " ", delay_days: 0, subject: "Hola" }])).toMatch(/asunto y texto/);
+    expect(sequenceProblem([{ kind: "email", body: "Hola", delay_days: 0, subject: "Asunto" }])).toBeNull();
+  });
+});
+
+describe("cleanEmail", () => {
+  it("acepta correos válidos y los normaliza", () => {
+    expect(cleanEmail("  Laura.Martin@Empresa.ES ")).toBe("laura.martin@empresa.es");
+    expect(cleanEmail("mailto:pedro@gil.com")).toBe("pedro@gil.com");
+  });
+  it("descarta lo que no es un correo", () => {
+    for (const v of ["", null, undefined, "sin correo", "a@b", "a b@c.com", "<a@b.com>", "x@y.c"]) expect(cleanEmail(v as string)).toBeNull();
+  });
+});
+
+describe("CSV con correo", () => {
+  it("detecta la columna email y la guarda en cada fila", () => {
+    const csv = [
+      "first_name,company,linkedin_url,email",
+      "Laura,Acme,https://www.linkedin.com/in/laura-test,laura@acme.test",
+      "Pedro,Beta,https://www.linkedin.com/in/pedro-test,",
+    ].join("\n");
+    const r = parseLeadsText(csv);
+    expect(r.columns.email).toBe("email");
+    expect(r.rows[0].email).toBe("laura@acme.test");
+    expect(r.rows[1].email).toBeUndefined();
+  });
+  it("reconoce cabeceras en español y de Apollo", () => {
+    expect(parseLeadsText("Nombre,Correo electrónico,LinkedIn\nAna,ana@x.test,https://linkedin.com/in/ana-x").columns.email).toBe("Correo electrónico");
+    expect(parseLeadsText("first_name,linkedin_url,work_email\nAna,https://linkedin.com/in/ana-x,ana@x.test").rows[0].email).toBe("ana@x.test");
+  });
+});

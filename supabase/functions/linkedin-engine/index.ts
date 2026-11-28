@@ -30,7 +30,7 @@ const DAY = 86_400_000;
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
-interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message"; delay_days: number; body: string }
+interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message" | "email"; delay_days: number; body: string; subject: string }
 interface Account {
   id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
   daily_invites: number; daily_messages: number; daily_visits: number; weekly_invites: number | null; is_premium: boolean | null;
@@ -77,8 +77,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
   if (!inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
-  const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at").eq("account_id", acc.id).eq("status", "active");
-  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
+  const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at, email_account_id").eq("account_id", acc.id).eq("status", "active");
+  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null; email_account_id: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
   if (!campaigns.size) { await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
 
   // Lo hecho hoy (día local de la cuenta).
@@ -217,6 +217,41 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     return what;
   };
 
+  // ── Correo (paso "email" o si no acepta la invitación) ───────────────────────────────────────
+  // Se pone en la cola de respuestas programadas (scheduled_replies): send-scheduled-replies lo envía
+  // en menos de un minuto por send-email, con la firma del buzón, y queda en su hilo del Unibox.
+  const EMAILS_PER_CAMPAIGN_DAY = 40;
+  const mailboxCache = new Map<string, Any>();
+  const emailsToday = new Map<string, number>();
+  const queueEmail = async (lead: Any, step: Step): Promise<"queued" | "no_email" | "no_mailbox" | "cap"> => {
+    const to = String(lead.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(to)) return "no_email";
+    const camp = campaigns.get(lead.campaign_id)!;
+    if (!camp.email_account_id) return "no_mailbox";
+    if (!mailboxCache.has(camp.email_account_id)) {
+      const { data } = await admin.from("email_accounts").select("id, user_id, email, status, signature_html").eq("id", camp.email_account_id).maybeSingle();
+      mailboxCache.set(camp.email_account_id, data || null);
+    }
+    const box = mailboxCache.get(camp.email_account_id);
+    if (!box || box.user_id !== acc.user_id || box.status !== "connected") return "no_mailbox";
+    if (!emailsToday.has(lead.campaign_id)) {
+      const { count } = await admin.from("linkedin_activity").select("id", { count: "exact", head: true })
+        .eq("campaign_id", lead.campaign_id).eq("kind", "email").eq("ok", true).gte("created_at", startOfLocalDay(now, acc.timezone).toISOString());
+      emailsToday.set(lead.campaign_id, count || 0);
+    }
+    if ((emailsToday.get(lead.campaign_id) || 0) >= EMAILS_PER_CAMPAIGN_DAY) return "cap";
+    const subject = renderText(step.subject || "", lead).replace(/\s+/g, " ").slice(0, 250);
+    const body = renderText(step.body, lead);
+    const payload = { account_id: box.id, to_email: to, subject, body, ...(box.signature_html ? { signature_html: box.signature_html } : {}) };
+    const { error } = await admin.from("scheduled_replies").insert({
+      user_id: acc.user_id, account_id: box.id, to_email: to, subject, body_text: body, payload, send_at: now.toISOString(),
+    });
+    if (error) throw new Error(`No se pudo poner el correo en cola: ${error.message}`);
+    emailsToday.set(lead.campaign_id, (emailsToday.get(lead.campaign_id) || 0) + 1);
+    await log(lead, "email", true, { text: `${subject}\n\n${body}`.slice(0, 4000) });
+    return "queued";
+  };
+
   let blockedByBudget = 0;
   for (const lead of due as Any[]) {
     const steps = await stepsOf(lead.campaign_id);
@@ -230,8 +265,17 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
         if (lead.invitation_id) {
           try { await unipile(cfg, "POST", `${A}/users/me/relation-requests/${encodeURIComponent(lead.invitation_id)}/cancel`); } catch { /* ya no estaba */ }
         }
-        await updLead(lead, { status: "not_accepted", last_error: null });
         await log(lead, "withdraw", true);
+        // Si la secuencia tiene un correo, se le envía ahora (no aceptó, pero quizá conteste por correo).
+        const mail = steps.slice(lead.current_step).find((s) => s.kind === "email") || steps.find((s) => s.kind === "email");
+        let note: string | null = null;
+        if (mail) {
+          try {
+            const r = await queueEmail(lead, mail);
+            note = r === "queued" ? null : r === "no_email" ? "No aceptó y no tenemos su correo" : r === "no_mailbox" ? "No aceptó; falta elegir el buzón de correo de la campaña" : null;
+          } catch (e) { note = (e as Error).message; }
+        }
+        await updLead(lead, { status: "not_accepted", last_error: note });
         return acted("invitación retirada");
       }
       if (L.profile <= 0) { blockedByBudget++; continue; }
@@ -304,6 +348,36 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
         if (k === "already_invited") { await advance(lead, steps, { status: "invited", invited_at: lead.invited_at || now.toISOString() }); return acted("ya estaba invitado"); }
         if (k === "already_connected") { await advance(lead, steps, { status: "connected", connected_at: now.toISOString() }); return acted("ya era contacto"); }
         return acted(await onError(lead, e, "invite"));
+      }
+    }
+
+    // ── Correo ──────────────────────────────────────────────────────────────────────────────
+    // Sólo llega aquí quien NO ha respondido (al responder, la secuencia se para).
+    if (step.kind === "email") {
+      try {
+        // ¿Contestó por LinkedIn y el aviso no llegó? Se mira su conversación antes de escribirle al correo.
+        if (lead.chat_id) {
+          const since = Date.parse(lead.connected_at || lead.invited_at || lead.created_at);
+          const msgs = await unipile<{ data?: Any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(lead.chat_id)}/messages`, { query: { limit: 25 } });
+          const theirs = (msgs?.data || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
+          if (theirs.length) {
+            const last = theirs.sort((a: Any, b: Any) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+            await markReplied(admin, lead, last.text || null, last.id || null, new Date(last.timestamp));
+            continue;
+          }
+        }
+        const r = await queueEmail(lead, step);
+        if (r === "cap") { blockedByBudget++; continue; }
+        if (r === "no_mailbox") {
+          await updLead(lead, { last_error: "Elige el buzón de correo de la campaña para poder enviar el correo", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() });
+          continue;
+        }
+        await advance(lead, steps);
+        if (r === "no_email") await admin.from("linkedin_leads").update({ last_error: "Sin correo: se ha saltado el paso de correo" }).eq("id", lead.id);
+        continue;   // no toca LinkedIn: la cuenta puede hacer además su acción de LinkedIn
+      } catch (e) {
+        await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
+        continue;
       }
     }
 

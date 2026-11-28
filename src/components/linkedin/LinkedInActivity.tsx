@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Eye, Loader2, MessageSquare, MessageSquareReply, UserCheck, UserPlus, UserX, XCircle } from "lucide-react";
+import { Eye, Loader2, Mail, MessageSquare, MessageSquareReply, UserCheck, UserPlus, UserX, XCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,6 +14,7 @@ const META: Record<string, { icon: typeof Eye; label: string; cls: string }> = {
   message: { icon: MessageSquare, label: "Mensaje enviado a", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
   reply: { icon: MessageSquareReply, label: "Respondió", cls: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
   withdraw: { icon: UserX, label: "Invitación retirada (no aceptó) a", cls: "bg-muted text-muted-foreground" },
+  email: { icon: Mail, label: "Correo enviado a", cls: "bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300" },
 };
 
 export function LinkedInActivity({ campaignId, refreshKey }: { campaignId: string; refreshKey: number }) {

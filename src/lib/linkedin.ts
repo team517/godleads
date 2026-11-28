@@ -29,13 +29,13 @@ export interface LiAccount {
   weekly_invites?: number; is_premium?: boolean | null;
 }
 export interface LiCampaign {
-  id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null;
+  id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null; email_account_id?: string | null;
   withdraw_after_days: number; launched_at: string | null; created_at: string; updated_at: string;
 }
-export interface LiStep { id?: string; step_order: number; kind: StepKind; delay_days: number; body: string }
+export interface LiStep { id?: string; step_order: number; kind: StepKind; delay_days: number; body: string; subject?: string }
 export interface LiLead {
   id: string; campaign_id: string; public_identifier: string; linkedin_url: string;
-  first_name: string | null; last_name: string | null; company_name: string | null; title: string | null; picture_url: string | null;
+  first_name: string | null; last_name: string | null; company_name: string | null; title: string | null; picture_url: string | null; email?: string | null;
   status: LeadStatus; current_step: number; next_action_at: string; invited_at: string | null; connected_at: string | null;
   replied_at: string | null; last_action_at: string | null; last_error: string | null; created_at: string;
 }
@@ -72,6 +72,7 @@ export const STEP_META: Record<StepKind, { label: string; help: string }> = {
   visit: { label: "Visitar perfil", help: "Ve su perfil de LinkedIn y deja rastro de tu visita. Genera familiaridad antes de invitar." },
   invite: { label: "Invitación", help: `Envía una invitación de contacto con una nota personalizada (hasta ${INVITE_NOTE_MAX} caracteres).` },
   message: { label: "Mensaje", help: "Envía un mensaje solo a quienes acepten tu invitación. Si no acepta, la secuencia se detiene." },
+  email: { label: "Correo", help: "Si no ha respondido por LinkedIn, le llega un correo desde tu buzón. También si no acepta la invitación. Sin correo, se salta." },
 };
 
 export const VARIABLES = [
@@ -90,6 +91,51 @@ export const DEFAULT_STEPS: LiStep[] = [
   { step_order: 3, kind: "message", delay_days: 4, body: "{{first_name}}, por si se te pasó mi mensaje: ¿tiene sentido que lo hablemos esta semana o prefieres que te escriba más adelante?" },
 ];
 
+const INVITE_NOTE = "Hola {{first_name}}, he visto lo que hacéis en {{company_name}} y me encantaría conectar contigo.";
+const MSG_1 = "Gracias por aceptar, {{first_name}}.\n\nTe escribo porque ayudamos a empresas como {{company_name}} a conseguir más reuniones con clientes sin aumentar el equipo comercial.\n\n¿Te encaja que te cuente en 10 minutos cómo lo hacemos?";
+const MSG_2 = "{{first_name}}, por si se te pasó mi mensaje: ¿tiene sentido que lo hablemos esta semana o prefieres que te escriba más adelante?";
+const MSG_3 = "Último mensaje por aquí, {{first_name}}: si ahora no es buen momento, lo entiendo perfectamente. Si más adelante te interesa, aquí estoy.";
+const EMAIL_SUBJECT = "{{first_name}}, te escribí por LinkedIn";
+const EMAIL_BODY = "Hola {{first_name}},\n\nTe escribí hace unos días por LinkedIn y no sé si te llegó, así que te lo dejo también por aquí.\n\nAyudamos a empresas como {{company_name}} a conseguir más reuniones con clientes sin aumentar el equipo comercial. ¿Te encaja que lo hablemos 10 minutos esta semana?\n\nUn saludo,";
+
+export interface FlowTemplate { id: string; name: string; description: string; badge?: string; steps: LiStep[] }
+const st = (kind: StepKind, delay_days: number, body = "", subject = ""): Omit<LiStep, "step_order"> => ({ kind, delay_days, body, subject });
+const withOrder = (steps: Omit<LiStep, "step_order">[]): LiStep[] => steps.map((s, i) => ({ ...s, step_order: i }));
+
+/** Flujos predeterminados al crear una campaña (se pueden cambiar después). */
+export const FLOW_TEMPLATES: FlowTemplate[] = [
+  {
+    id: "conexion", name: "Conexión y conversación", badge: "Recomendada",
+    description: "Visita su perfil, invita con nota y, cuando acepta, dos mensajes.",
+    steps: withOrder([st("visit", 0), st("invite", 1, INVITE_NOTE), st("message", 1, MSG_1), st("message", 4, MSG_2)]),
+  },
+  {
+    id: "multicanal", name: "LinkedIn + correo", badge: "Multicanal",
+    description: "Tres mensajes por LinkedIn y, si no responde, un correo. Si no acepta la invitación, también le llega el correo.",
+    steps: withOrder([st("visit", 0), st("invite", 1, INVITE_NOTE), st("message", 1, MSG_1), st("message", 3, MSG_2), st("message", 4, MSG_3), st("email", 3, EMAIL_BODY, EMAIL_SUBJECT)]),
+  },
+  {
+    id: "sin-nota", name: "Invitación sin nota", badge: "Cuentas gratuitas",
+    description: "Invita sin nota (LinkedIn gratis solo deja ~5 notas al mes) y escribe al aceptar.",
+    steps: withOrder([st("visit", 0), st("invite", 1, ""), st("message", 1, MSG_1), st("message", 5, MSG_2)]),
+  },
+  {
+    id: "solo-conectar", name: "Solo conectar",
+    description: "Visita e invita con nota. Para crecer tu red antes de escribir.",
+    steps: withOrder([st("visit", 0), st("invite", 2, INVITE_NOTE)]),
+  },
+  {
+    id: "contactos", name: "Ya son tus contactos",
+    description: "Para tus contactos de primer grado: dos mensajes y un correo si no responden.",
+    steps: withOrder([st("message", 0, "Hola {{first_name}}, ¿qué tal todo por {{company_name}}?\n\nTe escribo porque ayudamos a empresas como la vuestra a conseguir más reuniones con clientes. ¿Te encaja que lo hablemos 10 minutos?"), st("message", 4, MSG_2), st("email", 4, EMAIL_BODY, EMAIL_SUBJECT)]),
+  },
+  {
+    id: "vacia", name: "Desde cero",
+    description: "Sin pasos: monta tu propia secuencia.",
+    steps: [],
+  },
+];
+
 /** "Esperar…" de cada paso, según lo que viene antes. */
 export function delayLabel(steps: LiStep[], i: number): string {
   const s = steps[i];
@@ -99,12 +145,12 @@ export function delayLabel(steps: LiStep[], i: number): string {
   const dias = d === 1 ? "1 día" : `${d} días`;
   if (i === 0) return d === 0 ? "Nada más lanzar" : `${dias} después de lanzar`;
   if (afterInvite) return d === 0 ? "En cuanto acepte" : `${dias} después de que acepte`;
-  if (prevInvite && s.kind === "message") return d === 0 ? "Justo después del paso anterior" : `${dias} después del paso anterior`;
+  if (prevInvite && (s.kind === "message" || s.kind === "email")) return d === 0 ? "Justo después del paso anterior" : `${dias} después del paso anterior`;
   return d === 0 ? "Justo después" : `${dias} después`;
 }
 
-export interface ParsedRow { url: string; first_name?: string; last_name?: string; full_name?: string; company_name?: string; title?: string }
-export type ColumnKey = "url" | "first_name" | "last_name" | "full_name" | "company_name" | "title";
+export interface ParsedRow { url: string; first_name?: string; last_name?: string; full_name?: string; company_name?: string; title?: string; email?: string }
+export type ColumnKey = "url" | "first_name" | "last_name" | "full_name" | "company_name" | "title" | "email";
 export interface ParsedLeads { rows: ParsedRow[]; columns: Partial<Record<ColumnKey, string>>; withHeader: boolean; skipped: number }
 
 /** CSV de verdad (RFC 4180): comillas, comillas dobles escapadas, comas y saltos de línea DENTRO de
@@ -145,6 +191,7 @@ const COLUMN_NAMES: Record<ColumnKey, string[]> = {
   full_name: ["name", "fullname", "nombrecompleto", "contactname", "persona", "contacto"],
   company_name: ["companyname", "company", "organizationname", "organization", "empresa", "nombreempresa", "accountname", "companyname1", "currentcompany"],
   title: ["title", "jobtitle", "cargo", "puesto", "position", "headline"],
+  email: ["email", "correo", "correoelectronico", "emailaddress", "workemail", "businessemail", "mail", "email1", "personalemail"],
 };
 // Columnas de la EMPRESA que también traen "linkedin": nunca son el perfil de la persona.
 const NOT_PERSON = /organization|company|empresa|account|compania/;
@@ -184,7 +231,7 @@ export function parseLeadsText(text: string): ParsedLeads {
   const body = table.slice(1);
   const rows = body.filter((r) => isPersonUrl(r[idx.url!])).map((r) => {
     const row: ParsedRow = { url: r[idx.url!] };
-    for (const k of ["first_name", "last_name", "full_name", "company_name", "title"] as const) if (idx[k] !== undefined && r[idx[k]!]) row[k] = r[idx[k]!];
+    for (const k of ["first_name", "last_name", "full_name", "company_name", "title", "email"] as const) if (idx[k] !== undefined && r[idx[k]!]) row[k] = r[idx[k]!];
     return row;
   });
   return { rows, columns, withHeader: true, skipped: body.length - rows.length };

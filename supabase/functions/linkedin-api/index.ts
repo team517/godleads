@@ -16,7 +16,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
-import { cleanCompanyName, cleanFirstName, publicIdFromUrl, profileUrl } from "../_shared/linkedin.ts";
+import { cleanCompanyName, cleanEmail, cleanFirstName, publicIdFromUrl, profileUrl } from "../_shared/linkedin.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
 import { attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
 
@@ -310,12 +310,13 @@ serve(async (req) => {
       const { data: camp } = await admin.from("linkedin_campaigns").select("id, status").eq("id", campaignId).eq("user_id", user.id).maybeSingle();
       if (!camp) return json({ error: "Campaña no encontrada." }, 404);
 
-      type Row = { url: string; first_name?: string; last_name?: string; full_name?: string; company_name?: string; title?: string; lead_id?: string };
+      type Row = { url: string; first_name?: string; last_name?: string; full_name?: string; company_name?: string; title?: string; email?: string; lead_id?: string };
       let rows: Row[] = [];
       if (body?.list_id) {
-        const { data: leads } = await admin.from("leads").select("id, custom_fields")
+        const { data: leads } = await admin.from("leads").select("id, email, custom_fields")
           .eq("user_id", user.id).eq("list_id", String(body.list_id)).not("custom_fields->>linkedin_url", "is", null).limit(MAX_ROWS);
-        rows = ((leads || []) as { id: string; custom_fields: Record<string, string> }[]).map((l) => ({
+        rows = ((leads || []) as { id: string; email: string | null; custom_fields: Record<string, string> }[]).map((l) => ({
+          email: l.email || l.custom_fields?.email || undefined,
           url: l.custom_fields?.linkedin_url || "",
           first_name: l.custom_fields?.first_name, last_name: l.custom_fields?.last_name, full_name: l.custom_fields?.full_name,
           company_name: l.custom_fields?.company_name || l.custom_fields?.organization_name, title: l.custom_fields?.title, lead_id: l.id,
@@ -337,6 +338,7 @@ serve(async (req) => {
         byId.set(pid, {
           user_id: user.id, campaign_id: campaignId, public_identifier: pid, linkedin_url: profileUrl(pid),
           first_name: first || null, last_name: last, company_name: clip(cleanCompanyName(r.company_name), 160), title: clip(r.title, 200),
+          email: cleanEmail(r.email),
           lead_id: typeof r.lead_id === "string" && /^[0-9a-f-]{36}$/.test(r.lead_id) ? r.lead_id : null,
         });
       }
