@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ArrowLeft, CheckCircle2, ListOrdered, Loader2, MoreHorizontal, Pause, Play, Rocket, Save, Trash2, Users } from "lucide-react";
+import { Activity, ArrowLeft, CheckCircle2, CircleCheck, Layers, Loader2, MessageSquare, MoreHorizontal, Pause, Play, Reply, Rocket, Save, Send, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { SequenceEditor } from "./SequenceEditor";
 import { LinkedInLeadsTable } from "./LinkedInLeadsTable";
 import { LinkedInActivity } from "./LinkedInActivity";
 import { LeadsImportDialog } from "./LeadsImportDialog";
+import { AccountAvatar } from "./LinkedInAccountCard";
 
 export interface LiStats {
   campaign_id: string; total: number; queued: number; invited: number; accepted: number; replied: number;
@@ -22,15 +23,22 @@ export interface LiStats {
 export const emptyStats = (id: string): LiStats => ({ campaign_id: id, total: 0, queued: 0, invited: 0, accepted: 0, replied: 0, finished: 0, not_accepted: 0, failed: 0, invites_sent: 0, messages_sent: 0 });
 export const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)} %` : "—");
 
-function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Kpi({ icon: Icon, label, value, sub }: { icon: typeof Users; label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-light tabular-nums tracking-tight">{value}</p>
-      {sub && <p className="text-[11px] text-muted-foreground">{sub}</p>}
+    <div className="flex items-start gap-2.5 rounded-2xl border bg-card px-3 py-3 shadow-sm sm:gap-3 sm:px-4 sm:py-4">
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:h-11 sm:w-11"><Icon className="h-4 w-4 sm:h-5 sm:w-5" /></span>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-foreground/80">{label}</p>
+        <p className="mt-0.5 text-2xl font-semibold leading-tight tabular-nums text-foreground">{value}</p>
+        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
+      </div>
     </div>
   );
 }
+
+// Pestañas subrayadas (como el diseño): sin fondo, línea morada bajo la activa.
+const TAB_LIST = "h-auto w-full justify-start gap-1 overflow-x-auto whitespace-nowrap rounded-none border-b bg-transparent p-0 [scrollbar-width:none]";
+const TAB = "relative gap-2 rounded-none border-b-2 border-transparent bg-transparent px-4 pb-3 pt-1 text-[15px] font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none -mb-px";
 
 const stepsKey = (s: LiStep[]) => JSON.stringify(s.map(({ kind, delay_days, body }) => [kind, delay_days, body]));
 
@@ -144,34 +152,47 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
   };
 
   return (
-    <div className="space-y-5">
-      {/* Cabecera */}
-      <div className="flex flex-wrap items-start gap-3">
-        <Button variant="ghost" size="icon" className="mt-0.5 h-9 w-9 flex-shrink-0" onClick={onBack} aria-label="Volver a campañas"><ArrowLeft className="h-4 w-4" /></Button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-              aria-label="Nombre de la campaña" className="h-9 max-w-md border-transparent bg-transparent px-1 text-xl font-light tracking-tight shadow-none hover:border-border focus-visible:border-border" />
-            <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">
-            <span>Desde</span>
-            <Select value={campaign.account_id || ""} onValueChange={(v) => void update({ account_id: v }).catch((e) => toast.error((e as Error).message))} disabled={campaign.status === "active"}>
-              <SelectTrigger className="h-7 w-auto min-w-[180px] gap-2 text-xs"><SelectValue placeholder="Elige cuenta de LinkedIn" /></SelectTrigger>
-              <SelectContent>{okAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name || a.username || "Cuenta de LinkedIn"}</SelectItem>)}</SelectContent>
-            </Select>
+    <div className="space-y-5 rounded-3xl border bg-card/80 p-4 shadow-sm backdrop-blur sm:p-6">
+      {/* Cabecera de la campaña */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <Button variant="ghost" size="icon" className="mt-0.5 h-9 w-9 flex-shrink-0 text-primary hover:bg-primary/10 hover:text-primary" onClick={onBack} aria-label="Volver a campañas"><ArrowLeft className="h-5 w-5" /></Button>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <Input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                aria-label="Nombre de la campaña" style={{ width: `${Math.min(28, Math.max(6, name.length + 2))}ch` }}
+                className="h-10 max-w-full border-transparent bg-transparent px-1 text-xl font-semibold tracking-tight shadow-none hover:border-border focus-visible:border-border md:text-2xl" />
+              <span className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-medium ${campaign.status === "draft" ? "border-border bg-background text-foreground/80" : `border-transparent ${st.cls}`}`}>{st.label}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pl-1 text-sm text-muted-foreground">
+              <span>Desde</span>
+              <Select value={campaign.account_id || ""} onValueChange={(v) => void update({ account_id: v }).catch((e) => toast.error((e as Error).message))} disabled={campaign.status === "active"}>
+                <SelectTrigger className="h-10 w-auto min-w-[220px] gap-2 rounded-xl bg-background text-sm font-medium text-foreground">
+                  {account
+                    ? <div className="flex min-w-0 items-center gap-2"><AccountAvatar account={account} size={26} /><div className="truncate">{account.name || account.username || "Cuenta de LinkedIn"}</div></div>
+                    : <SelectValue placeholder="Elige cuenta de LinkedIn" />}
+                </SelectTrigger>
+                <SelectContent>
+                  {okAccounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      <span className="flex items-center gap-2"><AccountAvatar account={a} size={20} />{a.name || a.username || "Cuenta de LinkedIn"}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
           {campaign.status === "active" ? (
-            <Button variant="outline" className="gap-1.5" onClick={pause} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pause className="h-4 w-4" />} Pausar</Button>
+            <Button variant="outline" className="h-11 flex-1 gap-2 rounded-xl px-5 sm:flex-none" onClick={pause} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pause className="h-4 w-4" />} Pausar</Button>
           ) : (
-            <Button className="gap-1.5" onClick={() => setLaunchOpen(true)} disabled={busy}>
+            <Button className="h-11 flex-1 gap-2 rounded-xl px-6 text-[15px] shadow-lg shadow-primary/25 sm:flex-none" onClick={() => setLaunchOpen(true)} disabled={busy}>
               {campaign.launched_at ? <Play className="h-4 w-4" /> : <Rocket className="h-4 w-4" />}{campaign.launched_at ? "Reanudar" : "Lanzar campaña"}
             </Button>
           )}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Más opciones"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="h-11 w-11 rounded-xl" aria-label="Más opciones"><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />Eliminar campaña</DropdownMenuItem>
             </DropdownMenuContent>
@@ -180,19 +201,22 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
       </div>
 
       {/* Números */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi label="Contactos" value={stats.total.toLocaleString("es-ES")} sub={`${stats.queued.toLocaleString("es-ES")} en cola`} />
-        <Kpi label="Invitaciones" value={stats.invites_sent.toLocaleString("es-ES")} sub={stats.not_accepted ? `${stats.not_accepted} retiradas sin aceptar` : undefined} />
-        <Kpi label="Aceptación" value={pct(stats.accepted, stats.invited)} sub={`${stats.accepted.toLocaleString("es-ES")} aceptadas`} />
-        <Kpi label="Mensajes" value={stats.messages_sent.toLocaleString("es-ES")} />
-        <Kpi label="Respuestas" value={pct(stats.replied, Math.max(stats.accepted, stats.replied))} sub={`${stats.replied.toLocaleString("es-ES")} contactos`} />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
+        <Kpi icon={Users} label="Contactos" value={stats.total.toLocaleString("es-ES")} sub={`${stats.queued.toLocaleString("es-ES")} en cola`} />
+        <Kpi icon={Send} label="Invitaciones" value={stats.invites_sent.toLocaleString("es-ES")} sub={stats.not_accepted ? `${stats.not_accepted} retiradas sin aceptar` : undefined} />
+        <Kpi icon={CircleCheck} label="Aceptación" value={pct(stats.accepted, stats.invited)} sub={`${stats.accepted.toLocaleString("es-ES")} aceptadas`} />
+        <Kpi icon={MessageSquare} label="Mensajes" value={stats.messages_sent.toLocaleString("es-ES")} />
+        <Kpi icon={Reply} label="Respuestas" value={pct(stats.replied, Math.max(stats.accepted, stats.replied))} sub={`${stats.replied.toLocaleString("es-ES")} contactos`} />
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="secuencia" className="gap-1.5"><ListOrdered className="h-3.5 w-3.5" /> Secuencia</TabsTrigger>
-          <TabsTrigger value="contactos" className="gap-1.5"><Users className="h-3.5 w-3.5" /> Contactos <span className="text-muted-foreground">{stats.total.toLocaleString("es-ES")}</span></TabsTrigger>
-          <TabsTrigger value="actividad" className="gap-1.5"><Activity className="h-3.5 w-3.5" /> Actividad</TabsTrigger>
+        <TabsList className={TAB_LIST}>
+          <TabsTrigger value="secuencia" className={TAB}><Layers className="h-4 w-4" /> Secuencia</TabsTrigger>
+          <TabsTrigger value="contactos" className={TAB}>
+            <Users className="h-4 w-4" /> Contactos
+            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-foreground/70">{stats.total.toLocaleString("es-ES")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="actividad" className={TAB}><Activity className="h-4 w-4" /> Actividad</TabsTrigger>
         </TabsList>
 
         <TabsContent value="secuencia" className="mt-4">

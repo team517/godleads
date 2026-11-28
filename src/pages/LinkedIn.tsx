@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
+import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
 import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/LinkedInAccountCard";
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
 import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
@@ -27,11 +28,12 @@ const n = (v: number) => v.toLocaleString("es-ES");
 
 function Stat({ icon: Icon, label, value, sub }: { icon: typeof Send; label: string; value: string; sub?: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm">
-      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
+    <div className="flex items-start gap-3 rounded-2xl border bg-card px-4 py-4 shadow-sm">
+      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span>
       <div className="min-w-0">
-        <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-        <p className="text-xl font-light tabular-nums leading-tight">{value}{sub && <span className="ml-1.5 text-xs text-muted-foreground">{sub}</span>}</p>
+        <p className="truncate text-sm font-medium text-foreground/80">{label}</p>
+        <p className="mt-0.5 text-2xl font-semibold leading-tight tabular-nums">{value}</p>
+        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
       </div>
     </div>
   );
@@ -196,7 +198,8 @@ export default function LinkedIn() {
   const selected = selectedId ? campaigns.find((c) => c.id === selectedId) : null;
   if (selected) {
     return (
-      <div className="mx-auto max-w-6xl p-4 md:p-6">
+      <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+        <LinkedInHeader />
         <LinkedInCampaignView campaign={selected} accounts={accounts} stats={stats.get(selected.id) || emptyStats(selected.id)} onBack={() => open(null)} onChanged={() => void loadData()} />
       </div>
     );
@@ -204,13 +207,9 @@ export default function LinkedIn() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-light tracking-tight"><Network className="h-6 w-6 text-primary" /> LinkedIn</h1>
-          <p className="text-sm text-muted-foreground">Secuencias de visita, invitación y mensajes. Se paran solas en cuanto alguien contesta.</p>
-        </div>
-        {okAccounts.length > 0 && <Button className="gap-1.5" onClick={() => { setNewAccount(okAccounts[0]?.id || ""); setNewOpen(true); }}><Plus className="h-4 w-4" /> Nueva campaña</Button>}
-      </div>
+      <LinkedInHeader action={okAccounts.length > 0 ? (
+        <Button className="h-11 gap-2 rounded-xl px-5 shadow-lg shadow-primary/25" onClick={() => { setNewAccount(okAccounts[0]?.id || ""); setNewOpen(true); }}><Plus className="h-4 w-4" /> Nueva campaña</Button>
+      ) : undefined} />
 
       {accounts.length === 0 ? (
         <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-8 text-center md:p-12">

@@ -68,9 +68,9 @@ export const LEAD_STATUS: Record<LeadStatus, { label: string; cls: string }> = {
 };
 
 export const STEP_META: Record<StepKind, { label: string; help: string }> = {
-  visit: { label: "Visitar perfil", help: "Ve su perfil (le llega el aviso de que lo has visitado). Calienta antes de invitar." },
-  invite: { label: "Invitación", help: `Solicitud de contacto con nota opcional de hasta ${INVITE_NOTE_MAX} caracteres.` },
-  message: { label: "Mensaje", help: "Solo a quien ya es tu contacto. Si contesta, la secuencia se para." },
+  visit: { label: "Visitar perfil", help: "Ve su perfil de LinkedIn y deja rastro de tu visita. Genera familiaridad antes de invitar." },
+  invite: { label: "Invitación", help: `Envía una invitación de contacto con una nota personalizada (hasta ${INVITE_NOTE_MAX} caracteres).` },
+  message: { label: "Mensaje", help: "Envía un mensaje solo a quienes acepten tu invitación. Si no acepta, la secuencia se detiene." },
 };
 
 export const VARIABLES = [
