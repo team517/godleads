@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileUp, ListChecks, Loader2, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { liCall, parseLeadsText, publicIdFromUrl } from "@/lib/linkedin";
+import { liCall, parseLeadsText, publicIdFromUrl, type ColumnKey } from "@/lib/linkedin";
+import { cleanCompanyName, cleanFirstName } from "../../../supabase/functions/_shared/linkedin";
+
+const COL_LABEL: Record<ColumnKey, string> = { url: "Perfil de LinkedIn", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo" };
 
 type LeadList = { id: string; name: string; total: number; with_url: number };
 type AddResult = { received: number; added: number; invalid: number; duplicates: number; in_other_campaigns: number };
@@ -27,13 +30,20 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
       .catch(() => setLists([]));
   }, [open, lists]);
 
-  const parsed = useMemo(() => parseLeadsText(text), [text]);
+  const parsedAll = useMemo(() => parseLeadsText(text), [text]);
+  const parsed = parsedAll.rows;
   const valid = useMemo(() => new Set(parsed.map((r) => publicIdFromUrl(r.url)).filter(Boolean)).size, [parsed]);
-  const invalidLines = useMemo(() => parsed.filter((r) => !publicIdFromUrl(r.url)).length, [parsed]);
+  const invalidLines = useMemo(() => parsed.filter((r) => !publicIdFromUrl(r.url)).length + parsedAll.skipped, [parsed, parsedAll.skipped]);
+  const noProfileColumn = parsedAll.withHeader && !parsedAll.columns.url;
+  // Así quedarán (nombre de pila y empresa limpios, como en la nota de la invitación).
+  const preview = useMemo(() => parsed.filter((r) => publicIdFromUrl(r.url)).slice(0, 5).map((r) => {
+    const first = cleanFirstName(r.first_name) || cleanFirstName((r.full_name || "").split(" ")[0]);
+    return { id: publicIdFromUrl(r.url)!, first, last: r.last_name || (r.first_name ? "" : (r.full_name || "").split(" ").slice(1).join(" ")), company: cleanCompanyName(r.company_name), title: r.title || "" };
+  }), [parsed]);
 
   const readFile = async (f: File | undefined) => {
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) { toast.error("El archivo pasa de 5 MB."); return; }
+    if (f.size > 20 * 1024 * 1024) { toast.error("El archivo pasa de 20 MB. Divídelo en varios."); return; }
     setText(await f.text());
     setTab("paste");
   };
@@ -67,7 +77,7 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
           <DialogTitle>Añadir contactos</DialogTitle>
           <DialogDescription>Cada contacto necesita su enlace de perfil (linkedin.com/in/…). Nadie se repite: quien ya está en otra campaña tuya no se añade.</DialogDescription>
         </DialogHeader>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "list" | "paste")} className="min-h-0 flex-1">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> De una lista de leads</TabsTrigger>
             <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> Pegar o subir CSV</TabsTrigger>
@@ -95,16 +105,49 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
           <TabsContent value="paste" className="mt-3 space-y-2">
             <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} spellCheck={false}
               placeholder={"Un enlace por línea:\nhttps://www.linkedin.com/in/laura-martin-123\nhttps://www.linkedin.com/in/pedro-gil\n\n…o un CSV con columnas linkedin_url, first_name, last_name, company_name, title"}
-              className="font-mono text-xs" />
+              className="max-h-48 font-mono text-xs" />
             <div className="flex flex-wrap items-center gap-2">
               <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ""; }} />
               <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => fileRef.current?.click()}><FileUp className="h-3.5 w-3.5" /> Subir CSV</Button>
-              {text.trim() && (
+              {text.trim() && !noProfileColumn && (
                 <span className="text-xs text-muted-foreground">
-                  <b className="text-foreground">{valid.toLocaleString("es-ES")}</b> perfiles válidos{invalidLines > 0 ? ` · ${invalidLines} líneas sin perfil` : ""}
+                  <b className="text-foreground">{valid.toLocaleString("es-ES")}</b> perfiles válidos{invalidLines > 0 ? ` · ${invalidLines} sin enlace de perfil válido` : ""}
                 </span>
               )}
             </div>
+            {noProfileColumn && (
+              <p className="flex items-start gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" /> No encuentro la columna con el enlace al perfil de cada persona (linkedin.com/in/…). Llámala <b>linkedin_url</b> o comprueba que el CSV la trae.
+              </p>
+            )}
+            {Object.keys(parsedAll.columns).length > 0 && !noProfileColumn && (
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.entries(parsedAll.columns) as [ColumnKey, string][]).map(([k, col]) => (
+                  <span key={k} className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" /> {COL_LABEL[k]}: <b className="font-medium text-foreground">{col}</b>
+                  </span>
+                ))}
+              </div>
+            )}
+            {preview.length > 0 && (
+              <div className="overflow-hidden rounded-lg border">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/50 text-left text-[11px] text-muted-foreground">
+                    <tr><th className="px-2.5 py-1.5 font-medium">Nombre</th><th className="px-2.5 py-1.5 font-medium">Empresa</th><th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Perfil</th></tr>
+                  </thead>
+                  <tbody>
+                    {preview.map((p) => (
+                      <tr key={p.id} className="border-t">
+                        <td className="px-2.5 py-1.5">{[p.first, p.last].filter(Boolean).join(" ") || <span className="text-muted-foreground">—</span>}{p.title && <span className="block truncate text-[10.5px] text-muted-foreground">{p.title}</span>}</td>
+                        <td className="px-2.5 py-1.5">{p.company || <span className="text-muted-foreground">—</span>}</td>
+                        <td className="hidden max-w-[180px] truncate px-2.5 py-1.5 text-muted-foreground sm:table-cell">/in/{p.id}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {valid > preview.length && <p className="border-t bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground">…y {(valid - preview.length).toLocaleString("es-ES")} más</p>}
+              </div>
+            )}
           </TabsContent>
         </Tabs>
         <DialogFooter>

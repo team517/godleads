@@ -35,7 +35,7 @@ export function AccountAvatar({ account, size = 44 }: { account: Pick<LiAccount,
 
 export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onSaved }: {
   account: LiAccount;
-  usage: { invite: number; message: number; visit: number };
+  usage: { invite: number; message: number; visit: number; inviteWeek: number };
   onReconnect: () => void;
   onRemove: () => void;
   onSaved: () => void;
@@ -51,7 +51,7 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
     if (!form.send_days.length) { toast.error("Elige al menos un día."); return; }
     setSaving(true);
     const { error } = await (supabase as any).from("linkedin_accounts").update({
-      daily_invites: form.daily_invites, daily_messages: form.daily_messages, daily_visits: form.daily_visits,
+      daily_invites: form.daily_invites, daily_messages: form.daily_messages, daily_visits: form.daily_visits, weekly_invites: form.weekly_invites ?? 80,
       send_start_hour: form.send_start_hour, send_end_hour: form.send_end_hour, send_days: form.send_days, updated_at: new Date().toISOString(),
     }).eq("id", account.id);
     setSaving(false);
@@ -60,7 +60,7 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
     setOpen(false);
     onSaved();
   };
-  const num = (k: "daily_invites" | "daily_messages" | "daily_visits" | "send_start_hour" | "send_end_hour") =>
+  const num = (k: "daily_invites" | "daily_messages" | "daily_visits" | "weekly_invites" | "send_start_hour" | "send_end_hour") =>
     (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: Math.max(0, Math.round(Number(e.target.value) || 0)) }));
 
   return (
@@ -73,6 +73,8 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
             <span className={`inline-flex items-center gap-1 font-medium ${st.tone === "ok" ? "text-emerald-600 dark:text-emerald-400" : st.tone === "warn" ? "text-amber-600 dark:text-amber-400" : "text-destructive"}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${st.tone === "ok" ? "bg-emerald-500" : st.tone === "warn" ? "bg-amber-500" : "bg-destructive"}`} />{st.label}
             </span>
+            {account.is_premium === true && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Premium</span>}
+            {account.is_premium === false && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground" title="LinkedIn gratuito: solo ~5 invitaciones con nota al mes; el resto salen sin nota">Gratuita</span>}
             {account.username && <span className="truncate text-muted-foreground">linkedin.com/in/{account.username}</span>}
           </div>
         </div>
@@ -100,8 +102,9 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
         </p>
       )}
 
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Meter label="Invitaciones hoy" used={usage.invite} max={account.daily_invites} />
+        <Meter label="Esta semana" used={usage.inviteWeek} max={account.weekly_invites ?? 80} />
         <Meter label="Mensajes hoy" used={usage.message} max={account.daily_messages} />
         <Meter label="Visitas hoy" used={usage.visit} max={account.daily_visits} />
       </div>
@@ -120,7 +123,12 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
             <div className="space-y-1.5"><Label htmlFor="li-msg">Mensajes/día</Label><Input id="li-msg" type="number" min={1} max={100} value={form.daily_messages} onChange={num("daily_messages")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-vis">Visitas/día</Label><Input id="li-vis" type="number" min={0} max={100} value={form.daily_visits} onChange={num("daily_visits")} /></div>
           </div>
-          <p className="-mt-1 text-[11px] text-muted-foreground">Recomendado: 15-20 invitaciones al día (Unipile deja como mucho 50 y LinkedIn unas 100-200 a la semana) y no más de 40 mensajes.</p>
+          <div className="space-y-1.5"><Label htmlFor="li-week">Invitaciones por semana</Label><Input id="li-week" type="number" min={1} max={200} value={form.weekly_invites ?? 80} onChange={num("weekly_invites")} /></div>
+          <div className="-mt-1 space-y-1 rounded-lg bg-muted/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
+            <p><b className="text-foreground">Para no tener bloqueos:</b> 15-20 invitaciones al día y unas 80 a la semana (LinkedIn deja ~100-200 a la semana; Unipile, 50 al día como mucho).</p>
+            <p>Las dos primeras semanas se envían como mucho 8 y luego 12 al día aunque pongas más, y las invitaciones sin aceptar se retiran a los 21 días.</p>
+            {account.is_premium === false && <p className="text-amber-700 dark:text-amber-400">Tu cuenta es gratuita: LinkedIn solo deja poner nota en ~5 invitaciones al mes (200 caracteres). Las demás saldrán sin nota.</p>}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label htmlFor="li-from">Desde (hora)</Label><Input id="li-from" type="number" min={0} max={23} value={form.send_start_hour} onChange={num("send_start_hour")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-to">Hasta (hora)</Label><Input id="li-to" type="number" min={1} max={24} value={form.send_end_hour} onChange={num("send_end_hour")} /></div>

@@ -15,9 +15,13 @@ export function publicIdFromUrl(raw: string | null | undefined): string | null {
   const m = /linkedin\.com\/in\/([^/?#\s]+)/i.exec(s);
   if (m) s = m[1];
   else if (/[/:.]/.test(s) || /\s/.test(s)) return null;
-  try { s = decodeURIComponent(s); } catch { /* se queda como venía */ }
+  // A veces viene codificado dos veces (%25c3%25a1 → %c3%a1 → á). LinkedIn admite emojis y símbolos
+  // (® ™) en los enlaces personalizados: se aceptan; sólo se rechaza lo que no puede ser un perfil.
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(s); i++) {
+    try { s = decodeURIComponent(s); } catch { break; }
+  }
   s = s.trim().replace(/\/+$/, "").toLowerCase();
-  return /^[\p{L}\p{N}][\p{L}\p{N}_-]{1,99}$/u.test(s) ? s : null;
+  return /^[^\s/?#&%"'<>]{2,100}$/u.test(s) && !/^[._-]/.test(s) ? s : null;
 }
 
 export const profileUrl = (publicId: string) => `https://www.linkedin.com/in/${encodeURIComponent(publicId)}/`;
@@ -126,4 +130,50 @@ export function sequenceProblem(steps: StepLite[]): string | null {
     if (!Number.isInteger(s.delay_days) || s.delay_days < 0 || s.delay_days > 60) return "Las esperas van de 0 a 60 días.";
   }
   return null;
+}
+
+// ── Limpieza de contactos (28-11-2026) ───────────────────────────────────────────────────────────
+// Igual que en las campañas de correo (Maquibou): la empresa sin "S.L."/"S.A." ni eslóganes, para
+// que "{{company_name}}" se lea natural en la nota ("en Erhardt", no "en ERHARDT PROYECTOS, S.L.U.").
+const LEGAL = String.raw`(?:s\.?\s?l\.?\s?u\.?|s\.\s?l\.?|sl|s\.?\s?a\.?\s?u\.?|s\.\s?a\.?|sa|s\.a\.l\.?|s\.l\.l\.?|s\.c\.c\.l\.?|sccl|s\.?\s?coop\.?|sociedad limitada(?: unipersonal)?|sociedad an[oó]nima|ltd\.?|llc|gmbh|inc\.?|corp\.?)`;
+const LEGAL_END = new RegExp(String.raw`(?:[,\s]+)${LEGAL}\s*\.?\s*$`, "i");
+
+export function cleanCompanyName(raw: string | null | undefined): string {
+  let s = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  const orig = s;
+  for (let i = 0; i < 2; i++) { const t = s.replace(LEGAL_END, "").replace(/[\s,.-]+$/, ""); if (t.length >= 2) s = t; }
+  for (const sep of [" - ", " | ", " – ", " — ", ", "]) {
+    const head = s.split(sep)[0].trim();
+    if (s.includes(sep) && head.length >= 3) s = head;
+  }
+  // Todo en mayúsculas y largo → Título ("TRANSPORTES IBERIA" → "Transportes Iberia"); siglas cortas se quedan.
+  if (s.length > 4 && s === s.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{5,}/.test(s)) {
+    s = s.toLowerCase().replace(/(^|[\s-])([\p{L}])/gu, (_m, a, b) => a + b.toUpperCase());
+  }
+  return s.length >= 2 ? s : orig;
+}
+
+/** Nombre de pila usable en un saludo: sin iniciales sueltas, sin MAYÚSCULAS, primer nombre. */
+export function cleanFirstName(raw: string | null | undefined): string {
+  const s = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!s || /^[\p{L}]\.?$/u.test(s) || /\d|@/.test(s)) return "";
+  const t = s.length > 2 && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s-])([\p{L}])/gu, (_m, a, b) => a + b.toUpperCase()) : s;
+  return t.slice(0, 60);
+}
+
+// ── Cupo de invitaciones (anti-bloqueos) ─────────────────────────────────────────────────────────
+// Datos: Unipile admite 50 invitaciones/día por cuenta; LinkedIn ~100-200/semana en cuentas activas y
+// recomienda subir poco a poco en cuentas nuevas. Las cuentas GRATUITAS sólo pueden poner nota en
+// ~5 invitaciones al MES (200 caracteres) y ~150 a la semana sin nota (docs de Unipile).
+export const WEEKLY_INVITES_DEFAULT = 80;
+export const FREE_NOTES_PER_MONTH = 5;
+
+/** Invitaciones que aún caben hoy: tope diario (con rampa las 2 primeras semanas) y tope semanal. */
+export function invitesLeftToday(o: { daily: number; weekly: number; sentToday: number; sentWeek: number; daysSinceFirstInvite: number | null }): number {
+  const d = o.daysSinceFirstInvite;
+  // Rampa: semana 1 → 8/día; semana 2 → 12/día; después, lo configurado.
+  const rampCap = d === null || d < 7 ? 8 : d < 14 ? 12 : Infinity;
+  const dailyCap = Math.min(o.daily, rampCap, 50);
+  return Math.max(0, Math.min(dailyCap - o.sentToday, o.weekly - o.sentWeek));
 }

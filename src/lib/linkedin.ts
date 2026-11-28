@@ -26,6 +26,7 @@ export interface LiAccount {
   status: string; daily_invites: number; daily_messages: number; daily_visits: number;
   send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
   paused_until: string | null; pause_reason: string | null; last_action_at: string | null;
+  weekly_invites?: number; is_premium?: boolean | null;
 }
 export interface LiCampaign {
   id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null;
@@ -102,46 +103,89 @@ export function delayLabel(steps: LiStep[], i: number): string {
   return d === 0 ? "Justo después" : `${dias} después`;
 }
 
-export interface ParsedRow { url: string; first_name?: string; last_name?: string; company_name?: string; title?: string }
+export interface ParsedRow { url: string; first_name?: string; last_name?: string; full_name?: string; company_name?: string; title?: string }
+export type ColumnKey = "url" | "first_name" | "last_name" | "full_name" | "company_name" | "title";
+export interface ParsedLeads { rows: ParsedRow[]; columns: Partial<Record<ColumnKey, string>>; withHeader: boolean; skipped: number }
 
-const HEADERS: Record<string, keyof ParsedRow> = {
-  linkedin_url: "url", linkedin: "url", url: "url", "linkedin url": "url", perfil: "url", profile: "url", "person linkedin url": "url",
-  first_name: "first_name", nombre: "first_name", "first name": "first_name",
-  last_name: "last_name", apellido: "last_name", apellidos: "last_name", "last name": "last_name",
-  company_name: "company_name", company: "company_name", empresa: "company_name", organization_name: "company_name", "company name": "company_name",
-  title: "title", cargo: "title", puesto: "title", "job title": "title",
-};
-
-function splitCsvLine(line: string, sep: string): string[] {
-  const out: string[] = []; let cur = ""; let q = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
-    else if (c === '"') q = true;
-    else if (c === sep) { out.push(cur); cur = ""; }
-    else cur += c;
+/** CSV de verdad (RFC 4180): comillas, comillas dobles escapadas, comas y saltos de línea DENTRO de
+ *  un campo. El separador (, ; o tabulador) se deduce de la primera línea. */
+export function parseCsv(text: string): string[][] {
+  const raw = text || "";
+  const src = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;   // quita el BOM de Excel
+  const firstLine = src.split(/\r?\n/, 1)[0] || "";
+  const count = (ch: string) => firstLine.split(ch).length - 1;
+  const sep = [",", ";", "\t"].sort((a, b) => count(b) - count(a))[0];
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", q = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) {
+      if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === sep) { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((x) => x.trim())) rows.push(row.map((x) => x.trim()));
+      row = [];
+    } else cell += c;
   }
-  out.push(cur);
-  return out.map((s) => s.trim());
+  row.push(cell);
+  if (row.some((x) => x.trim())) rows.push(row.map((x) => x.trim()));
+  return rows;
 }
 
-/** Texto pegado o CSV → filas. Un CSV con cabecera reconoce sus columnas; si no, cada línea con un
- *  enlace de LinkedIn es un contacto. */
-export function parseLeadsText(text: string): ParsedRow[] {
-  const lines = (text || "").replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
-  if (!lines.length) return [];
-  const sep = [";", ",", "\t"].sort((a, b) => lines[0].split(b).length - lines[0].split(a).length)[0];
-  const head = splitCsvLine(lines[0], sep).map((h) => HEADERS[h.toLowerCase().replace(/^"|"$/g, "")]);
-  if (head.includes("url")) {
-    return lines.slice(1).map((l) => {
-      const cells = splitCsvLine(l, sep);
-      const row: ParsedRow = { url: "" };
-      head.forEach((k, i) => { if (k && cells[i]) row[k] = cells[i]; });
-      return row;
-    }).filter((r) => r.url);
+const norm = (h: string) => h.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// Nombres de columna conocidos (Apollo, Sales Navigator, Phantom, hechos a mano; inglés y español).
+const COLUMN_NAMES: Record<ColumnKey, string[]> = {
+  url: ["linkedinurl", "personlinkedinurl", "linkedinprofileurl", "linkedinprofile", "profileurl", "linkedin", "perfillinkedin", "urllinkedin", "linkedinlink", "perfil", "profile", "url"],
+  first_name: ["firstname", "nombre", "first", "givenname", "nombredepila"],
+  last_name: ["lastname", "apellidos", "apellido", "surname", "last", "familyname"],
+  full_name: ["name", "fullname", "nombrecompleto", "contactname", "persona", "contacto"],
+  company_name: ["companyname", "company", "organizationname", "organization", "empresa", "nombreempresa", "accountname", "companyname1", "currentcompany"],
+  title: ["title", "jobtitle", "cargo", "puesto", "position", "headline"],
+};
+// Columnas de la EMPRESA que también traen "linkedin": nunca son el perfil de la persona.
+const NOT_PERSON = /organization|company|empresa|account|compania/;
+
+/** Texto pegado o CSV → filas y qué columna se ha usado para cada dato. Con cabecera se reconocen sus
+ *  columnas; si la del perfil no se reconoce, se busca la que trae enlaces linkedin.com/in/. Sin
+ *  cabecera, cada línea con un enlace de LinkedIn es un contacto. */
+export function parseLeadsText(text: string): ParsedLeads {
+  const table = parseCsv(text);
+  if (!table.length) return { rows: [], columns: {}, withHeader: false, skipped: 0 };
+  const head = table[0];
+  const keys = head.map(norm);
+  const isPersonUrl = (v: string) => /linkedin\.com\/in\//i.test(v || "");
+  const headerLooksReal = !head.some(isPersonUrl) && keys.some((k) => Object.values(COLUMN_NAMES).some((names) => names.includes(k)));
+  if (!headerLooksReal) {
+    const rows = table.map((r) => { const v = r.find(isPersonUrl) || r[0]; const m = /(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/in\/[^\s,;"']+/i.exec(v || ""); return { url: m ? m[0] : (v || "").trim() }; });
+    return { rows, columns: {}, withHeader: false, skipped: 0 };
   }
-  return lines.map((l) => {
-    const m = /(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/in\/[^\s,;"']+/i.exec(l);
-    return { url: m ? m[0] : l.trim() };
+  const idx: Partial<Record<ColumnKey, number>> = {};
+  for (const key of Object.keys(COLUMN_NAMES) as ColumnKey[]) {
+    for (const name of COLUMN_NAMES[key]) {
+      const i = keys.findIndex((k, j) => k === name && !(key === "url" && NOT_PERSON.test(k)) && !Object.values(idx).includes(j));
+      if (i >= 0) { idx[key] = i; break; }
+    }
+  }
+  // La columna del perfil por su contenido, si su nombre no se reconoció (sin coger la de la empresa).
+  if (idx.url === undefined) {
+    const sample = table.slice(1, 30);
+    const i = head.findIndex((h, j) => !NOT_PERSON.test(norm(h)) && sample.filter((r) => isPersonUrl(r[j])).length >= Math.max(1, Math.floor(sample.length / 2)));
+    if (i >= 0) idx.url = i;
+  }
+  const columns: Partial<Record<ColumnKey, string>> = {};
+  for (const [k, i] of Object.entries(idx)) columns[k as ColumnKey] = head[i as number];
+  if (idx.url === undefined) return { rows: [], columns, withHeader: true, skipped: table.length - 1 };
+  // En un CSV la celda tiene que ser un enlace de perfil (linkedin.com/in/…): "sin enlace", un email o
+  // la web de la empresa no cuentan.
+  const body = table.slice(1);
+  const rows = body.filter((r) => isPersonUrl(r[idx.url!])).map((r) => {
+    const row: ParsedRow = { url: r[idx.url!] };
+    for (const k of ["first_name", "last_name", "full_name", "company_name", "title"] as const) if (idx[k] !== undefined && r[idx[k]!]) row[k] = r[idx[k]!];
+    return row;
   });
+  return { rows, columns, withHeader: true, skipped: body.length - rows.length };
 }

@@ -24,7 +24,7 @@ import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount,
    sesión. De momento, sólo las cuentas de LINKEDIN_EMAILS (la función aplica la misma lista). */
 
 type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service_key: boolean; unclaimed: number; accounts: LiAccount[] };
-type Usage = Record<string, { invite: number; message: number; visit: number }>;
+type Usage = Record<string, { invite: number; message: number; visit: number; inviteWeek: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
 
@@ -78,8 +78,15 @@ export default function LinkedIn() {
       .eq("ok", true).gte("created_at", midnight.toISOString()).in("kind", ["visit", "invite", "message"]).limit(5000);
     const u: Usage = {};
     for (const a of (acts || []) as { account_id: string; kind: "visit" | "invite" | "message" }[]) {
-      u[a.account_id] ||= { invite: 0, message: 0, visit: 0 };
+      u[a.account_id] ||= { invite: 0, message: 0, visit: 0, inviteWeek: 0 };
       u[a.account_id][a.kind]++;
+    }
+    // Invitaciones de los últimos 7 días (tope semanal).
+    const { data: week } = await (supabase as any).from("linkedin_activity").select("account_id")
+      .eq("ok", true).eq("kind", "invite").gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(5000);
+    for (const a of (week || []) as { account_id: string }[]) {
+      u[a.account_id] ||= { invite: 0, message: 0, visit: 0, inviteWeek: 0 };
+      u[a.account_id].inviteWeek++;
     }
     setUsage(u);
   }, []);
@@ -293,7 +300,7 @@ export default function LinkedIn() {
           <TabsContent value="cuentas" className="mt-5 space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
               {accounts.map((a) => (
-                <LinkedInAccountCard key={a.id} account={a} usage={usage[a.id] || { invite: 0, message: 0, visit: 0 }}
+                <LinkedInAccountCard key={a.id} account={a} usage={usage[a.id] || { invite: 0, message: 0, visit: 0, inviteWeek: 0 }}
                   onReconnect={() => void connect(a.id)} onRemove={() => setRemoveAcc(a)} onSaved={() => void load()} />
               ))}
               <button type="button" onClick={() => void connect()} disabled={connecting}

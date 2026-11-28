@@ -31,6 +31,8 @@ export async function saveAccount(admin: Admin, cfg: UnipileConfig, userId: stri
     if (full) row.name = full;
     if (me?.public_identifier) row.username = me.public_identifier;
     if (me?.id && !row.own_provider_id) row.own_provider_id = me.id;
+    const prem = me?.specifics?.is_premium ?? me?.is_premium;
+    if (typeof prem === "boolean") row.is_premium = prem;
   } catch { /* sin foto */ }
   const { data } = await admin.from("linkedin_accounts").upsert(row, { onConflict: "user_id,unipile_account_id" }).select("id").single();
   return (data as { id: string } | null)?.id || null;

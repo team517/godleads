@@ -13,7 +13,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import {
-  classifyUnipileError, fitInviteNote, INVITE_NOTE_MAX_FREE, inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay,
+  classifyUnipileError, fitInviteNote, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
+  nextWindowStart, renderText, startOfLocalDay, WEEKLY_INVITES_DEFAULT,
 } from "../_shared/linkedin.ts";
 import { loadPlatform, markAccepted, markReplied } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
@@ -32,7 +33,7 @@ type Any = any;
 interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message"; delay_days: number; body: string }
 interface Account {
   id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
-  daily_invites: number; daily_messages: number; daily_visits: number;
+  daily_invites: number; daily_messages: number; daily_visits: number; weekly_invites: number | null; is_premium: boolean | null;
   send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
 }
 
@@ -86,8 +87,23 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     .in("kind", ["visit", "check", "invite", "message"]).limit(2000);
   const used = { visit: 0, check: 0, invite: 0, message: 0 } as Record<string, number>;
   for (const r of (today || []) as { kind: string }[]) used[r.kind] = (used[r.kind] || 0) + 1;
+  // Anti-bloqueos: tope semanal, rampa las dos primeras semanas y notas de cuentas gratuitas.
+  const [{ count: sentWeek }, { data: firstInv }, { count: notesMonth }] = await Promise.all([
+    admin.from("linkedin_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("ok", true).eq("kind", "invite")
+      .gte("created_at", new Date(now.getTime() - 7 * DAY).toISOString()),
+    admin.from("linkedin_activity").select("created_at").eq("account_id", acc.id).eq("ok", true).eq("kind", "invite").order("created_at").limit(1),
+    admin.from("linkedin_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("ok", true).eq("kind", "invite")
+      .not("text", "is", null).gte("created_at", new Date(now.getTime() - 30 * DAY).toISOString()),
+  ]);
+  const first = (firstInv as { created_at: string }[] | null)?.[0];
+  const invitesLeft = invitesLeftToday({
+    daily: acc.daily_invites, weekly: acc.weekly_invites ?? WEEKLY_INVITES_DEFAULT, sentToday: used.invite, sentWeek: sentWeek || 0,
+    daysSinceFirstInvite: first ? Math.floor((now.getTime() - Date.parse(first.created_at)) / DAY) : null,
+  });
+  const freeAccount = acc.is_premium === false;
+  const notesLeft = freeAccount ? Math.max(0, FREE_NOTES_PER_MONTH - (notesMonth || 0)) : Infinity;
   const left = () => ({
-    invite: acc.daily_invites - used.invite,
+    invite: invitesLeft,
     message: acc.daily_messages - used.message,
     visit: acc.daily_visits - used.visit,
     profile: PROFILE_CAP - used.visit - used.check,
@@ -267,7 +283,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
           }
         }
         if (!lead.provider_id) { await updLead(lead, { status: "failed", last_error: "No se encontró el perfil" }); continue; }
-        let note = fitInviteNote(renderText(step.body, lead));
+        // Cuenta gratuita: nota de 200 como mucho y sólo ~5 al mes; después la invitación sale sin nota.
+        let note = notesLeft > 0 ? fitInviteNote(renderText(step.body, lead), freeAccount ? INVITE_NOTE_MAX_FREE : INVITE_NOTE_MAX) : "";
         const invite = (message: string) => unipile<{ id?: string }>(cfg, "POST", `${A}/users/me/relation-requests`, {
           json: { user_id: lead.provider_id, ...(message ? { message } : {}) },
         });
