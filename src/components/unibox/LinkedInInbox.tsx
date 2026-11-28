@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
 import { LEAD_STATUS, liCall, type LeadStatus } from "@/lib/linkedin";
+import { notifyLinkedInUnreadChanged } from "@/lib/linkedin-unread";
 
 /* Unibox › LinkedIn (28-11-2026): todas las conversaciones de LinkedIn de tus cuentas conectadas.
    Lo nuevo llega por el aviso de Unipile y se guarda en linkedin_chats / linkedin_messages; esta
@@ -53,22 +54,7 @@ function Avatar({ chat, size = 44 }: { chat: Pick<Chat, "attendee_name" | "atten
   );
 }
 
-/** Conversaciones con mensajes sin leer, para el contador de la pestaña. */
-export function useLinkedInUnread(enabled: boolean): number {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!enabled) return;
-    let alive = true;
-    const load = async () => {
-      const { count } = await (supabase as any).from("linkedin_chats").select("id", { count: "exact", head: true }).gt("unread_count", 0);
-      if (alive) setN(count || 0);
-    };
-    void load();
-    const t = setInterval(() => { if (!document.hidden) void load(); }, 30_000);
-    return () => { alive = false; clearInterval(t); };
-  }, [enabled]);
-  return n;
-}
+export { useLinkedInUnread } from "@/lib/linkedin-unread";
 
 export function LinkedInInbox() {
   const navigate = useNavigate();
@@ -86,6 +72,11 @@ export function LinkedInInbox() {
   const [sending, setSending] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Para avisar de mensajes NUEVOS que llegan con la bandeja abierta (no de los que ya estaban).
+  const seenRef = useRef<Map<string, string> | null>(null);
+  const openIdRef = useRef<string | null>(null);
+  openIdRef.current = openId;
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
 
   const loadChats = useCallback(async () => {
     const [{ data: accs }, { data: cs }, { data: camps }] = await Promise.all([
@@ -95,6 +86,21 @@ export function LinkedInInbox() {
     ]);
     setAccounts(accs || []);
     const list = (cs || []) as Chat[];
+    // ¿Ha llegado algo desde la última vez? Aviso con su nombre y la conversación resaltada un rato.
+    const prev = seenRef.current;
+    if (prev) {
+      const arrived = list.filter((c) => c.unread_count !== 0 && !c.last_message_is_sender && c.last_message_at
+        && c.last_message_at !== prev.get(c.id) && c.id !== openIdRef.current);
+      for (const c of arrived.slice(0, 3)) {
+        toast(`${c.attendee_name || "Nuevo mensaje"} · LinkedIn`, { description: (c.last_message_text || "").slice(0, 120), icon: <LinkedInLogo size={18} /> });
+      }
+      if (arrived.length) {
+        setFresh((f) => new Set([...f, ...arrived.map((c) => c.id)]));
+        notifyLinkedInUnreadChanged();
+        setTimeout(() => setFresh((f) => { const n = new Set(f); arrived.forEach((c) => n.delete(c.id)); return n; }), 8000);
+      }
+    }
+    seenRef.current = new Map(list.map((c) => [c.id, c.last_message_at || ""]));
     setChats(list);
     setCampaigns(new Map(((camps || []) as { id: string; name: string }[]).map((c) => [c.id, c.name])));
     const leadIds = [...new Set(list.map((c) => c.lead_id).filter(Boolean))] as string[];
@@ -135,6 +141,7 @@ export function LinkedInInbox() {
     try {
       const r = await liCall<{ messages: Msg[]; warning: string | null; chat: Chat }>("inbox_messages", { chat_ref: id, force });
       setMsgs(r.messages);
+      notifyLinkedInUnreadChanged();
       if (r.chat) setChats((cs) => (cs || []).map((c) => (c.id === id ? r.chat : c)));
       if (r.warning) toast.warning(r.warning);
     } catch (e) {
@@ -182,13 +189,13 @@ export function LinkedInInbox() {
 
   const counts = useMemo(() => ({
     all: chats?.length || 0,
-    unread: (chats || []).filter((c) => c.unread_count > 0).length,
+    unread: (chats || []).filter((c) => c.unread_count !== 0).length,
     campaigns: (chats || []).filter((c) => c.campaign_id).length,
   }), [chats]);
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (chats || []).filter((c) =>
-      (filter === "all" || (filter === "unread" ? c.unread_count > 0 : !!c.campaign_id)) &&
+      (filter === "all" || (filter === "unread" ? c.unread_count !== 0 : !!c.campaign_id)) &&
       (!term || `${c.attendee_name || ""} ${c.attendee_headline || ""} ${c.last_message_text || ""}`.toLowerCase().includes(term)));
   }, [chats, filter, q]);
   const open = (chats || []).find((c) => c.id === openId) || null;
@@ -231,7 +238,10 @@ export function LinkedInInbox() {
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)}
                 className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${filter === f.key ? "border-transparent bg-[#0274B3] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
-                {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.label}<span className="opacity-70">{f.n}</span>
+                {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.label}
+                {f.key === "unread" && f.n > 0 && filter !== "unread"
+                  ? <span className="rounded-full bg-[#0274B3] px-1.5 text-[10.5px] font-bold text-white">{f.n}</span>
+                  : <span className="opacity-70">{f.n}</span>}
               </button>
             ))}
           </div>
@@ -247,22 +257,31 @@ export function LinkedInInbox() {
             <ul>
               {shown.map((c) => {
                 const active = c.id === openId;
-                const unread = c.unread_count > 0;
+                const unread = c.unread_count !== 0;
+                const unreadN = c.unread_count > 0 ? c.unread_count : 1;
                 return (
                   <li key={c.id}>
                     <button type="button" onClick={() => void openChat(c.id)}
-                      className={`flex w-full items-start gap-3 border-b border-border/40 px-3 py-3 text-left transition-colors ${active ? "bg-[#0274B3]/[0.07] dark:bg-[#0274B3]/15" : "hover:bg-muted/50"}`}>
+                      className={`relative flex w-full items-start gap-3 border-b border-border/40 px-3 py-3 text-left transition-colors ${
+                        active ? "bg-[#0274B3]/[0.08] dark:bg-[#0274B3]/15"
+                        : unread ? "bg-[#0274B3]/[0.045] hover:bg-[#0274B3]/[0.08] dark:bg-[#0274B3]/10 dark:hover:bg-[#0274B3]/15"
+                        : "hover:bg-muted/50"} ${fresh.has(c.id) ? "ring-2 ring-inset ring-[#0274B3]/40" : ""}`}>
+                      {unread && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#0274B3]" />}
                       <Avatar chat={c} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className={`truncate text-sm ${unread ? "font-bold text-foreground" : "font-semibold text-foreground/90"}`}>{c.attendee_name || "Contacto de LinkedIn"}</span>
-                          <span className={`ml-auto flex-shrink-0 text-[11px] ${unread ? "font-semibold text-[#0274B3] dark:text-sky-300" : "text-muted-foreground"}`}>{shortTime(c.last_message_at)}</span>
+                          <span className={`ml-auto flex-shrink-0 text-[11px] ${unread ? "font-bold text-[#0274B3] dark:text-sky-300" : "text-muted-foreground"}`}>{shortTime(c.last_message_at)}</span>
                         </span>
                         <span className="mt-0.5 flex items-center gap-2">
-                          <span className={`line-clamp-1 flex-1 text-[13px] ${unread ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+                          <span className={`line-clamp-1 flex-1 text-[13px] ${unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
                             {c.last_message_is_sender ? <span className="text-muted-foreground">Tú: </span> : null}{c.last_message_text || "…"}
                           </span>
-                          {unread && <span className="flex h-5 min-w-[20px] flex-shrink-0 items-center justify-center rounded-full bg-[#0274B3] px-1.5 text-[10.5px] font-bold text-white">{c.unread_count}</span>}
+                          {unread && (
+                            <span className="flex h-[22px] min-w-[22px] flex-shrink-0 items-center justify-center rounded-full bg-[#0274B3] px-1.5 text-[11.5px] font-bold text-white shadow-sm shadow-[#0274B3]/30 ring-2 ring-card" aria-label={`${unreadN} sin leer`}>
+                              {unreadN > 99 ? "99+" : unreadN}
+                            </span>
+                          )}
                         </span>
                         {c.campaign_id && (
                           <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">

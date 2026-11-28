@@ -15,6 +15,7 @@ import { readCachedUniboxUnread, subscribeUniboxUnread } from "@/lib/uniboxBadge
 import { canUseFunnyTeam, isAgencyAccount } from "@/lib/access";
 import { canUseZapmail } from "@/lib/zapmail";
 import { canUseLinkedIn } from "@/lib/linkedin";
+import { useLinkedInUnread } from "@/lib/linkedin-unread";
 import { puedeVerIaMod } from "@/lib/ia-mod-view";
 import { clearKeepSession } from "@/components/KeepSessionBanner";
 import { prefetchRoute, prefetchAllRoutesOnIdle } from "@/lib/route-prefetch";
@@ -84,7 +85,10 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
   const navigate = useNavigate();
   // Real relevant-unread count, published by the Unibox (matches what it shows).
   // Counting raw unread rows here showed a fake "99+" of warm-up noise.
-  const [unreadCount, setUnreadCount] = useState(readCachedUniboxUnread());
+  const [emailUnread, setUnreadCount] = useState(readCachedUniboxUnread());
+  // El número de la Unibox incluye las conversaciones de LinkedIn sin leer (apartado LinkedIn).
+  const linkedInUnread = useLinkedInUnread(canUseLinkedIn(user?.email));
+  const unreadCount = emailUnread + linkedInUnread;
   // How many personalization jobs are generating right now → shows an "en curso" badge on the
   // Personalización item from ANY screen, so you always know a batch is still running.
   const [personalizing, setPersonalizing] = useState(0);
