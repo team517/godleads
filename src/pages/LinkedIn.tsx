@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
 import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
+import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
 import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/LinkedInAccountCard";
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
 import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
@@ -188,7 +189,7 @@ export default function LinkedIn() {
     if (status.is_admin) return <LinkedInSetup onDone={() => void load()} />;
     return (
       <div className="mx-auto max-w-lg p-10 text-center">
-        <Network className="mx-auto h-10 w-10 text-primary/60" />
+        <span className="mx-auto flex w-fit overflow-hidden rounded-2xl"><LinkedInLogo size={52} /></span>
         <h1 className="mt-4 text-2xl font-light tracking-tight">LinkedIn llega muy pronto</h1>
         <p className="mt-2 text-sm text-muted-foreground">Estamos activando las campañas de LinkedIn. En cuanto estén listas podrás conectar tu cuenta desde aquí con un clic.</p>
       </div>
@@ -214,7 +215,7 @@ export default function LinkedIn() {
       {accounts.length === 0 ? (
         <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-8 text-center md:p-12">
           <div className="absolute -left-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl" aria-hidden />
-          <span className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md"><Network className="h-6 w-6" /></span>
+          <span className="relative mx-auto flex w-fit overflow-hidden rounded-2xl shadow-lg shadow-[#0274B3]/25"><LinkedInLogo size={60} /></span>
           <h2 className="relative mt-5 text-2xl font-light tracking-tight">Conecta tu cuenta de LinkedIn</h2>
           <p className="relative mx-auto mt-2 max-w-md text-sm text-muted-foreground">Te llevamos a una página segura para iniciar sesión en LinkedIn. Tu contraseña no pasa por Funnyleads. Al terminar vuelves aquí y ya puedes crear campañas.</p>
           <Button size="lg" className="relative mt-6 gap-2" onClick={() => void connect()} disabled={connecting || syncing}>
