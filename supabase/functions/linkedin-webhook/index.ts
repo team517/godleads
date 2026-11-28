@@ -1,10 +1,11 @@
 // LinkedIn (28-11-2026): avisos de Unipile V2 (https://developer.unipile.com/v2.0, webhooks).
 //
-// Cada usuario tiene su endpoint (…/linkedin-webhook?u=<user_id>) y Unipile firma cada aviso con el
-// secreto de ese endpoint: cabecera `unipile-signature: t=…,v0=HMAC-SHA256(secreto, "t.cuerpo")`.
-// Sin firma válida no se hace nada.
+// Un solo endpoint para toda la plataforma. Unipile firma cada aviso con su secreto:
+// cabecera `unipile-signature: t=…,v0=HMAC-SHA256(secreto, "t.cuerpo")`. Sin firma válida no se hace
+// nada. Cada aviso va al dueño de la cuenta; en account.add, el vale (state) dice quién la conectó.
 //
-//   account.add / account.reconnect          → guarda la cuenta conectada
+//   account.add                              → liga la cuenta a quien pulsó "Conectar" (vale/state)
+//   account.reconnect                        → la vuelve a dejar conectada
 //   account.status.* / account.remove        → refleja su estado en la pantalla
 //   relation.new                             → alguien aceptó la invitación: sigue su secuencia
 //   message.new (no enviado por nosotros)    → alguien contestó: su secuencia se para
@@ -12,8 +13,8 @@
 // Contesta 200 rápido (Unipile reintenta a los 2 y a los 12 s).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { ACCOUNT_STATUS, markAccepted, markReplied, saveAccount, upsertAccount } from "../_shared/linkedin-db.ts";
-import { verifyUnipileSignature } from "../_shared/unipile.ts";
+import { ACCOUNT_STATUS, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount } from "../_shared/linkedin-db.ts";
+import { unipile, verifyUnipileSignature } from "../_shared/unipile.ts";
 
 const ok = () => new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
 const deny = () => new Response("Unauthorized", { status: 401 });
@@ -22,16 +23,12 @@ const safeId = (v: unknown) => { const s = String(v || "").trim(); return /^[\p{
 
 serve(async (req) => {
   if (req.method !== "POST") return ok();
-  const userId = new URL(req.url).searchParams.get("u") || "";
-  if (!/^[0-9a-f-]{36}$/.test(userId)) return deny();
   const raw = await req.text();
-
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: settings } = await admin.from("linkedin_settings").select("api_key, webhook_secret").eq("user_id", userId).maybeSingle();
-  if (!settings) return deny();
-  const s = settings as { api_key: string; webhook_secret: string };
-  if (!(await verifyUnipileSignature(s.webhook_secret, req.headers.get("unipile-signature"), raw))) return deny();
-  const cfg = { apiKey: s.api_key };
+  const platform = await loadPlatform(admin);
+  if (!platform?.webhook_secret) return deny();
+  if (!(await verifyUnipileSignature(platform.webhook_secret, req.headers.get("unipile-signature"), raw))) return deny();
+  const cfg = { apiKey: platform.api_key };
 
   let ev: Record<string, any> = {};
   try { ev = JSON.parse(raw); } catch { return ok(); }
@@ -40,17 +37,28 @@ serve(async (req) => {
   const accId = String(ev?.account_id || p?.account?.id || "");
 
   try {
-    if (type === "account.add" || type === "account.reconnect") {
-      if (p?.account?.provider) await saveAccount(admin, cfg, userId, p.account);
-      else if (accId) await upsertAccount(admin, cfg, userId, accId);
+    // Cuenta conectada desde "Conectar LinkedIn": el vale (state) dice de quién es.
+    if (type === "account.add") {
+      const reqRow = await findLinkRequest(admin, String(p?.state || ""));
+      if (reqRow) {
+        const a = p?.account?.provider ? p.account : await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(accId)}`);
+        await claimAccount(admin, cfg, reqRow.user_id, a);
+      }
       return ok();
     }
+
     const { data: account } = accId
-      ? await admin.from("linkedin_accounts").select("id, own_provider_id").eq("user_id", userId).eq("unipile_account_id", accId).maybeSingle()
+      ? await admin.from("linkedin_accounts").select("id, user_id, own_provider_id").eq("unipile_account_id", accId).neq("status", "deleted").maybeSingle()
       : { data: null };
     if (!account) return ok();
-    const acc = account as { id: string; own_provider_id: string | null };
+    const acc = account as { id: string; user_id: string; own_provider_id: string | null };
+    const userId = acc.user_id;
 
+    if (type === "account.reconnect") {
+      const a = p?.account?.provider ? p.account : await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(accId)}`);
+      await saveAccount(admin, cfg, userId, a);
+      return ok();
+    }
     if (type === "account.remove") {
       await admin.from("linkedin_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", acc.id);
       await admin.from("linkedin_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("account_id", acc.id).eq("status", "active");

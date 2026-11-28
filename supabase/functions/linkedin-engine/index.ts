@@ -15,7 +15,7 @@ import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import {
   classifyUnipileError, fitInviteNote, INVITE_NOTE_MAX_FREE, inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay,
 } from "../_shared/linkedin.ts";
-import { markAccepted, markReplied } from "../_shared/linkedin-db.ts";
+import { loadPlatform, markAccepted, markReplied } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -50,14 +50,10 @@ serve(async (req) => {
     .or(`paused_until.is.null,paused_until.lte.${nowIso}`)
     .order("next_action_at").limit(40);
 
-  const settingsCache = new Map<string, UnipileConfig | null>();
-  const cfgFor = async (userId: string) => {
-    if (!settingsCache.has(userId)) {
-      const { data } = await admin.from("linkedin_settings").select("api_key").eq("user_id", userId).maybeSingle();
-      settingsCache.set(userId, data ? { apiKey: (data as Any).api_key } : null);
-    }
-    return settingsCache.get(userId)!;
-  };
+  // Una sola clave para toda la plataforma (la pone el administrador en /linkedin).
+  const platform = await loadPlatform(admin);
+  const platformCfg: UnipileConfig | null = platform ? { apiKey: platform.api_key } : null;
+  const cfgFor = async (_userId: string) => platformCfg;
 
   const summary: Record<string, string> = {};
   for (const acc of (accs || []) as Account[]) {

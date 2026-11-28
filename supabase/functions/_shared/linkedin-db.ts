@@ -42,6 +42,31 @@ export async function upsertAccount(admin: Admin, cfg: UnipileConfig, userId: st
   return saveAccount(admin, cfg, userId, a);
 }
 
+/** La clave de Unipile de la plataforma (una sola fila; sólo la ve el servidor). */
+export async function loadPlatform(admin: Admin): Promise<{ api_key: string; webhook_id: string | null; webhook_secret: string | null; validated_at: string | null } | null> {
+  const { data } = await admin.from("linkedin_platform").select("api_key, webhook_id, webhook_secret, validated_at").eq("id", true).maybeSingle();
+  return data || null;
+}
+
+/** Vale de "Conectar LinkedIn" (state) de las últimas 2 h → quién lo pidió. */
+export async function findLinkRequest(admin: Admin, state: string): Promise<{ user_id: string; reconnect_account_id: string | null } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(state || "")) return null;
+  const { data } = await admin.from("linkedin_link_requests").select("user_id, reconnect_account_id")
+    .eq("state", state).gte("created_at", new Date(Date.now() - 2 * 3_600_000).toISOString()).maybeSingle();
+  if (data) await admin.from("linkedin_link_requests").update({ used_at: new Date().toISOString() }).eq("state", state).is("used_at", null);
+  return data || null;
+}
+
+/** Liga una cuenta de Unipile a un usuario, salvo que ya sea de otro (nadie se queda la de otro). */
+// deno-lint-ignore no-explicit-any
+export async function claimAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: any): Promise<{ id: string | null; error?: string }> {
+  if (String(a?.provider || "").toLowerCase() !== "linkedin") return { id: null, error: "Esa cuenta no es de LinkedIn." };
+  const { data: other } = await admin.from("linkedin_accounts").select("id")
+    .eq("unipile_account_id", a.id).neq("user_id", userId).neq("status", "deleted").limit(1);
+  if (other?.length) return { id: null, error: "Esa cuenta de LinkedIn ya está conectada en otro usuario." };
+  return { id: await saveAccount(admin, cfg, userId, a) };
+}
+
 interface LeadRow { id: string; user_id: string; campaign_id: string; current_step: number; status: string }
 
 /** Invitación aceptada: pasa a "conectado" y el siguiente paso cuenta su espera desde ahora. */

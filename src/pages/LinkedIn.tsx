@@ -16,10 +16,11 @@ import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/Linked
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
 import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
 
-/* LinkedIn (28-11-2026): campañas de LinkedIn sobre Unipile. Sólo hello@ (la función aplica la misma lista).
-   1) clave de Unipile → 2) conectar la cuenta de LinkedIn → 3) campañas. */
+/* LinkedIn (28-11-2026): pestaña de campañas de LinkedIn. Unipile va por debajo con una clave de la
+   plataforma (la pone el administrador una vez); cada usuario sólo pulsa "Conectar LinkedIn" e inicia
+   sesión. De momento, sólo las cuentas de LINKEDIN_EMAILS (la función aplica la misma lista). */
 
-type Status = { configured: boolean; webhooks: number; accounts: LiAccount[] };
+type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: LiAccount[] };
 type Usage = Record<string, { invite: number; message: number; visit: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
@@ -82,9 +83,9 @@ export default function LinkedIn() {
   const load = useCallback(async () => {
     try {
       setLoadError("");
-      const s = await liCall<Status>("status");
+      const s = await liCall<Status>("status", { with_unclaimed: true });
       setStatus(s);
-      if (s.configured) await loadData();
+      if (s.ready) await loadData();
     } catch (e) {
       setLoadError((e as Error).message);
     }
@@ -92,22 +93,23 @@ export default function LinkedIn() {
 
   useEffect(() => { void load(); }, [load]);
 
-  // Vuelta desde la página de Unipile tras conectar la cuenta.
+  // Vuelta del inicio de sesión en LinkedIn: /linkedin?unipile=1&account_id=…&state=… (o error_*).
+  // El vale (state) es de un solo uso y de quien pulsó "Conectar": así la cuenta queda a su nombre.
   useEffect(() => {
-    // Unipile vuelve a /linkedin?unipile=1 con account_id (bien) o error_type/error_title (mal).
     if (params.get("unipile") === null) return;
     const failed = params.get("error_title") || params.get("error_type");
+    const accountId = params.get("account_id");
+    const state = params.get("state");
     const next = new URLSearchParams(params);
     ["unipile", "account_id", "provider", "state", "error_type", "error_title", "error_detail"].forEach((k) => next.delete(k));
     setParams(next, { replace: true });
-    if (!failed) {
-      setSyncing(true);
-      liCall<{ accounts: LiAccount[] }>("sync_accounts")
-        .then((r) => { setStatus((s) => (s ? { ...s, accounts: r.accounts } : s)); toast.success("Cuenta de LinkedIn conectada"); })
-        .catch((e) => toast.error((e as Error).message))
-        .finally(() => setSyncing(false));
-    } else toast.error(`No se ha conectado la cuenta de LinkedIn: ${failed}`);
-  }, [params, setParams]);
+    if (failed || !accountId || !state) { toast.error(`No se ha conectado la cuenta de LinkedIn${failed ? `: ${failed}` : ""}. Vuelve a intentarlo.`); return; }
+    setSyncing(true);
+    liCall<{ accounts: LiAccount[] }>("claim_account", { account_id: accountId, state })
+      .then((r) => { setStatus((s) => (s ? { ...s, accounts: r.accounts } : s)); toast.success("Cuenta de LinkedIn conectada"); void loadData(); })
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setSyncing(false));
+  }, [params, setParams, loadData]);
 
   const accounts = status?.accounts || [];
   const okAccounts = accounts.filter((a) => a.status === "ok");
@@ -121,6 +123,14 @@ export default function LinkedIn() {
       toast.error((e as Error).message);
       setConnecting(false);
     }
+  };
+  const importAccounts = async () => {
+    setSyncing(true);
+    try {
+      const r = await liCall<{ imported: number; skipped: string[]; accounts: LiAccount[] }>("import_accounts");
+      setStatus((s) => (s ? { ...s, accounts: r.accounts, unclaimed: 0 } : s));
+      toast.success(r.imported ? `${r.imported} cuenta${r.imported === 1 ? "" : "s"} importada${r.imported === 1 ? "" : "s"}` : "No había cuentas nuevas", { description: r.skipped.length ? `Ya eran de otro usuario: ${r.skipped.join(", ")}` : undefined });
+    } catch (e) { toast.error((e as Error).message); } finally { setSyncing(false); }
   };
   const sync = async () => {
     setSyncing(true);
@@ -172,7 +182,16 @@ export default function LinkedIn() {
       : <div className="flex justify-center p-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   }
 
-  if (!status.configured) return <LinkedInSetup onDone={() => void load()} />;
+  if (!status.ready) {
+    if (status.is_admin) return <LinkedInSetup onDone={() => void load()} />;
+    return (
+      <div className="mx-auto max-w-lg p-10 text-center">
+        <Network className="mx-auto h-10 w-10 text-primary/60" />
+        <h1 className="mt-4 text-2xl font-light tracking-tight">LinkedIn llega muy pronto</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Estamos activando las campañas de LinkedIn. En cuanto estén listas podrás conectar tu cuenta desde aquí con un clic.</p>
+      </div>
+    );
+  }
 
   const selected = selectedId ? campaigns.find((c) => c.id === selectedId) : null;
   if (selected) {
@@ -198,12 +217,17 @@ export default function LinkedIn() {
           <div className="absolute -left-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl" aria-hidden />
           <span className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md"><Network className="h-6 w-6" /></span>
           <h2 className="relative mt-5 text-2xl font-light tracking-tight">Conecta tu cuenta de LinkedIn</h2>
-          <p className="relative mx-auto mt-2 max-w-md text-sm text-muted-foreground">Te llevamos a la página segura de Unipile para iniciar sesión en LinkedIn. Al terminar vuelves aquí y ya puedes crear campañas.</p>
+          <p className="relative mx-auto mt-2 max-w-md text-sm text-muted-foreground">Te llevamos a una página segura para iniciar sesión en LinkedIn. Tu contraseña no pasa por Funnyleads. Al terminar vuelves aquí y ya puedes crear campañas.</p>
           <Button size="lg" className="relative mt-6 gap-2" onClick={() => void connect()} disabled={connecting || syncing}>
             {connecting || syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
             {syncing ? "Comprobando la cuenta…" : "Conectar LinkedIn"}
           </Button>
-          <p className="relative mt-4 text-xs text-muted-foreground">¿Ya la conectaste en Unipile? <button type="button" className="font-medium text-primary hover:underline" onClick={() => void sync()}>Buscar cuentas</button></p>
+          {status.is_admin && status.unclaimed > 0 && (
+            <p className="relative mt-4 text-xs text-muted-foreground">
+              Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} de LinkedIn ya conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.{" "}
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => void importAccounts()} disabled={syncing}>Importarla{status.unclaimed === 1 ? "" : "s"} a tu cuenta</button>
+            </p>
+          )}
         </div>
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
@@ -274,15 +298,20 @@ export default function LinkedIn() {
                 {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Conectar otra cuenta
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-              <KeyRound className="h-4 w-4" />
-              <span>Unipile conectado · <b className="text-foreground">API V2</b>{status.webhooks ? ` · avisos activos (${status.webhooks})` : " · sin avisos: las respuestas se detectan antes de cada mensaje"}</span>
-              <span className="ml-auto flex gap-1">
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => void sync()} disabled={syncing}>{syncing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Actualizar cuentas</Button>
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setKeyOpen(true)}>Cambiar clave</Button>
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-destructive hover:text-destructive" onClick={() => setRemoveKeyOpen(true)}><Unplug className="h-3 w-3" /> Quitar</Button>
-              </span>
+            <div className="flex justify-end">
+              <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => void sync()} disabled={syncing}>{syncing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Actualizar estado</Button>
             </div>
+            {status.is_admin && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+                <KeyRound className="h-4 w-4" />
+                <span><b className="text-foreground">Administración</b> · conexión de la plataforma activa (Unipile API V2){status.webhooks ? " · avisos al instante activos" : " · sin avisos: las respuestas se detectan antes de cada mensaje"}</span>
+                <span className="ml-auto flex flex-wrap gap-1">
+                  {status.unclaimed > 0 && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void importAccounts()} disabled={syncing}>Importar {status.unclaimed} de Unipile</Button>}
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setKeyOpen(true)}>Cambiar clave</Button>
+                  <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-destructive hover:text-destructive" onClick={() => setRemoveKeyOpen(true)}><Unplug className="h-3 w-3" /> Quitar</Button>
+                </span>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       )}
@@ -320,7 +349,7 @@ export default function LinkedIn() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>¿Desconectar {removeAcc?.name || "esta cuenta"}?</AlertDialogTitle>
-            <AlertDialogDescription>Se desconecta de Unipile y sus campañas activas se pausan. Lo enviado y los contactos se quedan. Podrás volver a conectarla.</AlertDialogDescription>
+            <AlertDialogDescription>Se desconecta de Funnyleads y sus campañas activas se pausan. Lo enviado y los contactos se quedan. Podrás volver a conectarla.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -335,8 +364,8 @@ export default function LinkedIn() {
       <AlertDialog open={removeKeyOpen} onOpenChange={setRemoveKeyOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Quitar la clave de Unipile?</AlertDialogTitle>
-            <AlertDialogDescription>Las campañas activas se pausan y no se hará nada en LinkedIn hasta que vuelvas a poner una clave. Las campañas y los contactos se quedan.</AlertDialogDescription>
+            <AlertDialogTitle>¿Quitar la conexión de la plataforma con Unipile?</AlertDialogTitle>
+            <AlertDialogDescription>Afecta a TODOS los usuarios: se pausan todas las campañas de LinkedIn activas y no se hará nada en LinkedIn hasta que vuelvas a poner una clave. Las campañas, contactos y cuentas se quedan.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>

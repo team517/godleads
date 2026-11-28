@@ -21,10 +21,10 @@ export function LinkedInSetup({ onDone }: { onDone: () => void }) {
     setError("");
     setSaving(true);
     try {
-      const r = await liCall<{ webhooks: number; webhook_errors?: string[]; accounts: number }>("save_key", { api_key: key });
+      const r = await liCall<{ webhooks: number; webhook_errors?: string[]; unclaimed: number }>("save_key", { api_key: key });
       setKey("");
       if (r.webhook_errors?.length) toast.warning("Clave guardada. Los avisos de Unipile no se han podido activar: las respuestas se detectarán igual, algo más tarde.");
-      else toast.success(r.accounts ? `Unipile conectado · ${r.accounts} cuenta${r.accounts === 1 ? "" : "s"} de LinkedIn encontrada${r.accounts === 1 ? "" : "s"}` : "Unipile conectado");
+      else toast.success("LinkedIn activado en Funnyleads", { description: r.unclaimed ? `Hay ${r.unclaimed} cuenta(s) de LinkedIn ya conectada(s) en Unipile: impórtalas desde la pantalla siguiente.` : "Ahora conecta tu cuenta de LinkedIn." });
       onDone();
     } catch (err) {
       setError((err as Error).message);
@@ -40,15 +40,15 @@ export function LinkedInSetup({ onDone }: { onDone: () => void }) {
         <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
           <Network className="h-5 w-5" />
         </span>
-        <h1 className="mt-5 text-3xl font-light tracking-tight">Campañas de LinkedIn</h1>
+        <h1 className="mt-5 text-3xl font-light tracking-tight">Activa LinkedIn en Funnyleads</h1>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-          Secuencias que visitan perfiles, envían invitaciones con nota y escriben a quien acepta. Despacio, en horario laboral y parando en cuanto alguien contesta.
+          Funnyleads habla con LinkedIn a través de Unipile. Pon la clave una sola vez, como administrador: después cada usuario conecta su LinkedIn con un clic y crea sus secuencias.
         </p>
         <ul className="mt-6 space-y-3 text-sm">
           {[
-            { icon: KeyRound, t: "Conecta tu clave de Unipile", d: "Es el servicio que habla con LinkedIn por ti." },
-            { icon: Network, t: "Conecta tu cuenta de LinkedIn", d: "Inicias sesión en la página de Unipile. Aquí nunca se ve tu contraseña." },
-            { icon: Workflow, t: "Crea campañas", d: "Elige contactos, escribe la secuencia y lánzala." },
+            { icon: KeyRound, t: "Clave de la plataforma (solo tú, una vez)", d: "La usan por debajo todas las cuentas. Nadie más la ve." },
+            { icon: Network, t: "Cada usuario conecta su LinkedIn", d: "Pulsa Conectar e inicia sesión en una página segura. Su contraseña no pasa por Funnyleads." },
+            { icon: Workflow, t: "Crean sus campañas", d: "Contactos, secuencia y lanzar." },
           ].map(({ icon: Icon, t, d }, i) => (
             <li key={t} className="flex gap-3">
               <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border bg-background text-xs font-semibold text-primary">{i + 1}</span>
