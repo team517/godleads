@@ -9,6 +9,7 @@
 //   claim_account {account_id, state} → al volver: liga la cuenta a quien pidió el enlace
 //   sync_accounts                → estado al día de TUS cuentas
 //   remove_account {id}          → desconecta TU cuenta
+//   inbox_sync / inbox_messages / inbox_send → la Unibox de LinkedIn
 //   lead_lists / add_leads       → contactos para las campañas
 //
 // La clave nunca vuelve al navegador.
@@ -17,7 +18,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 import { publicIdFromUrl, profileUrl } from "../_shared/linkedin.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
-import { claimAccount, findLinkRequest, loadPlatform, saveAccount } from "../_shared/linkedin-db.ts";
+import { attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -190,6 +191,81 @@ serve(async (req) => {
       await admin.from("linkedin_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("account_id", (acc as any).id).eq("status", "active");
       await admin.from("linkedin_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", (acc as any).id);
       return json({ ok: true });
+    }
+
+    // ── Unibox de LinkedIn ────────────────────────────────────────────────────────────────────
+    if (action === "inbox_sync") {
+      // Trae la lista de conversaciones de cada cuenta tuya. Como mucho cada 10 min por cuenta
+      // (Unipile deja ~100 lecturas al día por ruta y cuenta en LinkedIn); `force` = botón a mano (2 min).
+      const minGap = body?.force ? 2 * 60_000 : 10 * 60_000;
+      const accs = ((await myAccounts()) as { id: string; unipile_account_id: string; status: string; inbox_synced_at: string | null }[]).filter((a) => a.status === "ok");
+      let synced = 0, chats = 0;
+      const errors: string[] = [];
+      for (const a of accs) {
+        if (a.inbox_synced_at && Date.now() - Date.parse(a.inbox_synced_at) < minGap) continue;
+        try {
+          const r = await unipile<{ data?: any[] }>(cfg, "GET", `/${encodeURIComponent(a.unipile_account_id)}/chats`, { query: { limit: "50" } });
+          for (const c of r?.data || []) { if (await storeChat(admin, user.id, a.id, c)) chats++; }
+          await admin.from("linkedin_accounts").update({ inbox_synced_at: new Date().toISOString() }).eq("id", a.id);
+          synced++;
+        } catch (e) { errors.push(unipileErrorText(e)); }
+      }
+      return json({ synced, chats, errors });
+    }
+
+    if (action === "inbox_messages") {
+      const { data: chat } = await admin.from("linkedin_chats").select("*").eq("id", String(body?.chat_ref || "")).eq("user_id", user.id).maybeSingle();
+      if (!chat) return json({ error: "Conversación no encontrada." }, 404);
+      const c = chat as any;
+      const { data: acc } = await admin.from("linkedin_accounts").select("unipile_account_id").eq("id", c.account_id).maybeSingle();
+      const A = `/${encodeURIComponent((acc as any)?.unipile_account_id || "")}`;
+      let warning: string | null = null;
+      // Se le pide a Unipile sólo si no hay nada guardado o hace más de 15 min (lo nuevo llega por aviso).
+      const stale = !c.messages_synced_at || Date.now() - Date.parse(c.messages_synced_at) > 15 * 60_000;
+      if (acc && (stale || body?.force)) {
+        try {
+          const r = await unipile<{ data?: any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(c.chat_id)}/messages`, { query: { limit: "50" } });
+          for (const m of r?.data || []) {
+            if (m?.is_event) continue;
+            const own = !!m.is_sender;
+            await storeMessage(admin, user.id, c.account_id, c.chat_id, m, own ? {} : attendeeFromSender(m.sender));
+          }
+          await admin.from("linkedin_chats").update({ messages_synced_at: new Date().toISOString() }).eq("id", c.id);
+        } catch (e) { warning = `No se han podido traer los mensajes más recientes: ${unipileErrorText(e)}`; }
+        // Sin nombre aún (conversación empezada por nosotros): su perfil.
+        if (!c.attendee_name && c.attendee_provider_id) {
+          try {
+            const p = await unipile<any>(cfg, "GET", `${A}/users/${encodeURIComponent(c.attendee_provider_id)}`, { query: { variant: "linkedin_classic" } });
+            await admin.rpc("linkedin_store_message", { p_user: user.id, p_account: c.account_id, p_chat_id: c.chat_id, p_attendee: { provider_id: p?.id, name: p?.display_name || [p?.first_name, p?.last_name].filter(Boolean).join(" "), public_identifier: p?.public_identifier, picture_url: p?.public_picture_url, headline: p?.description } });
+          } catch { /* se queda sin nombre */ }
+        }
+      }
+      await admin.from("linkedin_chats").update({ unread_count: 0 }).eq("id", c.id);
+      const [{ data: fresh }, { data: msgs }] = await Promise.all([
+        admin.from("linkedin_chats").select("*").eq("id", c.id).maybeSingle(),
+        admin.from("linkedin_messages").select("id, message_id, is_sender, text, attachments, sent_at").eq("chat_ref", c.id).order("sent_at").limit(500),
+      ]);
+      return json({ chat: fresh, messages: msgs || [], warning });
+    }
+
+    if (action === "inbox_send") {
+      const text = String(body?.text || "").replace(/\r\n/g, "\n").trim();
+      if (!text) return json({ error: "Escribe un mensaje." }, 400);
+      if (text.length > 8000) return json({ error: "El mensaje es demasiado largo." }, 400);
+      const { data: chat } = await admin.from("linkedin_chats").select("id, account_id, chat_id").eq("id", String(body?.chat_ref || "")).eq("user_id", user.id).maybeSingle();
+      if (!chat) return json({ error: "Conversación no encontrada." }, 404);
+      const c = chat as { id: string; account_id: string; chat_id: string };
+      const { data: acc } = await admin.from("linkedin_accounts").select("unipile_account_id, status").eq("id", c.account_id).maybeSingle();
+      if (!acc || (acc as any).status !== "ok") return json({ error: "La cuenta de LinkedIn de esta conversación no está conectada." }, 400);
+      try {
+        const r = await unipile<{ message_id?: string }>(cfg, "POST", `/${encodeURIComponent((acc as any).unipile_account_id)}/chats/${encodeURIComponent(c.chat_id)}/messages/send`, { json: { text } });
+        const mid = r?.message_id || `local-${crypto.randomUUID()}`;
+        await storeMessage(admin, user.id, c.account_id, c.chat_id, { id: mid, is_sender: true, text, timestamp: new Date().toISOString() });
+        await admin.from("linkedin_chats").update({ unread_count: 0 }).eq("id", c.id);
+        return json({ ok: true });
+      } catch (e) {
+        return json({ error: `LinkedIn no ha aceptado el mensaje: ${unipileErrorText(e)}` }, 502);
+      }
     }
 
     if (action === "lead_lists") {

@@ -36,6 +36,9 @@ import { ReplyDraftPanel } from "@/components/reply-agent/ReplyDraftPanel";
 import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
 import { ScheduledReplyCard, type ScheduledReply } from "@/components/unibox/ScheduledReplyCard";
 import { scheduleError, whenLabel } from "@/lib/schedule-send";
+import { LinkedInInbox, useLinkedInUnread } from "@/components/unibox/LinkedInInbox";
+import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
+import { canUseLinkedIn } from "@/lib/linkedin";
 import {
   ATTACHMENT_CUT_RE,
   HTML_QUOTE_START_RE,
@@ -691,7 +694,11 @@ export default function Unibox() {
   };
   // Pestaña inicial (06-10-2026, petición del dueño): Campaigns por defecto —las respuestas de campaña
   // son lo que se mira— y se recuerda la última que se usó en este navegador.
-  const [viewTab, setViewTab] = useState<"global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent">(() => readSavedUniboxTab());
+  const [viewTab, setViewTab] = useState<"global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin">(() => readSavedUniboxTab());
+  // Apartado LinkedIn (28-11-2026): sólo para quien tiene la pestaña LinkedIn.
+  const showLinkedIn = canUseLinkedIn(user?.email);
+  const linkedInUnread = useLinkedInUnread(showLinkedIn);
+  useEffect(() => { if (viewTab === "linkedin" && user && !showLinkedIn) setViewTab("campaigns"); }, [viewTab, user, showLinkedIn]);
   const [sentItems, setSentItems] = useState<any[]>([]); // manual replies/forwards you sent
   const [importantItems, setImportantItems] = useState<any[]>([]); // messages you starred (label "Importante")
   // Pestaña Campaigns: sus correos se piden a la BD (los enlazados a una campaña, o a la elegida),
@@ -2815,7 +2822,7 @@ export default function Unibox() {
       {/* Tabs: Global / Campaigns */}
       <div className="flex flex-col gap-2 rounded-md border border-border/60 bg-card px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
         <Tabs value={viewTab} onValueChange={(v) => {
-          const nextTab = v as "global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent";
+          const nextTab = v as "global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin";
           setViewTab(nextTab);
           saveUniboxTab(nextTab);
           setMailboxMode(nextTab === "all_mailboxes" ? "all" : "clean");
@@ -2849,6 +2856,16 @@ export default function Unibox() {
                 </span>
               )}
             </TabsTrigger>
+            {showLinkedIn && (
+              <TabsTrigger value="linkedin" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em] data-[state=active]:text-[#0274B3] dark:data-[state=active]:text-sky-300">
+                <span className="overflow-hidden rounded-[3px]"><LinkedInLogo size={14} /></span> LinkedIn
+                {linkedInUnread > 0 && (
+                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0274B3] px-1 text-[10.5px] font-bold text-white">
+                    {linkedInUnread}
+                  </span>
+                )}
+              </TabsTrigger>
+            )}
           </TabsList>
         </Tabs>
         {viewTab === "campaigns" && (
@@ -2875,6 +2892,7 @@ export default function Unibox() {
         )}
       </div>
 
+      {viewTab !== "linkedin" && (<>
       {/* Category filter pills */}
       <div data-tour="unibox-filters" className="flex items-center gap-1.5 overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2.5 no-scrollbar">
         <button
@@ -2963,8 +2981,11 @@ export default function Unibox() {
           </PopoverContent>
         </Popover>
       </div>
+      </>)}
 
-      {messages.length === 0 ? (
+      {viewTab === "linkedin" ? (
+        <LinkedInInbox />
+      ) : messages.length === 0 ? (
         <EmptyShowcase
           variant="unibox"
           className="flex-1"

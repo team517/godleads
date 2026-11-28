@@ -8,12 +8,13 @@
 //   account.reconnect                        → la vuelve a dejar conectada
 //   account.status.* / account.remove        → refleja su estado en la pantalla
 //   relation.new                             → alguien aceptó la invitación: sigue su secuencia
-//   message.new (no enviado por nosotros)    → alguien contestó: su secuencia se para
+//   message.new                              → se guarda en la Unibox de LinkedIn; si es suyo y es
+//                                              de una campaña, su secuencia se para
 //
 // Contesta 200 rápido (Unipile reintenta a los 2 y a los 12 s).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { ACCOUNT_STATUS, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount } from "../_shared/linkedin-db.ts";
+import { ACCOUNT_STATUS, attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
 import { unipile, verifyUnipileSignature } from "../_shared/unipile.ts";
 
 const ok = () => new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
@@ -71,6 +72,19 @@ serve(async (req) => {
         ...(st === "credentials" ? { pause_reason: "La cuenta de LinkedIn se ha desconectado. Reconéctala." } : st === "ok" ? { pause_reason: null } : {}),
       }).eq("id", acc.id);
       return ok();
+    }
+
+    // Unibox de LinkedIn: se guarda TODO mensaje (nuestro o suyo) de las cuentas conectadas.
+    if (type === "message.new" && !p?.is_event && p?.chat_id) {
+      const own = !!p?.is_sender || (!!p?.sender_id && p.sender_id === acc.own_provider_id);
+      const chatRef = await storeMessage(admin, userId, acc.id, String(p.chat_id), p, own ? {} : attendeeFromSender(p?.sender));
+      // Conversación que hemos empezado nosotros: falta saber con quién es.
+      if (chatRef && own) {
+        const { data: ch } = await admin.from("linkedin_chats").select("attendee_name").eq("id", chatRef).maybeSingle();
+        if (!(ch as { attendee_name?: string } | null)?.attendee_name) {
+          try { await storeChat(admin, userId, acc.id, await unipile<any>(cfg, "GET", `/${encodeURIComponent(accId)}/chats/${encodeURIComponent(String(p.chat_id))}`)); } catch { /* se completa al abrirla */ }
+        }
+      }
     }
 
     const { data: camps } = await admin.from("linkedin_campaigns").select("id").eq("user_id", userId).eq("account_id", acc.id);

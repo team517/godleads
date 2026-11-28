@@ -94,3 +94,44 @@ export async function markReplied(admin: Admin, lead: LeadRow, text: string | nu
   if (messageId) await admin.from("linkedin_activity").upsert(row, { onConflict: "unipile_message_id", ignoreDuplicates: true });
   else await admin.from("linkedin_activity").insert(row);
 }
+
+// ── Unibox de LinkedIn (28-11-2026) ──────────────────────────────────────────────────────────────
+// deno-lint-ignore no-explicit-any
+type Obj = any;
+
+/** Persona de la conversación a partir del remitente de un mensaje (sólo si no somos nosotros). */
+export const attendeeFromSender = (s: Obj) => ({
+  provider_id: s?.id || null,
+  name: s?.display_name || [s?.first_name, s?.last_name].filter(Boolean).join(" ") || null,
+  public_identifier: s?.public_identifier || null,
+  picture_url: s?.public_picture_url || null,
+  headline: s?.description || null,
+});
+
+/** Guarda un mensaje de Unipile (objeto Message V2) en su conversación. Devuelve el id de la conversación. */
+export async function storeMessage(admin: Admin, userId: string, accountId: string, chatId: string, m: Obj, attendee: Obj = {}): Promise<string | null> {
+  if (!chatId || !m?.id) return null;
+  const atts = Array.isArray(m.attachments) ? m.attachments.map((a: Obj) => ({ name: a?.filename || a?.name || null, type: a?.type || a?.mime_type || null, size: a?.size ?? null })) : [];
+  const { data, error } = await admin.rpc("linkedin_store_message", {
+    p_user: userId, p_account: accountId, p_chat_id: chatId, p_attendee: attendee || {},
+    p_message_id: String(m.id), p_is_sender: !!m.is_sender, p_sender: m.sender_id || m?.sender?.id || null,
+    p_text: typeof m.text === "string" ? m.text : null, p_attachments: atts,
+    p_sent_at: m.timestamp && !Number.isNaN(Date.parse(m.timestamp)) ? m.timestamp : new Date().toISOString(),
+  });
+  if (error) console.error("linkedin_store_message:", error.message);
+  return (data as string) || null;
+}
+
+/** Guarda una conversación de la lista de Unipile (objeto Chat V2) sin sus mensajes. */
+export async function storeChat(admin: Admin, userId: string, accountId: string, c: Obj): Promise<string | null> {
+  if (!c?.id) return null;
+  const lm = c.last_message || {};
+  const at = lm.timestamp || c.last_message_timestamp || c.timestamp || null;
+  const { data, error } = await admin.rpc("linkedin_store_message", {
+    p_user: userId, p_account: accountId, p_chat_id: String(c.id),
+    p_attendee: { provider_id: c.user_id || c.attendee_provider_id || null, name: c.name || null, picture_url: c.picture_url || c.public_picture_url || null },
+    p_last: at ? { text: typeof lm.text === "string" ? lm.text : null, at, is_sender: typeof lm.is_sender === "boolean" ? lm.is_sender : null, unread: Number(c.unread_count ?? (c.is_unread ? 1 : 0)) || 0 } : null,
+  });
+  if (error) console.error("linkedin_store_message (chat):", error.message);
+  return (data as string) || null;
+}
