@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
-  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap } from "lucide-react";
+  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Network } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { SparkMark } from "@/components/SparkMark";
 import { CoBrand } from "@/components/clients/CoBrand";
@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readCachedUniboxUnread, subscribeUniboxUnread } from "@/lib/uniboxBadge";
 import { canUseFunnyTeam, isAgencyAccount } from "@/lib/access";
 import { canUseZapmail } from "@/lib/zapmail";
+import { canUseLinkedIn } from "@/lib/linkedin";
 import { puedeVerIaMod } from "@/lib/ia-mod-view";
 import { clearKeepSession } from "@/components/KeepSessionBanner";
 import { prefetchRoute, prefetchAllRoutesOnIdle } from "@/lib/route-prefetch";
@@ -28,6 +29,7 @@ const NAV_GROUPS: NavGroup[] = [
   { id: "main", title: null, items: [
     { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
     { icon: Send, label: "Campañas", path: "/campaigns" },
+    { icon: Network, label: "LinkedIn", path: "/linkedin" },
     { icon: Inbox, label: "Unibox", path: "/unibox" },
     { icon: Mail, label: "Cuentas Email", path: "/email-accounts" },
     { icon: Users, label: "Leads", path: "/leads" },
@@ -121,6 +123,8 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
     if (path === "/seguimiento") return isOwner;
     // Zapmail (pasar dominios de IONOS a Zapmail): sólo hello@ y support@.
     if (path === "/zapmail") return canUseZapmail(userEmail);
+    // LinkedIn (campañas sobre Unipile): de momento sólo hello@.
+    if (path === "/linkedin") return canUseLinkedIn(userEmail);
     // Onboarding: the owner AND client-managers (e.g. support@).
     if (path === "/onboarding") return isOwner || isManager;
     // Modificaciones IA (chat sobre la cuenta de un cliente): sólo hello@, support@ y equipo@.

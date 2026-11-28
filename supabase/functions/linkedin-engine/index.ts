@@ -1,0 +1,344 @@
+// LinkedIn (28-11-2026): el motor de las campañas. Lo ejecuta el cron cada 2 minutos.
+//
+// Cada pasada, cada cuenta de LinkedIn hace COMO MUCHO UNA acción (visitar, invitar, escribir o
+// comprobar si alguien aceptó) y espera de 3 a 9 minutos al azar hasta la siguiente: LinkedIn
+// detecta los ritmos regulares. Sólo en su horario y días, y con topes diarios por cuenta.
+//
+//   pending/active → ejecuta su paso actual (visit | invite | message)
+//   invited        → espera a que acepte (aviso de Unipile o, si no llega, mirar su perfil cada
+//                    ~12 h); pasado el plazo de la campaña, retira la invitación (no_accepted)
+//   connected      → sigue con los mensajes; antes de cada uno mira si ya contestó
+//   replied / finished / not_accepted / failed / skipped → nada más
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
+import {
+  classifyUnipileError, fitInviteNote, inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay,
+} from "../_shared/linkedin.ts";
+import { markAccepted, markReplied } from "../_shared/linkedin-db.ts";
+import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
+
+const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const BUDGET_MS = 100_000;
+const PROFILE_CAP = 100;            // consultas de perfil al día por cuenta (recomendación de Unipile)
+// Si alguien aceptó lo dice el aviso de Unipile; mirar su perfil es sólo el respaldo, y espaciado.
+const RECHECK_MIN_H = 36, RECHECK_MAX_H = 60;
+const DAY = 86_400_000;
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message"; delay_days: number; body: string }
+interface Account {
+  id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
+  daily_invites: number; daily_messages: number; daily_visits: number;
+  send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const reqBody = await req.json().catch(() => ({}));
+  if (!cronOrServiceAuthorised(req, reqBody)) return unauthorized(corsHeaders);
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const started = Date.now();
+  const nowIso = new Date().toISOString();
+
+  const { data: accs } = await admin.from("linkedin_accounts").select("*")
+    .eq("status", "ok").lte("next_action_at", nowIso)
+    .or(`paused_until.is.null,paused_until.lte.${nowIso}`)
+    .order("next_action_at").limit(40);
+
+  const settingsCache = new Map<string, UnipileConfig | null>();
+  const cfgFor = async (userId: string) => {
+    if (!settingsCache.has(userId)) {
+      const { data } = await admin.from("linkedin_settings").select("dsn, api_key").eq("user_id", userId).maybeSingle();
+      settingsCache.set(userId, data ? { dsn: (data as Any).dsn, apiKey: (data as Any).api_key } : null);
+    }
+    return settingsCache.get(userId)!;
+  };
+
+  const summary: Record<string, string> = {};
+  for (const acc of (accs || []) as Account[]) {
+    if (Date.now() - started > BUDGET_MS) break;
+    try {
+      summary[acc.id] = await runAccount(admin, acc, await cfgFor(acc.user_id));
+    } catch (e) {
+      summary[acc.id] = `error: ${(e as Error).message}`;
+      await admin.from("linkedin_accounts").update({ next_action_at: new Date(Date.now() + 10 * 60_000).toISOString() }).eq("id", acc.id);
+    }
+  }
+  return json({ accounts: (accs || []).length, summary });
+});
+
+async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): Promise<string> {
+  const now = new Date();
+  const setNext = (at: Date, extra: Record<string, unknown> = {}) =>
+    admin.from("linkedin_accounts").update({ next_action_at: at.toISOString(), updated_at: now.toISOString(), ...extra }).eq("id", acc.id);
+
+  if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
+  if (!inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
+
+  const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at").eq("account_id", acc.id).eq("status", "active");
+  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
+  if (!campaigns.size) { await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
+
+  // Lo hecho hoy (día local de la cuenta).
+  const { data: today } = await admin.from("linkedin_activity").select("kind")
+    .eq("account_id", acc.id).eq("ok", true).gte("created_at", startOfLocalDay(now, acc.timezone).toISOString())
+    .in("kind", ["visit", "check", "invite", "message"]).limit(2000);
+  const used = { visit: 0, check: 0, invite: 0, message: 0 } as Record<string, number>;
+  for (const r of (today || []) as { kind: string }[]) used[r.kind] = (used[r.kind] || 0) + 1;
+  const left = () => ({
+    invite: acc.daily_invites - used.invite,
+    message: acc.daily_messages - used.message,
+    visit: acc.daily_visits - used.visit,
+    profile: PROFILE_CAP - used.visit - used.check,
+  });
+
+  // Primero lo que avanza la secuencia; las comprobaciones de "¿aceptó?" van detrás, para que nunca
+  // tapen una invitación o un mensaje que toca.
+  const ids = [...campaigns.keys()];
+  const [{ data: moving }, { data: waiting }] = await Promise.all([
+    admin.from("linkedin_leads").select("*").in("campaign_id", ids).in("status", ["pending", "active", "connected"])
+      .lte("next_action_at", now.toISOString()).order("next_action_at").limit(30),
+    admin.from("linkedin_leads").select("*").in("campaign_id", ids).eq("status", "invited")
+      .lte("next_action_at", now.toISOString()).order("next_action_at").limit(10),
+  ]);
+  const due = [...(moving || []), ...(waiting || [])];
+  if (!due.length) { await setNext(new Date(now.getTime() + 15 * 60_000)); return "nada pendiente"; }
+
+  const stepsCache = new Map<string, Step[]>();
+  const stepsOf = async (campaignId: string) => {
+    if (!stepsCache.has(campaignId)) {
+      const { data } = await admin.from("linkedin_steps").select("*").eq("campaign_id", campaignId).order("step_order");
+      stepsCache.set(campaignId, (data || []) as Step[]);
+    }
+    return stepsCache.get(campaignId)!;
+  };
+
+  const log = (lead: Any, kind: string, okFlag: boolean, extra: Record<string, unknown> = {}) =>
+    admin.from("linkedin_activity").insert({ user_id: acc.user_id, account_id: acc.id, campaign_id: lead.campaign_id, lead_id: lead.id, kind, ok: okFlag, ...extra });
+  const updLead = (lead: Any, patch: Record<string, unknown>) =>
+    admin.from("linkedin_leads").update({ ...patch, last_action_at: now.toISOString() }).eq("id", lead.id);
+
+  /** Siguiente paso: su espera cuenta desde ahora; sin más pasos, terminado. */
+  const advance = async (lead: Any, steps: Step[], patch: Record<string, unknown> = {}) => {
+    const nextIdx = lead.current_step + 1;
+    const status = (patch.status as string) || (lead.status === "pending" ? "active" : lead.status);
+    if (nextIdx >= steps.length && status !== "invited") {
+      await updLead(lead, { ...patch, current_step: nextIdx, status: "finished", last_error: null });
+      return;
+    }
+    const nextStep = steps[nextIdx];
+    const wait = status === "invited"
+      ? 20 * 3_600_000 + jitterMs(0, 240)                                // primera comprobación de si aceptó
+      : (nextStep?.delay_days || 0) * DAY + jitterMs(5, 60);
+    await updLead(lead, { ...patch, current_step: nextIdx, status, next_action_at: new Date(now.getTime() + wait).toISOString(), last_error: null });
+  };
+
+  /** Perfil del contacto (provider_id, grado). Rellena lo que falte en la ficha. */
+  const profile = async (lead: Any, notify: boolean) => {
+    const id = lead.provider_id || lead.public_identifier;
+    const p = await unipile<Any>(cfg, "GET", `/users/${encodeURIComponent(id)}`, { query: { account_id: acc.unipile_account_id, notify: notify ? "true" : undefined } });
+    const patch: Record<string, unknown> = {};
+    if (p?.provider_id && p.provider_id !== lead.provider_id) patch.provider_id = p.provider_id;
+    if (!lead.first_name && p?.first_name) patch.first_name = String(p.first_name).slice(0, 80);
+    if (!lead.last_name && p?.last_name) patch.last_name = String(p.last_name).slice(0, 80);
+    if (!lead.title && p?.headline) patch.title = String(p.headline).slice(0, 200);
+    if (p?.profile_picture_url) patch.picture_url = p.profile_picture_url;
+    if (Object.keys(patch).length) { await admin.from("linkedin_leads").update(patch).eq("id", lead.id); Object.assign(lead, patch); }
+    return p as { provider_id?: string; network_distance?: string; invitation?: { type?: string; status?: string } };
+  };
+
+  // Si un error pausa la cuenta (límite, 429, desconectada), la siguiente acción NO la reprograma.
+  let paused = false;
+
+  /** Qué hacer con un error de Unipile. Devuelve el texto para el resumen. */
+  const onError = async (lead: Any, e: unknown, kind: string): Promise<string> => {
+    const status = e instanceof UnipileError ? e.status : 0;
+    const type = e instanceof UnipileError ? e.type : null;
+    const why = unipileErrorText(e).slice(0, 300);
+    const k = classifyUnipileError(status, type);
+    await log(lead, kind, false, { error: why });
+    if (k === "limit") {
+      // Tope de LinkedIn: esta cuenta no hace nada más hasta el próximo día de envío.
+      const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));
+      await setNext(tomorrow, { paused_until: tomorrow.toISOString(), pause_reason: "LinkedIn ha puesto un límite temporal a las invitaciones. Se sigue mañana." });
+      await updLead(lead, { last_error: why, next_action_at: tomorrow.toISOString() });
+      paused = true;
+      return "límite de LinkedIn";
+    }
+    if (k === "rate") {
+      const until = new Date(now.getTime() + Math.max(30 * 60_000, ((e as UnipileError).retryAfter || 0) * 1000));
+      await setNext(until, { paused_until: until.toISOString(), pause_reason: "Demasiadas acciones seguidas. Se reanuda sola." });
+      paused = true;
+      return "esperando (429)";
+    }
+    if (k === "auth") {
+      await setNext(new Date(now.getTime() + 60 * 60_000), { status: "credentials", pause_reason: "La cuenta de LinkedIn se ha desconectado. Reconéctala." });
+      paused = true;
+      return "cuenta desconectada";
+    }
+    if (k === "lead") { await updLead(lead, { status: "failed", last_error: why }); return "contacto no válido"; }
+    await updLead(lead, { last_error: why, next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
+    return "reintento más tarde";
+  };
+
+  const acted = async (what: string) => {
+    if (paused) return what;
+    await setNext(new Date(now.getTime() + jitterMs(3, 9)), { last_action_at: now.toISOString(), paused_until: null, pause_reason: null });
+    return what;
+  };
+
+  let blockedByBudget = 0;
+  for (const lead of due as Any[]) {
+    const steps = await stepsOf(lead.campaign_id);
+    const L = left();
+
+    // ── Esperando a que acepte ──────────────────────────────────────────────────────────────
+    if (lead.status === "invited") {
+      const camp = campaigns.get(lead.campaign_id)!;
+      const invitedAt = lead.invited_at ? Date.parse(lead.invited_at) : now.getTime();
+      if (now.getTime() - invitedAt > camp.withdraw_after_days * DAY) {
+        if (lead.invitation_id) {
+          try { await unipile(cfg, "DELETE", `/users/invite/sent/${encodeURIComponent(lead.invitation_id)}`, { query: { account_id: acc.unipile_account_id } }); } catch { /* ya no estaba */ }
+        }
+        await updLead(lead, { status: "not_accepted", last_error: null });
+        await log(lead, "withdraw", true);
+        return acted("invitación retirada");
+      }
+      if (L.profile <= 0) { blockedByBudget++; continue; }
+      try {
+        const p = await profile(lead, false);
+        await log(lead, "check", true);
+        if (p?.network_distance === "FIRST_DEGREE") { await markAccepted(admin, lead, now); return acted("aceptó"); }
+        await updLead(lead, { next_action_at: new Date(now.getTime() + RECHECK_MIN_H * 3_600_000 + jitterMs(0, (RECHECK_MAX_H - RECHECK_MIN_H) * 60)).toISOString() });
+        return acted("aún sin aceptar");
+      } catch (e) { return acted(await onError(lead, e, "check")); }
+    }
+
+    if (lead.current_step >= steps.length) { await updLead(lead, { status: "finished" }); continue; }
+    const step = steps[lead.current_step];
+
+    // La espera del primer paso cuenta desde el lanzamiento (o desde que se añadió, si fue después).
+    if (lead.status === "pending" && lead.current_step === 0 && step.delay_days > 0) {
+      const from = Math.max(Date.parse(campaigns.get(lead.campaign_id)!.launched_at || lead.created_at), Date.parse(lead.created_at));
+      const startAt = from + step.delay_days * DAY;
+      if (startAt > now.getTime()) { await admin.from("linkedin_leads").update({ next_action_at: new Date(startAt + jitterMs(0, 60)).toISOString() }).eq("id", lead.id); continue; }
+    }
+
+    // ── Visitar perfil ──────────────────────────────────────────────────────────────────────
+    if (step.kind === "visit") {
+      if (L.visit <= 0 || L.profile <= 0) { blockedByBudget++; continue; }
+      try {
+        await profile(lead, true);
+        await log(lead, "visit", true);
+        await advance(lead, steps);
+        return acted("visita");
+      } catch (e) { return acted(await onError(lead, e, "visit")); }
+    }
+
+    // ── Invitación ──────────────────────────────────────────────────────────────────────────
+    if (step.kind === "invite") {
+      if (L.invite <= 0) { blockedByBudget++; continue; }
+      if (!lead.provider_id && L.profile <= 0) { blockedByBudget++; continue; }
+      try {
+        if (!lead.provider_id || L.profile > 0) {
+          const p = await profile(lead, false);
+          await log(lead, "check", true);
+          if (p?.network_distance === "FIRST_DEGREE") {
+            await advance(lead, steps, { status: "connected", connected_at: now.toISOString() });
+            return acted("ya era contacto");
+          }
+          if (p?.invitation?.type === "SENT" && p.invitation.status === "PENDING") {
+            await advance(lead, steps, { status: "invited", invited_at: lead.invited_at || now.toISOString() });
+            return acted("ya estaba invitado");
+          }
+        }
+        if (!lead.provider_id) { await updLead(lead, { status: "failed", last_error: "No se encontró el perfil" }); continue; }
+        const note = fitInviteNote(renderText(step.body, lead));
+        const r = await unipile<{ invitation_id?: string }>(cfg, "POST", "/users/invite", {
+          json: { provider_id: lead.provider_id, account_id: acc.unipile_account_id, ...(note ? { message: note } : {}) },
+        });
+        await log(lead, "invite", true, { text: note || null });
+        await advance(lead, steps, { status: "invited", invited_at: now.toISOString(), invitation_id: r?.invitation_id || null });
+        return acted("invitación");
+      } catch (e) {
+        const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type) : "retry";
+        if (k === "already_invited") { await advance(lead, steps, { status: "invited", invited_at: lead.invited_at || now.toISOString() }); return acted("ya estaba invitado"); }
+        if (k === "already_connected") { await advance(lead, steps, { status: "connected", connected_at: now.toISOString() }); return acted("ya era contacto"); }
+        return acted(await onError(lead, e, "invite"));
+      }
+    }
+
+    // ── Mensaje ─────────────────────────────────────────────────────────────────────────────
+    if (step.kind === "message") {
+      if (L.message <= 0) { blockedByBudget++; continue; }
+      try {
+        if (lead.status !== "connected") {
+          // Secuencia sin invitación (a contactos que ya lo son): comprobarlo antes de escribir.
+          const p = await profile(lead, false);
+          await log(lead, "check", true);
+          if (p?.network_distance !== "FIRST_DEGREE") {
+            await updLead(lead, { status: "skipped", last_error: "No es contacto tuyo de primer grado y la secuencia no tiene invitación" });
+            return acted("no es contacto");
+          }
+          await updLead(lead, { status: "connected", connected_at: lead.connected_at || now.toISOString() });
+          lead.status = "connected";
+        }
+        if (!lead.provider_id) { const p = await profile(lead, false); await log(lead, "check", true); if (!p?.provider_id) throw new UnipileError(404, "not_found", "Perfil no encontrado"); }
+
+        // ¿Ya contestó? (por si el aviso de Unipile no llegó)
+        let chatId: string | null = lead.chat_id;
+        if (!chatId) {
+          const chats = await unipile<{ items?: Any[] }>(cfg, "GET", `/chat_attendees/${encodeURIComponent(lead.provider_id)}/chats`, { query: { account_id: acc.unipile_account_id, limit: 5 } });
+          chatId = chats?.items?.[0]?.id || null;
+        }
+        if (chatId) {
+          const since = Date.parse(lead.connected_at || lead.invited_at || lead.created_at);
+          const msgs = await unipile<{ items?: Any[] }>(cfg, "GET", `/chats/${encodeURIComponent(chatId)}/messages`, { query: { limit: 30 } });
+          const theirs = (msgs?.items || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
+          if (theirs.length) {
+            const last = theirs.sort((a: Any, b: Any) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+            await admin.from("linkedin_leads").update({ chat_id: chatId }).eq("id", lead.id);
+            await markReplied(admin, lead, last.text || null, last.id || last.message_id || null, new Date(last.timestamp));
+            return acted("ya había contestado");
+          }
+        }
+
+        const text = renderText(step.body, lead);
+        let messageId: string | null = null;
+        if (chatId) {
+          const r = await unipile<{ message_id?: string }>(cfg, "POST", `/chats/${encodeURIComponent(chatId)}/messages`, { form: { text, account_id: acc.unipile_account_id } });
+          messageId = r?.message_id || null;
+        } else {
+          const r = await unipile<{ chat_id?: string; message_id?: string }>(cfg, "POST", "/chats", { form: { account_id: acc.unipile_account_id, attendees_ids: [lead.provider_id], text } });
+          chatId = r?.chat_id || null;
+          messageId = r?.message_id || null;
+        }
+        await log(lead, "message", true, { text, unipile_message_id: messageId });
+        await advance(lead, steps, { chat_id: chatId });
+        return acted("mensaje");
+      } catch (e) {
+        const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type) : "retry";
+        if (k === "not_first_degree") {
+          await log(lead, "message", false, { error: "Ya no es contacto tuyo" });
+          await updLead(lead, { status: "skipped", last_error: "Ya no es contacto tuyo" });
+          return acted("no es contacto");
+        }
+        return acted(await onError(lead, e, "message"));
+      }
+    }
+  }
+
+  // Nada que hacer ahora: o se acabó el cupo de hoy, o lo pendiente aún no toca.
+  if (blockedByBudget > 0) {
+    const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));
+    await setNext(new Date(Math.min(tomorrow.getTime(), now.getTime() + 3 * 3_600_000)));
+    return "cupo del día gastado";
+  }
+  await setNext(new Date(now.getTime() + 10 * 60_000));
+  return "nada que hacer";
+}
