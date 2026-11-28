@@ -129,9 +129,14 @@ export function sequenceProblem(steps: StepLite[]): string | null {
   const firstInvite = steps.findIndex((s) => s.kind === "invite");
   const firstMessage = steps.findIndex((s) => s.kind === "message");
   if (firstInvite >= 0 && firstMessage >= 0 && firstMessage < firstInvite) return "Los mensajes van después de la invitación: solo se puede escribir a quien ya es contacto.";
+  let emailsBefore = 0;
   for (const s of steps) {
     if (s.kind === "message" && !s.body.trim()) return "Hay un mensaje vacío.";
-    if (s.kind === "email" && (!s.body.trim() || !(s.subject || "").trim())) return "El correo necesita asunto y texto.";
+    if (s.kind === "email") {
+      if (!s.body.trim()) return "Hay un correo sin texto.";
+      if (!emailsBefore && !(s.subject || "").trim()) return "El primer correo necesita asunto.";
+      emailsBefore++;
+    }
     if (s.kind === "invite" && s.body.length > INVITE_NOTE_MAX) return `La nota de la invitación pasa de ${INVITE_NOTE_MAX} caracteres.`;
     if (s.body.length > MESSAGE_MAX) return "Un mensaje es demasiado largo.";
     if (!Number.isInteger(s.delay_days) || s.delay_days < 0 || s.delay_days > 60) return "Las esperas van de 0 a 60 días.";

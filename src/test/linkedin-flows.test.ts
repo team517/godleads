@@ -10,10 +10,18 @@ describe("Flujos predeterminados", () => {
     }
   });
 
-  it("los ids no se repiten y hay uno desde cero", () => {
+  it("seis flujos, sin ids repetidos y todos con pasos", () => {
     const ids = FLOW_TEMPLATES.map((f) => f.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(FLOW_TEMPLATES.find((f) => f.id === "vacia")?.steps).toEqual([]);
+    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "contactos", "solo-correo"]);
+    for (const f of FLOW_TEMPLATES) expect(f.steps.length).toBeGreaterThan(0);
+  });
+
+  it("Solo correo: primer correo con asunto y seguimiento en el mismo hilo (sin asunto)", () => {
+    const t = FLOW_TEMPLATES.find((f) => f.id === "solo-correo")!;
+    expect(t.steps.map((s) => s.kind)).toEqual(["email", "email"]);
+    expect(t.steps[0].subject?.trim()).toBeTruthy();
+    expect(t.steps[1].subject).toBe("");
+    expect(t.steps[1].delay_days).toBe(4);
   });
 
   it("LinkedIn + correo: tres mensajes y después el correo con asunto", () => {
@@ -33,10 +41,16 @@ describe("Flujos predeterminados", () => {
 });
 
 describe("Paso de correo", () => {
-  it("necesita asunto y texto", () => {
-    expect(sequenceProblem([{ kind: "email", body: "Hola", delay_days: 0, subject: "" }])).toMatch(/asunto/);
-    expect(sequenceProblem([{ kind: "email", body: " ", delay_days: 0, subject: "Hola" }])).toMatch(/asunto y texto/);
+  it("el primer correo necesita asunto; todos necesitan texto", () => {
+    expect(sequenceProblem([{ kind: "email", body: "Hola", delay_days: 0, subject: "" }])).toMatch(/primer correo necesita asunto/);
+    expect(sequenceProblem([{ kind: "email", body: " ", delay_days: 0, subject: "Hola" }])).toMatch(/sin texto/);
     expect(sequenceProblem([{ kind: "email", body: "Hola", delay_days: 0, subject: "Asunto" }])).toBeNull();
+  });
+  it("un correo posterior puede ir sin asunto (responde en el mismo hilo)", () => {
+    expect(sequenceProblem([
+      { kind: "email", body: "Hola", delay_days: 0, subject: "Asunto" },
+      { kind: "email", body: "Seguimiento", delay_days: 3, subject: "" },
+    ])).toBeNull();
   });
 });
 

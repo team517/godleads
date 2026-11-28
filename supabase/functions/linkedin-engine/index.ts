@@ -223,7 +223,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   const EMAILS_PER_CAMPAIGN_DAY = 40;
   const mailboxCache = new Map<string, Any>();
   const emailsToday = new Map<string, number>();
-  const queueEmail = async (lead: Any, step: Step): Promise<"queued" | "no_email" | "no_mailbox" | "cap"> => {
+  const queueEmail = async (lead: Any, step: Step, steps: Step[]): Promise<"queued" | "no_email" | "no_mailbox" | "cap"> => {
     const to = String(lead.email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(to)) return "no_email";
     const camp = campaigns.get(lead.campaign_id)!;
@@ -240,9 +240,25 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
       emailsToday.set(lead.campaign_id, count || 0);
     }
     if ((emailsToday.get(lead.campaign_id) || 0) >= EMAILS_PER_CAMPAIGN_DAY) return "cap";
-    const subject = renderText(step.subject || "", lead).replace(/\s+/g, " ").slice(0, 250);
+    let subject = renderText(step.subject || "", lead).replace(/\s+/g, " ").trim().slice(0, 250);
     const body = renderText(step.body, lead);
-    const payload = { account_id: box.id, to_email: to, subject, body, ...(box.signature_html ? { signature_html: box.signature_html } : {}) };
+    // Seguimiento: si ya le llegó un correo de esta campaña, va en el mismo hilo (In-Reply-To) y,
+    // si el paso no tiene asunto, con "Re: " + el asunto anterior.
+    const thread: Record<string, string> = {};
+    const { count: before } = await admin.from("linkedin_activity").select("id", { count: "exact", head: true })
+      .eq("lead_id", lead.id).eq("kind", "email").eq("ok", true);
+    if (before) {
+      const { data: prev } = await admin.from("sent_emails").select("smtp_message_id, subject")
+        .eq("account_id", box.id).eq("to_email", to).eq("status", "sent").order("sent_at", { ascending: false }).limit(1).maybeSingle();
+      if (prev?.smtp_message_id) { thread.in_reply_to = prev.smtp_message_id; thread.references = prev.smtp_message_id; }
+      if (!subject && prev?.subject) subject = /^re:/i.test(prev.subject) ? prev.subject : `Re: ${prev.subject}`;
+    }
+    if (!subject) {
+      const first = steps.find((s) => s.kind === "email" && (s.subject || "").trim());
+      subject = renderText(first?.subject || "", lead).replace(/\s+/g, " ").trim().slice(0, 250);
+      if (before && subject) subject = `Re: ${subject}`;
+    }
+    const payload = { account_id: box.id, to_email: to, subject, body, ...thread, ...(box.signature_html ? { signature_html: box.signature_html } : {}) };
     const { error } = await admin.from("scheduled_replies").insert({
       user_id: acc.user_id, account_id: box.id, to_email: to, subject, body_text: body, payload, send_at: now.toISOString(),
     });
@@ -271,7 +287,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
         let note: string | null = null;
         if (mail) {
           try {
-            const r = await queueEmail(lead, mail);
+            const r = await queueEmail(lead, mail, steps);
             note = r === "queued" ? null : r === "no_email" ? "No aceptó y no tenemos su correo" : r === "no_mailbox" ? "No aceptó; falta elegir el buzón de correo de la campaña" : null;
           } catch (e) { note = (e as Error).message; }
         }
@@ -366,7 +382,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
             continue;
           }
         }
-        const r = await queueEmail(lead, step);
+        const r = await queueEmail(lead, step, steps);
         if (r === "cap") { blockedByBudget++; continue; }
         if (r === "no_mailbox") {
           await updLead(lead, { last_error: "Elige el buzón de correo de la campaña para poder enviar el correo", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() });

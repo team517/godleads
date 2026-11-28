@@ -96,6 +96,9 @@ const MSG_1 = "Gracias por aceptar, {{first_name}}.\n\nTe escribo porque ayudamo
 const MSG_2 = "{{first_name}}, por si se te pasó mi mensaje: ¿tiene sentido que lo hablemos esta semana o prefieres que te escriba más adelante?";
 const MSG_3 = "Último mensaje por aquí, {{first_name}}: si ahora no es buen momento, lo entiendo perfectamente. Si más adelante te interesa, aquí estoy.";
 const EMAIL_SUBJECT = "{{first_name}}, te escribí por LinkedIn";
+const EMAIL_DIRECT_SUBJECT = "{{first_name}}, una idea para {{company_name}}";
+const EMAIL_DIRECT = "Hola {{first_name}},\n\nHe visto lo que hacéis en {{company_name}} y creo que te puede interesar: ayudamos a empresas como la vuestra a conseguir más reuniones con clientes sin aumentar el equipo comercial.\n\n¿Te encaja que lo hablemos 10 minutos esta semana?\n\nUn saludo,";
+const EMAIL_FOLLOW = "{{first_name}}, te escribo de nuevo por si se te pasó mi correo. ¿Tiene sentido que lo hablemos o prefieres que te escriba más adelante?\n\nUn saludo,";
 const EMAIL_BODY = "Hola {{first_name}},\n\nTe escribí hace unos días por LinkedIn y no sé si te llegó, así que te lo dejo también por aquí.\n\nAyudamos a empresas como {{company_name}} a conseguir más reuniones con clientes sin aumentar el equipo comercial. ¿Te encaja que lo hablemos 10 minutos esta semana?\n\nUn saludo,";
 
 export interface FlowTemplate { id: string; name: string; description: string; badge?: string; steps: LiStep[] }
@@ -130,9 +133,9 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
     steps: withOrder([st("message", 0, "Hola {{first_name}}, ¿qué tal todo por {{company_name}}?\n\nTe escribo porque ayudamos a empresas como la vuestra a conseguir más reuniones con clientes. ¿Te encaja que lo hablemos 10 minutos?"), st("message", 4, MSG_2), st("email", 4, EMAIL_BODY, EMAIL_SUBJECT)]),
   },
   {
-    id: "vacia", name: "Desde cero",
-    description: "Sin pasos: monta tu propia secuencia.",
-    steps: [],
+    id: "solo-correo", name: "Solo correo",
+    description: "Inicia la conversación directamente por email.",
+    steps: withOrder([st("email", 0, EMAIL_DIRECT, EMAIL_DIRECT_SUBJECT), st("email", 4, EMAIL_FOLLOW, "")]),
   },
 ];
 

@@ -7,7 +7,7 @@ import { delayLabel, INVITE_NOTE_MAX, renderText, SAMPLE_LEAD, STEP_META, VARIAB
 
 import { STEP_ICON as ICON, STEP_TONE as TONE } from "./step-style";
 
-function StepBody({ step, onBody, onSubject }: { step: LiStep; onBody: (v: string) => void; onSubject: (v: string) => void }) {
+function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep; onBody: (v: string) => void; onSubject: (v: string) => void; threaded?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const insert = (key: string) => {
     const el = ref.current;
@@ -29,7 +29,7 @@ function StepBody({ step, onBody, onSubject }: { step: LiStep; onBody: (v: strin
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="space-y-2">
         {isEmail && (
-          <Input value={step.subject || ""} onChange={(e) => onSubject(e.target.value)} maxLength={250} placeholder="Asunto del correo"
+          <Input value={step.subject || ""} onChange={(e) => onSubject(e.target.value)} maxLength={250} placeholder={threaded ? "Asunto (vacío = responde en el mismo hilo)" : "Asunto del correo"}
             className="rounded-xl border-amber-300/70 bg-background font-medium focus-visible:ring-amber-300/40" aria-label="Asunto del correo" />
         )}
         <Textarea
@@ -54,7 +54,7 @@ function StepBody({ step, onBody, onSubject }: { step: LiStep; onBody: (v: strin
       </div>
       <div className="rounded-xl border bg-muted/20 p-4">
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Así le llega a {SAMPLE_LEAD.first_name} ({SAMPLE_LEAD.company_name})</p>
-        {isEmail && <p className="mb-2 border-b pb-2 text-sm font-semibold text-foreground">{previewSubject || <span className="font-normal italic text-muted-foreground">Sin asunto</span>}</p>}
+        {isEmail && <p className="mb-2 border-b pb-2 text-sm font-semibold text-foreground">{previewSubject || <span className="font-normal italic text-muted-foreground">{threaded ? "Re: (asunto del correo anterior)" : "Sin asunto"}</span>}</p>}
         {preview
           ? <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">{preview}</p>
           : <p className="text-sm italic text-muted-foreground">{isInvite ? "Invitación sin nota." : "Mensaje vacío."}</p>}
@@ -115,7 +115,7 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
                   </div>
                 )}
               </div>
-              {s.kind !== "visit" && <StepBody step={s} onBody={(v) => set(i, { body: v })} onSubject={(v) => set(i, { subject: v })} />}
+              {s.kind !== "visit" && <StepBody step={s} onBody={(v) => set(i, { body: v })} onSubject={(v) => set(i, { subject: v })} threaded={steps.slice(0, i).some((x) => x.kind === "email")} />}
             </div>
           </div>
         );
