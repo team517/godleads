@@ -19,7 +19,7 @@ import { CAMPAIGN_STATUS, DEFAULT_STEPS, canUseLinkedIn, liCall, type LiAccount,
 /* LinkedIn (28-11-2026): campañas de LinkedIn sobre Unipile. Sólo hello@ (la función aplica la misma lista).
    1) clave de Unipile → 2) conectar la cuenta de LinkedIn → 3) campañas. */
 
-type Status = { configured: boolean; dsn: string | null; webhooks: number; accounts: LiAccount[] };
+type Status = { configured: boolean; webhooks: number; accounts: LiAccount[] };
 type Usage = Record<string, { invite: number; message: number; visit: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
@@ -94,16 +94,19 @@ export default function LinkedIn() {
 
   // Vuelta desde la página de Unipile tras conectar la cuenta.
   useEffect(() => {
-    const c = params.get("conectado");
-    if (c === null) return;
-    const next = new URLSearchParams(params); next.delete("conectado"); setParams(next, { replace: true });
-    if (c === "1") {
+    // Unipile vuelve a /linkedin?unipile=1 con account_id (bien) o error_type/error_title (mal).
+    if (params.get("unipile") === null) return;
+    const failed = params.get("error_title") || params.get("error_type");
+    const next = new URLSearchParams(params);
+    ["unipile", "account_id", "provider", "state", "error_type", "error_title", "error_detail"].forEach((k) => next.delete(k));
+    setParams(next, { replace: true });
+    if (!failed) {
       setSyncing(true);
       liCall<{ accounts: LiAccount[] }>("sync_accounts")
         .then((r) => { setStatus((s) => (s ? { ...s, accounts: r.accounts } : s)); toast.success("Cuenta de LinkedIn conectada"); })
         .catch((e) => toast.error((e as Error).message))
         .finally(() => setSyncing(false));
-    } else toast.error("No se ha conectado la cuenta de LinkedIn. Vuelve a intentarlo.");
+    } else toast.error(`No se ha conectado la cuenta de LinkedIn: ${failed}`);
   }, [params, setParams]);
 
   const accounts = status?.accounts || [];
@@ -273,7 +276,7 @@ export default function LinkedIn() {
             </div>
             <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
               <KeyRound className="h-4 w-4" />
-              <span>Unipile conectado · <b className="text-foreground">{status.dsn}</b>{status.webhooks ? ` · avisos activos (${status.webhooks})` : " · sin avisos: las respuestas se detectan antes de cada mensaje"}</span>
+              <span>Unipile conectado · <b className="text-foreground">API V2</b>{status.webhooks ? ` · avisos activos (${status.webhooks})` : " · sin avisos: las respuestas se detectan antes de cada mensaje"}</span>
               <span className="ml-auto flex gap-1">
                 <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => void sync()} disabled={syncing}>{syncing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Actualizar cuentas</Button>
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setKeyOpen(true)}>Cambiar clave</Button>
@@ -309,7 +312,7 @@ export default function LinkedIn() {
 
       <Dialog open={keyOpen} onOpenChange={setKeyOpen}>
         <DialogContent className="max-w-4xl p-0">
-          <LinkedInSetup initialDsn={status.dsn} onDone={() => { setKeyOpen(false); void load(); }} />
+          <LinkedInSetup onDone={() => { setKeyOpen(false); void load(); }} />
         </DialogContent>
       </Dialog>
 

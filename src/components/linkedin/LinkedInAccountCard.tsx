@@ -55,7 +55,7 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
       send_start_hour: form.send_start_hour, send_end_hour: form.send_end_hour, send_days: form.send_days, updated_at: new Date().toISOString(),
     }).eq("id", account.id);
     setSaving(false);
-    if (error) { toast.error(/limits_chk/.test(error.message) ? "Revisa los topes: invitaciones de 1 a 80, mensajes de 1 a 100, visitas de 0 a 100." : error.message); return; }
+    if (error) { toast.error(/limits_chk/.test(error.message) ? "Revisa los topes: invitaciones de 1 a 50, mensajes de 1 a 100, visitas de 0 a 100." : error.message); return; }
     toast.success("Ajustes de la cuenta guardados");
     setOpen(false);
     onSaved();
@@ -116,11 +116,11 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
             <DialogDescription>LinkedIn vigila el volumen. Empieza bajo con cuentas nuevas y sube poco a poco.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-1.5"><Label htmlFor="li-inv">Invitaciones/día</Label><Input id="li-inv" type="number" min={1} max={80} value={form.daily_invites} onChange={num("daily_invites")} /></div>
+            <div className="space-y-1.5"><Label htmlFor="li-inv">Invitaciones/día</Label><Input id="li-inv" type="number" min={1} max={50} value={form.daily_invites} onChange={num("daily_invites")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-msg">Mensajes/día</Label><Input id="li-msg" type="number" min={1} max={100} value={form.daily_messages} onChange={num("daily_messages")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-vis">Visitas/día</Label><Input id="li-vis" type="number" min={0} max={100} value={form.daily_visits} onChange={num("daily_visits")} /></div>
           </div>
-          <p className="-mt-1 text-[11px] text-muted-foreground">Recomendado: 15-20 invitaciones al día (LinkedIn deja unas 100-200 a la semana) y no más de 40 mensajes.</p>
+          <p className="-mt-1 text-[11px] text-muted-foreground">Recomendado: 15-20 invitaciones al día (Unipile deja como mucho 50 y LinkedIn unas 100-200 a la semana) y no más de 40 mensajes.</p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label htmlFor="li-from">Desde (hora)</Label><Input id="li-from" type="number" min={0} max={23} value={form.send_start_hour} onChange={num("send_start_hour")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-to">Hasta (hora)</Label><Input id="li-to" type="number" min={1} max={24} value={form.send_end_hour} onChange={num("send_end_hour")} /></div>

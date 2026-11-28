@@ -1,21 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
 import {
-  classifyUnipileError, fitInviteNote, inWindow, localClock, nextWindowStart, normalizeDsn, publicIdFromUrl,
+  classifyUnipileError, fitInviteNote, inWindow, localClock, nextWindowStart, publicIdFromUrl,
   renderText, sequenceProblem, startOfLocalDay,
 } from "../../supabase/functions/_shared/linkedin";
+import { verifyUnipileSignature } from "../../supabase/functions/_shared/unipile";
 
 const W = { send_start_hour: 9, send_end_hour: 18, send_days: [1, 2, 3, 4, 5], timezone: "Europe/Madrid" };
-
-describe("normalizeDsn", () => {
-  it("acepta el DSN de Unipile como venga y rechaza otros hosts", () => {
-    expect(normalizeDsn("api8.unipile.com:13851")).toBe("api8.unipile.com:13851");
-    expect(normalizeDsn("https://API8.unipile.com:13851/api/v1/")).toBe("api8.unipile.com:13851");
-    expect(normalizeDsn("api1.unipile.com")).toBe("api1.unipile.com");
-    expect(normalizeDsn("evil.com")).toBeNull();
-    expect(normalizeDsn("unipile.com.evil.com:443")).toBeNull();
-    expect(normalizeDsn("")).toBeNull();
-  });
-});
 
 describe("publicIdFromUrl", () => {
   it("saca el perfil de cualquier enlace de LinkedIn", () => {
@@ -43,6 +34,7 @@ describe("renderText / fitInviteNote", () => {
     expect(n.length).toBeLessThanOrEqual(300);
     expect(n.endsWith("…")).toBe(true);
     expect(fitInviteNote("Corta")).toBe("Corta");
+    expect(fitInviteNote(long, 200).length).toBeLessThanOrEqual(200);   // cuentas gratuitas
   });
 });
 
@@ -60,15 +52,34 @@ describe("horario", () => {
   });
 });
 
-describe("classifyUnipileError", () => {
+describe("classifyUnipileError (API V2)", () => {
   it("decide qué hacer con cada error", () => {
-    expect(classifyUnipileError(422, "errors/cannot_resend_yet")).toBe("limit");
-    expect(classifyUnipileError(422, "errors/already_invited_recently")).toBe("already_invited");
-    expect(classifyUnipileError(422, "errors/already_connected")).toBe("already_connected");
-    expect(classifyUnipileError(429, "errors/too_many_requests")).toBe("rate");
-    expect(classifyUnipileError(401, "errors/disconnected_account")).toBe("auth");
-    expect(classifyUnipileError(422, "errors/invalid_recipient")).toBe("lead");
-    expect(classifyUnipileError(503, null)).toBe("retry");
+    expect(classifyUnipileError(422, "provider/unprocessable_entity", "cannot_resend_yet: LinkedIn's invitation limit is reached")).toBe("limit");
+    expect(classifyUnipileError(429, "api/too_many_requests", "Too many requests")).toBe("rate");
+    expect(classifyUnipileError(429, "provider/too_many_requests", null)).toBe("rate");
+    expect(classifyUnipileError(409, "provider/conflict", "An invitation is already pending")).toBe("already_invited");
+    expect(classifyUnipileError(422, "provider/unprocessable_entity", "User is already connected")).toBe("already_connected");
+    expect(classifyUnipileError(422, "provider/unprocessable_entity", "The recipient appears not to be first degree connection")).toBe("not_first_degree");
+    expect(classifyUnipileError(400, "provider/invalid_parameters", "Message is too long (max 200 characters)")).toBe("note_too_long");
+    expect(classifyUnipileError(401, "provider/invalid_credentials", "")).toBe("auth");
+    expect(classifyUnipileError(403, "api/account_restricted", "")).toBe("auth");
+    expect(classifyUnipileError(404, "provider/resource_not_found", "User not found")).toBe("lead");
+    expect(classifyUnipileError(502, "provider/server_error", "")).toBe("retry");
+  });
+});
+
+describe("verifyUnipileSignature", () => {
+  const secret = "whsec_test_123";
+  const body = JSON.stringify({ type: "message.new", payload: { text: "Hola" } });
+  const sign = (t: number, b = body) => `t=${t},v0=${createHmac("sha256", secret).update(`${t}.${b}`).digest("hex")}`;
+  const now = 1_790_000_000_000;
+  it("acepta solo avisos firmados con el secreto y recientes", async () => {
+    const t = Math.floor(now / 1000);
+    expect(await verifyUnipileSignature(secret, sign(t), body, now)).toBe(true);
+    expect(await verifyUnipileSignature(secret, sign(t), body + " ", now)).toBe(false);          // cuerpo cambiado
+    expect(await verifyUnipileSignature("otro", sign(t), body, now)).toBe(false);                 // otro secreto
+    expect(await verifyUnipileSignature(secret, sign(t - 600), body, now)).toBe(false);           // de hace 10 min
+    expect(await verifyUnipileSignature(secret, null, body, now)).toBe(false);
   });
 });
 

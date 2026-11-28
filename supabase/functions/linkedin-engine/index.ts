@@ -13,7 +13,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import {
-  classifyUnipileError, fitInviteNote, inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay,
+  classifyUnipileError, fitInviteNote, INVITE_NOTE_MAX_FREE, inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay,
 } from "../_shared/linkedin.ts";
 import { markAccepted, markReplied } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
@@ -53,8 +53,8 @@ serve(async (req) => {
   const settingsCache = new Map<string, UnipileConfig | null>();
   const cfgFor = async (userId: string) => {
     if (!settingsCache.has(userId)) {
-      const { data } = await admin.from("linkedin_settings").select("dsn, api_key").eq("user_id", userId).maybeSingle();
-      settingsCache.set(userId, data ? { dsn: (data as Any).dsn, apiKey: (data as Any).api_key } : null);
+      const { data } = await admin.from("linkedin_settings").select("api_key").eq("user_id", userId).maybeSingle();
+      settingsCache.set(userId, data ? { apiKey: (data as Any).api_key } : null);
     }
     return settingsCache.get(userId)!;
   };
@@ -138,18 +138,31 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     await updLead(lead, { ...patch, current_step: nextIdx, status, next_action_at: new Date(now.getTime() + wait).toISOString(), last_error: null });
   };
 
-  /** Perfil del contacto (provider_id, grado). Rellena lo que falte en la ficha. */
-  const profile = async (lead: Any, notify: boolean) => {
+  const A = `/${encodeURIComponent(acc.unipile_account_id)}`;
+
+  /** Perfil del contacto (V2: GET /{acc}/users/{id}; vale el identificador público en LinkedIn clásico).
+   *  Rellena lo que falte en la ficha. Con `visit`, además avisa de la visita (visit-profile + token). */
+  const profile = async (lead: Any, visit: boolean) => {
     const id = lead.provider_id || lead.public_identifier;
-    const p = await unipile<Any>(cfg, "GET", `/users/${encodeURIComponent(id)}`, { query: { account_id: acc.unipile_account_id, notify: notify ? "true" : undefined } });
+    const p = await unipile<Any>(cfg, "GET", `${A}/users/${encodeURIComponent(id)}`, { query: { variant: "linkedin_classic" } });
+    const sp = p?.specifics || {};
     const patch: Record<string, unknown> = {};
-    if (p?.provider_id && p.provider_id !== lead.provider_id) patch.provider_id = p.provider_id;
+    if (p?.id && p.id !== lead.provider_id) patch.provider_id = p.id;
     if (!lead.first_name && p?.first_name) patch.first_name = String(p.first_name).slice(0, 80);
     if (!lead.last_name && p?.last_name) patch.last_name = String(p.last_name).slice(0, 80);
-    if (!lead.title && p?.headline) patch.title = String(p.headline).slice(0, 200);
-    if (p?.profile_picture_url) patch.picture_url = p.profile_picture_url;
+    if (!lead.title && p?.description) patch.title = String(p.description).slice(0, 200);
+    if (p?.public_picture_url) patch.picture_url = p.public_picture_url;
     if (Object.keys(patch).length) { await admin.from("linkedin_leads").update(patch).eq("id", lead.id); Object.assign(lead, patch); }
-    return p as { provider_id?: string; network_distance?: string; invitation?: { type?: string; status?: string } };
+    if (visit && sp.notify_visit_token) {
+      await unipile(cfg, "POST", `${A}/users/visit-profile`, { query: { token: String(sp.notify_visit_token) } });
+    }
+    return {
+      provider_id: p?.id as string | undefined,
+      network_distance: sp.network_distance as string | undefined,
+      // Invitación nuestra aún pendiente (V2: specifics.relation_request{,_status}).
+      pending_invite: sp.relation_request_status === "PENDING" && (sp.relation_request?.type || "sent") === "sent",
+      request_id: (sp.relation_request?.id as string | undefined) || null,
+    };
   };
 
   // Si un error pausa la cuenta (límite, 429, desconectada), la siguiente acción NO la reprograma.
@@ -160,7 +173,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     const status = e instanceof UnipileError ? e.status : 0;
     const type = e instanceof UnipileError ? e.type : null;
     const why = unipileErrorText(e).slice(0, 300);
-    const k = classifyUnipileError(status, type);
+    const k = classifyUnipileError(status, type, e instanceof UnipileError ? e.message : null);
     await log(lead, kind, false, { error: why });
     if (k === "limit") {
       // Tope de LinkedIn: esta cuenta no hace nada más hasta el próximo día de envío.
@@ -203,7 +216,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
       const invitedAt = lead.invited_at ? Date.parse(lead.invited_at) : now.getTime();
       if (now.getTime() - invitedAt > camp.withdraw_after_days * DAY) {
         if (lead.invitation_id) {
-          try { await unipile(cfg, "DELETE", `/users/invite/sent/${encodeURIComponent(lead.invitation_id)}`, { query: { account_id: acc.unipile_account_id } }); } catch { /* ya no estaba */ }
+          try { await unipile(cfg, "POST", `${A}/users/me/relation-requests/${encodeURIComponent(lead.invitation_id)}/cancel`); } catch { /* ya no estaba */ }
         }
         await updLead(lead, { status: "not_accepted", last_error: null });
         await log(lead, "withdraw", true);
@@ -252,21 +265,29 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
             await advance(lead, steps, { status: "connected", connected_at: now.toISOString() });
             return acted("ya era contacto");
           }
-          if (p?.invitation?.type === "SENT" && p.invitation.status === "PENDING") {
-            await advance(lead, steps, { status: "invited", invited_at: lead.invited_at || now.toISOString() });
+          if (p?.pending_invite) {
+            await advance(lead, steps, { status: "invited", invited_at: lead.invited_at || now.toISOString(), invitation_id: lead.invitation_id || p.request_id });
             return acted("ya estaba invitado");
           }
         }
         if (!lead.provider_id) { await updLead(lead, { status: "failed", last_error: "No se encontró el perfil" }); continue; }
-        const note = fitInviteNote(renderText(step.body, lead));
-        const r = await unipile<{ invitation_id?: string }>(cfg, "POST", "/users/invite", {
-          json: { provider_id: lead.provider_id, account_id: acc.unipile_account_id, ...(note ? { message: note } : {}) },
+        let note = fitInviteNote(renderText(step.body, lead));
+        const invite = (message: string) => unipile<{ id?: string }>(cfg, "POST", `${A}/users/me/relation-requests`, {
+          json: { user_id: lead.provider_id, ...(message ? { message } : {}) },
         });
+        let r: { id?: string };
+        try { r = await invite(note); } catch (e) {
+          // Cuentas gratuitas: la nota admite 200 caracteres, no 300. Un reintento recortada.
+          if (note.length > INVITE_NOTE_MAX_FREE && e instanceof UnipileError && classifyUnipileError(e.status, e.type, e.message) === "note_too_long") {
+            note = fitInviteNote(note, INVITE_NOTE_MAX_FREE);
+            r = await invite(note);
+          } else throw e;
+        }
         await log(lead, "invite", true, { text: note || null });
-        await advance(lead, steps, { status: "invited", invited_at: now.toISOString(), invitation_id: r?.invitation_id || null });
+        await advance(lead, steps, { status: "invited", invited_at: now.toISOString(), invitation_id: r?.id || null });
         return acted("invitación");
       } catch (e) {
-        const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type) : "retry";
+        const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type, e.message) : "retry";
         if (k === "already_invited") { await advance(lead, steps, { status: "invited", invited_at: lead.invited_at || now.toISOString() }); return acted("ya estaba invitado"); }
         if (k === "already_connected") { await advance(lead, steps, { status: "connected", connected_at: now.toISOString() }); return acted("ya era contacto"); }
         return acted(await onError(lead, e, "invite"));
@@ -293,17 +314,17 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
         // ¿Ya contestó? (por si el aviso de Unipile no llegó)
         let chatId: string | null = lead.chat_id;
         if (!chatId) {
-          const chats = await unipile<{ items?: Any[] }>(cfg, "GET", `/chat_attendees/${encodeURIComponent(lead.provider_id)}/chats`, { query: { account_id: acc.unipile_account_id, limit: 5 } });
-          chatId = chats?.items?.[0]?.id || null;
+          const look = await unipile<{ data?: { chat_id: string }[] }>(cfg, "GET", `${A}/users/${encodeURIComponent(lead.provider_id)}/chat`);
+          chatId = look?.data?.[0]?.chat_id || null;
         }
         if (chatId) {
           const since = Date.parse(lead.connected_at || lead.invited_at || lead.created_at);
-          const msgs = await unipile<{ items?: Any[] }>(cfg, "GET", `/chats/${encodeURIComponent(chatId)}/messages`, { query: { limit: 30 } });
-          const theirs = (msgs?.items || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
+          const msgs = await unipile<{ data?: Any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(chatId)}/messages`, { query: { limit: 30 } });
+          const theirs = (msgs?.data || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
           if (theirs.length) {
             const last = theirs.sort((a: Any, b: Any) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
             await admin.from("linkedin_leads").update({ chat_id: chatId }).eq("id", lead.id);
-            await markReplied(admin, lead, last.text || null, last.id || last.message_id || null, new Date(last.timestamp));
+            await markReplied(admin, lead, last.text || null, last.id || null, new Date(last.timestamp));
             return acted("ya había contestado");
           }
         }
@@ -311,18 +332,18 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
         const text = renderText(step.body, lead);
         let messageId: string | null = null;
         if (chatId) {
-          const r = await unipile<{ message_id?: string }>(cfg, "POST", `/chats/${encodeURIComponent(chatId)}/messages`, { form: { text, account_id: acc.unipile_account_id } });
+          const r = await unipile<{ message_id?: string }>(cfg, "POST", `${A}/chats/${encodeURIComponent(chatId)}/messages/send`, { json: { text } });
           messageId = r?.message_id || null;
         } else {
-          const r = await unipile<{ chat_id?: string; message_id?: string }>(cfg, "POST", "/chats", { form: { account_id: acc.unipile_account_id, attendees_ids: [lead.provider_id], text } });
+          const r = await unipile<{ chat_id?: string; message_id?: string | string[] | null }>(cfg, "POST", `${A}/chats/send`, { json: { users_ids: lead.provider_id, text } });
           chatId = r?.chat_id || null;
-          messageId = r?.message_id || null;
+          messageId = (Array.isArray(r?.message_id) ? r.message_id[0] : r?.message_id) || null;
         }
         await log(lead, "message", true, { text, unipile_message_id: messageId });
         await advance(lead, steps, { chat_id: chatId });
         return acted("mensaje");
       } catch (e) {
-        const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type) : "retry";
+        const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type, e.message) : "retry";
         if (k === "not_first_degree") {
           await log(lead, "message", false, { error: "Ya no es contacto tuyo" });
           await updLead(lead, { status: "skipped", last_error: "Ya no es contacto tuyo" });

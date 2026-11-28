@@ -7,11 +7,10 @@ import { Label } from "@/components/ui/label";
 import { liCall } from "@/lib/linkedin";
 
 /**
- * Primera vez en /linkedin: pide el DSN y la clave de Unipile. La función los comprueba contra
+ * Primera vez en /linkedin: pide la clave de la API V2 de Unipile. La función la comprueba contra
  * Unipile antes de guardarlos y la clave nunca vuelve al navegador.
  */
-export function LinkedInSetup({ onDone, initialDsn }: { onDone: () => void; initialDsn?: string | null }) {
-  const [dsn, setDsn] = useState(initialDsn || "");
+export function LinkedInSetup({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -22,10 +21,10 @@ export function LinkedInSetup({ onDone, initialDsn }: { onDone: () => void; init
     setError("");
     setSaving(true);
     try {
-      const r = await liCall<{ webhooks: number; webhook_errors?: string[] }>("save_key", { dsn, api_key: key });
+      const r = await liCall<{ webhooks: number; webhook_errors?: string[]; accounts: number }>("save_key", { api_key: key });
       setKey("");
       if (r.webhook_errors?.length) toast.warning("Clave guardada. Los avisos de Unipile no se han podido activar: las respuestas se detectarán igual, algo más tarde.");
-      else toast.success("Unipile conectado");
+      else toast.success(r.accounts ? `Unipile conectado · ${r.accounts} cuenta${r.accounts === 1 ? "" : "s"} de LinkedIn encontrada${r.accounts === 1 ? "" : "s"}` : "Unipile conectado");
       onDone();
     } catch (err) {
       setError((err as Error).message);
@@ -60,17 +59,13 @@ export function LinkedInSetup({ onDone, initialDsn }: { onDone: () => void; init
       </div>
 
       <form onSubmit={save} className="flex flex-col justify-center rounded-2xl border bg-card p-6 shadow-sm md:p-8">
-        <h2 className="text-lg font-medium">Conecta Unipile</h2>
+        <h2 className="text-lg font-medium">Conecta Unipile <span className="ml-1 rounded bg-muted px-1.5 py-0.5 align-middle text-[10px] font-semibold text-muted-foreground">API V2</span></h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          En tu panel de Unipile tienes el <b className="text-foreground">DSN</b> (arriba a la derecha) y en <b className="text-foreground">Access Tokens</b> creas la clave.
+          En <b className="text-foreground">dashboardv2.unipile.com</b>, dentro de tu aplicación, ve a <b className="text-foreground">API Keys</b> y crea una clave (mejor global, para que vea todas tus cuentas). Solo se enseña una vez: cópiala y pégala aquí.
         </p>
         <div className="mt-5 space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="li-dsn">DSN</Label>
-            <Input id="li-dsn" value={dsn} onChange={(e) => setDsn(e.target.value)} placeholder="api8.unipile.com:13851" autoComplete="off" spellCheck={false} required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="li-key">Clave (Access Token)</Label>
+            <Label htmlFor="li-key">Clave de API de Unipile</Label>
             <div className="relative">
               <Input id="li-key" type={show ? "text" : "password"} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Pega aquí tu clave" autoComplete="off" spellCheck={false} className="pr-10" required />
               <button type="button" onClick={() => setShow((v) => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label={show ? "Ocultar clave" : "Ver clave"}>
@@ -79,7 +74,7 @@ export function LinkedInSetup({ onDone, initialDsn }: { onDone: () => void; init
             </div>
           </div>
           {error && <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="w-full gap-2" disabled={saving || !dsn.trim() || !key.trim()}>
+          <Button type="submit" className="w-full gap-2" disabled={saving || !key.trim()}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
             {saving ? "Comprobando con Unipile…" : "Conectar"}
           </Button>

@@ -2,16 +2,10 @@
 // y linkedin-webhook (y las pruebas). Nada de red aquí.
 import { replaceVariables } from "./personalize.ts";
 
-export const INVITE_NOTE_MAX = 300;
+export const INVITE_NOTE_MAX = 300;      // cuentas de pago; las gratuitas, 200 (docs de Unipile)
+export const INVITE_NOTE_MAX_FREE = 200;
+export const DAILY_INVITES_MAX = 50;    // tope de Unipile V2: 50 invitaciones al día por cuenta
 export const MESSAGE_MAX = 8000;
-
-/** "https://api8.unipile.com:13851/api/v1/" → "api8.unipile.com:13851". Sólo hosts de Unipile:
- *  el servidor hace peticiones a esa dirección con la clave, así que no se acepta cualquier host. */
-export function normalizeDsn(raw: string | null | undefined): string | null {
-  const s = String(raw || "").trim().toLowerCase()
-    .replace(/^[a-z]+:\/\//, "").replace(/\/+$/, "").replace(/\/api\/v1$/, "").replace(/\/+$/, "");
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.unipile\.com(:\d{2,5})?$/.test(s) ? s : null;
-}
 
 /** El identificador público de un perfil: "https://www.linkedin.com/in/Ana-Lopez-12/?x=1" → "ana-lopez-12".
  *  También vale el identificador suelto. Empresas, Sales Navigator o enlaces raros → null. */
@@ -41,13 +35,14 @@ export function renderText(body: string, lead: LeadFields): string {
   return replaceVariables(body || "", f, "es").replace(/[ \t]+\n/g, "\n").trim();
 }
 
-/** La nota de invitación no puede pasar de 300: si las variables la alargan, se corta en una palabra. */
-export function fitInviteNote(text: string): string {
+/** La nota de invitación tiene un máximo (300; 200 en cuentas gratuitas): si las variables la alargan,
+ *  se corta en una palabra. */
+export function fitInviteNote(text: string, max = INVITE_NOTE_MAX): string {
   const t = (text || "").trim();
-  if (t.length <= INVITE_NOTE_MAX) return t;
-  const cut = t.slice(0, INVITE_NOTE_MAX - 1);
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
   const sp = cut.lastIndexOf(" ");
-  return `${(sp > 200 ? cut.slice(0, sp) : cut).replace(/[\s,;:.-]+$/, "")}…`;
+  return `${(sp > max * 0.66 ? cut.slice(0, sp) : cut).replace(/[\s,;:.-]+$/, "")}…`;
 }
 
 /** Hora local de la cuenta. weekday: 1 = lunes … 7 = domingo. */
@@ -89,24 +84,27 @@ export const jitterMs = (minMin: number, maxMin: number, rnd: () => number = Mat
 export type UnipileErrorKind =
   | "limit"           // tope temporal de LinkedIn: la cuenta para hasta mañana
   | "rate"            // demasiadas peticiones: se espera un rato
-  | "auth"            // la cuenta se ha desconectado: hay que reconectarla
+  | "auth"            // la cuenta se ha desconectado o está restringida: hay que reconectarla
   | "already_invited" // ya estaba invitado: se sigue como invitado
   | "already_connected"
   | "not_first_degree"
+  | "note_too_long"   // la nota pasa del máximo de la cuenta (200 en gratuitas)
   | "lead"            // ese contacto no se puede (no existe, bloqueado…): se salta
   | "retry";          // fallo pasajero: se vuelve a intentar más tarde
 
-/** Errores de Unipile (docs: users/invite, chats) → qué hacer. */
-export function classifyUnipileError(status: number, type?: string | null): UnipileErrorKind {
+/** Errores de Unipile V2 (type "provider/…" | "api/…", más el detalle de LinkedIn) → qué hacer. */
+export function classifyUnipileError(status: number, type?: string | null, detail?: string | null): UnipileErrorKind {
   const t = String(type || "").toLowerCase();
-  if (/already_invited|cannot_resend_within_24hrs/.test(t)) return "already_invited";
-  if (/already_connected/.test(t)) return "already_connected";
-  if (/cannot_resend_yet|limit_exceeded|connection_limit_reached/.test(t)) return "limit";
+  const d = String(detail || "").toLowerCase();
+  if (/cannot_resend_yet|limit_exceeded|connection_limit_reached|invitation limit|weekly limit|limit (is )?reached/.test(`${t} ${d}`)) return "limit";
   if (status === 429 || /too_many_requests/.test(t)) return "rate";
-  if (status === 401 || /disconnected_account|invalid_credentials|expired_credentials/.test(t)) return "auth";
-  if (/not.*first.?degree|not_allowed_inmail/.test(t)) return "not_first_degree";
-  if (/invalid_recipient|blocked_recipient|cannot_invite_attendee|invalid_parameters|not_found|resource_not_found|too_many_characters/.test(t) || status === 404 || status === 400) return "lead";
-  if (status === 422) return "lead";
+  if (/already_invited|already invited|invitation (is )?(already )?pending|cannot_resend_within_24hrs|recently invited/.test(`${t} ${d}`)) return "already_invited";
+  if (/already_connected|already connected|already a (relation|connection)/.test(`${t} ${d}`)) return "already_connected";
+  if (/first.?degree|not (a )?(connection|relation)|not_allowed_inmail/.test(`${t} ${d}`)) return "not_first_degree";
+  if (/too_many_characters|too long|characters|max(imum)? length/.test(`${t} ${d}`)) return "note_too_long";
+  if (status === 401 || /invalid_credentials|invalid_authorization|expired_authorization|disconnected|account_restricted/.test(t)) return "auth";
+  if (status === 409) return "already_invited";
+  if (status === 404 || status === 400 || status === 422 || /resource_not_found|invalid_parameters|unprocessable_entity|blocked/.test(t)) return "lead";
   return "retry";
 }
 

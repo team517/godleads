@@ -6,35 +6,40 @@ import { jitterMs } from "./linkedin.ts";
 // deno-lint-ignore no-explicit-any
 type Admin = any;
 
+/** Estado de una cuenta en Unipile V2 → el nuestro. degraded/partial: algún producto falla, pero envía. */
 export const ACCOUNT_STATUS: Record<string, string> = {
-  OK: "ok", SYNC_SUCCESS: "ok", RECONNECTED: "ok", CREATION_SUCCESS: "ok",
-  CONNECTING: "connecting", CREDENTIALS: "credentials", PERMISSIONS: "error", ERROR: "error", STOPPED: "stopped", DELETED: "deleted",
+  running: "ok", degraded: "ok", partial: "ok", errored: "error", disconnected: "credentials",
 };
 
-/** Trae una cuenta de Unipile y la guarda para el usuario. Devuelve el id interno o null si no es de LinkedIn. */
-export async function upsertAccount(admin: Admin, cfg: UnipileConfig, userId: string, unipileId: string): Promise<string | null> {
-  const a = await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(unipileId)}`);
-  if (String(a?.type || "").toUpperCase() !== "LINKEDIN") return null;
-  const src = (a.sources || [])[0];
+// deno-lint-ignore no-explicit-any
+export async function saveAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: any): Promise<string | null> {
+  if (String(a?.provider || "").toLowerCase() !== "linkedin" || !a?.id) return null;
   const row: Record<string, unknown> = {
     user_id: userId,
     unipile_account_id: a.id,
     name: a.name || null,
-    username: a?.connection_params?.im?.username || null,
-    own_provider_id: a?.connection_params?.im?.id || null,
-    status: ACCOUNT_STATUS[String(src?.status || "OK").toUpperCase()] || "error",
+    own_provider_id: a.user_id || null,
+    status: ACCOUNT_STATUS[String(a.status || "").toLowerCase()] || "error",
     updated_at: new Date().toISOString(),
   };
+  if (a.is_locked) row.status = "error";
+  // Foto, nombre y perfil público de la propia cuenta: sólo para la pantalla.
   try {
-    const me = await unipile<any>(cfg, "GET", "/users/me", { query: { account_id: a.id } });
-    if (me?.profile_picture_url) row.picture_url = me.profile_picture_url;
-    const full = [me?.first_name, me?.last_name].filter(Boolean).join(" ");
+    const me = await unipile<any>(cfg, "GET", `/${encodeURIComponent(a.id)}/users/me`);
+    if (me?.public_picture_url) row.picture_url = me.public_picture_url;
+    const full = me?.display_name || [me?.first_name, me?.last_name].filter(Boolean).join(" ");
     if (full) row.name = full;
     if (me?.public_identifier) row.username = me.public_identifier;
-    if (me?.provider_id) row.own_provider_id = me.provider_id;
-  } catch { /* sólo era la foto */ }
+    if (me?.id && !row.own_provider_id) row.own_provider_id = me.id;
+  } catch { /* sin foto */ }
   const { data } = await admin.from("linkedin_accounts").upsert(row, { onConflict: "user_id,unipile_account_id" }).select("id").single();
   return (data as { id: string } | null)?.id || null;
+}
+
+/** Trae una cuenta de Unipile por su id (acc_…) y la guarda. null si no es de LinkedIn. */
+export async function upsertAccount(admin: Admin, cfg: UnipileConfig, userId: string, unipileId: string): Promise<string | null> {
+  const a = await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(unipileId)}`);
+  return saveAccount(admin, cfg, userId, a);
 }
 
 interface LeadRow { id: string; user_id: string; campaign_id: string; current_step: number; status: string }

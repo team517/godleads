@@ -1,21 +1,22 @@
 // LinkedIn (28-11-2026): lo que necesita el apartado /linkedin. Sólo las cuentas de ALLOWED.
+// API V2 de Unipile (https://api.unipile.com/v2, sin DSN).
 //
 //   status                      → ¿hay clave?, cuentas conectadas
-//   save_key {dsn, api_key}     → la comprueba contra Unipile, la guarda y registra los webhooks
-//   remove_key                  → quita la clave y los webhooks (las campañas se quedan, paradas)
+//   save_key {api_key}          → la comprueba contra Unipile, la guarda y crea el endpoint de avisos
+//   remove_key                  → quita la clave y el endpoint de avisos (las campañas se quedan, paradas)
 //   connect_link {reconnect?}   → enlace de Unipile para conectar (o reconectar) una cuenta de LinkedIn
 //   sync_accounts               → trae de Unipile las cuentas de LinkedIn y su estado
 //   remove_account {id}         → la desconecta en Unipile y la quita de aquí
 //   lead_lists                  → listas de leads con enlace de LinkedIn
 //   add_leads {campaign_id, list_id? | rows?}  → contactos a una campaña (sin repetir)
 //
-// La clave nunca vuelve al navegador: sólo se dice si está y a qué DSN apunta.
+// La clave nunca vuelve al navegador: sólo se dice si está.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
-import { normalizeDsn, publicIdFromUrl, profileUrl } from "../_shared/linkedin.ts";
+import { publicIdFromUrl, profileUrl } from "../_shared/linkedin.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
-import { upsertAccount } from "../_shared/linkedin-db.ts";
+import { saveAccount } from "../_shared/linkedin-db.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,6 +26,12 @@ const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { sta
 
 export const ALLOWED = ["hello@onepulso.blog"];
 const MAX_ROWS = 5000;
+// Lo que avisa Unipile al instante (docs V2: webhooks-realtime-event-types).
+const EVENTS = [
+  "message.new", "relation.new",
+  "account.add", "account.reconnect", "account.remove",
+  "account.status.running", "account.status.errored", "account.status.disconnected", "account.status.degraded", "account.status.partial",
+];
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -38,76 +45,71 @@ serve(async (req) => {
 
   const loadSettings = async () => {
     const { data } = await admin.from("linkedin_settings").select("*").eq("user_id", user.id).maybeSingle();
-    return data as { dsn: string; api_key: string; webhook_secret: string; webhook_ids: string[]; validated_at: string | null } | null;
+    return data as { api_key: string; webhook_secret: string; webhook_ids: string[]; validated_at: string | null } | null;
   };
-  const cfgOf = (s: { dsn: string; api_key: string }): UnipileConfig => ({ dsn: s.dsn, apiKey: s.api_key });
-  const webhookUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/linkedin-webhook`;
+  const cfgOf = (s: { api_key: string }): UnipileConfig => ({ apiKey: s.api_key });
+  const webhookUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/linkedin-webhook?u=${user.id}`;
 
   const syncAccounts = async (cfg: UnipileConfig) => {
-    const list = await unipile<{ items: any[] }>(cfg, "GET", "/accounts", { query: { limit: 100 } });
-    const items = (list?.items || []).filter((a) => String(a?.type || "").toUpperCase() === "LINKEDIN");
-    for (const a of items) await upsertAccount(admin, cfg, user.id, a.id);
-    const seen = new Set(items.map((a) => a.id));
+    const items: any[] = [];
+    for (let offset = 0; offset < 1000; offset += 100) {
+      const page = await unipile<{ data?: any[]; has_more?: boolean }>(cfg, "GET", "/accounts/", { query: { provider: "linkedin", limit: "100", offset: String(offset) } });
+      items.push(...(page?.data || []));
+      if (!page?.has_more) break;
+    }
+    const linkedin = items.filter((a) => String(a?.provider || "").toLowerCase() === "linkedin");
+    for (const a of linkedin) await saveAccount(admin, cfg, user.id, a);
+    const seen = new Set(linkedin.map((a) => a.id));
     const { data: mine } = await admin.from("linkedin_accounts").select("id, unipile_account_id").eq("user_id", user.id);
     for (const m of (mine || []) as { id: string; unipile_account_id: string }[]) {
       if (!seen.has(m.unipile_account_id)) await admin.from("linkedin_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", m.id);
     }
   };
 
+  const dropWebhooks = async (cfg: UnipileConfig, ids: string[]) => {
+    for (const id of ids || []) { try { await unipile(cfg, "DELETE", `/webhooks/endpoints/${encodeURIComponent(id)}`); } catch { /* ya no estaba */ } }
+  };
+
   try {
     if (action === "status") {
       const s = await loadSettings();
       const { data: accounts } = await admin.from("linkedin_accounts").select("*").eq("user_id", user.id).neq("status", "deleted").order("created_at");
-      return json({
-        configured: !!s,
-        dsn: s?.dsn || null,
-        webhooks: s?.webhook_ids?.length || 0,
-        validated_at: s?.validated_at || null,
-        accounts: accounts || [],
-      });
+      return json({ configured: !!s, webhooks: s?.webhook_ids?.length || 0, validated_at: s?.validated_at || null, accounts: accounts || [] });
     }
 
     if (action === "save_key") {
-      const dsn = normalizeDsn(body?.dsn);
       const apiKey = String(body?.api_key || "").trim();
-      if (!dsn) return json({ error: "El DSN no es válido. Cópialo del panel de Unipile: algo como api8.unipile.com:13851." }, 400);
-      if (apiKey.length < 20 || apiKey.length > 300 || /\s/.test(apiKey)) return json({ error: "La clave no parece una clave de Unipile." }, 400);
-      const cfg = { dsn, apiKey };
+      if (apiKey.length < 20 || apiKey.length > 400 || /\s/.test(apiKey)) return json({ error: "La clave no parece una clave de Unipile." }, 400);
+      const cfg = { apiKey };
       try {
-        await unipile(cfg, "GET", "/accounts", { query: { limit: 1 } });
+        await unipile(cfg, "GET", "/accounts/", { query: { limit: "1" } });
       } catch (e) {
         return json({ error: e instanceof UnipileError && (e.status === 401 || e.status === 403)
-          ? "Unipile no acepta esa clave con ese DSN. Revisa que los dos sean de la misma cuenta."
+          ? "Unipile no acepta esa clave. Copia una clave de API de tu aplicación en dashboardv2.unipile.com › API Keys."
           : `No se pudo comprobar con Unipile: ${unipileErrorText(e)}` }, 400);
       }
       const prev = await loadSettings();
-      // Webhooks anteriores fuera, para no recibir los avisos dos veces.
-      if (prev?.webhook_ids?.length) {
-        for (const id of prev.webhook_ids) { try { await unipile(cfgOf(prev), "DELETE", `/webhooks/${id}`); } catch { /* ya no estaba */ } }
-      }
-      const { data: saved, error } = await admin.from("linkedin_settings").upsert({
-        user_id: user.id, dsn, api_key: apiKey, validated_at: new Date().toISOString(), webhook_ids: [], updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" }).select("webhook_secret").single();
+      if (prev?.webhook_ids?.length) await dropWebhooks(cfgOf(prev), prev.webhook_ids);
+      // Un endpoint de avisos para todas las cuentas de la aplicación; su secreto firma cada aviso.
+      let hookId: string | null = null, hookSecret: string | null = null, hookError: string | null = null;
+      try {
+        const w = await unipile<{ id: string; secret: string }>(cfg, "POST", "/webhooks/endpoints/", {
+          json: { url: webhookUrl, trigger_events: EVENTS, description: "Funnyleads · campañas de LinkedIn" },
+        });
+        hookId = w?.id || null; hookSecret = w?.secret || null;
+      } catch (e) { hookError = unipileErrorText(e); }
+      const { error } = await admin.from("linkedin_settings").upsert({
+        user_id: user.id, dsn: "api.unipile.com", api_key: apiKey, validated_at: new Date().toISOString(),
+        webhook_ids: hookId ? [hookId] : [], ...(hookSecret ? { webhook_secret: hookSecret } : {}), updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
       if (error) return json({ error: error.message }, 500);
-      const secret = (saved as { webhook_secret: string }).webhook_secret;
-      const hooks: string[] = [];
-      const wanted = [
-        { source: "messaging", name: "funnyleads-linkedin-mensajes", events: ["message_received"] },
-        { source: "users", name: "funnyleads-linkedin-contactos", events: ["new_relation"] },
-        { source: "account_status", name: "funnyleads-linkedin-cuentas" },
-      ];
-      const hookErrors: string[] = [];
-      for (const w of wanted) {
-        try {
-          const r = await unipile<{ webhook_id: string }>(cfg, "POST", "/webhooks", {
-            json: { request_url: webhookUrl, format: "json", headers: [{ key: "Unipile-Auth", value: secret }], ...w },
-          });
-          if (r?.webhook_id) hooks.push(r.webhook_id);
-        } catch (e) { hookErrors.push(`${w.source}: ${unipileErrorText(e)}`); }
-      }
-      await admin.from("linkedin_settings").update({ webhook_ids: hooks }).eq("user_id", user.id);
-      try { await syncAccounts(cfg); } catch { /* se puede sincronizar luego */ }
-      return json({ ok: true, dsn, webhooks: hooks.length, webhook_errors: hookErrors });
+      let accounts = 0;
+      try {
+        await syncAccounts(cfg);
+        const { count } = await admin.from("linkedin_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).neq("status", "deleted");
+        accounts = count || 0;
+      } catch { /* se puede sincronizar luego */ }
+      return json({ ok: true, webhooks: hookId ? 1 : 0, webhook_errors: hookError ? [hookError] : [], accounts });
     }
 
     const settings = await loadSettings();
@@ -115,7 +117,7 @@ serve(async (req) => {
     const cfg = cfgOf(settings);
 
     if (action === "remove_key") {
-      for (const id of settings.webhook_ids || []) { try { await unipile(cfg, "DELETE", `/webhooks/${id}`); } catch { /* ya no estaba */ } }
+      await dropWebhooks(cfg, settings.webhook_ids);
       await admin.from("linkedin_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("user_id", user.id).eq("status", "active");
       await admin.from("linkedin_settings").delete().eq("user_id", user.id);
       return json({ ok: true });
@@ -129,20 +131,13 @@ serve(async (req) => {
         reconnect = (acc as { unipile_account_id: string }).unipile_account_id;
       }
       const origin = /^https?:\/\/[^/]+$/.test(String(body?.origin || "")) ? String(body.origin) : "https://www.funnyleads.com";
-      const r = await unipile<{ url: string }>(cfg, "POST", "/hosted/accounts/link", {
-        json: {
-          type: reconnect ? "reconnect" : "create",
-          ...(reconnect ? { reconnect_account: reconnect } : { providers: ["LINKEDIN"] }),
-          api_url: `https://${settings.dsn}`,
-          expiresOn: new Date(Date.now() + 60 * 60_000).toISOString(),
-          notify_url: `${webhookUrl}?auth=${encodeURIComponent(settings.webhook_secret)}`,
-          name: user.id,
-          success_redirect_url: `${origin}/linkedin?conectado=1`,
-          failure_redirect_url: `${origin}/linkedin?conectado=0`,
-        },
+      const base = { expires_on: new Date(Date.now() + 60 * 60_000).toISOString(), redirect_uri: `${origin}/linkedin?unipile=1`, state: user.id };
+      const r = await unipile<{ link?: string; url?: string }>(cfg, "POST", "/auth/link", {
+        json: reconnect ? { ...base, account_id: reconnect } : { ...base, providers: ["linkedin"] },
       });
-      if (!r?.url) return json({ error: "Unipile no ha devuelto el enlace." }, 502);
-      return json({ url: r.url });
+      const link = r?.link || r?.url;
+      if (!link) return json({ error: "Unipile no ha devuelto el enlace." }, 502);
+      return json({ url: link });
     }
 
     if (action === "sync_accounts") {
@@ -154,7 +149,7 @@ serve(async (req) => {
     if (action === "remove_account") {
       const { data: acc } = await admin.from("linkedin_accounts").select("id, unipile_account_id").eq("id", String(body?.id || "")).eq("user_id", user.id).maybeSingle();
       if (!acc) return json({ error: "Cuenta no encontrada." }, 404);
-      try { await unipile(cfg, "DELETE", `/accounts/${(acc as any).unipile_account_id}`); } catch (e) {
+      try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent((acc as any).unipile_account_id)}`); } catch (e) {
         if (!(e instanceof UnipileError && e.status === 404)) return json({ error: `No se pudo desconectar en Unipile: ${unipileErrorText(e)}` }, 502);
       }
       await admin.from("linkedin_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("account_id", (acc as any).id).eq("status", "active");
