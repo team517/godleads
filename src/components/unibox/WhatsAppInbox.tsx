@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Eye, EyeOff, Loader2, Megaphone, MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Users } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Megaphone, MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
 import { ScheduledBubbles, useChatScheduled } from "@/components/unibox/ChatScheduled";
@@ -67,6 +67,12 @@ export function WhatsAppInbox() {
   const [campaigns, setCampaigns] = useState<Map<string, string>>(new Map());
   const [leadStatus, setLeadStatus] = useState<Map<string, WaLeadStatus>>(new Map());
   const [filter, setFilter] = useState<Filter>("all");
+  // Selección de varias conversaciones (para ocultarlas o mostrarlas de golpe).
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSel = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  useEffect(() => { setSelected(new Set()); }, [filter]);
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
@@ -284,6 +290,10 @@ export function WhatsAppInbox() {
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en WhatsApp" className="h-9 pl-8 text-sm" />
             </div>
+            <Button variant={selecting ? "default" : "outline"} size="icon" className={`h-9 w-9 flex-shrink-0 ${selecting ? "bg-[#128C4A] text-white hover:bg-[#0f7a40]" : ""}`}
+              onClick={() => (selecting ? stopSelecting() : setSelecting(true))} title={selecting ? "Salir de la selección" : "Seleccionar varias conversaciones"} aria-label="Seleccionar varias" aria-pressed={selecting}>
+              <ListChecks className="h-4 w-4" />
+            </Button>
             <Button variant="outline" size="icon" className="h-9 w-9 flex-shrink-0" onClick={() => setNewOpen(true)} title="Escribir a un número nuevo" aria-label="Nuevo WhatsApp"><Plus className="h-4 w-4" /></Button>
             <Button variant="outline" size="icon" className="h-9 w-9 flex-shrink-0" onClick={() => void sync(true)} disabled={syncing} title="Traer conversaciones de WhatsApp" aria-label="Actualizar conversaciones">
               <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
@@ -301,7 +311,26 @@ export function WhatsAppInbox() {
             ))}
           </div>
         </div>
-        {(filter === "groups" || filter === "hidden") && shown.length > 0 && (
+        {selecting && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-[#25D366]/[0.07] px-3 py-2 text-xs">
+            <button type="button" onClick={() => setSelected(selected.size === shown.length && shown.length > 0 ? new Set() : new Set(shown.map((c) => c.id)))}
+              className="inline-flex items-center gap-2 rounded-md px-1 py-1 font-semibold text-foreground hover:bg-muted/60">
+              <span className={`flex h-4 w-4 items-center justify-center rounded border ${selected.size && selected.size === shown.length ? "border-[#128C4A] bg-[#128C4A] text-white" : selected.size ? "border-[#128C4A] bg-[#128C4A]/30" : "border-muted-foreground/50 bg-card"}`}>
+                {selected.size > 0 && <Check className="h-3 w-3" strokeWidth={3} />}
+              </span>
+              {selected.size === shown.length && shown.length > 0 ? "Quitar todas" : `Todas (${shown.length})`}
+            </button>
+            <span className="text-muted-foreground">{selected.size ? `${selected.size} seleccionada${selected.size === 1 ? "" : "s"}` : "Toca las conversaciones"}</span>
+            <span className="ml-auto flex items-center gap-1">
+              <Button size="sm" className="h-7 gap-1.5 bg-[#128C4A] text-xs text-white hover:bg-[#0f7a40]" disabled={!selected.size}
+                onClick={() => { void setHidden([...selected], filter !== "hidden"); stopSelecting(); }}>
+                {filter === "hidden" ? <><Eye className="h-3.5 w-3.5" /> Mostrar</> : <><EyeOff className="h-3.5 w-3.5" /> Ocultar</>}
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={stopSelecting} aria-label="Cancelar selección"><X className="h-4 w-4" /></Button>
+            </span>
+          </div>
+        )}
+        {!selecting && (filter === "groups" || filter === "hidden") && shown.length > 0 && (
           <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             <span>{filter === "hidden" ? "No salen en la Unibox. Si te escriben, vuelven solas." : `${shown.length} grupo${shown.length === 1 ? "" : "s"}`}</span>
             <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => void setHidden(shown.map((c) => c.id), filter !== "hidden")}>
@@ -324,18 +353,24 @@ export function WhatsAppInbox() {
                 const unreadN = c.unread_count > 0 ? c.unread_count : 1;
                 return (
                   <li key={c.id} className="group/row relative">
-                    <button type="button" onClick={() => void setHidden([c.id], !c.hidden_at)}
+                    {!selecting && <button type="button" onClick={() => void setHidden([c.id], !c.hidden_at)}
                       title={c.hidden_at ? "Volver a mostrar en la Unibox" : "Ocultar de la Unibox (no se borra de WhatsApp)"}
                       aria-label={c.hidden_at ? "Volver a mostrar" : "Ocultar conversación"}
                       className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:flex group-hover/row:flex">
                       {c.hidden_at ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                    </button>
-                    <button type="button" onClick={() => void openChat(c.id)}
+                    </button>}
+                    <button type="button" onClick={() => (selecting ? toggleSel(c.id) : void openChat(c.id))} aria-pressed={selecting ? selected.has(c.id) : undefined}
                       className={`relative flex w-full items-start gap-3 border-b border-border/40 px-3 py-3 text-left transition-colors ${
-                        active ? "bg-[#25D366]/[0.10] dark:bg-[#25D366]/15"
+                        selecting && selected.has(c.id) ? "bg-[#25D366]/[0.12] dark:bg-[#25D366]/20"
+                        : active ? "bg-[#25D366]/[0.10] dark:bg-[#25D366]/15"
                         : unread ? "bg-[#25D366]/[0.05] hover:bg-[#25D366]/[0.09] dark:bg-[#25D366]/10 dark:hover:bg-[#25D366]/15"
                         : "hover:bg-muted/50"} ${fresh.has(c.id) ? "ring-2 ring-inset ring-[#25D366]/50" : ""}`}>
                       {unread && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#25D366]" />}
+                      {selecting && (
+                        <span className={`mt-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors ${selected.has(c.id) ? "border-[#128C4A] bg-[#128C4A] text-white" : "border-muted-foreground/40 bg-card"}`} aria-hidden>
+                          {selected.has(c.id) && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                        </span>
+                      )}
                       <Avatar chat={c} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
