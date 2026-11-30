@@ -110,3 +110,23 @@ export function ChannelEmpty({ hero, icon: Icon, title, text, children }: { hero
     </div>
   );
 }
+
+/** Mientras carga la primera vez: la forma de la página (pestañas, 4 tarjetas y el bloque grande),
+ *  para que no se vea la pantalla vacía ni un "aún no tienes nada" que luego cambia. */
+export function ChannelSkeleton() {
+  const bar = "animate-pulse rounded-lg bg-slate-200/70 dark:bg-muted";
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Cargando">
+      <div className="flex gap-6 pb-3"><div className={`${bar} h-6 w-24`} /><div className={`${bar} h-6 w-24`} /></div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-5 shadow-sm dark:border-border dark:bg-card sm:flex-row">
+            <div className={`${bar} h-11 w-11 flex-shrink-0 rounded-xl sm:h-14 sm:w-14`} />
+            <div className="flex-1 space-y-2"><div className={`${bar} h-4 w-2/3`} /><div className={`${bar} h-7 w-1/3`} /><div className={`${bar} h-3 w-3/4`} /></div>
+          </div>
+        ))}
+      </div>
+      <div className={`${bar} h-[300px] w-full rounded-3xl`} />
+    </div>
+  );
+}

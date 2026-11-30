@@ -2861,10 +2861,10 @@ export default function Unibox() {
               )}
             </TabsTrigger>
             {showLinkedIn && (
-              <TabsTrigger value="linkedin" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em] data-[state=active]:text-[#0274B3] dark:data-[state=active]:text-sky-300">
+              <TabsTrigger value="linkedin" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em] data-[state=active]:text-[#0280BA] dark:data-[state=active]:text-sky-300">
                 <span className="overflow-hidden rounded-[3px]"><LinkedInLogo size={14} /></span> LinkedIn
                 {linkedInUnread > 0 && (
-                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0274B3] px-1 text-[10.5px] font-bold text-white">
+                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0280BA] px-1 text-[10.5px] font-bold text-white">
                     {linkedInUnread}
                   </span>
                 )}

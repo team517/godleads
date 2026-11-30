@@ -36,6 +36,7 @@ const routeMap: Record<string, ImportThunk> = {
   "/seguimiento":    () => import("@/pages/Seguimiento"),
   "/zapmail":        () => import("@/pages/Zapmail"),
   "/linkedin":       () => import("@/pages/LinkedIn"),
+  "/whatsapp":       () => import("@/pages/WhatsApp"),
   "/godtube":        () => import("@/pages/GodTube"),
   "/partners":       () => import("@/pages/Partners"),
   "/admin":          () => import("@/pages/AdminPanel"),

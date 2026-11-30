@@ -80,6 +80,16 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
   if (!inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
+  // ¿Premium o gratuita? Cambia el tamaño y el número de notas de las invitaciones. Si aún no se
+  // sabe (nadie pulsó "Actualizar estado"), se mira una vez aquí.
+  if (acc.is_premium === null || acc.is_premium === undefined) {
+    try {
+      const me = await unipile<Any>(cfg, "GET", `/${encodeURIComponent(acc.unipile_account_id)}/users/me`);
+      const prem = me?.specifics?.is_premium ?? me?.is_premium;
+      if (typeof prem === "boolean") { acc.is_premium = prem; await admin.from("linkedin_accounts").update({ is_premium: prem }).eq("id", acc.id); }
+    } catch { /* se intenta en la siguiente pasada */ }
+  }
+
   const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at, email_account_id, whatsapp_account_id").eq("account_id", acc.id).eq("status", "active");
   const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null; email_account_id: string | null; whatsapp_account_id: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
   if (!campaigns.size) { await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
@@ -391,6 +401,12 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
           if (note.length > INVITE_NOTE_MAX_FREE && e instanceof UnipileError && classifyUnipileError(e.status, e.type, e.message) === "note_too_long") {
             note = fitInviteNote(note, INVITE_NOTE_MAX_FREE);
             r = await invite(note);
+          } else if (note && e instanceof UnipileError && classifyUnipileError(e.status, e.type, e.message) === "limit") {
+            // Cuentas gratuitas: LinkedIn sólo deja ~5 notas al mes. Agotadas, la invitación sale SIN nota
+            // (si también da límite, es el tope de invitaciones y la cuenta se pausa hasta mañana).
+            r = await invite("");
+            note = "";
+            if (acc.is_premium !== true) { acc.is_premium = false; await admin.from("linkedin_accounts").update({ is_premium: false }).eq("id", acc.id); }
           } else throw e;
         }
         await log(lead, "invite", true, { text: note || null });

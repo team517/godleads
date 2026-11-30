@@ -49,7 +49,7 @@ function Avatar({ chat, size = 44 }: { chat: Pick<Chat, "attendee_name" | "atten
     <span className="relative flex-shrink-0" style={{ width: size, height: size }}>
       {chat.attendee_picture_url
         ? <img src={chat.attendee_picture_url} alt="" className="h-full w-full rounded-full object-cover" />
-        : <span className="flex h-full w-full items-center justify-center rounded-full bg-[#0274B3]/10 font-semibold text-[#0274B3] dark:bg-[#0274B3]/25 dark:text-sky-300" style={{ fontSize: size / 2.8 }}>{initials(chat.attendee_name)}</span>}
+        : <span className="flex h-full w-full items-center justify-center rounded-full bg-[#0280BA]/10 font-semibold text-[#0280BA] dark:bg-[#0280BA]/25 dark:text-sky-300" style={{ fontSize: size / 2.8 }}>{initials(chat.attendee_name)}</span>}
       <span className="absolute -bottom-0.5 -right-0.5 overflow-hidden rounded-[4px] ring-2 ring-card"><LinkedInLogo size={badge} /></span>
     </span>
   );
@@ -206,7 +206,7 @@ export function LinkedInInbox() {
   if (accounts !== null && accounts.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-md border border-border/60 bg-card px-6 py-16 text-center shadow-rest">
-        <span className="overflow-hidden rounded-2xl shadow-lg shadow-[#0274B3]/20"><LinkedInLogo size={56} /></span>
+        <span className="overflow-hidden rounded-2xl shadow-lg shadow-[#0280BA]/20"><LinkedInLogo size={56} /></span>
         <h3 className="mt-5 font-display text-lg font-semibold tracking-[-0.03em]">Conecta tu LinkedIn</h3>
         <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">Aquí verás y contestarás todas tus conversaciones de LinkedIn, junto a tus correos.</p>
         <Button className="mt-5 gap-2" onClick={() => navigate("/linkedin")}>Ir a LinkedIn</Button>
@@ -238,10 +238,10 @@ export function LinkedInInbox() {
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)}
-                className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${filter === f.key ? "border-transparent bg-[#0274B3] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
+                className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${filter === f.key ? "border-transparent bg-[#0280BA] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
                 {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.label}
                 {f.key === "unread" && f.n > 0 && filter !== "unread"
-                  ? <span className="rounded-full bg-[#0274B3] px-1.5 text-[10.5px] font-bold text-white">{f.n}</span>
+                  ? <span className="rounded-full bg-[#0280BA] px-1.5 text-[10.5px] font-bold text-white">{f.n}</span>
                   : <span className="opacity-70">{f.n}</span>}
               </button>
             ))}
@@ -264,22 +264,22 @@ export function LinkedInInbox() {
                   <li key={c.id}>
                     <button type="button" onClick={() => void openChat(c.id)}
                       className={`relative flex w-full items-start gap-3 border-b border-border/40 px-3 py-3 text-left transition-colors ${
-                        active ? "bg-[#0274B3]/[0.08] dark:bg-[#0274B3]/15"
-                        : unread ? "bg-[#0274B3]/[0.045] hover:bg-[#0274B3]/[0.08] dark:bg-[#0274B3]/10 dark:hover:bg-[#0274B3]/15"
-                        : "hover:bg-muted/50"} ${fresh.has(c.id) ? "ring-2 ring-inset ring-[#0274B3]/40" : ""}`}>
-                      {unread && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#0274B3]" />}
+                        active ? "bg-[#0280BA]/[0.08] dark:bg-[#0280BA]/15"
+                        : unread ? "bg-[#0280BA]/[0.045] hover:bg-[#0280BA]/[0.08] dark:bg-[#0280BA]/10 dark:hover:bg-[#0280BA]/15"
+                        : "hover:bg-muted/50"} ${fresh.has(c.id) ? "ring-2 ring-inset ring-[#0280BA]/40" : ""}`}>
+                      {unread && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#0280BA]" />}
                       <Avatar chat={c} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className={`truncate text-sm ${unread ? "font-bold text-foreground" : "font-semibold text-foreground/90"}`}>{c.attendee_name || "Contacto de LinkedIn"}</span>
-                          <span className={`ml-auto flex-shrink-0 text-[11px] ${unread ? "font-bold text-[#0274B3] dark:text-sky-300" : "text-muted-foreground"}`}>{shortTime(c.last_message_at)}</span>
+                          <span className={`ml-auto flex-shrink-0 text-[11px] ${unread ? "font-bold text-[#0280BA] dark:text-sky-300" : "text-muted-foreground"}`}>{shortTime(c.last_message_at)}</span>
                         </span>
                         <span className="mt-0.5 flex items-center gap-2">
                           <span className={`line-clamp-1 flex-1 text-[13px] ${unread ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
                             {c.last_message_is_sender ? <span className="text-muted-foreground">Tú: </span> : null}{c.last_message_text || "…"}
                           </span>
                           {unread && (
-                            <span className="flex h-[22px] min-w-[22px] flex-shrink-0 items-center justify-center rounded-full bg-[#0274B3] px-1.5 text-[11.5px] font-bold text-white shadow-sm shadow-[#0274B3]/30 ring-2 ring-card" aria-label={`${unreadN} sin leer`}>
+                            <span className="flex h-[22px] min-w-[22px] flex-shrink-0 items-center justify-center rounded-full bg-[#0280BA] px-1.5 text-[11.5px] font-bold text-white shadow-sm shadow-[#0280BA]/30 ring-2 ring-card" aria-label={`${unreadN} sin leer`}>
                               {unreadN > 99 ? "99+" : unreadN}
                             </span>
                           )}
@@ -330,7 +330,7 @@ export function LinkedInInbox() {
               )}
               {open.attendee_public_identifier && (
                 <a href={`https://www.linkedin.com/in/${encodeURIComponent(open.attendee_public_identifier)}/`} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#0274B3] hover:bg-[#0274B3]/10 dark:text-sky-300" title="Ver su perfil en LinkedIn">
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#0280BA] hover:bg-[#0280BA]/10 dark:text-sky-300" title="Ver su perfil en LinkedIn">
                   <ExternalLink className="h-3.5 w-3.5" /><span className="hidden sm:inline">Perfil</span>
                 </a>
               )}
@@ -352,7 +352,7 @@ export function LinkedInInbox() {
                   <div key={m.id}>
                     {showDay && <div className="my-3 flex justify-center"><span className="rounded-full bg-card px-3 py-1 text-[11px] font-medium capitalize text-muted-foreground shadow-rest">{d}</span></div>}
                     <div className={`flex ${m.is_sender ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-rest sm:max-w-[70%] ${m.is_sender ? "rounded-br-md bg-[#0274B3] text-white" : "rounded-bl-md border border-border/60 bg-card text-foreground"}`}>
+                      <div className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-rest sm:max-w-[70%] ${m.is_sender ? "rounded-br-md bg-[#0280BA] text-white" : "rounded-bl-md border border-border/60 bg-card text-foreground"}`}>
                         {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
                         {(m.attachments || []).map((a, i) => (
                           <p key={i} className={`mt-1 flex items-center gap-1 text-xs ${m.is_sender ? "text-white/85" : "text-muted-foreground"}`}><Paperclip className="h-3 w-3" />{a?.name || "Adjunto"}</p>
@@ -373,7 +373,7 @@ export function LinkedInInbox() {
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
                   placeholder={`Escribe a ${open.attendee_name?.split(" ")[0] || "este contacto"}…`}
                   className="max-h-40 min-h-[44px] flex-1 resize-none rounded-xl text-sm" />
-                <Button onClick={() => void send()} disabled={sending || !draft.trim()} className="h-11 gap-1.5 rounded-xl bg-[#0274B3] px-4 hover:bg-[#02639a]">
+                <Button onClick={() => void send()} disabled={sending || !draft.trim()} className="h-11 gap-1.5 rounded-xl bg-[#0280BA] px-4 hover:bg-[#02639a]">
                   {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}<span className="hidden sm:inline">Enviar</span>
                 </Button>
               </div>

@@ -38,7 +38,7 @@ export function LinkedInSetup({ onDone }: { onDone: () => void }) {
     <div className="mx-auto grid max-w-5xl gap-6 p-4 md:grid-cols-[1.05fr_1fr] md:p-8">
       <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-6 md:p-8">
         <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" aria-hidden />
-        <span className="inline-flex overflow-hidden rounded-xl shadow-md shadow-[#0274B3]/25"><LinkedInLogo size={48} /></span>
+        <span className="inline-flex overflow-hidden rounded-xl shadow-md shadow-[#0280BA]/25"><LinkedInLogo size={48} /></span>
         <h1 className="mt-5 text-3xl font-light tracking-tight">Activa LinkedIn en Funnyleads</h1>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
           Funnyleads habla con LinkedIn a través de Unipile. Pon la clave una sola vez, como administrador: después cada usuario conecta su LinkedIn con un clic y crea sus secuencias.

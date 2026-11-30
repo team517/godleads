@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
 import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
 import { LinkedInGlyph, LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
-import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
+import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelSkeleton, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
 
 const LI_HERO = <ChannelHero tile={<LogoTile from="#1d9be6" to="#0266a8" glow="rgba(2,102,168,0.55)"><LinkedInGlyph className="h-[80px] w-[80px]" /></LogoTile>} icons={[UserPlus, Users, MessageSquareText]} />;
 import { ServiceKeyCard } from "@/components/linkedin/ServiceKeyCard";
@@ -30,13 +30,16 @@ type Usage = Record<string, { invite: number; message: number; visit: number; in
 
 const n = (v: number) => v.toLocaleString("es-ES");
 
+// Lo último cargado: al volver a la página se ve al instante (y se actualiza por detrás).
+let CACHE: { status: Status; campaigns: LiCampaign[]; stats: Map<string, LiStats>; usage: Usage } | null = null;
+
 export default function LinkedIn() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState<Status | null>(null);
-  const [campaigns, setCampaigns] = useState<LiCampaign[]>([]);
-  const [stats, setStats] = useState<Map<string, LiStats>>(new Map());
-  const [usage, setUsage] = useState<Usage>({});
+  const [status, setStatus] = useState<Status | null>(() => CACHE?.status ?? null);
+  const [campaigns, setCampaigns] = useState<LiCampaign[]>(() => CACHE?.campaigns ?? []);
+  const [stats, setStats] = useState<Map<string, LiStats>>(() => CACHE?.stats ?? new Map());
+  const [usage, setUsage] = useState<Usage>(() => CACHE?.usage ?? {});
   const [loadError, setLoadError] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -82,14 +85,16 @@ export default function LinkedIn() {
     try {
       setLoadError("");
       const s = await liCall<Status>("status", { with_unclaimed: true });
-      setStatus(s);
+      // Primero los datos y luego la página: así nunca se ve "crea tu primera campaña" un instante.
       if (s.ready) await loadData();
+      setStatus(s);
     } catch (e) {
       setLoadError((e as Error).message);
     }
   }, [loadData]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (status) CACHE = { status, campaigns, stats, usage }; }, [status, campaigns, stats, usage]);
 
   // Vuelta del inicio de sesión en LinkedIn: /linkedin?unipile=1&account_id=…&state=… (o error_*).
   // El vale (state) es de un solo uso y de quien pulsó "Conectar": así la cuenta queda a su nombre.
@@ -158,7 +163,7 @@ export default function LinkedIn() {
   if (!status) {
     return loadError
       ? <div className="mx-auto max-w-lg p-8 text-center"><p className="text-sm text-destructive">{loadError}</p><Button variant="outline" className="mt-4" onClick={() => void load()}>Reintentar</Button></div>
-      : <div className="flex justify-center p-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+      : <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6"><LinkedInHeader /><ChannelSkeleton /></div>;
   }
 
   if (!status.ready) {

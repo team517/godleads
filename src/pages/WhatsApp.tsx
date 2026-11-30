@@ -13,7 +13,7 @@ import { pct } from "@/components/linkedin/LinkedInCampaignView";
 import { useMailboxes } from "@/components/linkedin/MailboxSelect";
 import { WhatsAppHeader } from "@/components/whatsapp/WhatsAppHeader";
 import { WhatsAppGlyph, WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
-import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
+import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelSkeleton, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
 
 const WA_HERO = <ChannelHero tile={<LogoTile from="#3ee07f" to="#16a34a" glow="rgba(22,163,74,0.55)"><WhatsAppGlyph className="h-[84px] w-[84px]" /></LogoTile>} icons={[Send, Users, MessageSquareText]} />;
 import { WaAvatar, WhatsAppAccountCard } from "@/components/whatsapp/WhatsAppAccountCard";
@@ -29,14 +29,17 @@ type Usage = Record<string, { newChats: number; messages: number; firstNewChatAt
 
 const n = (v: number) => v.toLocaleString("es-ES");
 
+// Lo último cargado: al volver a la página se ve al instante (y se actualiza por detrás).
+let CACHE: { status: Status; campaigns: WaCampaign[]; stats: Map<string, WaStats>; usage: Usage } | null = null;
+
 export default function WhatsApp() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState<Status | null>(null);
-  const [campaigns, setCampaigns] = useState<WaCampaign[]>([]);
-  const [stats, setStats] = useState<Map<string, WaStats>>(new Map());
-  const [usage, setUsage] = useState<Usage>({});
+  const [status, setStatus] = useState<Status | null>(() => CACHE?.status ?? null);
+  const [campaigns, setCampaigns] = useState<WaCampaign[]>(() => CACHE?.campaigns ?? []);
+  const [stats, setStats] = useState<Map<string, WaStats>>(() => CACHE?.stats ?? new Map());
+  const [usage, setUsage] = useState<Usage>(() => CACHE?.usage ?? {});
   const [loadError, setLoadError] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -81,14 +84,16 @@ export default function WhatsApp() {
     try {
       setLoadError("");
       const s = await waCall<Status>("status");
-      setStatus(s);
+      // Primero los datos y luego la página: así nunca se ve "crea tu primera campaña" un instante.
       if (s.ready) await loadData();
+      setStatus(s);
     } catch (e) {
       setLoadError((e as Error).message);
     }
   }, [loadData]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (status) CACHE = { status, campaigns, stats, usage }; }, [status, campaigns, stats, usage]);
 
   // Vuelta del QR: /whatsapp?unipile=1&account_id=…&state=… (o error_*).
   useEffect(() => {
@@ -155,7 +160,7 @@ export default function WhatsApp() {
   if (!status) {
     return loadError
       ? <div className="mx-auto max-w-lg p-8 text-center"><p className="text-sm text-destructive">{loadError}</p><Button variant="outline" className="mt-4" onClick={() => void load()}>Reintentar</Button></div>
-      : <div className="flex justify-center p-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+      : <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6"><WhatsAppHeader /><ChannelSkeleton /></div>;
   }
 
   if (!status.ready) {
