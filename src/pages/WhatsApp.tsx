@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Download, Loader2, MessageSquareReply, Plus, QrCode, RefreshCw, Rocket, Send, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Download, Loader2, MessageSquareText, Plus, QrCode, RefreshCw, Rocket, Send, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -12,7 +12,10 @@ import { canUseWhatsApp, emptyWaStats, formatPhone, waCall, type WaAccount, type
 import { pct } from "@/components/linkedin/LinkedInCampaignView";
 import { useMailboxes } from "@/components/linkedin/MailboxSelect";
 import { WhatsAppHeader } from "@/components/whatsapp/WhatsAppHeader";
-import { WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
+import { WhatsAppGlyph, WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
+import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
+
+const WA_HERO = <ChannelHero tile={<LogoTile from="#3ee07f" to="#16a34a" glow="rgba(22,163,74,0.55)"><WhatsAppGlyph className="h-[84px] w-[84px]" /></LogoTile>} icons={[Send, Users, MessageSquareText]} />;
 import { WaAvatar, WhatsAppAccountCard } from "@/components/whatsapp/WhatsAppAccountCard";
 import { WhatsAppCampaignView } from "@/components/whatsapp/WhatsAppCampaignView";
 import { NewWaCampaignDialog } from "@/components/whatsapp/NewWaCampaignDialog";
@@ -25,19 +28,6 @@ type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: 
 type Usage = Record<string, { newChats: number; messages: number; firstNewChatAt: string | null }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
-
-function Stat({ icon: Icon, label, value, sub }: { icon: typeof Send; label: string; value: string; sub?: string }) {
-  return (
-    <div className="flex items-start gap-3 rounded-2xl border bg-card px-4 py-4 shadow-sm">
-      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground/80">{label}</p>
-        <p className="mt-0.5 text-2xl font-semibold leading-tight tabular-nums">{value}</p>
-        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
-      </div>
-    </div>
-  );
-}
 
 export default function WhatsApp() {
   const { user } = useAuth();
@@ -192,52 +182,43 @@ export default function WhatsApp() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
       <WhatsAppHeader action={okAccounts.length > 0 ? (
-        <Button className="h-11 gap-2 rounded-xl px-5 shadow-lg shadow-primary/25" onClick={() => setNewOpen(true)}><Plus className="h-4 w-4" /> Nueva campaña</Button>
+        <Button className={PRIMARY_BTN} onClick={() => setNewOpen(true)}><Plus className="h-5 w-5" /> Nueva campaña</Button>
       ) : undefined} />
 
       {accounts.length === 0 ? (
-        <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-[#25D366]/10 via-card to-card p-8 text-center md:p-12">
-          <div className="absolute -left-20 -top-20 h-64 w-64 rounded-full bg-[#25D366]/10 blur-3xl" aria-hidden />
-          <span className="relative mx-auto flex w-fit overflow-hidden rounded-2xl shadow-lg shadow-[#25D366]/25"><WhatsAppLogo size={60} /></span>
-          <h2 className="relative mt-5 text-2xl font-light tracking-tight">Conecta tu WhatsApp</h2>
-          <p className="relative mx-auto mt-2 max-w-md text-sm text-muted-foreground">Te llevamos a una página segura con un código QR. En el móvil abre WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo y escanéalo. Mejor con un número de trabajo.</p>
-          <div className="relative mt-6 flex flex-wrap justify-center gap-2">
-            <Button size="lg" className="gap-2" onClick={() => void connect()} disabled={connecting || syncing}>
-              {connecting || syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
-              {syncing ? "Comprobando el WhatsApp…" : "Conectar WhatsApp"}
-            </Button>
-            {status.is_admin && status.unclaimed > 0 && (
-              <Button size="lg" variant="outline" className="gap-2" onClick={() => void importAccounts()} disabled={syncing}>
-                <Download className="h-4 w-4" /> Importar {status.unclaimed === 1 ? "el WhatsApp ya conectado" : `${status.unclaimed} WhatsApp ya conectados`}
-              </Button>
-            )}
-          </div>
+        <ChannelEmpty hero={WA_HERO} icon={QrCode} title="Conecta tu WhatsApp"
+          text={<>Te llevamos a una página segura con un código QR. En el móvil abre WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo y escanéalo. Mejor con un número de trabajo.
+            {status.is_admin && status.unclaimed > 0 && <span className="mt-2 block text-sm">Ya hay {status.unclaimed} WhatsApp conectado{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar: impórtalo{status.unclaimed === 1 ? "" : "s"} y no tendrás que escanear otra vez.</span>}</>}>
+          <Button className={PRIMARY_BTN} onClick={() => void connect()} disabled={connecting || syncing}>
+            {connecting || syncing ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}
+            {syncing ? "Comprobando el WhatsApp…" : "Conectar WhatsApp"}
+          </Button>
           {status.is_admin && status.unclaimed > 0 && (
-            <p className="relative mt-3 text-xs text-muted-foreground">Ya hay {status.unclaimed} WhatsApp conectado{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar: impórtalo{status.unclaimed === 1 ? "" : "s"} y no tendrás que escanear otra vez.</p>
+            <Button variant="outline" className="h-12 gap-2 rounded-xl px-6 text-base font-semibold" onClick={() => void importAccounts()} disabled={syncing}>
+              <Download className="h-5 w-5" /> Importar {status.unclaimed === 1 ? "el ya conectado" : `${status.unclaimed} ya conectados`}
+            </Button>
           )}
-        </div>
+        </ChannelEmpty>
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="campanas">Campañas</TabsTrigger>
-            <TabsTrigger value="cuentas">Números <span className="ml-1 text-muted-foreground">{accounts.length}</span></TabsTrigger>
+          <TabsList className={CHANNEL_TAB_LIST}>
+            <TabsTrigger value="campanas" className={CHANNEL_TAB}>Campañas</TabsTrigger>
+            <TabsTrigger value="cuentas" className={CHANNEL_TAB}>Números <TabCount n={accounts.length} /></TabsTrigger>
           </TabsList>
 
           <TabsContent value="campanas" className="mt-5 space-y-5">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat icon={Send} label="Hoy" value={n(totals.today.messages)} sub={`WhatsApp · ${n(totals.today.newChats)} conversaciones nuevas`} />
-              <Stat icon={Users} label="Conversaciones" value={n(totals.started)} sub={totals.total ? `de ${n(totals.total)} contactos` : undefined} />
-              <Stat icon={MessageSquareReply} label="Respondieron" value={n(totals.replied)} sub={totals.started ? pct(totals.replied, totals.started) : undefined} />
-              <Stat icon={ShieldCheck} label="Anti-bloqueo" value="Activo" sub="de uno en uno, con rampa" />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+              <ChannelStat icon={Send} label="Hoy" value={n(totals.today.messages)} sub={`WhatsApp · ${n(totals.today.newChats)} conversaciones`} />
+              <ChannelStat icon={Users} label="Conversaciones" value={n(totals.started)} sub={totals.total ? `de ${n(totals.total)} contactos` : undefined} />
+              <ChannelStat icon={MessageSquareText} label="Respondieron" value={n(totals.replied)} sub={totals.started ? pct(totals.replied, totals.started) : undefined} />
+              <ChannelStat icon={ShieldCheck} label="Anti-bloqueo" value={okAccounts.length ? "Activo" : "Pausado"} dot={okAccounts.length > 0} sub="de uno en uno, con rampa" />
             </div>
 
             {campaigns.length === 0 ? (
-              <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-14 text-center">
-                <Rocket className="h-9 w-9 text-primary/60" />
-                <p className="mt-3 font-medium">Crea tu primera campaña de WhatsApp</p>
-                <p className="mt-1 max-w-sm text-sm text-muted-foreground">Elige un flujo ya hecho (por ejemplo, WhatsApp y un correo si no contesta), adapta el texto y añade contactos con móvil.</p>
-                <Button className="mt-5 gap-1.5" onClick={() => setNewOpen(true)} disabled={!okAccounts.length}><Plus className="h-4 w-4" /> Nueva campaña</Button>
-              </div>
+              <ChannelEmpty hero={WA_HERO} icon={Rocket} title="Crea tu primera campaña de WhatsApp"
+                text="Elige un flujo ya hecho (por ejemplo, WhatsApp y un correo si no contesta), adapta el texto y añade contactos con móvil.">
+                <Button className={PRIMARY_BTN} onClick={() => setNewOpen(true)} disabled={!okAccounts.length}><Plus className="h-5 w-5" /> Nueva campaña</Button>
+              </ChannelEmpty>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {campaigns.map((c) => {
@@ -248,10 +229,10 @@ export default function WhatsApp() {
                   const cs = CAMPAIGN_STATUS[c.status];
                   return (
                     <button key={c.id} type="button" onClick={() => open(c.id)}
-                      className="group rounded-xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      className="group rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:border-border dark:bg-card">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="truncate font-medium group-hover:text-primary">{c.name}</p>
+                          <p className="truncate text-[17px] font-semibold text-[#16122e] group-hover:text-violet-700 dark:text-foreground">{c.name}</p>
                           <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                             {acc ? <><WaAvatar account={acc} size={18} /><span className="truncate">{acc.name || formatPhone(acc.phone)}</span></> : <span className="text-amber-600">Sin número</span>}
                           </div>

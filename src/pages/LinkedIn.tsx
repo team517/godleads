@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, KeyRound, Loader2, MessageSquareReply, Plus, RefreshCw, Rocket, Send, Unplug, UserCheck, UserPlus } from "lucide-react";
+import { ArrowRight, Download, KeyRound, Loader2, MessageSquareText, Plus, RefreshCw, Rocket, Send, Unplug, UserCheck, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,7 +10,10 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
 import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
-import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
+import { LinkedInGlyph, LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
+import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
+
+const LI_HERO = <ChannelHero tile={<LogoTile from="#1d9be6" to="#0266a8" glow="rgba(2,102,168,0.55)"><LinkedInGlyph className="h-[80px] w-[80px]" /></LogoTile>} icons={[UserPlus, Users, MessageSquareText]} />;
 import { ServiceKeyCard } from "@/components/linkedin/ServiceKeyCard";
 import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/LinkedInAccountCard";
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
@@ -26,19 +29,6 @@ type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service
 type Usage = Record<string, { invite: number; message: number; visit: number; inviteWeek: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
-
-function Stat({ icon: Icon, label, value, sub }: { icon: typeof Send; label: string; value: string; sub?: string }) {
-  return (
-    <div className="flex items-start gap-3 rounded-2xl border bg-card px-4 py-4 shadow-sm">
-      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground/80">{label}</p>
-        <p className="mt-0.5 text-2xl font-semibold leading-tight tabular-nums">{value}</p>
-        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
-      </div>
-    </div>
-  );
-}
 
 export default function LinkedIn() {
   const { user } = useAuth();
@@ -195,50 +185,45 @@ export default function LinkedIn() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
       <LinkedInHeader action={okAccounts.length > 0 ? (
-        <Button className="h-11 gap-2 rounded-xl px-5 shadow-lg shadow-primary/25" onClick={openNew}><Plus className="h-4 w-4" /> Nueva campaña</Button>
+        <Button className={PRIMARY_BTN} onClick={openNew}><Plus className="h-5 w-5" /> Nueva campaña</Button>
       ) : undefined} />
 
       {status.is_admin && !status.webhooks && <ServiceKeyCard onDone={() => void load()} />}
 
       {accounts.length === 0 ? (
-        <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-8 text-center md:p-12">
-          <div className="absolute -left-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl" aria-hidden />
-          <span className="relative mx-auto flex w-fit overflow-hidden rounded-2xl shadow-lg shadow-[#0274B3]/25"><LinkedInLogo size={60} /></span>
-          <h2 className="relative mt-5 text-2xl font-light tracking-tight">Conecta tu cuenta de LinkedIn</h2>
-          <p className="relative mx-auto mt-2 max-w-md text-sm text-muted-foreground">Te llevamos a una página segura para iniciar sesión en LinkedIn. Tu contraseña no pasa por Funnyleads. Al terminar vuelves aquí y ya puedes crear campañas.</p>
-          <Button size="lg" className="relative mt-6 gap-2" onClick={() => void connect()} disabled={connecting || syncing}>
-            {connecting || syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+        <ChannelEmpty hero={LI_HERO} icon={ArrowRight} title="Conecta tu cuenta de LinkedIn"
+          text={<>Te llevamos a una página segura para iniciar sesión en LinkedIn. Tu contraseña no pasa por Funnyleads. Al terminar vuelves aquí y ya puedes crear campañas.
+            {status.is_admin && status.unclaimed > 0 && <span className="mt-2 block text-sm">Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} de LinkedIn ya conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.</span>}</>}>
+          <Button className={PRIMARY_BTN} onClick={() => void connect()} disabled={connecting || syncing}>
+            {connecting || syncing ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
             {syncing ? "Comprobando la cuenta…" : "Conectar LinkedIn"}
           </Button>
           {status.is_admin && status.unclaimed > 0 && (
-            <p className="relative mt-4 text-xs text-muted-foreground">
-              Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} de LinkedIn ya conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.{" "}
-              <button type="button" className="font-medium text-primary hover:underline" onClick={() => void importAccounts()} disabled={syncing}>Importarla{status.unclaimed === 1 ? "" : "s"} a tu cuenta</button>
-            </p>
+            <Button variant="outline" className="h-12 gap-2 rounded-xl px-6 text-base font-semibold" onClick={() => void importAccounts()} disabled={syncing}>
+              <Download className="h-5 w-5" /> Importar {status.unclaimed === 1 ? "la ya conectada" : `${status.unclaimed} ya conectadas`}
+            </Button>
           )}
-        </div>
+        </ChannelEmpty>
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="campanas">Campañas</TabsTrigger>
-            <TabsTrigger value="cuentas">Cuentas <span className="ml-1 text-muted-foreground">{accounts.length}</span></TabsTrigger>
+          <TabsList className={CHANNEL_TAB_LIST}>
+            <TabsTrigger value="campanas" className={CHANNEL_TAB}>Campañas</TabsTrigger>
+            <TabsTrigger value="cuentas" className={CHANNEL_TAB}>Cuentas <TabCount n={accounts.length} /></TabsTrigger>
           </TabsList>
 
           <TabsContent value="campanas" className="mt-5 space-y-5">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat icon={Send} label="Hoy" value={n(totals.today.invite)} sub={`invitaciones · ${n(totals.today.message)} mensajes`} />
-              <Stat icon={UserPlus} label="Invitados" value={n(totals.invited)} />
-              <Stat icon={UserCheck} label="Aceptación" value={pct(totals.accepted, totals.invited)} sub={totals.accepted ? `${n(totals.accepted)} aceptadas` : undefined} />
-              <Stat icon={MessageSquareReply} label="Respondieron" value={n(totals.replied)} sub={totals.accepted ? pct(totals.replied, totals.accepted) : undefined} />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+              <ChannelStat icon={Send} label="Hoy" value={n(totals.today.invite)} sub={`invitaciones · ${n(totals.today.message)} mensajes`} />
+              <ChannelStat icon={UserPlus} label="Invitados" value={n(totals.invited)} sub="en total" />
+              <ChannelStat icon={UserCheck} label="Aceptación" value={pct(totals.accepted, totals.invited)} sub={totals.accepted ? `${n(totals.accepted)} aceptadas` : "aún sin datos"} />
+              <ChannelStat icon={MessageSquareText} label="Respondieron" value={n(totals.replied)} sub={totals.accepted ? pct(totals.replied, totals.accepted) : "de quienes aceptan"} />
             </div>
 
             {campaigns.length === 0 ? (
-              <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-14 text-center">
-                <Rocket className="h-9 w-9 text-primary/60" />
-                <p className="mt-3 font-medium">Crea tu primera campaña</p>
-                <p className="mt-1 max-w-sm text-sm text-muted-foreground">Elige un flujo ya hecho (por ejemplo, LinkedIn y un correo si no responde), adapta el texto y añade contactos.</p>
-                <Button className="mt-5 gap-1.5" onClick={openNew} disabled={!okAccounts.length}><Plus className="h-4 w-4" /> Nueva campaña</Button>
-              </div>
+              <ChannelEmpty hero={LI_HERO} icon={Rocket} title="Crea tu primera campaña de LinkedIn"
+                text="Elige un flujo ya hecho (por ejemplo, LinkedIn, un correo y un WhatsApp si no responde), adapta el texto y añade contactos.">
+                <Button className={PRIMARY_BTN} onClick={openNew} disabled={!okAccounts.length}><Plus className="h-5 w-5" /> Nueva campaña</Button>
+              </ChannelEmpty>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {campaigns.map((c) => {
@@ -249,10 +234,10 @@ export default function LinkedIn() {
                   const cs = CAMPAIGN_STATUS[c.status];
                   return (
                     <button key={c.id} type="button" onClick={() => open(c.id)}
-                      className="group rounded-xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      className="group rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:border-border dark:bg-card">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="truncate font-medium group-hover:text-primary">{c.name}</p>
+                          <p className="truncate text-[17px] font-semibold text-[#16122e] group-hover:text-violet-700 dark:text-foreground">{c.name}</p>
                           <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                             {acc ? <><AccountAvatar account={acc} size={18} /><span className="truncate">{acc.name}</span></> : <span className="text-amber-600">Sin cuenta</span>}
                           </div>
