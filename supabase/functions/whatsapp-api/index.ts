@@ -90,6 +90,11 @@ serve(async (req) => {
 
     if (action === "connect_link") {
       let reconnectId: string | null = null, reconnectUnipile: string | null = null;
+      // Un solo WhatsApp caído y se pulsa "Conectar": se reconecta ése en vez de crear otra conexión.
+      if (!body?.reconnect && !body?.another) {
+        const { data: down } = await admin.from("whatsapp_accounts").select("id").eq("user_id", user.id).in("status", ["credentials", "error"]);
+        if ((down || []).length === 1) body.reconnect = (down as { id: string }[])[0].id;
+      }
       if (body?.reconnect) {
         const { data: acc } = await admin.from("whatsapp_accounts").select("id, unipile_account_id").eq("id", String(body.reconnect)).eq("user_id", user.id).maybeSingle();
         if (!acc) return json({ error: "Cuenta no encontrada." }, 404);

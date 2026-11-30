@@ -48,6 +48,20 @@ export async function claimWaAccount(admin: Admin, cfg: UnipileConfig, userId: s
   const { data: other } = await admin.from("whatsapp_accounts").select("id")
     .eq("unipile_account_id", a.id).neq("user_id", userId).neq("status", "deleted").limit(1);
   if (other?.length) return { id: null, error: "Ese WhatsApp ya está conectado en otro usuario." };
+  // ¿El mismo número que ya tenía conectado (otra sesión)? Se aprovecha la ficha de siempre y se quita
+  // la conexión vieja de Unipile: dos dispositivos vinculados del mismo número no hacen falta.
+  try {
+    const me = await unipile<Obj>(cfg, "GET", `/${encodeURIComponent(a.id)}/users/me`);
+    const phone = normalizePhone(me?.phone_numbers?.[0]) || normalizePhone(me?.public_identifier) || phoneFromWaId(me?.id);
+    if (phone) {
+      const { data: old } = await admin.from("whatsapp_accounts").select("id, unipile_account_id")
+        .eq("user_id", userId).eq("phone", phone).neq("unipile_account_id", a.id).neq("status", "deleted").limit(1).maybeSingle();
+      if (old) {
+        await admin.from("whatsapp_accounts").update({ unipile_account_id: a.id, status: "error", updated_at: new Date().toISOString() }).eq("id", (old as Obj).id);
+        try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent((old as Obj).unipile_account_id)}`); } catch { /* ya no estaba */ }
+      }
+    }
+  } catch { /* sin datos: no se fusiona */ }
   return { id: await saveWaAccount(admin, cfg, userId, a) };
 }
 

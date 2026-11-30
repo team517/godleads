@@ -117,10 +117,10 @@ export default function LinkedIn() {
   const accounts = status?.accounts || [];
   const okAccounts = accounts.filter((a) => a.status === "ok");
 
-  const connect = async (reconnect?: string) => {
+  const connect = async (reconnect?: string, another = false) => {
     setConnecting(true);
     try {
-      const r = await liCall<{ url: string }>("connect_link", { origin: window.location.origin, reconnect });
+      const r = await liCall<{ url: string }>("connect_link", { origin: window.location.origin, reconnect, another });
       window.location.href = r.url;
     } catch (e) {
       toast.error((e as Error).message);
@@ -271,7 +271,7 @@ export default function LinkedIn() {
                 <LinkedInAccountCard key={a.id} account={a} usage={usage[a.id] || { invite: 0, message: 0, visit: 0, inviteWeek: 0 }}
                   onReconnect={() => void connect(a.id)} onRemove={() => setRemoveAcc(a)} onSaved={() => void load()} />
               ))}
-              <button type="button" onClick={() => void connect()} disabled={connecting}
+              <button type="button" onClick={() => void connect(undefined, true)} disabled={connecting}
                 className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
                 {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Conectar otra cuenta
               </button>

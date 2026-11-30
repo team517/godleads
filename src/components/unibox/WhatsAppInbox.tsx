@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Megaphone, MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Megaphone, MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
 import { ScheduledBubbles, useChatScheduled } from "@/components/unibox/ChatScheduled";
@@ -311,6 +311,14 @@ export function WhatsAppInbox() {
             ))}
           </div>
         </div>
+        {(accounts || []).some((a) => a.status !== "ok") && (
+          <button type="button" onClick={() => navigate("/whatsapp?v=cuentas")}
+            className="flex items-center gap-2 border-b border-destructive/20 bg-destructive/5 px-3 py-2 text-left text-xs text-destructive hover:bg-destructive/10">
+            <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
+            <span className="flex-1">Tu WhatsApp se ha desconectado: no llegan ni salen mensajes.</span>
+            <b>Reconectar</b>
+          </button>
+        )}
         {selecting && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-[#25D366]/[0.07] px-3 py-2 text-xs">
             <button type="button" onClick={() => setSelected(selected.size === shown.length && shown.length > 0 ? new Set() : new Set(shown.map((c) => c.id)))}

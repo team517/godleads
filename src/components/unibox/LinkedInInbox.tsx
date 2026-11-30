@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Loader2, Megaphone, MessageSquare, Paperclip, RefreshCw, Search, Send } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, ExternalLink, Eye, EyeOff, ListChecks, Loader2, Megaphone, MessageSquare, Paperclip, RefreshCw, Search, Send, X } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
@@ -24,9 +24,10 @@ interface Chat {
   attendee_name: string | null; attendee_public_identifier: string | null; attendee_picture_url: string | null; attendee_headline: string | null;
   lead_id: string | null; campaign_id: string | null;
   last_message_text: string | null; last_message_at: string | null; last_message_is_sender: boolean | null; unread_count: number;
+  hidden_at?: string | null;
 }
 interface Msg { id: string; message_id: string; is_sender: boolean; text: string | null; attachments: { name?: string | null }[]; sent_at: string }
-type Filter = "all" | "unread" | "campaigns";
+type Filter = "all" | "unread" | "campaigns" | "hidden";
 
 // Iniciales por letras (no por "unidades" de texto): un emoji en el nombre ya no sale como "�".
 const initials = (n?: string | null) => (n || "").split(/\s+/).map((w) => Array.from(w).find((ch) => /[\p{L}\p{N}]/u.test(ch)) || "").filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
@@ -66,6 +67,12 @@ export function LinkedInInbox() {
   const [campaigns, setCampaigns] = useState<Map<string, string>>(new Map());
   const [leadStatus, setLeadStatus] = useState<Map<string, LeadStatus>>(new Map());
   const [filter, setFilter] = useState<Filter>("all");
+  // Selección de varias conversaciones (para ocultarlas o mostrarlas de golpe).
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSel = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  useEffect(() => { setSelected(new Set()); }, [filter]);
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
@@ -93,7 +100,7 @@ export function LinkedInInbox() {
     // ¿Ha llegado algo desde la última vez? Aviso con su nombre y la conversación resaltada un rato.
     const prev = seenRef.current;
     if (prev) {
-      const arrived = list.filter((c) => c.unread_count !== 0 && !c.last_message_is_sender && c.last_message_at
+      const arrived = list.filter((c) => !c.hidden_at && c.unread_count !== 0 && !c.last_message_is_sender && c.last_message_at
         && c.last_message_at !== prev.get(c.id) && c.id !== openIdRef.current);
       for (const c of arrived.slice(0, 3)) {
         toast(`${c.attendee_name || "Nuevo mensaje"} · LinkedIn`, { description: (c.last_message_text || "").slice(0, 120), icon: <LinkedInLogo size={18} /> });
@@ -191,15 +198,39 @@ export function LinkedInInbox() {
     }
   };
 
-  const counts = useMemo(() => ({
-    all: chats?.length || 0,
-    unread: (chats || []).filter((c) => c.unread_count !== 0).length,
-    campaigns: (chats || []).filter((c) => c.campaign_id).length,
-  }), [chats]);
+  /** Ocultar (o volver a mostrar) conversaciones en la Unibox. En LinkedIn no se borra nada. */
+  const setHidden = async (ids: string[], hide: boolean, undo = true) => {
+    if (!ids.length) return;
+    const at = hide ? new Date().toISOString() : null;
+    const before = new Map((chats || []).filter((c) => ids.includes(c.id)).map((c) => [c.id, c.hidden_at ?? null]));
+    setChats((cs) => (cs || []).map((c) => (ids.includes(c.id) ? { ...c, hidden_at: at } : c)));
+    if (hide && openId && ids.includes(openId)) { setOpenId(null); setMsgs(null); }
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await (supabase as any).from("linkedin_chats").update({ hidden_at: at }).in("id", ids.slice(i, i + 200));
+      if (error) { toast.error(error.message); setChats((cs) => (cs || []).map((c) => (before.has(c.id) ? { ...c, hidden_at: before.get(c.id) ?? null } : c))); return; }
+    }
+    notifyLinkedInUnreadChanged();
+    const label = ids.length === 1 ? "Conversación" : `${ids.length} conversaciones`;
+    if (undo) toast.success(hide ? `${label} oculta${ids.length === 1 ? "" : "s"} de la Unibox` : `${label} de vuelta en la Unibox`, {
+      description: hide ? "En LinkedIn sigue igual. Si te escriben, vuelve a aparecer." : undefined,
+      action: { label: "Deshacer", onClick: () => void setHidden(ids, !hide, false) },
+    });
+  };
+
+  const counts = useMemo(() => {
+    const visible = (chats || []).filter((c) => !c.hidden_at);
+    return {
+      all: visible.length,
+      unread: visible.filter((c) => c.unread_count !== 0).length,
+      campaigns: visible.filter((c) => c.campaign_id).length,
+      hidden: (chats || []).length - visible.length,
+    };
+  }, [chats]);
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (chats || []).filter((c) =>
-      (filter === "all" || (filter === "unread" ? c.unread_count !== 0 : !!c.campaign_id)) &&
+      (filter === "hidden" ? !!c.hidden_at : !c.hidden_at) &&
+      (filter === "all" || filter === "hidden" || (filter === "unread" ? c.unread_count !== 0 : !!c.campaign_id)) &&
       (!term || `${c.attendee_name || ""} ${c.attendee_headline || ""} ${c.last_message_text || ""}`.toLowerCase().includes(term)));
   }, [chats, filter, q]);
   const open = (chats || []).find((c) => c.id === openId) || null;
@@ -221,7 +252,9 @@ export function LinkedInInbox() {
     { key: "all", label: "Todas", n: counts.all },
     { key: "unread", label: "Sin leer", n: counts.unread },
     { key: "campaigns", label: "De campañas", n: counts.campaigns },
+    ...(counts.hidden ? [{ key: "hidden" as Filter, label: "Ocultas", n: counts.hidden }] : []),
   ];
+  const down = (accounts || []).filter((a) => a.status !== "ok");
 
   let lastDay = "";
   return (
@@ -234,6 +267,10 @@ export function LinkedInInbox() {
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en LinkedIn" className="h-9 pl-8 text-sm" />
             </div>
+            <Button variant={selecting ? "default" : "outline"} size="icon" className={`h-9 w-9 flex-shrink-0 ${selecting ? "bg-[#0280BA] text-white hover:bg-[#02639a]" : ""}`}
+              onClick={() => (selecting ? stopSelecting() : setSelecting(true))} title={selecting ? "Salir de la selección" : "Seleccionar varias conversaciones"} aria-label="Seleccionar varias" aria-pressed={selecting}>
+              <ListChecks className="h-4 w-4" />
+            </Button>
             <Button variant="outline" size="icon" className="h-9 w-9 flex-shrink-0" onClick={() => void sync(true)} disabled={syncing} title="Traer conversaciones de LinkedIn" aria-label="Actualizar conversaciones">
               <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
             </Button>
@@ -242,7 +279,7 @@ export function LinkedInInbox() {
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)}
                 className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${filter === f.key ? "border-transparent bg-[#0280BA] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
-                {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.label}
+                {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.key === "hidden" && <EyeOff className="h-3 w-3" />}{f.label}
                 {f.key === "unread" && f.n > 0 && filter !== "unread"
                   ? <span className="rounded-full bg-[#0280BA] px-1.5 text-[10.5px] font-bold text-white">{f.n}</span>
                   : <span className="opacity-70">{f.n}</span>}
@@ -250,6 +287,39 @@ export function LinkedInInbox() {
             ))}
           </div>
         </div>
+        {down.length > 0 && (
+          <button type="button" onClick={() => navigate("/linkedin?v=cuentas")}
+            className="flex items-center gap-2 border-b border-destructive/20 bg-destructive/5 px-3 py-2 text-left text-xs text-destructive hover:bg-destructive/10">
+            <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
+            <span className="flex-1">{down.length === 1 ? `${down[0].name || "Tu cuenta"} se ha desconectado: no llegan ni salen mensajes.` : `${down.length} cuentas desconectadas.`}</span>
+            <b>Reconectar</b>
+          </button>
+        )}
+        {selecting && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-[#0280BA]/[0.06] px-3 py-2 text-xs">
+            <button type="button" onClick={() => setSelected(selected.size === shown.length && shown.length > 0 ? new Set() : new Set(shown.map((c) => c.id)))}
+              className="inline-flex items-center gap-2 rounded-md px-1 py-1 font-semibold text-foreground hover:bg-muted/60">
+              <span className={`flex h-4 w-4 items-center justify-center rounded border ${selected.size && selected.size === shown.length ? "border-[#0280BA] bg-[#0280BA] text-white" : selected.size ? "border-[#0280BA] bg-[#0280BA]/30" : "border-muted-foreground/50 bg-card"}`}>
+                {selected.size > 0 && <Check className="h-3 w-3" strokeWidth={3} />}
+              </span>
+              {selected.size === shown.length && shown.length > 0 ? "Quitar todas" : `Todas (${shown.length})`}
+            </button>
+            <span className="text-muted-foreground">{selected.size ? `${selected.size} seleccionada${selected.size === 1 ? "" : "s"}` : "Toca las conversaciones"}</span>
+            <span className="ml-auto flex items-center gap-1">
+              <Button size="sm" className="h-7 gap-1.5 bg-[#0280BA] text-xs text-white hover:bg-[#02639a]" disabled={!selected.size}
+                onClick={() => { void setHidden([...selected], filter !== "hidden"); stopSelecting(); }}>
+                {filter === "hidden" ? <><Eye className="h-3.5 w-3.5" /> Mostrar</> : <><EyeOff className="h-3.5 w-3.5" /> Ocultar</>}
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={stopSelecting} aria-label="Cancelar selección"><X className="h-4 w-4" /></Button>
+            </span>
+          </div>
+        )}
+        {!selecting && filter === "hidden" && shown.length > 0 && (
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <span>No salen en la Unibox. Si te escriben, vuelven solas.</span>
+            <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => void setHidden(shown.map((c) => c.id), false)}><Eye className="h-3.5 w-3.5" /> Mostrar todas</Button>
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {chats === null ? (
             <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
@@ -264,13 +334,25 @@ export function LinkedInInbox() {
                 const unread = c.unread_count !== 0;
                 const unreadN = c.unread_count > 0 ? c.unread_count : 1;
                 return (
-                  <li key={c.id}>
-                    <button type="button" onClick={() => void openChat(c.id)}
+                  <li key={c.id} className="group/row relative">
+                    {!selecting && <button type="button" onClick={() => void setHidden([c.id], !c.hidden_at)}
+                      title={c.hidden_at ? "Volver a mostrar en la Unibox" : "Ocultar de la Unibox (no se borra de LinkedIn)"}
+                      aria-label={c.hidden_at ? "Volver a mostrar" : "Ocultar conversación"}
+                      className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:flex group-hover/row:flex">
+                      {c.hidden_at ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    </button>}
+                    <button type="button" onClick={() => (selecting ? toggleSel(c.id) : void openChat(c.id))} aria-pressed={selecting ? selected.has(c.id) : undefined}
                       className={`relative flex w-full items-start gap-3 border-b border-border/40 px-3 py-3 text-left transition-colors ${
-                        active ? "bg-[#0280BA]/[0.08] dark:bg-[#0280BA]/15"
+                        selecting && selected.has(c.id) ? "bg-[#0280BA]/[0.12] dark:bg-[#0280BA]/20"
+                        : active ? "bg-[#0280BA]/[0.08] dark:bg-[#0280BA]/15"
                         : unread ? "bg-[#0280BA]/[0.045] hover:bg-[#0280BA]/[0.08] dark:bg-[#0280BA]/10 dark:hover:bg-[#0280BA]/15"
                         : "hover:bg-muted/50"} ${fresh.has(c.id) ? "ring-2 ring-inset ring-[#0280BA]/40" : ""}`}>
                       {unread && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#0280BA]" />}
+                      {selecting && (
+                        <span className={`mt-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors ${selected.has(c.id) ? "border-[#0280BA] bg-[#0280BA] text-white" : "border-muted-foreground/40 bg-card"}`} aria-hidden>
+                          {selected.has(c.id) && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                        </span>
+                      )}
                       <Avatar chat={c} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
@@ -331,6 +413,10 @@ export function LinkedInInbox() {
                   <Megaphone className="h-3 w-3" />{campaigns.get(open.campaign_id) || "Campaña"}
                 </button>
               )}
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => void setHidden([open.id], !open.hidden_at)}
+                title={open.hidden_at ? "Volver a mostrar en la Unibox" : "Ocultar de la Unibox (no se borra de LinkedIn)"}>
+                {open.hidden_at ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}<span className="hidden sm:inline">{open.hidden_at ? "Mostrar" : "Ocultar"}</span>
+              </Button>
               {open.attendee_public_identifier && (
                 <a href={`https://www.linkedin.com/in/${encodeURIComponent(open.attendee_public_identifier)}/`} target="_blank" rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#0280BA] hover:bg-[#0280BA]/10 dark:text-sky-300" title="Ver su perfil en LinkedIn">

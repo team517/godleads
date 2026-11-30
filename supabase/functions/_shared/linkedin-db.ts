@@ -66,7 +66,26 @@ export async function claimAccount(admin: Admin, cfg: UnipileConfig, userId: str
   const { data: other } = await admin.from("linkedin_accounts").select("id")
     .eq("unipile_account_id", a.id).neq("user_id", userId).neq("status", "deleted").limit(1);
   if (other?.length) return { id: null, error: "Esa cuenta de LinkedIn ya está conectada en otro usuario." };
+  await mergeDuplicateLinkedIn(admin, cfg, userId, a);
   return { id: await saveAccount(admin, cfg, userId, a) };
+}
+
+/** Si esta conexión nueva es la MISMA cuenta de LinkedIn que ya tenía el usuario (otra sesión), se
+ *  aprovecha la ficha de siempre (con sus campañas) y se quita la conexión vieja de Unipile: dos
+ *  sesiones del mismo LinkedIn compiten y LinkedIn acaba cerrando una ("se desconecta"). */
+// deno-lint-ignore no-explicit-any
+async function mergeDuplicateLinkedIn(admin: Admin, cfg: UnipileConfig, userId: string, a: any): Promise<void> {
+  let pid: string | null = a?.user_id || null;
+  if (!pid) {
+    try { pid = (await unipile<any>(cfg, "GET", `/${encodeURIComponent(a.id)}/users/me`))?.id || null; } catch { /* sin datos: no se fusiona */ }
+  }
+  if (!pid) return;
+  const { data: old } = await admin.from("linkedin_accounts").select("id, unipile_account_id")
+    .eq("user_id", userId).eq("own_provider_id", pid).neq("unipile_account_id", a.id).neq("status", "deleted").limit(1).maybeSingle();
+  if (!old) return;
+  const oldUnipile = (old as { unipile_account_id: string }).unipile_account_id;
+  await admin.from("linkedin_accounts").update({ unipile_account_id: a.id, updated_at: new Date().toISOString() }).eq("id", (old as { id: string }).id);
+  try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(oldUnipile)}`); } catch { /* ya no estaba */ }
 }
 
 interface LeadRow { id: string; user_id: string; campaign_id: string; current_step: number; status: string }
