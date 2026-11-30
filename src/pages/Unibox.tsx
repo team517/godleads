@@ -3213,6 +3213,21 @@ export default function Unibox() {
                     : viewTab === "campaigns"
                       ? (selectedCampaignId === "all" ? "Aún no hay respuestas de ninguna campaña" : "Esta campaña aún no tiene respuestas")
                       : "No hay mensajes en esta categoría"}
+                  {/* Sin respuestas de campaña la lista parecía "no cargar" (Idento, 30-11-2026): se
+                      dice que sí cargó y se lleva al resto del correo de los buzones. */}
+                  {(viewTab === "campaigns" || viewTab === "global") && !campaignItemsLoading && messages.length > 0 && !deferredSearch.trim() && (
+                    <div className="mt-3 flex flex-col items-center gap-2">
+                      <span className="text-xs">Tus buzones tienen {messages.length} {messages.length === 1 ? "correo" : "correos"} que no son respuestas de campaña.</span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={() => { setViewTab("all_mailboxes"); saveUniboxTab("all_mailboxes"); setMailboxMode("all"); }}
+                      >
+                        <Globe className="h-3.5 w-3.5" /> Ver todos los correos
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </ScrollArea>
