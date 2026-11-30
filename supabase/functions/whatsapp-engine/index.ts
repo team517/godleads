@@ -24,6 +24,15 @@ const BUDGET_MS = 100_000;
 const DAY = 86_400_000;
 const EMAILS_PER_CAMPAIGN_DAY = 40;
 
+/** Que la cola de correos salga ya (en "Enviar ahora"), sin esperar al minuto del cron. */
+async function flushEmails() {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-scheduled-replies`, {
+      method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "content-type": "application/json" }, body: "{}",
+    });
+  } catch { /* lo enviará el cron en menos de un minuto */ }
+}
+
 // deno-lint-ignore no-explicit-any
 type Any = any;
 interface Step { id: string; step_order: number; kind: "whatsapp" | "email"; delay_days: number; body: string; subject: string }
@@ -36,6 +45,22 @@ serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const started = Date.now();
   const nowIso = new Date().toISOString();
+
+  // "Enviar ahora" de un contacto (desde whatsapp-api): sólo ese contacto, ya, fuera de horario y sin
+  // esperar el turno de la cuenta (los topes del día sí cuentan).
+  if (typeof reqBody?.force_lead === "string" && /^[0-9a-f-]{36}$/.test(reqBody.force_lead)) {
+    const { data: lead } = await admin.from("whatsapp_leads").select("id, campaign_id").eq("id", reqBody.force_lead).maybeSingle();
+    if (!lead) return json({ result: "no_lead" });
+    const { data: camp } = await admin.from("whatsapp_campaigns").select("account_id").eq("id", (lead as Any).campaign_id).maybeSingle();
+    const { data: acc } = camp?.account_id ? await admin.from("whatsapp_accounts").select("*").eq("id", camp.account_id).maybeSingle() : { data: null };
+    if (!acc || (acc as WaAccountRow).status !== "ok") return json({ result: "no_account" });
+    const platform0 = await loadPlatform(admin);
+    if (!platform0) return json({ result: "no_key" });
+    try {
+      return json({ result: await runAccount(admin, acc as WaAccountRow, { apiKey: platform0.api_key }, { leadId: (lead as Any).id }) });
+    } catch (e) { return json({ result: `error: ${(e as Error).message}` }); }
+  }
+
   const { data: accs } = await admin.from("whatsapp_accounts").select("*")
     .eq("status", "ok").lte("next_action_at", nowIso)
     .or(`paused_until.is.null,paused_until.lte.${nowIso}`)
@@ -56,21 +81,31 @@ serve(async (req) => {
   return json({ accounts: (accs || []).length, summary });
 });
 
-async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | null): Promise<string> {
+async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | null, opts: { leadId?: string } = {}): Promise<string> {
   const now = new Date();
+  const forced = !!opts.leadId;
   const setNext = (at: Date, extra: Record<string, unknown> = {}) =>
     admin.from("whatsapp_accounts").update({ next_action_at: at.toISOString(), updated_at: now.toISOString(), ...extra }).eq("id", acc.id);
 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
-  if (!inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
+  if (!forced && !inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
-  const { data: camps } = await admin.from("whatsapp_campaigns").select("id, launched_at, email_account_id").eq("account_id", acc.id).eq("status", "active");
-  const campaigns = new Map<string, { launched_at: string | null; email_account_id: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
-  if (!campaigns.size) { await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
+  // Campañas activas que ya han empezado (las programadas esperan a su fecha).
+  let campQ = admin.from("whatsapp_campaigns").select("id, launched_at, email_account_id, start_at, daily_new_leads");
+  if (forced) {
+    const { data: l0 } = await admin.from("whatsapp_leads").select("campaign_id").eq("id", opts.leadId).maybeSingle();
+    campQ = campQ.eq("id", (l0 as Any)?.campaign_id || "00000000-0000-0000-0000-000000000000");
+  } else campQ = campQ.eq("account_id", acc.id).eq("status", "active").or(`start_at.is.null,start_at.lte.${now.toISOString()}`);
+  const { data: camps } = await campQ;
+  const campaigns = new Map<string, { launched_at: string | null; email_account_id: string | null; start_at: string | null; daily_new_leads: number | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
+  if (!campaigns.size) { if (!forced) await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
 
   const ids = [...campaigns.keys()];
-  const { data: due } = await admin.from("whatsapp_leads").select("*").in("campaign_id", ids).in("status", ["pending", "active"])
-    .lte("next_action_at", now.toISOString()).order("next_action_at").limit(40);
+  const { data: due } = forced
+    ? await admin.from("whatsapp_leads").select("*").eq("id", opts.leadId).in("status", ["pending", "active"])
+    : await admin.from("whatsapp_leads").select("*").in("campaign_id", ids).in("status", ["pending", "active"])
+      .lte("next_action_at", now.toISOString()).order("next_action_at").limit(40);
+  if (forced && !due?.length) return "no_pendiente";
   if (!due?.length) {
     // ¿Campañas sin nada más que hacer? Se marcan terminadas.
     for (const id of ids) {
@@ -157,16 +192,34 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
     return "queued";
   };
 
+  // Contactos nuevos al día por campaña (opción de la campaña), además del tope de la cuenta.
+  const startedToday = new Map<string, number>();
+  const campaignFull = async (campaignId: string): Promise<boolean> => {
+    const cap = campaigns.get(campaignId)?.daily_new_leads;
+    if (!cap) return false;
+    if (!startedToday.has(campaignId)) {
+      const { count } = await admin.from("whatsapp_leads").select("id", { count: "exact", head: true })
+        .eq("campaign_id", campaignId).gte("started_at", startOfLocalDay(now, acc.timezone).toISOString());
+      startedToday.set(campaignId, count || 0);
+    }
+    return (startedToday.get(campaignId) || 0) >= cap;
+  };
+
   let blockedByBudget = 0;
   let sentWa = false;
   for (const lead of due as Any[]) {
     if (sentWa) break;
+    if (!forced && !lead.started_at && await campaignFull(lead.campaign_id)) {
+      const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));
+      await admin.from("whatsapp_leads").update({ next_action_at: new Date(tomorrow.getTime() + jitterMs(0, 120)).toISOString() }).eq("id", lead.id);
+      continue;
+    }
     const steps = await stepsOf(lead.campaign_id);
     if (lead.current_step >= steps.length) { await updLead(lead, { status: "finished" }); continue; }
     const step = steps[lead.current_step];
 
     // La espera del primer paso cuenta desde el lanzamiento (o desde que se añadió, si fue después).
-    if (lead.status === "pending" && lead.current_step === 0 && step.delay_days > 0) {
+    if (!forced && lead.status === "pending" && lead.current_step === 0 && step.delay_days > 0) {
       const from = Math.max(Date.parse(campaigns.get(lead.campaign_id)!.launched_at || lead.created_at), Date.parse(lead.created_at));
       const startAt = from + step.delay_days * DAY;
       if (startAt > now.getTime()) { await admin.from("whatsapp_leads").update({ next_action_at: new Date(startAt + jitterMs(0, 60)).toISOString() }).eq("id", lead.id); continue; }
@@ -175,12 +228,18 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
     // ── Correo ──────────────────────────────────────────────────────────────────────────────
     if (step.kind === "email") {
       try {
-        if (await repliedAlready(lead)) continue;
+        if (await repliedAlready(lead)) { if (forced) return "ya_respondio"; continue; }
         const r = await queueEmail(lead, step, steps);
-        if (r === "cap") { blockedByBudget++; continue; }
-        if (r === "no_mailbox") { await updLead(lead, { last_error: "Elige el buzón de correo de la campaña para poder enviar el correo", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() }); continue; }
+        if (r === "cap") { if (forced) return "cupo_correo"; blockedByBudget++; continue; }
+        if (r === "no_mailbox") {
+          if (forced) return "sin_buzon"; await updLead(lead, { last_error: "Elige el buzón de correo de la campaña para poder enviar el correo", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() }); continue; }
         await advance(lead, steps, lead.started_at ? {} : { started_at: now.toISOString() });
+        if (!lead.started_at) startedToday.set(lead.campaign_id, (startedToday.get(lead.campaign_id) || 0) + 1);
         if (r === "no_email") await admin.from("whatsapp_leads").update({ last_error: "Sin correo: se ha saltado el paso de correo" }).eq("id", lead.id);
+        if (forced) {
+          if (r === "queued") await flushEmails();
+          return r === "queued" ? "correo" : r === "no_email" ? "sin_correo" : r;
+        }
       } catch (e) {
         await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
       }
@@ -189,11 +248,13 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
 
     // ── WhatsApp ────────────────────────────────────────────────────────────────────────────
     const isNew = !lead.chat_id;
-    if (budget.messages <= 0 || (isNew && budget.newChats <= 0)) { blockedByBudget++; continue; }
+    if (budget.messages <= 0 || (isNew && budget.newChats <= 0)) { if (forced) return "cupo"; blockedByBudget++; continue; }
     try {
-      if (await repliedAlready(lead)) continue;
+      if (await repliedAlready(lead)) { if (forced) return "ya_respondio"; continue; }
     } catch { /* si no se puede mirar, se mira en el próximo paso */ }
-    if (!(await claimWaSlot(admin, acc, now))) return "otro envío en curso";
+    if (forced) {
+      await admin.from("whatsapp_accounts").update({ next_action_at: new Date(now.getTime() + jitterMs(4, 12)).toISOString(), last_action_at: now.toISOString() }).eq("id", acc.id);
+    } else if (!(await claimWaSlot(admin, acc, now))) return "otro envío en curso";
     const text = renderText(step.body, lead);
     try {
       const r = await sendWa(cfg, acc.unipile_account_id, { chatId: lead.chat_id, phone: lead.phone, text });
@@ -201,17 +262,19 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
       await advance(lead, steps, { chat_id: r.chatId, ...(r.providerId ? { provider_id: r.providerId } : {}), ...(lead.started_at ? {} : { started_at: now.toISOString() }) });
       sentWa = true;
       budget.messages--; if (r.newChat) budget.newChats--;
+      if (forced) return r.newChat ? "enviado_nuevo" : "enviado";
       return r.newChat ? "conversación nueva" : "mensaje";
     } catch (e) {
       const k = e instanceof WaSendError ? e.kind : "retry";
       const why = (e as Error).message.slice(0, 300);
       await log(lead, "message", false, { error: why });
-      if (k === "no_whatsapp") { await updLead(lead, { status: "no_whatsapp", last_error: "Ese número no tiene WhatsApp" }); continue; }
-      if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, acc.id, k, now); await updLead(lead, { last_error: why }); return `cuenta pausada (${k})`; }
+      if (k === "no_whatsapp") { await updLead(lead, { status: "no_whatsapp", last_error: "Ese número no tiene WhatsApp" }); if (forced) return "sin_whatsapp"; continue; }
+      if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, acc.id, k, now); await updLead(lead, { last_error: why }); return forced ? `pausada_${k}` : `cuenta pausada (${k})`; }
       await updLead(lead, { last_error: why, next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
-      return "reintento más tarde";
+      return forced ? `error: ${why}` : "reintento más tarde";
     }
   }
+  if (forced) return "no_pendiente";
 
   if (blockedByBudget > 0) {
     const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));

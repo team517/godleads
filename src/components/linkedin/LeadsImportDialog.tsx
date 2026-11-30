@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, PencilLine, Users } from "lucide-react";
+import { emptyRows, RowsEditor, type Row, type RowCheck } from "@/components/channels/RowsEditor";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,12 +15,29 @@ const mobileOf = (raw?: string) => { const p = normalizePhone(raw); return p && 
 const COL_LABEL: Record<ColumnKey, string> = { url: "Perfil de LinkedIn", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo", email: "Correo", phone: "Móvil" };
 
 type LeadList = { id: string; name: string; total: number; with_url: number };
+
+const LI_COLUMNS = [
+  { key: "url", label: "Perfil de LinkedIn", placeholder: "linkedin.com/in/laura-martin", required: true, inputMode: "url" as const, className: "w-[30%]" },
+  { key: "name", label: "Nombre", placeholder: "Laura Martín" },
+  { key: "company", label: "Empresa", placeholder: "Transportes Iberia" },
+  { key: "email", label: "Correo", placeholder: "opcional", inputMode: "email" as const },
+  { key: "phone", label: "Móvil", placeholder: "opcional", inputMode: "tel" as const },
+];
+const checkLiRow = (r: Row): RowCheck => {
+  if (!Object.values(r).some((v) => (v || "").trim())) return null;
+  if (!publicIdFromUrl(r.url)) return { ok: false, reason: (r.url || "").trim() ? "No es un enlace de perfil (linkedin.com/in/…)" : "Falta el enlace del perfil" };
+  if ((r.email || "").trim() && !cleanEmail(r.email)) return { ok: false, reason: "El correo no es válido" };
+  if ((r.phone || "").trim() && !mobileOf(r.phone)) return { ok: false, reason: "El móvil no es válido (o es un fijo)" };
+  return { ok: true, note: `/in/${publicIdFromUrl(r.url)}` };
+};
 type AddResult = { received: number; added: number; invalid: number; duplicates: number; in_other_campaigns: number };
 
 export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onAdded: () => void;
 }) {
-  const [tab, setTab] = useState<"list" | "paste">("list");
+  const [tab, setTab] = useState<"rows" | "list" | "paste">("rows");
+  const [rows, setRows] = useState<Row[]>(() => emptyRows(5));
+  const rowsValid = useMemo(() => rows.filter((r) => checkLiRow(r)?.ok), [rows]);
   const [lists, setLists] = useState<LeadList[] | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -29,7 +47,7 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   useEffect(() => {
     if (!open || lists) return;
     liCall<{ lists: LeadList[] }>("lead_lists")
-      .then((r) => { setLists(r.lists); if (!r.lists.length) setTab("paste"); })
+      .then((r) => { setLists(r.lists); })
       .catch(() => setLists([]));
   }, [open, lists]);
 
@@ -56,14 +74,17 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   const submit = async () => {
     setBusy(true);
     try {
-      const r = await liCall<AddResult>("add_leads", tab === "list" ? { campaign_id: campaignId, list_id: listId } : { campaign_id: campaignId, rows: parsed });
+      const payload = tab === "list" ? { campaign_id: campaignId, list_id: listId }
+        : tab === "rows" ? { campaign_id: campaignId, rows: rowsValid.map((r) => ({ url: r.url, full_name: (r.name || "").trim() || undefined, company_name: (r.company || "").trim() || undefined, email: (r.email || "").trim() || undefined, phone: (r.phone || "").trim() || undefined })) }
+        : { campaign_id: campaignId, rows: parsed };
+      const r = await liCall<AddResult>("add_leads", payload);
       const extra = [
         r.duplicates ? `${r.duplicates} ya estaban` : "",
         r.in_other_campaigns ? `${r.in_other_campaigns} ya están en otra campaña` : "",
         r.invalid ? `${r.invalid} sin enlace de perfil válido` : "",
       ].filter(Boolean).join(" · ");
       toast.success(`${r.added.toLocaleString("es-ES")} contactos añadidos`, { description: extra || undefined });
-      setText(""); setListId(null);
+      setText(""); setListId(null); setRows(emptyRows(5));
       onAdded();
       onOpenChange(false);
     } catch (e) {
@@ -73,20 +94,27 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
     }
   };
 
-  const canSubmit = tab === "list" ? !!listId : valid > 0;
+  const canSubmit = tab === "list" ? !!listId : tab === "rows" ? rowsValid.length > 0 : valid > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-4xl flex-col">
         <DialogHeader>
           <DialogTitle>Añadir contactos</DialogTitle>
           <DialogDescription>Cada contacto necesita su enlace de perfil (linkedin.com/in/…). Nadie se repite: quien ya está en otra campaña tuya no se añade.</DialogDescription>
         </DialogHeader>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> De una lista de leads</TabsTrigger>
-            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> Pegar o subir CSV</TabsTrigger>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "rows" | "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="rows" className="gap-1.5"><PencilLine className="h-3.5 w-3.5" /> Escribir</TabsTrigger>
+            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> CSV</TabsTrigger>
+            <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> Lista de leads</TabsTrigger>
           </TabsList>
+          <TabsContent value="rows" className="mt-3 space-y-2">
+            <RowsEditor columns={LI_COLUMNS} rows={rows} onChange={setRows} check={checkLiRow} />
+            <p className="text-xs text-muted-foreground">
+              <b className="text-foreground">{rowsValid.length}</b> listo{rowsValid.length === 1 ? "" : "s"} para añadir. El correo y el móvil solo hacen falta si el flujo tiene pasos de correo o WhatsApp.
+            </p>
+          </TabsContent>
           <TabsContent value="list" className="mt-3">
             {lists === null ? (
               <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
@@ -167,7 +195,7 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button onClick={submit} disabled={!canSubmit || busy} className="gap-1.5">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {tab === "paste" && valid > 0 ? `Añadir ${valid.toLocaleString("es-ES")} contactos` : "Añadir contactos"}
+            {tab === "paste" && valid > 0 ? `Añadir ${valid.toLocaleString("es-ES")} contactos` : tab === "rows" && rowsValid.length > 0 ? `Añadir ${rowsValid.length} contacto${rowsValid.length === 1 ? "" : "s"}` : "Añadir contactos"}
           </Button>
         </DialogFooter>
       </DialogContent>

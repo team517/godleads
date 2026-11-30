@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ArrowLeft, CheckCircle2, Layers, Loader2, Mail, MessageCircleOff, MoreHorizontal, Pause, Play, Reply, Rocket, Save, Send, ShieldCheck, Trash2, Users } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { CampaignOptions } from "@/components/channels/CampaignOptions";
+import { Activity, ArrowLeft, CalendarClock, CheckCircle2, Settings2, Layers, Loader2, Mail, MessageCircleOff, MoreHorizontal, Pause, Play, Reply, Rocket, Save, Send, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,7 @@ const waLabel = (a: WaAccount) => [a.name || "WhatsApp", a.phone ? formatPhone(a
 export function WhatsAppCampaignView({ campaign, accounts, stats, onBack, onChanged }: {
   campaign: WaCampaign; accounts: WaAccount[]; stats: WaStats; onBack: () => void; onChanged: () => void;
 }) {
+  const navigate = useNavigate();
   const [steps, setSteps] = useState<LiStep[] | null>(null);
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
@@ -170,6 +173,11 @@ export function WhatsAppCampaignView({ campaign, accounts, stats, onBack, onChan
                 aria-label="Nombre de la campaña" style={{ width: `${Math.min(28, Math.max(6, name.length + 2))}ch` }}
                 className="h-10 max-w-full border-transparent bg-transparent px-1 text-xl font-semibold tracking-tight shadow-none hover:border-border focus-visible:border-border md:text-2xl" />
               <span className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-medium ${campaign.status === "draft" ? "border-border bg-background text-foreground/80" : `border-transparent ${st.cls}`}`}>{st.label}</span>
+              {campaign.start_at && Date.parse(campaign.start_at) > Date.now() && (
+                <button type="button" onClick={() => setTab("opciones")} className="inline-flex items-center gap-1 rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-medium text-violet-700 hover:bg-violet-200 dark:bg-violet-500/15 dark:text-violet-300">
+                  <CalendarClock className="h-3.5 w-3.5" /> Empieza el {new Date(campaign.start_at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                </button>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3 pl-1 text-sm text-muted-foreground">
               <span>Desde</span>
@@ -226,6 +234,7 @@ export function WhatsAppCampaignView({ campaign, accounts, stats, onBack, onChan
             <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-foreground/70">{n(stats.total)}</span>
           </TabsTrigger>
           <TabsTrigger value="actividad" className={TAB}><Activity className="h-4 w-4" /> Actividad</TabsTrigger>
+          <TabsTrigger value="opciones" className={TAB}><Settings2 className="h-4 w-4" /> Opciones</TabsTrigger>
         </TabsList>
 
         <TabsContent value="secuencia" className="mt-4">
@@ -244,11 +253,17 @@ export function WhatsAppCampaignView({ campaign, accounts, stats, onBack, onChan
         </TabsContent>
 
         <TabsContent value="contactos" className="mt-4">
-          <WaLeadsTable campaignId={campaign.id} steps={steps || []} live={campaign.status === "active"} onAdd={() => setImportOpen(true)} refreshKey={refreshKey} />
+          <WaLeadsTable campaignId={campaign.id} steps={steps || []} live={campaign.status === "active"} onAdd={() => setImportOpen(true)} refreshKey={refreshKey} onChanged={onChanged} />
         </TabsContent>
 
         <TabsContent value="actividad" className="mt-4">
           <WaActivity campaignId={campaign.id} refreshKey={refreshKey} />
+        </TabsContent>
+
+        <TabsContent value="opciones" className="mt-4">
+          <CampaignOptions table="whatsapp_campaigns" channel="whatsapp" campaign={campaign} queued={stats.queued} onSaved={onChanged}
+            onEditAccount={() => navigate("/whatsapp?v=cuentas")}
+            account={account ? { name: account.name || "el número", dailyNew: account.daily_new_chats, dailyNewLabel: "conversaciones nuevas", startHour: account.send_start_hour, endHour: account.send_end_hour, days: account.send_days } : null} />
         </TabsContent>
       </Tabs>
 

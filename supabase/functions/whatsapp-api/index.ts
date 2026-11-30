@@ -17,7 +17,8 @@ import { userFromRequest } from "../_shared/cron-auth.ts";
 import { cleanCompanyName, cleanEmail, cleanFirstName } from "../_shared/linkedin.ts";
 import { loadPlatform } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
-import { looksMobile, normalizePhone } from "../_shared/whatsapp.ts";
+import { looksMobile, normalizePhone, waSequenceProblem } from "../_shared/whatsapp.ts";
+import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { claimWaAccount, findWaLinkRequest, saveWaAccount, sendWa, storeWaChat, storeWaMessage, WaSendError } from "../_shared/whatsapp-db.ts";
 
 const corsHeaders = {
@@ -229,6 +230,17 @@ serve(async (req) => {
         const k = e instanceof WaSendError ? e.kind : "retry";
         return json({ error: k === "no_whatsapp" ? "Ese número no tiene WhatsApp." : `WhatsApp no ha aceptado el mensaje: ${(e as Error).message}` }, k === "no_whatsapp" ? 400 : 502);
       }
+    }
+
+    // "Enviar ahora": el siguiente paso de un contacto, ya (fuera de horario; los topes del día cuentan).
+    if (action === "send_now") {
+      const { data: lead } = await admin.from("whatsapp_leads").select("id, campaign_id, status").eq("id", String(body?.lead_id || "")).eq("user_id", user.id).maybeSingle();
+      if (!lead) return json({ error: "Contacto no encontrado." }, 404);
+      if (!["pending", "active"].includes((lead as any).status)) return json({ ok: false, message: "Este contacto ya no tiene nada pendiente." });
+      const { data: steps } = await admin.from("whatsapp_steps").select("kind, body, subject, delay_days").eq("campaign_id", (lead as any).campaign_id).order("step_order");
+      const problem = waSequenceProblem((steps || []) as never);
+      if (problem) return json({ ok: false, message: `Revisa la secuencia: ${problem}` });
+      return json(sendNowMessage(await runEngineFor("whatsapp-engine", (lead as any).id)));
     }
 
     if (action === "lead_lists") {

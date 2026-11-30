@@ -27,6 +27,7 @@ export interface WaAccount {
 export interface WaCampaign {
   id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null; email_account_id: string | null;
   launched_at: string | null; created_at: string; updated_at: string;
+  start_at?: string | null; daily_new_leads?: number | null;
 }
 export type WaLeadStatus = "pending" | "active" | "replied" | "finished" | "no_whatsapp" | "failed" | "skipped";
 export interface WaLead {

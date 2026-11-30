@@ -26,6 +26,15 @@ const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const BUDGET_MS = 100_000;
+
+/** Que la cola de correos salga ya (en "Enviar ahora"), sin esperar al minuto del cron. */
+async function flushEmails() {
+  try {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-scheduled-replies`, {
+      method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "content-type": "application/json" }, body: "{}",
+    });
+  } catch { /* lo enviará el cron en menos de un minuto */ }
+}
 const PROFILE_CAP = 100;            // consultas de perfil al día por cuenta (recomendación de Unipile)
 // Si alguien aceptó lo dice el aviso de Unipile; mirar su perfil es sólo el respaldo, y espaciado.
 const RECHECK_MIN_H = 36, RECHECK_MAX_H = 60;
@@ -48,6 +57,20 @@ serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const started = Date.now();
   const nowIso = new Date().toISOString();
+
+  // "Enviar ahora" de un contacto (desde linkedin-api): sólo ese contacto, ya, fuera de horario y sin
+  // esperar el turno de la cuenta (los topes del día sí cuentan).
+  if (typeof reqBody?.force_lead === "string" && /^[0-9a-f-]{36}$/.test(reqBody.force_lead)) {
+    const { data: lead } = await admin.from("linkedin_leads").select("id, campaign_id").eq("id", reqBody.force_lead).maybeSingle();
+    if (!lead) return json({ result: "no_lead" });
+    const { data: camp } = await admin.from("linkedin_campaigns").select("account_id").eq("id", (lead as Any).campaign_id).maybeSingle();
+    const { data: acc0 } = camp?.account_id ? await admin.from("linkedin_accounts").select("*").eq("id", camp.account_id).maybeSingle() : { data: null };
+    if (!acc0 || (acc0 as Account).status !== "ok") return json({ result: "no_account" });
+    const platform0 = await loadPlatform(admin);
+    if (!platform0) return json({ result: "no_key" });
+    try { return json({ result: await runAccount(admin, acc0 as Account, { apiKey: platform0.api_key }, { leadId: (lead as Any).id }) }); }
+    catch (e) { return json({ result: `error: ${(e as Error).message}` }); }
+  }
 
   const { data: accs } = await admin.from("linkedin_accounts").select("*")
     .eq("status", "ok").lte("next_action_at", nowIso)
@@ -72,13 +95,14 @@ serve(async (req) => {
   return json({ accounts: (accs || []).length, summary });
 });
 
-async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): Promise<string> {
+async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, opts: { leadId?: string } = {}): Promise<string> {
   const now = new Date();
+  const forced = !!opts.leadId;
   const setNext = (at: Date, extra: Record<string, unknown> = {}) =>
     admin.from("linkedin_accounts").update({ next_action_at: at.toISOString(), updated_at: now.toISOString(), ...extra }).eq("id", acc.id);
 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
-  if (!inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
+  if (!forced && !inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
   // ¿Premium o gratuita? Cambia el tamaño y el número de notas de las invitaciones. Si aún no se
   // sabe (nadie pulsó "Actualizar estado"), se mira una vez aquí.
@@ -90,9 +114,15 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     } catch { /* se intenta en la siguiente pasada */ }
   }
 
-  const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at, email_account_id, whatsapp_account_id").eq("account_id", acc.id).eq("status", "active");
-  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null; email_account_id: string | null; whatsapp_account_id: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
-  if (!campaigns.size) { await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
+  // Campañas activas que ya han empezado (las programadas esperan a su fecha).
+  let campQ = admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at, email_account_id, whatsapp_account_id, start_at, daily_new_leads");
+  if (forced) {
+    const { data: l0 } = await admin.from("linkedin_leads").select("campaign_id").eq("id", opts.leadId).maybeSingle();
+    campQ = campQ.eq("id", (l0 as Any)?.campaign_id || "00000000-0000-0000-0000-000000000000");
+  } else campQ = campQ.eq("account_id", acc.id).eq("status", "active").or(`start_at.is.null,start_at.lte.${now.toISOString()}`);
+  const { data: camps } = await campQ;
+  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null; email_account_id: string | null; whatsapp_account_id: string | null; daily_new_leads: number | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
+  if (!campaigns.size) { if (!forced) await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
 
   // Lo hecho hoy (día local de la cuenta).
   const { data: today } = await admin.from("linkedin_activity").select("kind")
@@ -125,13 +155,16 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   // Primero lo que avanza la secuencia; las comprobaciones de "¿aceptó?" van detrás, para que nunca
   // tapen una invitación o un mensaje que toca.
   const ids = [...campaigns.keys()];
-  const [{ data: moving }, { data: waiting }] = await Promise.all([
-    admin.from("linkedin_leads").select("*").in("campaign_id", ids).in("status", ["pending", "active", "connected"])
-      .lte("next_action_at", now.toISOString()).order("next_action_at").limit(30),
-    admin.from("linkedin_leads").select("*").in("campaign_id", ids).eq("status", "invited")
-      .lte("next_action_at", now.toISOString()).order("next_action_at").limit(10),
-  ]);
+  const [{ data: moving }, { data: waiting }] = forced
+    ? [await admin.from("linkedin_leads").select("*").eq("id", opts.leadId).in("status", ["pending", "active", "connected"]), { data: [] }]
+    : await Promise.all([
+      admin.from("linkedin_leads").select("*").in("campaign_id", ids).in("status", ["pending", "active", "connected"])
+        .lte("next_action_at", now.toISOString()).order("next_action_at").limit(30),
+      admin.from("linkedin_leads").select("*").in("campaign_id", ids).eq("status", "invited")
+        .lte("next_action_at", now.toISOString()).order("next_action_at").limit(10),
+    ]);
   const due = [...(moving || []), ...(waiting || [])];
+  if (forced && !due.length) return "no_pendiente";
   if (!due.length) { await setNext(new Date(now.getTime() + 15 * 60_000)); return "nada pendiente"; }
 
   const stepsCache = new Map<string, Step[]>();
@@ -148,8 +181,22 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   const updLead = (lead: Any, patch: Record<string, unknown>) =>
     admin.from("linkedin_leads").update({ ...patch, last_action_at: now.toISOString() }).eq("id", lead.id);
 
+  // Contactos nuevos al día por campaña (opción de la campaña), además del tope de la cuenta.
+  const startedToday = new Map<string, number>();
+  const campaignFull = async (campaignId: string): Promise<boolean> => {
+    const cap = campaigns.get(campaignId)?.daily_new_leads;
+    if (!cap) return false;
+    if (!startedToday.has(campaignId)) {
+      const { count } = await admin.from("linkedin_leads").select("id", { count: "exact", head: true })
+        .eq("campaign_id", campaignId).gte("started_at", startOfLocalDay(now, acc.timezone).toISOString());
+      startedToday.set(campaignId, count || 0);
+    }
+    return (startedToday.get(campaignId) || 0) >= cap;
+  };
+
   /** Siguiente paso: su espera cuenta desde ahora; sin más pasos, terminado. */
   const advance = async (lead: Any, steps: Step[], patch: Record<string, unknown> = {}) => {
+    if (!lead.started_at) { patch = { ...patch, started_at: now.toISOString() }; startedToday.set(lead.campaign_id, (startedToday.get(lead.campaign_id) || 0) + 1); }
     const nextIdx = lead.current_step + 1;
     const status = (patch.status as string) || (lead.status === "pending" ? "active" : lead.status);
     if (nextIdx >= steps.length && status !== "invited") {
@@ -225,7 +272,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   };
 
   const acted = async (what: string) => {
-    if (paused) return what;
+    if (paused) return forced ? `pausada: ${what}` : what;
     await setNext(new Date(now.getTime() + jitterMs(3, 9)), { last_action_at: now.toISOString(), paused_until: null, pause_reason: null });
     return what;
   };
@@ -319,6 +366,11 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
 
   let blockedByBudget = 0;
   for (const lead of due as Any[]) {
+    if (!forced && lead.status === "pending" && !lead.started_at && await campaignFull(lead.campaign_id)) {
+      const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));
+      await admin.from("linkedin_leads").update({ next_action_at: new Date(tomorrow.getTime() + jitterMs(0, 120)).toISOString() }).eq("id", lead.id);
+      continue;
+    }
     const steps = await stepsOf(lead.campaign_id);
     const L = left();
 
@@ -355,7 +407,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     const step = steps[lead.current_step];
 
     // La espera del primer paso cuenta desde el lanzamiento (o desde que se añadió, si fue después).
-    if (lead.status === "pending" && lead.current_step === 0 && step.delay_days > 0) {
+    if (!forced && lead.status === "pending" && lead.current_step === 0 && step.delay_days > 0) {
       const from = Math.max(Date.parse(campaigns.get(lead.campaign_id)!.launched_at || lead.created_at), Date.parse(lead.created_at));
       const startAt = from + step.delay_days * DAY;
       if (startAt > now.getTime()) { await admin.from("linkedin_leads").update({ next_action_at: new Date(startAt + jitterMs(0, 60)).toISOString() }).eq("id", lead.id); continue; }
@@ -363,7 +415,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
 
     // ── Visitar perfil ──────────────────────────────────────────────────────────────────────
     if (step.kind === "visit") {
-      if (L.visit <= 0 || L.profile <= 0) { blockedByBudget++; continue; }
+      if (L.visit <= 0 || L.profile <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
       try {
         await profile(lead, true);
         await log(lead, "visit", true);
@@ -374,8 +426,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
 
     // ── Invitación ──────────────────────────────────────────────────────────────────────────
     if (step.kind === "invite") {
-      if (L.invite <= 0) { blockedByBudget++; continue; }
-      if (!lead.provider_id && L.profile <= 0) { blockedByBudget++; continue; }
+      if (L.invite <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
+      if (!lead.provider_id && L.profile <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
       try {
         if (!lead.provider_id || L.profile > 0) {
           const p = await profile(lead, false);
@@ -425,15 +477,17 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     if (step.kind === "email") {
       try {
         // ¿Contestó ya por LinkedIn, al correo anterior o por WhatsApp? Se mira antes de escribirle.
-        if (await repliedElsewhere(lead)) continue;
+        if (await repliedElsewhere(lead)) { if (forced) return "ya_respondio"; continue; }
         const r = await queueEmail(lead, step, steps);
-        if (r === "cap") { blockedByBudget++; continue; }
+        if (r === "cap") { if (forced) return "cupo_correo"; blockedByBudget++; continue; }
         if (r === "no_mailbox") {
+          if (forced) return "sin_buzon";
           await updLead(lead, { last_error: "Elige el buzón de correo de la campaña para poder enviar el correo", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() });
           continue;
         }
         await advance(lead, steps);
         if (r === "no_email") await admin.from("linkedin_leads").update({ last_error: "Sin correo: se ha saltado el paso de correo" }).eq("id", lead.id);
+        if (forced) { if (r === "queued") await flushEmails(); return r === "queued" ? "correo" : "sin_correo"; }
         continue;   // no toca LinkedIn: la cuenta puede hacer además su acción de LinkedIn
       } catch (e) {
         await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
@@ -446,11 +500,12 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     // con SUS topes y su turno (compartidos con sus campañas de WhatsApp).
     if (step.kind === "whatsapp") {
       try {
-        if (await repliedElsewhere(lead)) continue;
+        if (await repliedElsewhere(lead)) { if (forced) return "ya_respondio"; continue; }
         const phone = String(lead.phone || "");
         if (!phone) {
           await advance(lead, steps);
           await admin.from("linkedin_leads").update({ last_error: "Sin móvil: se ha saltado el WhatsApp" }).eq("id", lead.id);
+          if (forced) return "sin_movil";
           continue;
         }
         const wa = await waAccountOf(lead.campaign_id);
@@ -458,11 +513,13 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
           await updLead(lead, { last_error: "Elige el WhatsApp de la campaña para poder enviar el WhatsApp", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() });
           continue;
         }
-        if (!waCanSendNow(wa, now)) { await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(15, 45)).toISOString() }); continue; }
+        const waPaused = wa.status !== "ok" || (wa.paused_until && Date.parse(wa.paused_until) > now.getTime());
+        if (forced ? waPaused : !waCanSendNow(wa, now)) { if (forced) return "wa_pausado"; await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(15, 45)).toISOString() }); continue; }
         if (!waBudgets.has(wa.id)) waBudgets.set(wa.id, await waBudget(admin, wa, now));
         const b = waBudgets.get(wa.id)!;
-        if (b.messages <= 0 || (!lead.wa_chat_id && b.newChats <= 0)) { await updLead(lead, { next_action_at: new Date(now.getTime() + 3 * 3_600_000 + jitterMs(0, 60)).toISOString() }); continue; }
-        if (!(await claimWaSlot(admin, wa, now))) { await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(10, 30)).toISOString() }); continue; }
+        if (b.messages <= 0 || (!lead.wa_chat_id && b.newChats <= 0)) { if (forced) return "cupo"; await updLead(lead, { next_action_at: new Date(now.getTime() + 3 * 3_600_000 + jitterMs(0, 60)).toISOString() }); continue; }
+        if (forced) await admin.from("whatsapp_accounts").update({ next_action_at: new Date(now.getTime() + jitterMs(4, 12)).toISOString(), last_action_at: now.toISOString() }).eq("id", wa.id);
+        else if (!(await claimWaSlot(admin, wa, now))) { await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(10, 30)).toISOString() }); continue; }
         wa.next_action_at = new Date(now.getTime() + 60 * 60_000).toISOString();   // ya ha enviado en esta pasada
         const text = renderText(step.body, lead);
         try {
@@ -471,10 +528,11 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
           await log(lead, "whatsapp", true, { text });
           b.messages--; if (r.newChat) b.newChats--;
           await advance(lead, steps, { wa_chat_id: r.chatId });
+          if (forced) return "whatsapp";
         } catch (e) {
           const k = e instanceof WaSendError ? e.kind : "retry";
           await log(lead, "whatsapp", false, { error: (e as Error).message.slice(0, 300) });
-          if (k === "no_whatsapp") { await advance(lead, steps); await admin.from("linkedin_leads").update({ last_error: "Su número no tiene WhatsApp: se ha saltado" }).eq("id", lead.id); }
+          if (k === "no_whatsapp") { await advance(lead, steps); await admin.from("linkedin_leads").update({ last_error: "Su número no tiene WhatsApp: se ha saltado" }).eq("id", lead.id); if (forced) return "sin_whatsapp"; }
           else if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, wa.id, k, now); await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 3 * 3_600_000).toISOString() }); }
           else await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
         }
@@ -488,7 +546,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     if (step.kind === "message") {
       // Invitación retirada (no aceptó): por LinkedIn ya no se le puede escribir; se salta.
       if (lead.withdrawn_at) { await advance(lead, steps); continue; }
-      if (L.message <= 0) { blockedByBudget++; continue; }
+      if (L.message <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
       try {
         if (lead.status !== "connected") {
           // Secuencia sin invitación (a contactos que ya lo son): comprobarlo antes de escribir.
@@ -555,6 +613,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     }
   }
 
+  if (forced) return "no_pendiente";
   // Nada que hacer ahora: o se acabó el cupo de hoy, o lo pendiente aún no toca.
   if (blockedByBudget > 0) {
     const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));

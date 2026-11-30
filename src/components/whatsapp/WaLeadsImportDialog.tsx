@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, PencilLine, Users } from "lucide-react";
+import { emptyRows, RowsEditor, type Row, type RowCheck } from "@/components/channels/RowsEditor";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,12 +12,29 @@ import { cleanCompanyName, cleanEmail, cleanFirstName } from "../../../supabase/
 const COL_LABEL: Record<WaColumnKey, string> = { phone: "Móvil", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo", email: "Correo" };
 
 type LeadList = { id: string; name: string; total: number; with_phone: number };
+
+const WA_COLUMNS = [
+  { key: "phone", label: "Móvil", placeholder: "+34 600 11 22 33", required: true, inputMode: "tel" as const, className: "w-[30%]" },
+  { key: "name", label: "Nombre", placeholder: "Laura Martín" },
+  { key: "company", label: "Empresa", placeholder: "Transportes Iberia" },
+  { key: "email", label: "Correo (opcional)", placeholder: "laura@empresa.com", inputMode: "email" as const },
+];
+const checkWaRow = (r: Row): RowCheck => {
+  if (!Object.values(r).some((v) => (v || "").trim())) return null;
+  const p = normalizePhone(r.phone);
+  if (!p) return { ok: false, reason: (r.phone || "").trim() ? "El móvil no es válido" : "Falta el móvil" };
+  if (!looksMobile(p)) return { ok: false, reason: "Es un fijo: sin WhatsApp" };
+  if ((r.email || "").trim() && !cleanEmail(r.email)) return { ok: false, reason: "El correo no es válido" };
+  return { ok: true, note: `${formatPhone(p)}${(r.name || "").trim() ? "" : " · sin nombre: el mensaje dirá «Hola» sin nombre"}` };
+};
 type AddResult = { received: number; added: number; invalid: number; landline: number; duplicates: number; in_other_campaigns: number };
 
 export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onAdded: () => void;
 }) {
-  const [tab, setTab] = useState<"list" | "paste">("list");
+  const [tab, setTab] = useState<"rows" | "list" | "paste">("rows");
+  const [rows, setRows] = useState<Row[]>(() => emptyRows(5));
+  const rowsValid = useMemo(() => rows.filter((r) => checkWaRow(r)?.ok), [rows]);
   const [lists, setLists] = useState<LeadList[] | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -26,8 +44,8 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
   useEffect(() => {
     if (!open || lists) return;
     waCall<{ lists: LeadList[] }>("lead_lists")
-      .then((r) => { setLists(r.lists); if (!r.lists.length) setTab("paste"); })
-      .catch(() => { setLists([]); setTab("paste"); });
+      .then((r) => { setLists(r.lists); })
+      .catch(() => { setLists([]); });
   }, [open, lists]);
 
   const parsedAll = useMemo(() => parseWaLeadsText(text), [text]);
@@ -55,7 +73,10 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
   const submit = async () => {
     setBusy(true);
     try {
-      const r = await waCall<AddResult>("add_leads", tab === "list" ? { campaign_id: campaignId, list_id: listId } : { campaign_id: campaignId, rows: parsedAll.rows });
+      const payload = tab === "list" ? { campaign_id: campaignId, list_id: listId }
+        : tab === "rows" ? { campaign_id: campaignId, rows: rowsValid.map((r) => ({ phone: r.phone, full_name: (r.name || "").trim() || undefined, company_name: (r.company || "").trim() || undefined, email: (r.email || "").trim() || undefined })) }
+        : { campaign_id: campaignId, rows: parsedAll.rows };
+      const r = await waCall<AddResult>("add_leads", payload);
       const extra = [
         r.duplicates ? `${r.duplicates} ya estaban` : "",
         r.in_other_campaigns ? `${r.in_other_campaigns} ya están en otra campaña de WhatsApp` : "",
@@ -63,7 +84,7 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
         r.invalid ? `${r.invalid} sin móvil válido` : "",
       ].filter(Boolean).join(" · ");
       toast.success(`${r.added.toLocaleString("es-ES")} contactos añadidos`, { description: extra || undefined });
-      setText(""); setListId(null);
+      setText(""); setListId(null); setRows(emptyRows(5));
       onAdded();
       onOpenChange(false);
     } catch (e) {
@@ -73,20 +94,27 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
     }
   };
 
-  const canSubmit = tab === "list" ? !!listId : counts.valid > 0;
+  const canSubmit = tab === "list" ? !!listId : tab === "rows" ? rowsValid.length > 0 : counts.valid > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col">
         <DialogHeader>
           <DialogTitle>Añadir contactos</DialogTitle>
           <DialogDescription>Cada contacto necesita su móvil (sin prefijo se entiende +34). Nadie se repite: quien ya está en otra campaña de WhatsApp tuya no se añade.</DialogDescription>
         </DialogHeader>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> De una lista de leads</TabsTrigger>
-            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> Pegar o subir CSV</TabsTrigger>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "rows" | "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="rows" className="gap-1.5"><PencilLine className="h-3.5 w-3.5" /> Escribir</TabsTrigger>
+            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> CSV</TabsTrigger>
+            <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> Lista de leads</TabsTrigger>
           </TabsList>
+          <TabsContent value="rows" className="mt-3 space-y-2">
+            <RowsEditor columns={WA_COLUMNS} rows={rows} onChange={setRows} check={checkWaRow} />
+            <p className="text-xs text-muted-foreground">
+              <b className="text-foreground">{rowsValid.length}</b> listo{rowsValid.length === 1 ? "" : "s"} para añadir. El nombre y la empresa rellenan {"{{first_name}}"} y {"{{company_name}}"} en los mensajes; el correo solo hace falta si el flujo tiene un paso de correo.
+            </p>
+          </TabsContent>
           <TabsContent value="list" className="mt-3">
             {lists === null ? (
               <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
@@ -161,7 +189,7 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button onClick={submit} disabled={!canSubmit || busy} className="gap-1.5">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {tab === "paste" && counts.valid > 0 ? `Añadir ${counts.valid.toLocaleString("es-ES")} contactos` : "Añadir contactos"}
+            {tab === "paste" && counts.valid > 0 ? `Añadir ${counts.valid.toLocaleString("es-ES")} contactos` : tab === "rows" && rowsValid.length > 0 ? `Añadir ${rowsValid.length} contacto${rowsValid.length === 1 ? "" : "s"}` : "Añadir contactos"}
           </Button>
         </DialogFooter>
       </DialogContent>

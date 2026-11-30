@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Mail, MoreHorizontal, Plus, Search, SkipForward, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Mail, MoreHorizontal, Plus, Search, Send, SkipForward, Trash2, UserRound } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { LEAD_STATUS, STEP_META, type LeadStatus, type LiLead, type LiStep } from "@/lib/linkedin";
+import { LEAD_STATUS, liCall, STEP_META, type LeadStatus, type LiLead, type LiStep } from "@/lib/linkedin";
+
+const SENDABLE: string[] = ["pending", "active", "connected"];
 import { formatPhone } from "../../../supabase/functions/_shared/whatsapp";
 import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
 
@@ -41,8 +43,8 @@ function nextLine(l: LiLead, steps: LiStep[], live: boolean): string {
   return `Paso ${l.current_step + 1} de ${steps.length}: ${STEP_META[s.kind].label.toLowerCase()} · ${when}`;
 }
 
-export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey }: {
-  campaignId: string; steps: LiStep[]; live: boolean; onAdd: () => void; refreshKey: number;
+export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey, onChanged }: {
+  campaignId: string; steps: LiStep[]; live: boolean; onAdd: () => void; refreshKey: number; onChanged?: () => void;
 }) {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
@@ -64,6 +66,20 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey 
   useEffect(() => { const t = setTimeout(() => void load(), q ? 250 : 0); return () => clearTimeout(t); }, [load, q, refreshKey]);
   useEffect(() => { setPage(0); }, [filter, q]);
 
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const sendNow = async (id: string) => {
+    setSendingId(id);
+    try {
+      const r = await liCall<{ ok: boolean; message: string }>("send_now", { lead_id: id });
+      if (r.ok) toast.success(r.message); else toast.warning(r.message);
+      void load();
+      onChanged?.();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSendingId(null);
+    }
+  };
   const skip = async (l: LiLead) => {
     const { error } = await (supabase as any).from("linkedin_leads").update({ status: "skipped" }).eq("id", l.id);
     if (error) toast.error(error.message); else { toast.success("Contacto saltado: no recibirá nada más"); void load(); }
@@ -131,6 +147,12 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey 
                   </p>
                   {l.last_error && !["failed", "skipped"].includes(l.status) && (
                     <Tooltip><TooltipTrigger asChild><AlertCircle className="h-3.5 w-3.5 flex-shrink-0 text-amber-500" /></TooltipTrigger><TooltipContent className="max-w-xs text-xs">Último intento: {l.last_error}</TooltipContent></Tooltip>
+                  )}
+                  {SENDABLE.includes(l.status) && (
+                    <Button variant="outline" size="sm" className="h-7 flex-shrink-0 gap-1 px-2.5 text-xs" disabled={sendingId === l.id} onClick={() => void sendNow(l.id)}
+                      title="Hacer ya su siguiente paso (sin esperar al horario ni a su turno)">
+                      {sendingId === l.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}<span className="hidden sm:inline">Enviar</span>
+                    </Button>
                   )}
                   <span className={`inline-flex flex-shrink-0 items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
                   <DropdownMenu>

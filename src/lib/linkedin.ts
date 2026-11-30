@@ -31,6 +31,7 @@ export interface LiAccount {
 export interface LiCampaign {
   id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null; email_account_id?: string | null; whatsapp_account_id?: string | null;
   withdraw_after_days: number; launched_at: string | null; created_at: string; updated_at: string;
+  start_at?: string | null; daily_new_leads?: number | null;
 }
 export interface LiStep { id?: string; step_order: number; kind: StepKind; delay_days: number; body: string; subject?: string }
 export interface LiLead {
