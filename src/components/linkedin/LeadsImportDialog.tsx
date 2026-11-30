@@ -7,8 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { liCall, parseLeadsText, publicIdFromUrl, type ColumnKey } from "@/lib/linkedin";
 import { cleanCompanyName, cleanEmail, cleanFirstName } from "../../../supabase/functions/_shared/linkedin";
+import { formatPhone, looksMobile, normalizePhone } from "../../../supabase/functions/_shared/whatsapp";
 
-const COL_LABEL: Record<ColumnKey, string> = { url: "Perfil de LinkedIn", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo", email: "Correo" };
+const mobileOf = (raw?: string) => { const p = normalizePhone(raw); return p && looksMobile(p) ? p : null; };
+
+const COL_LABEL: Record<ColumnKey, string> = { url: "Perfil de LinkedIn", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo", email: "Correo", phone: "Móvil" };
 
 type LeadList = { id: string; name: string; total: number; with_url: number };
 type AddResult = { received: number; added: number; invalid: number; duplicates: number; in_other_campaigns: number };
@@ -38,9 +41,10 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   // Así quedarán (nombre de pila y empresa limpios, como en la nota de la invitación).
   const preview = useMemo(() => parsed.filter((r) => publicIdFromUrl(r.url)).slice(0, 5).map((r) => {
     const first = cleanFirstName(r.first_name) || cleanFirstName((r.full_name || "").split(" ")[0]);
-    return { id: publicIdFromUrl(r.url)!, first, last: r.last_name || (r.first_name ? "" : (r.full_name || "").split(" ").slice(1).join(" ")), company: cleanCompanyName(r.company_name), title: r.title || "", email: cleanEmail(r.email) || "" };
+    return { id: publicIdFromUrl(r.url)!, first, last: r.last_name || (r.first_name ? "" : (r.full_name || "").split(" ").slice(1).join(" ")), company: cleanCompanyName(r.company_name), title: r.title || "", email: cleanEmail(r.email) || "", phone: mobileOf(r.phone) };
   }), [parsed]);
   const withEmail = useMemo(() => parsed.filter((r) => publicIdFromUrl(r.url) && cleanEmail(r.email)).length, [parsed]);
+  const withPhone = useMemo(() => parsed.filter((r) => publicIdFromUrl(r.url) && mobileOf(r.phone)).length, [parsed]);
 
   const readFile = async (f: File | undefined) => {
     if (!f) return;
@@ -105,7 +109,7 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
           </TabsContent>
           <TabsContent value="paste" className="mt-3 space-y-2">
             <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} spellCheck={false}
-              placeholder={"Un enlace por línea:\nhttps://www.linkedin.com/in/laura-martin-123\nhttps://www.linkedin.com/in/pedro-gil\n\n…o un CSV con columnas linkedin_url, first_name, last_name, company_name, title, email"}
+              placeholder={"Un enlace por línea:\nhttps://www.linkedin.com/in/laura-martin-123\nhttps://www.linkedin.com/in/pedro-gil\n\n…o un CSV con columnas linkedin_url, first_name, last_name, company_name, title, email, phone"}
               className="max-h-48 font-mono text-xs" />
             <div className="flex flex-wrap items-center gap-2">
               <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -134,7 +138,7 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
               <div className="overflow-hidden rounded-lg border">
                 <table className="w-full text-xs">
                   <thead className="bg-muted/50 text-left text-[11px] text-muted-foreground">
-                    <tr><th className="px-2.5 py-1.5 font-medium">Nombre</th><th className="px-2.5 py-1.5 font-medium">Empresa</th>{parsedAll.columns.email && <th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Correo</th>}<th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Perfil</th></tr>
+                    <tr><th className="px-2.5 py-1.5 font-medium">Nombre</th><th className="px-2.5 py-1.5 font-medium">Empresa</th>{parsedAll.columns.email && <th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Correo</th>}{parsedAll.columns.phone && <th className="hidden px-2.5 py-1.5 font-medium md:table-cell">Móvil</th>}<th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Perfil</th></tr>
                   </thead>
                   <tbody>
                     {preview.map((p) => (
@@ -142,15 +146,17 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
                         <td className="px-2.5 py-1.5">{[p.first, p.last].filter(Boolean).join(" ") || <span className="text-muted-foreground">—</span>}{p.title && <span className="block truncate text-[10.5px] text-muted-foreground">{p.title}</span>}</td>
                         <td className="px-2.5 py-1.5">{p.company || <span className="text-muted-foreground">—</span>}</td>
                         {parsedAll.columns.email && <td className="hidden max-w-[170px] truncate px-2.5 py-1.5 sm:table-cell">{p.email || <span className="text-muted-foreground">—</span>}</td>}
+                        {parsedAll.columns.phone && <td className="hidden whitespace-nowrap px-2.5 py-1.5 md:table-cell">{p.phone ? formatPhone(p.phone) : <span className="text-muted-foreground">—</span>}</td>}
                         <td className="hidden max-w-[180px] truncate px-2.5 py-1.5 text-muted-foreground sm:table-cell">/in/{p.id}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {(valid > preview.length || parsedAll.columns.email) && (
+                {(valid > preview.length || parsedAll.columns.email || parsedAll.columns.phone) && (
                   <p className="border-t bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground">
                     {valid > preview.length ? `…y ${(valid - preview.length).toLocaleString("es-ES")} más` : ""}
                     {parsedAll.columns.email ? `${valid > preview.length ? " · " : ""}${withEmail.toLocaleString("es-ES")} con correo` : ""}
+                    {parsedAll.columns.phone ? `${valid > preview.length || parsedAll.columns.email ? " · " : ""}${withPhone.toLocaleString("es-ES")} con móvil` : ""}
                   </p>
                 )}
               </div>

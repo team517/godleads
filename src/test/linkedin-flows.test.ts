@@ -10,9 +10,9 @@ describe("Flujos predeterminados", () => {
     }
   });
 
-  it("seis flujos, sin ids repetidos y todos con pasos", () => {
+  it("siete flujos, sin ids repetidos y todos con pasos", () => {
     const ids = FLOW_TEMPLATES.map((f) => f.id);
-    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "contactos", "solo-correo"]);
+    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "contactos", "solo-correo", "omnicanal"]);
     for (const f of FLOW_TEMPLATES) expect(f.steps.length).toBeGreaterThan(0);
   });
 

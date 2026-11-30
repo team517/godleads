@@ -112,7 +112,7 @@ export function classifyUnipileError(status: number, type?: string | null, detai
   return "retry";
 }
 
-export type StepKind = "visit" | "invite" | "message" | "email";
+export type StepKind = "visit" | "invite" | "message" | "email" | "whatsapp";
 export interface StepLite { kind: StepKind; body: string; delay_days: number; subject?: string }
 
 /** Correo de un contacto: válido o null. */
@@ -132,6 +132,8 @@ export function sequenceProblem(steps: StepLite[]): string | null {
   let emailsBefore = 0;
   for (const s of steps) {
     if (s.kind === "message" && !s.body.trim()) return "Hay un mensaje vacío.";
+    if (s.kind === "whatsapp" && !s.body.trim()) return "Hay un WhatsApp vacío.";
+    if (s.kind === "whatsapp" && s.body.length > 4000) return "Un WhatsApp es demasiado largo.";
     if (s.kind === "email") {
       if (!s.body.trim()) return "Hay un correo sin texto.";
       if (!emailsBefore && !(s.subject || "").trim()) return "El primer correo necesita asunto.";

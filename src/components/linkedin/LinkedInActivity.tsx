@@ -3,6 +3,7 @@ import { Eye, Loader2, Mail, MessageSquare, MessageSquareReply, UserCheck, UserP
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
+import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
 
 type Row = { id: number; kind: string; ok: boolean; text: string | null; error: string | null; created_at: string; lead_id: string | null };
 type LeadName = { id: string; first_name: string | null; last_name: string | null; public_identifier: string; linkedin_url: string; company_name: string | null };
@@ -15,6 +16,7 @@ const META: Record<string, { icon: typeof Eye; label: string; cls: string }> = {
   reply: { icon: MessageSquareReply, label: "Respondió", cls: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
   withdraw: { icon: UserX, label: "Invitación retirada (no aceptó) a", cls: "bg-muted text-muted-foreground" },
   email: { icon: Mail, label: "Correo enviado a", cls: "bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300" },
+  whatsapp: { icon: WhatsAppGlyph as unknown as typeof Eye, label: "WhatsApp enviado a", cls: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300" },
 };
 
 export function LinkedInActivity({ campaignId, refreshKey }: { campaignId: string; refreshKey: number }) {

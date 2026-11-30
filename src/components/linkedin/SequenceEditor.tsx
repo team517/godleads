@@ -6,6 +6,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { delayLabel, INVITE_NOTE_MAX, renderText, SAMPLE_LEAD, STEP_META, VARIABLES, type LiStep, type StepKind } from "@/lib/linkedin";
 
 import { STEP_ICON as ICON, STEP_TONE as TONE } from "./step-style";
+import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
+
+type Meta = Record<string, { label: string; help: string }>;
+const ALL_KINDS: StepKind[] = ["visit", "invite", "message", "email", "whatsapp"];
 
 function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep; onBody: (v: string) => void; onSubject: (v: string) => void; threaded?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -37,7 +41,7 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
           value={step.body}
           onChange={(e) => onBody(e.target.value)}
           rows={isInvite ? 4 : 6}
-          placeholder={isInvite ? "Nota opcional. Sin nota, LinkedIn deja enviar más invitaciones." : isEmail ? "Texto del correo. Se añade la firma de tu buzón." : "Escribe el mensaje…"}
+          placeholder={isInvite ? "Nota opcional. Sin nota, LinkedIn deja enviar más invitaciones." : isEmail ? "Texto del correo. Se añade la firma de tu buzón." : step.kind === "whatsapp" ? "Escribe el WhatsApp… (*negrita* y _cursiva_ como en WhatsApp)" : "Escribe el mensaje…"}
           className={`resize-y rounded-xl border-primary/40 bg-background text-[15px] leading-relaxed focus-visible:border-primary focus-visible:ring-primary/30 ${over ? "border-destructive focus-visible:ring-destructive" : ""}`}
         />
         <div className="flex flex-wrap items-center gap-1.5">
@@ -52,10 +56,12 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
           )}
         </div>
       </div>
-      <div className="rounded-xl border bg-muted/20 p-4">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Así le llega a {SAMPLE_LEAD.first_name} ({SAMPLE_LEAD.company_name})</p>
+      <div className={`rounded-xl border p-4 ${step.kind === "whatsapp" ? "bg-[#efeae2] dark:bg-[#0b141a]" : "bg-muted/20"}`}>
+        <p className={`mb-2 text-[11px] font-semibold uppercase tracking-wider ${step.kind === "whatsapp" ? "text-[#54656f] dark:text-[#8696a0]" : "text-muted-foreground"}`}>Así le llega a {SAMPLE_LEAD.first_name} ({SAMPLE_LEAD.company_name})</p>
         {isEmail && <p className="mb-2 border-b pb-2 text-sm font-semibold text-foreground">{previewSubject || <span className="font-normal italic text-muted-foreground">{threaded ? "Re: (asunto del correo anterior)" : "Sin asunto"}</span>}</p>}
-        {preview
+        {preview && step.kind === "whatsapp"
+          ? <div className="ml-auto w-fit max-w-[92%] rounded-lg rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-[14.5px] leading-relaxed text-[#111b21] shadow-sm dark:bg-[#005c4b] dark:text-[#e9edef]"><p className="whitespace-pre-wrap">{preview}</p><p className="mt-0.5 text-right text-[10.5px] text-[#667781] dark:text-[#8696a0]">10:24 ✓✓</p></div>
+          : preview
           ? <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">{preview}</p>
           : <p className="text-sm italic text-muted-foreground">{isInvite ? "Invitación sin nota." : "Mensaje vacío."}</p>}
         {previewOver && <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-400">Con nombres largos puede pasar de {INVITE_NOTE_MAX}: se recortará en una palabra.</p>}
@@ -68,7 +74,13 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
  * La secuencia de una campaña. `locked` = ya lanzada: se pueden cambiar textos y esperas, pero no
  * añadir, quitar ni reordenar pasos (cada contacto va por un paso concreto).
  */
-export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; onChange: (s: LiStep[]) => void; locked: boolean }) {
+export function SequenceEditor({ steps, onChange, locked, kinds = ALL_KINDS, meta = STEP_META }: {
+  steps: LiStep[]; onChange: (s: LiStep[]) => void; locked: boolean;
+  /** Pasos que se pueden añadir (WhatsApp: sólo "whatsapp" y "email"). */
+  kinds?: StepKind[];
+  /** Nombre y explicación de cada paso (los de WhatsApp hablan de WhatsApp, no de LinkedIn). */
+  meta?: Meta;
+}) {
   const set = (i: number, patch: Partial<LiStep>) => onChange(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -78,7 +90,7 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
     onChange(next.map((s, k) => ({ ...s, step_order: k })));
   };
   const remove = (i: number) => onChange(steps.filter((_, j) => j !== i).map((s, k) => ({ ...s, step_order: k })));
-  const add = (kind: StepKind) => onChange([...steps, { step_order: steps.length, kind, delay_days: steps.length ? (kind === "message" ? 2 : kind === "email" ? 3 : 1) : 0, body: "", subject: "" }]);
+  const add = (kind: StepKind) => onChange([...steps, { step_order: steps.length, kind, delay_days: steps.length ? (kind === "message" ? 2 : kind === "email" || kind === "whatsapp" ? 3 : 1) : 0, body: "", subject: "" }]);
   const hasInvite = steps.some((s) => s.kind === "invite");
 
   return (
@@ -104,8 +116,8 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
               <span className={`absolute -left-[56px] top-3.5 flex h-12 w-12 items-center justify-center rounded-full ring-4 sm:-left-[64px] sm:h-14 sm:w-14 ${TONE[s.kind]}`}><Icon className="h-5 w-5 sm:h-6 sm:w-6" /></span>
               <div className={`flex items-start justify-between gap-3 ${s.kind !== "visit" ? "mb-4" : ""}`}>
                 <div className="min-w-0">
-                  <p className="text-base font-semibold text-foreground">Paso {i + 1} · {STEP_META[s.kind].label}</p>
-                  <p className="text-sm text-muted-foreground">{STEP_META[s.kind].help}</p>
+                  <p className="text-base font-semibold text-foreground">Paso {i + 1} · {(meta[s.kind] || STEP_META[s.kind]).label}</p>
+                  <p className="text-sm text-muted-foreground">{(meta[s.kind] || STEP_META[s.kind]).help}</p>
                 </div>
                 {!locked && (
                   <div className="flex flex-shrink-0 items-center gap-1">
@@ -126,10 +138,11 @@ export function SequenceEditor({ steps, onChange, locked }: { steps: LiStep[]; o
           <span className="absolute left-[23px] top-0 h-4 w-px bg-border sm:left-[27px]" aria-hidden />
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed p-3">
             <span className="mr-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Plus className="h-3.5 w-3.5" /> Añadir paso</span>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("visit")}><Eye className="h-3.5 w-3.5" /> Visitar perfil</Button>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("invite")} disabled={hasInvite} title={hasInvite ? "Ya hay una invitación" : undefined}><UserPlus className="h-3.5 w-3.5" /> Invitación</Button>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("message")}><MessageSquare className="h-3.5 w-3.5" /> Mensaje</Button>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("email")}><Mail className="h-3.5 w-3.5" /> Correo</Button>
+            {kinds.includes("visit") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("visit")}><Eye className="h-3.5 w-3.5" /> Visitar perfil</Button>}
+            {kinds.includes("invite") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("invite")} disabled={hasInvite} title={hasInvite ? "Ya hay una invitación" : undefined}><UserPlus className="h-3.5 w-3.5" /> Invitación</Button>}
+            {kinds.includes("message") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("message")}><MessageSquare className="h-3.5 w-3.5" /> Mensaje</Button>}
+            {kinds.includes("whatsapp") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("whatsapp")}><WhatsAppGlyph className="h-3.5 w-3.5 text-[#1DA851]" /> WhatsApp</Button>}
+            {kinds.includes("email") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("email")}><Mail className="h-3.5 w-3.5" /> Correo</Button>}
           </div>
         </div>
       ) : (

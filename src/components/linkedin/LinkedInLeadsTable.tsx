@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LEAD_STATUS, STEP_META, type LeadStatus, type LiLead, type LiStep } from "@/lib/linkedin";
+import { formatPhone } from "../../../supabase/functions/_shared/whatsapp";
+import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
 
 const PAGE = 50;
 const FILTERS: { key: string; label: string; statuses: LeadStatus[] | null }[] = [
@@ -27,6 +29,10 @@ function nextLine(l: LiLead, steps: LiStep[], live: boolean): string {
   if (l.status === "replied") return `Respondió ${rel(l.replied_at)}`;
   if (l.status === "finished") return "Ha recibido toda la secuencia";
   if (l.status === "not_accepted") return "No aceptó la invitación (retirada)";
+  if (l.withdrawn_at && (l.status === "active" || l.status === "pending")) {
+    const s0 = steps[l.current_step];
+    if (s0) return `No aceptó · sigue por ${STEP_META[s0.kind].label.toLowerCase()} ${Date.parse(l.next_action_at) <= Date.now() ? (live ? "en cuanto le toque" : "cuando lances la campaña") : rel(l.next_action_at)}`;
+  }
   if (l.status === "failed" || l.status === "skipped") return l.last_error || "No se pudo seguir";
   if (l.status === "invited") return `Invitado ${rel(l.invited_at)} · esperando que acepte`;
   const s = steps[l.current_step];
@@ -49,7 +55,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey 
     const f = FILTERS.find((x) => x.key === filter)!;
     if (f.statuses) query = query.in("status", f.statuses);
     const term = q.trim().replace(/[,%()]/g, " ");
-    if (term) query = query.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,company_name.ilike.%${term}%,public_identifier.ilike.%${term}%,email.ilike.%${term}%`);
+    if (term) query = query.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,company_name.ilike.%${term}%,public_identifier.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term.replace(/[^0-9]/g, "") || term}%`);
     const { data, count: c } = await query.order("created_at", { ascending: true }).range(page * PAGE, page * PAGE + PAGE - 1);
     setRows((data || []) as LiLead[]);
     setCount(c || 0);
@@ -113,7 +119,12 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey 
                       <ExternalLink className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
                     </div>
                     <p className="truncate text-xs text-muted-foreground">{[l.title, l.company_name].filter(Boolean).join(" · ") || "—"}</p>
-                    {l.email && <p className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground/90"><Mail className="h-3 w-3 flex-shrink-0 text-amber-600" /><span className="truncate">{l.email}</span></p>}
+                    {(l.email || l.phone) && (
+                      <p className="flex min-w-0 items-center gap-2.5 text-[11px] text-muted-foreground/90">
+                        {l.email && <span className="flex min-w-0 items-center gap-1"><Mail className="h-3 w-3 flex-shrink-0 text-amber-600" /><span className="truncate">{l.email}</span></span>}
+                        {l.phone && <span className="flex flex-shrink-0 items-center gap-1"><WhatsAppGlyph className="h-3 w-3 text-[#1DA851]" />{formatPhone(l.phone)}</span>}
+                      </p>
+                    )}
                   </div>
                   <p className="hidden min-w-0 max-w-[40%] flex-shrink truncate text-xs text-muted-foreground md:block" title={nextLine(l, steps, live)}>
                     {l.last_error && (l.status === "failed" || l.status === "skipped") ? <span className="text-destructive">{nextLine(l, steps, live)}</span> : nextLine(l, steps, live)}

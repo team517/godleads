@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
-  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin } from "lucide-react";
+  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { SparkMark } from "@/components/SparkMark";
 import { CoBrand } from "@/components/clients/CoBrand";
@@ -16,6 +16,7 @@ import { canUseFunnyTeam, isAgencyAccount } from "@/lib/access";
 import { canUseZapmail } from "@/lib/zapmail";
 import { canUseLinkedIn } from "@/lib/linkedin";
 import { useLinkedInUnread } from "@/lib/linkedin-unread";
+import { useWhatsAppUnread } from "@/lib/whatsapp-unread";
 import { puedeVerIaMod } from "@/lib/ia-mod-view";
 import { clearKeepSession } from "@/components/KeepSessionBanner";
 import { prefetchRoute, prefetchAllRoutesOnIdle } from "@/lib/route-prefetch";
@@ -31,6 +32,7 @@ const NAV_GROUPS: NavGroup[] = [
     { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
     { icon: Send, label: "Campañas", path: "/campaigns" },
     { icon: Linkedin, label: "LinkedIn", path: "/linkedin" },
+    { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
     { icon: Inbox, label: "Unibox", path: "/unibox" },
     { icon: Mail, label: "Cuentas Email", path: "/email-accounts" },
     { icon: Users, label: "Leads", path: "/leads" },
@@ -88,7 +90,9 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
   const [emailUnread, setUnreadCount] = useState(readCachedUniboxUnread());
   // El número de la Unibox incluye las conversaciones de LinkedIn sin leer (apartado LinkedIn).
   const linkedInUnread = useLinkedInUnread(canUseLinkedIn(user?.email));
-  const unreadCount = emailUnread + linkedInUnread;
+  // …y las de WhatsApp (apartado WhatsApp de la Unibox).
+  const whatsAppUnread = useWhatsAppUnread(canUseLinkedIn(user?.email));
+  const unreadCount = emailUnread + linkedInUnread + whatsAppUnread;
   // How many personalization jobs are generating right now → shows an "en curso" badge on the
   // Personalización item from ANY screen, so you always know a batch is still running.
   const [personalizing, setPersonalizing] = useState(0);
@@ -129,6 +133,8 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
     if (path === "/zapmail") return canUseZapmail(userEmail);
     // LinkedIn (campañas sobre Unipile): de momento sólo hello@.
     if (path === "/linkedin") return canUseLinkedIn(userEmail);
+    // WhatsApp (campañas sobre Unipile): las mismas cuentas que LinkedIn.
+    if (path === "/whatsapp") return canUseLinkedIn(userEmail);
     // Onboarding: the owner AND client-managers (e.g. support@).
     if (path === "/onboarding") return isOwner || isManager;
     // Modificaciones IA (chat sobre la cuenta de un cliente): sólo hello@, support@ y equipo@.

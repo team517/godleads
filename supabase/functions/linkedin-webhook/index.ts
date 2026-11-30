@@ -15,7 +15,66 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ACCOUNT_STATUS, attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
-import { unipile, verifyUnipileSignature } from "../_shared/unipile.ts";
+import { unipile, verifyUnipileSignature, type UnipileConfig } from "../_shared/unipile.ts";
+import { normalizePhone, phoneFromWaId } from "../_shared/whatsapp.ts";
+import { claimWaAccount, findWaLinkRequest, markWaReplied, saveWaAccount, storeWaChat, storeWaMessage, WA_ACCOUNT_STATUS } from "../_shared/whatsapp-db.ts";
+
+// deno-lint-ignore no-explicit-any
+type AnyObj = any;
+
+/** Avisos de una cuenta de WhatsApp (30-11-2026): Unibox de WhatsApp y respuestas que paran secuencias
+ *  (de campañas de WhatsApp y del paso WhatsApp de las de LinkedIn). */
+async function handleWhatsApp(admin: AnyObj, cfg: UnipileConfig, type: string, p: AnyObj, accId: string, wa: { id: string; user_id: string; own_provider_id: string | null }) {
+  const userId = wa.user_id;
+  if (type === "account.reconnect") { await saveWaAccount(admin, cfg, userId, p?.account?.provider ? p.account : await unipile<AnyObj>(cfg, "GET", `/accounts/${encodeURIComponent(accId)}`)); return; }
+  if (type === "account.remove") {
+    await admin.from("whatsapp_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", wa.id);
+    await admin.from("whatsapp_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("account_id", wa.id).eq("status", "active");
+    return;
+  }
+  if (type.startsWith("account.status.")) {
+    const st = WA_ACCOUNT_STATUS[type.slice("account.status.".length)];
+    if (st) await admin.from("whatsapp_accounts").update({
+      status: st, updated_at: new Date().toISOString(),
+      ...(st === "credentials" ? { pause_reason: "El WhatsApp se ha desconectado. Vuelve a escanear el QR." } : st === "ok" ? { pause_reason: null } : {}),
+    }).eq("id", wa.id);
+    return;
+  }
+  if (type !== "message.new" || p?.is_event || !p?.chat_id) return;
+  const chatId = String(p.chat_id);
+  const own = !!p?.is_sender || (!!p?.sender_id && p.sender_id === wa.own_provider_id);
+  const group = /@g\.us$/.test(chatId);
+  const s = p?.sender || {};
+  const phone = normalizePhone(s.public_identifier) || phoneFromWaId(s.id || p?.sender_id);
+  const attendee = group ? { is_group: true } : own ? {} : { is_group: false, provider_id: s.id || p?.sender_id || null, name: s.display_name || null, phone };
+  const ref = await storeWaMessage(admin, userId, wa.id, chatId, p, attendee);
+  if (ref && own) {
+    const { data: ch } = await admin.from("whatsapp_chats").select("attendee_name").eq("id", ref).maybeSingle();
+    if (!(ch as { attendee_name?: string } | null)?.attendee_name) {
+      try { await storeWaChat(admin, userId, wa.id, await unipile<AnyObj>(cfg, "GET", `/${encodeURIComponent(accId)}/chats/${encodeURIComponent(chatId)}`)); } catch { /* se completa al abrirla */ }
+    }
+  }
+  if (own || group) return;
+  const at = p?.timestamp && !Number.isNaN(Date.parse(p.timestamp)) ? new Date(p.timestamp) : new Date();
+  const text = typeof p?.text === "string" ? p.text : null;
+  const msgId = p?.id ? String(p.id) : null;
+  // Campañas de WhatsApp: por conversación o por número.
+  const ors = [`chat_id.eq."${chatId.replace(/[^\w@.-]/g, "")}"`];
+  if (phone) ors.push(`phone.eq.${phone}`);
+  const { data: leads } = await admin.from("whatsapp_leads").select("id, user_id, campaign_id, status").eq("user_id", userId)
+    .in("status", ["pending", "active", "finished"]).or(ors.join(","));
+  for (const l of (leads || []) as AnyObj[]) await markWaReplied(admin, l, text, msgId, at);
+  // Paso WhatsApp de campañas de LinkedIn.
+  const liOrs = [`wa_chat_id.eq."${chatId.replace(/[^\w@.-]/g, "")}"`];
+  if (phone) liOrs.push(`phone.eq.${phone}`);
+  const { data: liLeads } = await admin.from("linkedin_leads").select("id, user_id, campaign_id, current_step, status").eq("user_id", userId)
+    .in("status", ["pending", "active", "invited", "connected", "finished"]).or(liOrs.join(","));
+  for (const l of (liLeads || []) as AnyObj[]) {
+    // Sólo si ya le escribimos por WhatsApp desde esa campaña (si no, es otra conversación suya).
+    const { count } = await admin.from("linkedin_activity").select("id", { count: "exact", head: true }).eq("lead_id", l.id).eq("kind", "whatsapp").eq("ok", true);
+    if (count) await markReplied(admin, l, `[WhatsApp] ${text || ""}`.trim(), msgId ? `wa:${msgId}` : null, at);
+  }
+}
 
 const ok = () => new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
 const deny = () => new Response("Unauthorized", { status: 401 });
@@ -41,9 +100,11 @@ serve(async (req) => {
     // Cuenta conectada desde "Conectar LinkedIn": el vale (state) dice de quién es.
     if (type === "account.add") {
       const reqRow = await findLinkRequest(admin, String(p?.state || ""));
-      if (reqRow) {
+      const waReq = reqRow ? null : await findWaLinkRequest(admin, String(p?.state || ""));
+      if (reqRow || waReq) {
         const a = p?.account?.provider ? p.account : await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(accId)}`);
-        await claimAccount(admin, cfg, reqRow.user_id, a);
+        if (reqRow) await claimAccount(admin, cfg, reqRow.user_id, a);
+        else await claimWaAccount(admin, cfg, waReq!.user_id, a);
       }
       return ok();
     }
@@ -51,7 +112,13 @@ serve(async (req) => {
     const { data: account } = accId
       ? await admin.from("linkedin_accounts").select("id, user_id, own_provider_id").eq("unipile_account_id", accId).neq("status", "deleted").maybeSingle()
       : { data: null };
-    if (!account) return ok();
+    if (!account) {
+      const { data: wa } = accId
+        ? await admin.from("whatsapp_accounts").select("id, user_id, own_provider_id").eq("unipile_account_id", accId).neq("status", "deleted").maybeSingle()
+        : { data: null };
+      if (wa) await handleWhatsApp(admin, cfg, type, p, accId, wa as { id: string; user_id: string; own_provider_id: string | null });
+      return ok();
+    }
     const acc = account as { id: string; user_id: string; own_provider_id: string | null };
     const userId = acc.user_id;
 

@@ -16,10 +16,12 @@ import { LinkedInActivity } from "./LinkedInActivity";
 import { LeadsImportDialog } from "./LeadsImportDialog";
 import { AccountAvatar } from "./LinkedInAccountCard";
 import { MailboxSelect, useMailboxes } from "./MailboxSelect";
+import { useWaAccounts, WaAccountSelect } from "@/components/whatsapp/WaAccountSelect";
+import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
 
 export interface LiStats {
   campaign_id: string; total: number; queued: number; invited: number; accepted: number; replied: number;
-  finished: number; not_accepted: number; failed: number; invites_sent: number; messages_sent: number; emails_sent: number;
+  finished: number; not_accepted: number; failed: number; invites_sent: number; messages_sent: number; emails_sent: number; whatsapp_sent?: number;
   with_email?: number;
 }
 export const emptyStats = (id: string): LiStats => ({ campaign_id: id, total: 0, queued: 0, invited: 0, accepted: 0, replied: 0, finished: 0, not_accepted: 0, failed: 0, invites_sent: 0, messages_sent: 0, emails_sent: 0 });
@@ -62,6 +64,7 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
   const account = accounts.find((a) => a.id === campaign.account_id) || null;
   const okAccounts = accounts.filter((a) => a.status === "ok");
   const mailboxes = useMailboxes();
+  const waAccounts = useWaAccounts();
   const [withEmail, setWithEmail] = useState<number | null>(null);
 
   const loadSteps = useCallback(async () => {
@@ -119,6 +122,8 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
 
   const hasInvite = (steps || []).some((s) => s.kind === "invite");
   const hasEmail = (steps || []).some((s) => s.kind === "email");
+  const hasWa = (steps || []).some((s) => s.kind === "whatsapp");
+  const waAccount = waAccounts?.find((a) => a.id === campaign.whatsapp_account_id) || null;
   const mailbox = mailboxes?.find((b) => b.id === campaign.email_account_id) || null;
   // Cuántos contactos tienen correo (para el paso "Correo").
   useEffect(() => {
@@ -135,9 +140,10 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
     else if (account.status !== "ok") p.push("La cuenta de LinkedIn no está conectada: reconéctala.");
     if (problem) p.push(problem);
     if (hasEmail && !mailbox) p.push("La secuencia tiene un correo: elige el buzón desde el que se envía.");
+    if (hasWa && !waAccount) p.push("La secuencia tiene un WhatsApp: elige el número desde el que se envía.");
     if (stats.total === 0) p.push("Añade contactos.");
     return p;
-  }, [account, problem, stats.total, hasEmail, mailbox]);
+  }, [account, problem, stats.total, hasEmail, mailbox, hasWa, waAccount]);
 
   const launch = async () => {
     setBusy(true);
@@ -202,6 +208,13 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
                     onChange={(v) => void update({ email_account_id: v }).then(() => toast.success("Buzón del correo guardado")).catch((e) => toast.error((e as Error).message))} />
                 </>
               )}
+              {hasWa && (
+                <>
+                  <span>WhatsApp desde</span>
+                  <WaAccountSelect value={campaign.whatsapp_account_id} accounts={waAccounts} className={`w-auto min-w-[220px] ${!waAccount ? "border-amber-400/70" : ""}`}
+                    onChange={(v) => void update({ whatsapp_account_id: v }).then(() => toast.success("WhatsApp de la campaña guardado")).catch((e) => toast.error((e as Error).message))} />
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -227,7 +240,9 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
         <Kpi icon={Users} label="Contactos" value={stats.total.toLocaleString("es-ES")} sub={`${stats.queued.toLocaleString("es-ES")} en cola`} />
         <Kpi icon={Send} label="Invitaciones" value={stats.invites_sent.toLocaleString("es-ES")} sub={stats.not_accepted ? `${stats.not_accepted} retiradas sin aceptar` : undefined} />
         <Kpi icon={CircleCheck} label="Aceptación" value={pct(stats.accepted, stats.invited)} sub={`${stats.accepted.toLocaleString("es-ES")} aceptadas`} />
-        {hasEmail || stats.emails_sent
+        {hasWa || stats.whatsapp_sent
+          ? <Kpi icon={Mail} label="LinkedIn, correo y WhatsApp" value={(stats.messages_sent + stats.emails_sent + (stats.whatsapp_sent || 0)).toLocaleString("es-ES")} sub={`${stats.messages_sent.toLocaleString("es-ES")} LinkedIn · ${stats.emails_sent.toLocaleString("es-ES")} correos · ${(stats.whatsapp_sent || 0).toLocaleString("es-ES")} WhatsApp`} />
+          : hasEmail || stats.emails_sent
           ? <Kpi icon={Mail} label="Mensajes y correos" value={(stats.messages_sent + stats.emails_sent).toLocaleString("es-ES")} sub={`${stats.messages_sent.toLocaleString("es-ES")} LinkedIn · ${stats.emails_sent.toLocaleString("es-ES")} correos`} />
           : <Kpi icon={MessageSquare} label="Mensajes" value={stats.messages_sent.toLocaleString("es-ES")} />}
         <Kpi icon={Reply} label="Respuestas" value={pct(stats.replied, Math.max(stats.accepted, stats.replied))} sub={`${stats.replied.toLocaleString("es-ES")} contactos`} />
@@ -283,6 +298,9 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
             <ul className="space-y-2 text-sm">
               <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" /> <span><b>{stats.queued.toLocaleString("es-ES")}</b> contactos en cola, desde <b>{account?.name || "tu cuenta"}</b>.</span></li>
               <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" /> <span>{(steps || []).length} pasos. Si alguien contesta, deja de recibir mensajes.</span></li>
+              {hasWa && (
+                <li className="flex gap-2"><WhatsAppGlyph className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#1DA851]" /> <span>El WhatsApp sale desde <b>{waAccount?.name || "tu número"}</b> solo a quien no haya respondido, con los topes anti-bloqueo de ese número. Quien no tenga móvil se lo salta.</span></li>
+              )}
               {hasEmail && (
                 <li className="flex gap-2"><Mail className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" /> <span>El correo sale desde <b>{mailbox?.email}</b> a quien no haya respondido{withEmail !== null ? <>: <b>{withEmail.toLocaleString("es-ES")}</b> de {stats.total.toLocaleString("es-ES")} contactos tienen correo{withEmail < stats.total ? " (a los demás se les salta ese paso)" : ""}</> : ""}.</span></li>
               )}

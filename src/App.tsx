@@ -27,6 +27,7 @@ const VerificarCuenta = lazyWithRetry(() => import("./pages/VerificarCuenta"));
 const Dashboard = lazyWithRetry(() => import("./pages/Dashboard"));
 const Zapmail = lazyWithRetry(() => import("./pages/Zapmail"));
 const LinkedIn = lazyWithRetry(() => import("./pages/LinkedIn"));
+const WhatsApp = lazyWithRetry(() => import("./pages/WhatsApp"));
 const FunnyTeam = lazyWithRetry(() => import("./pages/FunnyTeam"));
 const FunnyPro = lazyWithRetry(() => import("./pages/FunnyPro"));
 const EmailAccounts = lazyWithRetry(() => import("./pages/EmailAccounts"));
@@ -120,6 +121,7 @@ const App = () => (
                 <Route path="/seguimiento" element={<Seguimiento />} />
                 <Route path="/zapmail" element={<Zapmail />} />
                 <Route path="/linkedin" element={<LinkedIn />} />
+                <Route path="/whatsapp" element={<WhatsApp />} />
                 <Route path="/funny-team" element={<FunnyTeam />} />
                 <Route path="/funny-pro" element={<FunnyPro />} />
                 <Route path="/godtube" element={<GodTube />} />

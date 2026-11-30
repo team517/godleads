@@ -18,6 +18,9 @@ import {
 } from "../_shared/linkedin.ts";
 import { loadPlatform, markAccepted, markReplied } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
+import {
+  claimWaSlot, emailReplySince, lastReplyInChat, logWaSend, pauseWaAccount, sendWa, waBudget, waCanSendNow, WaSendError, type WaAccountRow,
+} from "../_shared/whatsapp-db.ts";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -30,7 +33,7 @@ const DAY = 86_400_000;
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
-interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message" | "email"; delay_days: number; body: string; subject: string }
+interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message" | "email" | "whatsapp"; delay_days: number; body: string; subject: string }
 interface Account {
   id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
   daily_invites: number; daily_messages: number; daily_visits: number; weekly_invites: number | null; is_premium: boolean | null;
@@ -77,8 +80,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
   if (!inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
-  const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at, email_account_id").eq("account_id", acc.id).eq("status", "active");
-  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null; email_account_id: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
+  const { data: camps } = await admin.from("linkedin_campaigns").select("id, withdraw_after_days, launched_at, email_account_id, whatsapp_account_id").eq("account_id", acc.id).eq("status", "active");
+  const campaigns = new Map<string, { withdraw_after_days: number; launched_at: string | null; email_account_id: string | null; whatsapp_account_id: string | null }>(((camps || []) as Any[]).map((c) => [c.id, c]));
   if (!campaigns.size) { await setNext(new Date(now.getTime() + 20 * 60_000)); return "sin campañas activas"; }
 
   // Lo hecho hoy (día local de la cuenta).
@@ -268,6 +271,42 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     return "queued";
   };
 
+  // ── WhatsApp de la campaña y comprobación de respuestas por otros canales ─────────────────────
+  const waCache = new Map<string, WaAccountRow | null>();
+  const waBudgets = new Map<string, { newChats: number; messages: number }>();
+  const waAccountOf = async (campaignId: string): Promise<WaAccountRow | null> => {
+    const id = campaigns.get(campaignId)?.whatsapp_account_id;
+    if (!id) return null;
+    if (!waCache.has(id)) {
+      const { data } = await admin.from("whatsapp_accounts").select("*").eq("id", id).maybeSingle();
+      waCache.set(id, data && (data as WaAccountRow).user_id === acc.user_id ? data as WaAccountRow : null);
+    }
+    return waCache.get(id) || null;
+  };
+  /** ¿Contestó por LinkedIn, al correo o por WhatsApp (y el aviso no llegó)? Si sí, se para. */
+  const repliedElsewhere = async (lead: Any): Promise<boolean> => {
+    const since = Date.parse(lead.connected_at || lead.invited_at || lead.created_at);
+    if (lead.chat_id) {
+      const msgs = await unipile<{ data?: Any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(lead.chat_id)}/messages`, { query: { limit: 25 } });
+      const theirs = (msgs?.data || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
+      if (theirs.length) {
+        const last = theirs.sort((a: Any, b: Any) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+        await markReplied(admin, lead, last.text || null, last.id || null, new Date(last.timestamp));
+        return true;
+      }
+    }
+    const mail = await emailReplySince(admin, acc.user_id, lead.email, new Date(since).toISOString());
+    if (mail) { await markReplied(admin, lead, `[correo] ${mail.text || ""}`.trim(), null, new Date(mail.at)); return true; }
+    if (lead.wa_chat_id) {
+      const wa = await waAccountOf(lead.campaign_id);
+      if (wa) {
+        const last = await lastReplyInChat(cfg, wa.unipile_account_id, lead.wa_chat_id, since).catch(() => null);
+        if (last) { await markReplied(admin, lead, `[WhatsApp] ${last.text || ""}`.trim(), last.id || null, new Date(last.timestamp)); return true; }
+      }
+    }
+    return false;
+  };
+
   let blockedByBudget = 0;
   for (const lead of due as Any[]) {
     const steps = await stepsOf(lead.campaign_id);
@@ -282,16 +321,14 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
           try { await unipile(cfg, "POST", `${A}/users/me/relation-requests/${encodeURIComponent(lead.invitation_id)}/cancel`); } catch { /* ya no estaba */ }
         }
         await log(lead, "withdraw", true);
-        // Si la secuencia tiene un correo, se le envía ahora (no aceptó, pero quizá conteste por correo).
-        const mail = steps.slice(lead.current_step).find((s) => s.kind === "email") || steps.find((s) => s.kind === "email");
-        let note: string | null = null;
-        if (mail) {
-          try {
-            const r = await queueEmail(lead, mail, steps);
-            note = r === "queued" ? null : r === "no_email" ? "No aceptó y no tenemos su correo" : r === "no_mailbox" ? "No aceptó; falta elegir el buzón de correo de la campaña" : null;
-          } catch (e) { note = (e as Error).message; }
+        // No aceptó, pero quizá conteste por otro canal: si la secuencia tiene correo o WhatsApp más
+        // adelante, sigue por el primero de ellos (los mensajes de LinkedIn se saltan).
+        const nextIdx = steps.findIndex((s, i) => i >= lead.current_step && (s.kind === "email" || s.kind === "whatsapp"));
+        if (nextIdx >= 0) {
+          await updLead(lead, { status: "active", current_step: nextIdx, withdrawn_at: now.toISOString(), next_action_at: new Date(now.getTime() + jitterMs(5, 60)).toISOString(), last_error: null });
+        } else {
+          await updLead(lead, { status: "not_accepted", withdrawn_at: now.toISOString(), last_error: null });
         }
-        await updLead(lead, { status: "not_accepted", last_error: note });
         return acted("invitación retirada");
       }
       if (L.profile <= 0) { blockedByBudget++; continue; }
@@ -371,17 +408,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
     // Sólo llega aquí quien NO ha respondido (al responder, la secuencia se para).
     if (step.kind === "email") {
       try {
-        // ¿Contestó por LinkedIn y el aviso no llegó? Se mira su conversación antes de escribirle al correo.
-        if (lead.chat_id) {
-          const since = Date.parse(lead.connected_at || lead.invited_at || lead.created_at);
-          const msgs = await unipile<{ data?: Any[] }>(cfg, "GET", `${A}/chats/${encodeURIComponent(lead.chat_id)}/messages`, { query: { limit: 25 } });
-          const theirs = (msgs?.data || []).filter((m: Any) => !m.is_sender && !m.is_event && Date.parse(m.timestamp) >= since - 60_000);
-          if (theirs.length) {
-            const last = theirs.sort((a: Any, b: Any) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
-            await markReplied(admin, lead, last.text || null, last.id || null, new Date(last.timestamp));
-            continue;
-          }
-        }
+        // ¿Contestó ya por LinkedIn, al correo anterior o por WhatsApp? Se mira antes de escribirle.
+        if (await repliedElsewhere(lead)) continue;
         const r = await queueEmail(lead, step, steps);
         if (r === "cap") { blockedByBudget++; continue; }
         if (r === "no_mailbox") {
@@ -397,8 +425,53 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null): 
       }
     }
 
+    // ── WhatsApp ────────────────────────────────────────────────────────────────────────────
+    // "Si no responde por LinkedIn ni al correo, un WhatsApp": sale por el WhatsApp de la campaña,
+    // con SUS topes y su turno (compartidos con sus campañas de WhatsApp).
+    if (step.kind === "whatsapp") {
+      try {
+        if (await repliedElsewhere(lead)) continue;
+        const phone = String(lead.phone || "");
+        if (!phone) {
+          await advance(lead, steps);
+          await admin.from("linkedin_leads").update({ last_error: "Sin móvil: se ha saltado el WhatsApp" }).eq("id", lead.id);
+          continue;
+        }
+        const wa = await waAccountOf(lead.campaign_id);
+        if (!wa) {
+          await updLead(lead, { last_error: "Elige el WhatsApp de la campaña para poder enviar el WhatsApp", next_action_at: new Date(now.getTime() + 6 * 3_600_000).toISOString() });
+          continue;
+        }
+        if (!waCanSendNow(wa, now)) { await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(15, 45)).toISOString() }); continue; }
+        if (!waBudgets.has(wa.id)) waBudgets.set(wa.id, await waBudget(admin, wa, now));
+        const b = waBudgets.get(wa.id)!;
+        if (b.messages <= 0 || (!lead.wa_chat_id && b.newChats <= 0)) { await updLead(lead, { next_action_at: new Date(now.getTime() + 3 * 3_600_000 + jitterMs(0, 60)).toISOString() }); continue; }
+        if (!(await claimWaSlot(admin, wa, now))) { await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(10, 30)).toISOString() }); continue; }
+        wa.next_action_at = new Date(now.getTime() + 60 * 60_000).toISOString();   // ya ha enviado en esta pasada
+        const text = renderText(step.body, lead);
+        try {
+          const r = await sendWa(cfg, wa.unipile_account_id, { chatId: lead.wa_chat_id, phone, text });
+          await logWaSend(admin, wa, { source: "linkedin", ok: true, newChat: r.newChat, text, messageId: r.messageId });
+          await log(lead, "whatsapp", true, { text });
+          b.messages--; if (r.newChat) b.newChats--;
+          await advance(lead, steps, { wa_chat_id: r.chatId });
+        } catch (e) {
+          const k = e instanceof WaSendError ? e.kind : "retry";
+          await log(lead, "whatsapp", false, { error: (e as Error).message.slice(0, 300) });
+          if (k === "no_whatsapp") { await advance(lead, steps); await admin.from("linkedin_leads").update({ last_error: "Su número no tiene WhatsApp: se ha saltado" }).eq("id", lead.id); }
+          else if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, wa.id, k, now); await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 3 * 3_600_000).toISOString() }); }
+          else await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
+        }
+      } catch (e) {
+        await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
+      }
+      continue;   // no toca LinkedIn: la cuenta puede hacer además su acción de LinkedIn
+    }
+
     // ── Mensaje ─────────────────────────────────────────────────────────────────────────────
     if (step.kind === "message") {
+      // Invitación retirada (no aceptó): por LinkedIn ya no se le puede escribir; se salta.
+      if (lead.withdrawn_at) { await advance(lead, steps); continue; }
       if (L.message <= 0) { blockedByBudget++; continue; }
       try {
         if (lead.status !== "connected") {
