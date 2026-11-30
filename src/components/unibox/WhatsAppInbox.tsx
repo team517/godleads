@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2, Megaphone, MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Users } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, Megaphone, MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -20,12 +20,14 @@ interface Chat {
   attendee_name: string | null; attendee_phone: string | null;
   lead_id: string | null; campaign_id: string | null;
   last_message_text: string | null; last_message_at: string | null; last_message_is_sender: boolean | null; unread_count: number;
+  hidden_at: string | null;
 }
 interface Msg { id: string; message_id: string; is_sender: boolean; sender_name: string | null; text: string | null; attachments: { name?: string | null; type?: string | null }[]; sent_at: string }
-type Filter = "all" | "unread" | "campaigns" | "groups";
+type Filter = "all" | "unread" | "campaigns" | "groups" | "hidden";
 
 const GREEN = "#25D366";
-const initials = (n?: string | null) => (n || "?").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+// Iniciales por letras (no por "unidades" de texto): un emoji en el nombre ya no sale como "�".
+const initials = (n?: string | null) => (n || "").split(/\s+/).map((w) => Array.from(w).find((ch) => /[\p{L}\p{N}]/u.test(ch)) || "").filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
 const shortTime = (iso?: string | null) => {
   if (!iso) return "";
   const d = new Date(iso); const now = new Date();
@@ -91,7 +93,7 @@ export function WhatsAppInbox() {
     const list = (cs || []) as Chat[];
     const prev = seenRef.current;
     if (prev) {
-      const arrived = list.filter((c) => c.unread_count !== 0 && !c.last_message_is_sender && c.last_message_at && c.last_message_at !== prev.get(c.id) && c.id !== openIdRef.current);
+      const arrived = list.filter((c) => !c.hidden_at && c.unread_count !== 0 && !c.last_message_is_sender && c.last_message_at && c.last_message_at !== prev.get(c.id) && c.id !== openIdRef.current);
       for (const c of arrived.slice(0, 3)) toast(`${chatName(c)} · WhatsApp`, { description: (c.last_message_text || "").slice(0, 120), icon: <WhatsAppLogo size={18} /> });
       if (arrived.length) {
         setFresh((f) => new Set([...f, ...arrived.map((c) => c.id)]));
@@ -188,6 +190,29 @@ export function WhatsAppInbox() {
     }
   };
 
+  /** Ocultar (o volver a mostrar) conversaciones en la Unibox. En WhatsApp no se borra nada. */
+  const setHidden = async (ids: string[], hide: boolean, undo = true) => {
+    if (!ids.length) return;
+    const at = hide ? new Date().toISOString() : null;
+    const before = new Map((chats || []).filter((c) => ids.includes(c.id)).map((c) => [c.id, c.hidden_at]));
+    setChats((cs) => (cs || []).map((c) => (ids.includes(c.id) ? { ...c, hidden_at: at } : c)));
+    if (hide && openId && ids.includes(openId)) { setOpenId(null); setMsgs(null); }
+    let failed = false;
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await (supabase as any).from("whatsapp_chats").update({ hidden_at: at }).in("id", ids.slice(i, i + 200));
+      if (error) { failed = true; toast.error(error.message); break; }
+    }
+    if (failed) { setChats((cs) => (cs || []).map((c) => (before.has(c.id) ? { ...c, hidden_at: before.get(c.id) ?? null } : c))); return; }
+    notifyWhatsAppUnreadChanged();
+    const label = ids.length === 1 ? "Conversación" : `${ids.length} conversaciones`;
+    if (undo) {
+      toast.success(hide ? `${label} oculta${ids.length === 1 ? "" : "s"} de la Unibox` : `${label} de vuelta en la Unibox`, {
+        description: hide ? "En tu WhatsApp sigue igual. Si te escriben, vuelve a aparecer." : undefined,
+        action: { label: "Deshacer", onClick: () => void setHidden(ids, !hide, false) },
+      });
+    }
+  };
+
   const startChat = async () => {
     const phone = normalizePhone(newPhone);
     if (!phone) { toast.error("El número no es válido. Ponlo con prefijo (+34…)."); return; }
@@ -206,17 +231,22 @@ export function WhatsAppInbox() {
     }
   };
 
-  const counts = useMemo(() => ({
-    all: chats?.length || 0,
-    unread: (chats || []).filter((c) => c.unread_count !== 0).length,
-    campaigns: (chats || []).filter((c) => c.campaign_id).length,
-    groups: (chats || []).filter((c) => c.is_group).length,
-  }), [chats]);
+  const counts = useMemo(() => {
+    const visible = (chats || []).filter((c) => !c.hidden_at);
+    return {
+      all: visible.length,
+      unread: visible.filter((c) => c.unread_count !== 0).length,
+      campaigns: visible.filter((c) => c.campaign_id).length,
+      groups: visible.filter((c) => c.is_group).length,
+      hidden: (chats || []).length - visible.length,
+    };
+  }, [chats]);
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     const digits = term.replace(/[^0-9]/g, "");
     return (chats || []).filter((c) =>
-      (filter === "all" || (filter === "unread" ? c.unread_count !== 0 : filter === "groups" ? c.is_group : !!c.campaign_id)) &&
+      (filter === "hidden" ? !!c.hidden_at : !c.hidden_at) &&
+      (filter === "all" || filter === "hidden" || (filter === "unread" ? c.unread_count !== 0 : filter === "groups" ? c.is_group : !!c.campaign_id)) &&
       (!term || `${c.attendee_name || ""} ${c.last_message_text || ""}`.toLowerCase().includes(term) || (digits.length >= 3 && (c.attendee_phone || "").includes(digits))));
   }, [chats, filter, q]);
   const open = (chats || []).find((c) => c.id === openId) || null;
@@ -238,6 +268,7 @@ export function WhatsAppInbox() {
     { key: "unread", label: "Sin leer", n: counts.unread },
     { key: "campaigns", label: "De campañas", n: counts.campaigns },
     { key: "groups", label: "Grupos", n: counts.groups },
+    ...(counts.hidden ? [{ key: "hidden" as Filter, label: "Ocultas", n: counts.hidden }] : []),
   ];
 
   let lastDay = "";
@@ -259,7 +290,7 @@ export function WhatsAppInbox() {
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)}
                 className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${filter === f.key ? "border-transparent bg-[#128C4A] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
-                {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.label}
+                {f.key === "campaigns" && <Megaphone className="h-3 w-3" />}{f.key === "hidden" && <EyeOff className="h-3 w-3" />}{f.label}
                 {f.key === "unread" && f.n > 0 && filter !== "unread"
                   ? <span className="rounded-full bg-[#25D366] px-1.5 text-[10.5px] font-bold text-white">{f.n}</span>
                   : <span className="opacity-70">{f.n}</span>}
@@ -267,6 +298,14 @@ export function WhatsAppInbox() {
             ))}
           </div>
         </div>
+        {(filter === "groups" || filter === "hidden") && shown.length > 0 && (
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <span>{filter === "hidden" ? "No salen en la Unibox. Si te escriben, vuelven solas." : `${shown.length} grupo${shown.length === 1 ? "" : "s"}`}</span>
+            <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => void setHidden(shown.map((c) => c.id), filter !== "hidden")}>
+              {filter === "hidden" ? <><Eye className="h-3.5 w-3.5" /> Mostrar todas</> : <><EyeOff className="h-3.5 w-3.5" /> Ocultar {shown.length === 1 ? "el grupo" : "todos"}</>}
+            </Button>
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {chats === null ? (
             <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
@@ -281,7 +320,13 @@ export function WhatsAppInbox() {
                 const unread = c.unread_count !== 0;
                 const unreadN = c.unread_count > 0 ? c.unread_count : 1;
                 return (
-                  <li key={c.id}>
+                  <li key={c.id} className="group/row relative">
+                    <button type="button" onClick={() => void setHidden([c.id], !c.hidden_at)}
+                      title={c.hidden_at ? "Volver a mostrar en la Unibox" : "Ocultar de la Unibox (no se borra de WhatsApp)"}
+                      aria-label={c.hidden_at ? "Volver a mostrar" : "Ocultar conversación"}
+                      className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:flex group-hover/row:flex">
+                      {c.hidden_at ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    </button>
                     <button type="button" onClick={() => void openChat(c.id)}
                       className={`relative flex w-full items-start gap-3 border-b border-border/40 px-3 py-3 text-left transition-colors ${
                         active ? "bg-[#25D366]/[0.10] dark:bg-[#25D366]/15"
@@ -347,6 +392,10 @@ export function WhatsAppInbox() {
                   <Megaphone className="h-3 w-3" />{campaigns.get(open.campaign_id) || "Campaña"}
                 </button>
               )}
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => void setHidden([open.id], !open.hidden_at)}
+                title={open.hidden_at ? "Volver a mostrar en la Unibox" : "Ocultar de la Unibox (no se borra de WhatsApp)"}>
+                {open.hidden_at ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}<span className="hidden sm:inline">{open.hidden_at ? "Mostrar" : "Ocultar"}</span>
+              </Button>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => void openChat(open.id, true)} disabled={loadingThread} title="Traer lo último de WhatsApp" aria-label="Actualizar conversación">
                 <RefreshCw className={`h-4 w-4 ${loadingThread ? "animate-spin" : ""}`} />
               </Button>

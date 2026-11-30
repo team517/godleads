@@ -16,7 +16,7 @@ export function useWhatsAppUnread(enabled: boolean): number {
     if (!enabled) { setN(0); return; }
     let alive = true;
     const load = async () => {
-      const { count } = await (supabase as any).from("whatsapp_chats").select("id", { count: "exact", head: true }).neq("unread_count", 0);
+      const { count } = await (supabase as any).from("whatsapp_chats").select("id", { count: "exact", head: true }).neq("unread_count", 0).is("hidden_at", null);
       if (alive) setN(count || 0);
     };
     void load();

@@ -26,7 +26,8 @@ interface Chat {
 interface Msg { id: string; message_id: string; is_sender: boolean; text: string | null; attachments: { name?: string | null }[]; sent_at: string }
 type Filter = "all" | "unread" | "campaigns";
 
-const initials = (n?: string | null) => (n || "?").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+// Iniciales por letras (no por "unidades" de texto): un emoji en el nombre ya no sale como "�".
+const initials = (n?: string | null) => (n || "").split(/\s+/).map((w) => Array.from(w).find((ch) => /[\p{L}\p{N}]/u.test(ch)) || "").filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
 const shortTime = (iso?: string | null) => {
   if (!iso) return "";
   const d = new Date(iso);
