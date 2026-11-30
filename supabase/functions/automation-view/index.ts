@@ -4,7 +4,7 @@
 // mailbox. All data is the automation owner's (b94a0bdf / support@ mailbox), read with the service
 // role. Access is limited to the owner login + equipo@ — nobody else.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const OWNER = "b94a0bdf-0120-44cd-8c7d-51126bfc2075";           // the automation owner (runs the agent)

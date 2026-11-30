@@ -29,7 +29,7 @@
 // A failure never retries. A message that failed to generate or to send is marked auto_replied
 // and logged 'failed'; the alternative is a retry storm that hammers SMTP with the same message.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { replyTextForClassification, textFromHtml } from "../_shared/reply-text.ts";
 import { buildReplyAgentSystemPrompt, buildReplyAgentUserPrompt, REPLY_LENGTH_WORDS } from "../_shared/reply-agent.ts";
 import { sendSmtpReply } from "../_shared/smtp.ts";

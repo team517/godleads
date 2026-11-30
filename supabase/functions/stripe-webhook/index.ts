@@ -14,7 +14,7 @@
 // 10-11-2026: estados completos (trialing/active/past_due/unpaid/canceled/incomplete*/paused),
 // trial_end, cancel_at_period_end, billing_interval, last_payment_error, y registro idempotente en
 // billing_events (un evento repetido por Stripe responde 200 sin reprocesar).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import Stripe from "https://esm.sh/stripe@18.5.0?target=deno";
 import { ESTADOS_BAJA, ESTADOS_IMPAGO, camposAMedida, filaDesdeSesionDeEnlace, leerSuscripcion, tierDeMetadata } from "../_shared/stripe-plan.ts";
 import { esPagoFunnyPro } from "../_shared/funny-pro.ts";

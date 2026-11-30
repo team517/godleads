@@ -13,7 +13,7 @@
 // cada una (acción `add_slots`), que añade cantidad a un item de la suscripción
 // de Stripe. El precio está en una LISTA BLANCA del servidor: nunca se acepta un
 // price_id del cliente (create-checkout sí lo hace y es un agujero conocido).
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import Stripe from "https://esm.sh/stripe@18.5.0?target=deno";
 
 const corsHeaders = {

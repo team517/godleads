@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 // Daily "hot leads" digest. Runs on a weekday cron at 18:00 Madrid. Looks at TODAY's
 // inbox replies labelled Interesado / Pregunta and, ONLY if there are any, emails a

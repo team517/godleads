@@ -5,7 +5,7 @@
 // idempotently (dedupe by to_email + created_at ±2min, which also skips rows the agent now writes
 // directly). Read of the service-role log + write of the caller's own auto_reply_log only.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const REPLY_ACTIONS = ["prospect_reply", "reply", "confirm", "send_copys", "send_copys_later", "send_report", "new_campaign", "deliver_copys"];

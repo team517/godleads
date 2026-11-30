@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 // Standalone white page that renders the result (edge functions on *.supabase.co are
 // forced to text/plain by the platform, so they can't render HTML themselves).

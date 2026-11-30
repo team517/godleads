@@ -5,7 +5,7 @@
 // copia en Enviados, reenvío si rebota). send-email las reclama una sola vez, de modo que dos
 // pasadas a la vez nunca mandan la misma dos veces.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {

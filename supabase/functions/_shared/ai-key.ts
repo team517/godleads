@@ -4,7 +4,7 @@
 //  • Any OTHER (external self-signup) user → THEIR OWN OpenAI/DeepSeek key from user_ai_keys, so
 //    their usage bills THEIR credits. If they haven't connected one yet → "needs_key".
 // Both providers speak the OpenAI /chat/completions format, so callers just use baseUrl + model.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 const ADMIN_EMAILS = ["hello@onepulso.blog", "support@onepulso.online", "equipo@onepulso.online"];
 const SPECIAL_FULL_ACCESS_EMAILS = ["oliver@llueert.com", "oliver@pannggostudioo.com", "alex@lluert.net", "rk@coldabry.com", "oliver@osakaadigital.com", "eric@dekano-core.es", "oliver@clackstudio-creative.com", "alex@vioonyx.com", "oliver@tiarecrew.com", "csnovacompany@gmail.com"];
@@ -13,7 +13,8 @@ export type AiKey = { apiKey: string; baseUrl: string; model: string; source: "p
 export type AiKeyResult = AiKey | "unauthorized" | "needs_key";
 
 /** True when this user is on the PLATFORM AI (agency staff or an agency-created client). */
-export async function isPlatformAiEligible(admin: ReturnType<typeof createClient>, userId: string, email: string): Promise<boolean> {
+// deno-lint-ignore no-explicit-any
+export async function isPlatformAiEligible(admin: any, userId: string, email: string): Promise<boolean> {
   const [{ data: role }, { data: prof }] = await Promise.all([
     admin.from("user_roles").select("role").eq("user_id", userId).maybeSingle(),
     admin.from("profiles").select("allowed_routes, is_client_manager").eq("user_id", userId).maybeSingle(),
@@ -49,7 +50,8 @@ export async function resolveAiKeyForAuth(authHeader: string): Promise<AiKeyResu
 }
 
 /** Lo mismo que resolveAiKeyForAuth pero desde el servidor, por usuario (trabajos en segundo plano). */
-export async function resolveAiKeyForUser(admin: ReturnType<typeof createClient>, userId: string, email: string): Promise<AiKey | "needs_key"> {
+// deno-lint-ignore no-explicit-any
+export async function resolveAiKeyForUser(admin: any, userId: string, email: string): Promise<AiKey | "needs_key"> {
   if (await isPlatformAiEligible(admin, userId, email)) {
     return { apiKey: Deno.env.get("DEEPSEEK_API_KEY") || "", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", source: "platform" };
   }

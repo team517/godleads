@@ -3,7 +3,7 @@
 // The previous version posted the payload UNENCRYPTED and with no VAPID header, with a comment
 // admitting it ("without encryption for now"). Every push service rejects that (401/400), so no
 // notification ever arrived. This implements the real thing with WebCrypto.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { encryptPayload, vapidJwt } from "../_shared/webpush.ts";
 
 const corsHeaders = {

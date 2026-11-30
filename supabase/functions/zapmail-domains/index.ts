@@ -8,7 +8,7 @@
 //   refresh            → pregunta a Zapmail por los que no están conectados (cron cada 10 min).
 //   list               → lo apuntado, para la pantalla.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {

@@ -1,7 +1,7 @@
 // ai-key — an external user connects/manages their own OpenAI/DeepSeek API key (BYOK). The key is
 // stored service-role only and NEVER returned (status shows just a masked hint). JWT-scoped.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import postgres from "https://deno.land/x/postgresjs@v3.4.5/mod.js";
 import { isPlatformAiEligible } from "../_shared/ai-key.ts";
 

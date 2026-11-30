@@ -5,7 +5,7 @@
 // deshacer); borrar o meter un mensaje en medio espera a que el usuario pulse "Confirmar".
 //
 // Acciones: clients | history | campaigns | upload_start | upload_append | chat | confirm | cancel | undo | clear | save_notes
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { intencionDeConfirmar, mensajeResultado, puedeUsarIaMod } from "../_shared/ia-mod.ts";
 import { resolveAiKeyForAuth } from "../_shared/ai-key.ts";
 import { aplicarPorTexto, cargarCliente, cargarPropio, confirmarCambio, conversar, deshacer, listarClientes, mantenerMemoria, type ModeloIa } from "./agente.ts";

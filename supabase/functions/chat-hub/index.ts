@@ -9,7 +9,7 @@
 //    (cliente o visitante) y team_inbox / team_thread / team_reply / team_close / team_reopen (equipo).
 // Los usuarios con sesión guardan y leen sus conversaciones directamente por RLS (chat_conversations
 // / chat_messages); aquí sólo pasan para las peticiones y la lista del equipo.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { sendSmtpReply } from "../_shared/smtp.ts";
 import {
   clienteMirando, correoDeContacto, correoMensajeChat, correoPeticion, correoRespuestaAlCliente, debeAvisarEquipo,
@@ -38,7 +38,9 @@ const APP_URL = "https://backend-onepulso-platfomr.25kofp.easypanel.host";
 const VISITOR_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Db = ReturnType<typeof createClient>;
+// Cliente de Supabase sin tipos de la base (ReturnType<typeof createClient> sale "never" con supabase-js 2.57).
+// deno-lint-ignore no-explicit-any
+type Db = any;
 
 /** Quién llama, si trae sesión. */
 async function usuarioDe(db: Db, req: Request): Promise<{ id: string; email: string } | null> {

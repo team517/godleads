@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { replaceVariables, detectTemplateLanguage } from "../_shared/personalize.ts";
 import { encodeMimeHeaderFolded, foldHeader, hasHtmlMarkup, htmlToPlainText, textToHtmlBody, threadHeaders } from "../_shared/mime-headers.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { copiarAEnviados } from "../_shared/imap-append.ts";
 import { fixBlockedLinks } from "../_shared/link-guard.ts";
 import { assertPublicMailHost } from "../_shared/host-guard.ts";

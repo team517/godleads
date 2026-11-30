@@ -28,7 +28,7 @@
 // Dedupe of the push lives in push_notified (one row per message pushed). It used to be the
 // label itself, but the Unibox labels a message the moment somebody opens it, so whoever
 // looked first silently stole the alert.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { classifyMessage, authorText, isPoliteFileAway, isPurchaseRequest } from "../_shared/classify.ts";
 import { replyTextForClassification } from "../_shared/reply-text.ts";
 import { aiClassifyOnce, evidenceSupported } from "../_shared/ai-classify.ts";

@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import postgres from "https://deno.land/x/postgresjs@v3.4.5/mod.js";
 import { hasWarmupSubjectTag, isWarmupMessage, refersToOwnDomain } from "../_shared/inbox-filters.ts";
 import {
@@ -92,7 +92,8 @@ async function probeInfra(): Promise<void> {
 let ingestInfraReady = false;
 
 let attachmentInfraReady = false;
-async function ensureAttachmentInfra(adminClient: ReturnType<typeof createClient>): Promise<boolean> {
+// deno-lint-ignore no-explicit-any
+async function ensureAttachmentInfra(adminClient: any): Promise<boolean> {
   if (attachmentInfraReady) return true;
   try {
     // Fast probe: if the column already exists, only make sure the bucket does too.
