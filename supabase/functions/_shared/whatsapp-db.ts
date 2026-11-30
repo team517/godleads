@@ -2,7 +2,7 @@
 // "WhatsApp" de LinkedIn) y el webhook: cuentas, Unibox, envíos con topes y respuestas.
 import { unipile, UnipileError, type UnipileConfig } from "./unipile.ts";
 import { inWindow, jitterMs, startOfLocalDay } from "./linkedin.ts";
-import { classifyWaError, newChatsLeftToday, normalizePhone, phoneFromWaId, waUserId, WA_GAP_MAX, WA_GAP_MIN } from "./whatsapp.ts";
+import { classifyWaError, newChatsLeftToday, normalizePhone, phoneFromWaId, waUserId, waWarmupUntil, WA_GAP_MAX, WA_GAP_MIN, WA_LOW_REPLY } from "./whatsapp.ts";
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -16,7 +16,7 @@ export const WA_ACCOUNT_STATUS: Record<string, string> = {
 export interface WaAccountRow {
   id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
   daily_new_chats: number; daily_messages: number; send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
-  paused_until: string | null; next_action_at: string;
+  paused_until: string | null; next_action_at: string; connected_at?: string | null;
 }
 
 export async function saveWaAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: Obj): Promise<string | null> {
@@ -35,6 +35,9 @@ export async function saveWaAccount(admin: Admin, cfg: UnipileConfig, userId: st
     if (me?.public_picture_url) row.picture_url = me.public_picture_url;
   } catch { /* sin datos de perfil */ }
   if (row.status === "ok") { row.pause_reason = null; }
+  // Recién conectado (o vuelve a estar conectado): empieza la espera de 24 h antes de escribir.
+  const { data: prev } = await admin.from("whatsapp_accounts").select("status").eq("user_id", userId).eq("unipile_account_id", a.id).maybeSingle();
+  if (row.status === "ok" && (!prev || (prev as { status: string }).status !== "ok")) row.connected_at = new Date().toISOString();
   const { data } = await admin.from("whatsapp_accounts").upsert(row, { onConflict: "user_id,unipile_account_id" }).select("id").single();
   return (data as { id: string } | null)?.id || null;
 }
@@ -141,7 +144,9 @@ export async function emailReplySince(admin: Admin, userId: string, email: strin
 
 // ── Envíos con topes ───────────────────────────────────────────────────────────────────────────
 /** Lo que le queda hoy a un WhatsApp (sumando campañas de WhatsApp y pasos WhatsApp de LinkedIn). */
-export async function waBudget(admin: Admin, acc: WaAccountRow, now = new Date()): Promise<{ newChats: number; messages: number }> {
+export async function waBudget(admin: Admin, acc: WaAccountRow, now = new Date()): Promise<{ newChats: number; messages: number; warmingUntil?: string; lowReplies?: boolean }> {
+  const warm = waWarmupUntil(acc.connected_at, now.getTime());
+  if (warm) return { newChats: 0, messages: 0, warmingUntil: warm.toISOString() };
   const since = startOfLocalDay(now, acc.timezone).toISOString();
   const [{ data: today }, { data: first }] = await Promise.all([
     admin.from("whatsapp_activity").select("new_chat").eq("account_id", acc.id).eq("kind", "message").eq("ok", true).gte("created_at", since).limit(1000),
@@ -149,10 +154,16 @@ export async function waBudget(admin: Admin, acc: WaAccountRow, now = new Date()
   ]);
   const rows = (today || []) as { new_chat: boolean }[];
   const f = (first as { created_at: string }[] | null)?.[0];
-  return {
-    newChats: newChatsLeftToday({ daily: acc.daily_new_chats, sentToday: rows.filter((r) => r.new_chat).length, daysSinceFirst: f ? Math.floor((now.getTime() - Date.parse(f.created_at)) / 86_400_000) : null }),
-    messages: Math.max(0, acc.daily_messages - rows.length),
-  };
+  let newChats = newChatsLeftToday({ daily: acc.daily_new_chats, sentToday: rows.filter((r) => r.new_chat).length, daysSinceFirst: f ? Math.floor((now.getTime() - Date.parse(f.created_at)) / 86_400_000) : null });
+  // Freno si casi nadie responde (señal de spam para WhatsApp).
+  const week = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+  const [{ count: new7 }, { count: rep7 }] = await Promise.all([
+    admin.from("whatsapp_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("kind", "message").eq("ok", true).eq("new_chat", true).gte("created_at", week),
+    admin.from("whatsapp_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("kind", "reply").gte("created_at", week),
+  ]);
+  const lowReplies = (new7 || 0) >= WA_LOW_REPLY.minNew && (rep7 || 0) / (new7 || 1) < WA_LOW_REPLY.rate;
+  if (lowReplies) newChats = Math.min(newChats, Math.max(0, WA_LOW_REPLY.cap - rows.filter((r) => r.new_chat).length));
+  return { newChats, messages: Math.max(0, acc.daily_messages - rows.length), lowReplies };
 }
 
 /** ¿Puede enviar ahora este WhatsApp? (estado, pausa, horario y su turno entre envíos). */

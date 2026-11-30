@@ -50,7 +50,7 @@ describe("anti-bloqueo", () => {
     expect(newChatsLeftToday({ daily: 20, sentToday: 4, daysSinceFirst: 3 })).toBe(6);
     expect(newChatsLeftToday({ daily: 20, sentToday: 0, daysSinceFirst: 9 })).toBe(15);
     expect(newChatsLeftToday({ daily: 20, sentToday: 5, daysSinceFirst: 30 })).toBe(15);
-    expect(newChatsLeftToday({ daily: 100, sentToday: 0, daysSinceFirst: 30 })).toBe(60);
+    expect(newChatsLeftToday({ daily: 100, sentToday: 0, daysSinceFirst: 30 })).toBe(40);
     expect(newChatsLeftToday({ daily: 8, sentToday: 9, daysSinceFirst: 30 })).toBe(0);
   });
   it("errores de Unipile al escribir", () => {
@@ -123,5 +123,15 @@ describe("parseWaLeadsText", () => {
     expect(r.rows).toHaveLength(2);
     expect(r.rows[0]).toMatchObject({ phone: "+34 600 11 22 33", full_name: "Laura Martín" });
     expect(r.skipped).toBe(1);
+  });
+});
+
+describe("espera tras conectar el WhatsApp", () => {
+  it("24 h sin escribir después de conectar", async () => {
+    const { waWarmupUntil } = await import("../../supabase/functions/_shared/whatsapp");
+    const now = Date.parse("2026-11-30T12:00:00Z");
+    expect(waWarmupUntil("2026-11-30T10:00:00Z", now)?.toISOString()).toBe("2026-12-01T10:00:00.000Z");
+    expect(waWarmupUntil("2026-11-29T10:00:00Z", now)).toBeNull();
+    expect(waWarmupUntil(null, now)).toBeNull();
   });
 });

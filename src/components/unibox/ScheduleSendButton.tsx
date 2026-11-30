@@ -10,10 +10,13 @@ import { fromInputs, scheduleError, schedulePresets, shortWhen, toDateInput, toT
  * día y una hora a elegir. Al elegir, `onSchedule` guarda la respuesta y el hilo la enseña como
  * "Se enviará …".
  */
-export function ScheduleSendButton({ disabled, busy, onSchedule }: {
+export function ScheduleSendButton({ disabled, busy, onSchedule, note, triggerClassName }: {
   disabled: boolean;
   busy: boolean;
   onSchedule: (when: Date) => Promise<boolean>;
+  /** Texto de ayuda de abajo (por defecto, el de los correos). */
+  note?: string;
+  triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -40,7 +43,7 @@ export function ScheduleSendButton({ disabled, busy, onSchedule }: {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" disabled={disabled || busy} title="Programar el envío para más tarde">
+        <Button variant="outline" size="sm" className={triggerClassName || "h-8 gap-1.5 text-xs"} disabled={disabled || busy} title="Programar el envío para más tarde">
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="h-3.5 w-3.5" />}
           <span className="hidden sm:inline">Programar</span>
           <ChevronDown className="h-3 w-3 opacity-60" />
@@ -80,7 +83,7 @@ export function ScheduleSendButton({ disabled, busy, onSchedule }: {
           {custom && !customError ? `Programar para ${shortWhen(custom)}` : "Programar"}
         </Button>
         <p className="mt-2 px-1 text-[10px] leading-snug text-muted-foreground">
-          Sale a esa hora desde el mismo buzón, con tu firma, adjuntos y el hilo, como si pulsaras Responder. Hora de tu ordenador ({toTimeInput(now)} ahora).
+          {note || "Sale a esa hora desde el mismo buzón, con tu firma, adjuntos y el hilo, como si pulsaras Responder."} Hora de tu ordenador ({toTimeInput(now)} ahora).
         </p>
       </PopoverContent>
     </Popover>

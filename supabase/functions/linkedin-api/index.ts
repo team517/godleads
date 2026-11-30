@@ -14,7 +14,7 @@
 //
 // La clave nunca vuelve al navegador.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 import { cleanCompanyName, cleanEmail, cleanFirstName, publicIdFromUrl, profileUrl, sequenceProblem } from "../_shared/linkedin.ts";
 import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
@@ -223,7 +223,7 @@ serve(async (req) => {
     if (action === "inbox_sync") {
       // Trae la lista de conversaciones de cada cuenta tuya. Como mucho cada 10 min por cuenta
       // (Unipile deja ~100 lecturas al día por ruta y cuenta en LinkedIn); `force` = botón a mano (2 min).
-      const minGap = body?.force ? 2 * 60_000 : 10 * 60_000;
+      const minGap = body?.force ? 2 * 60_000 : 30 * 60_000;
       const accs = ((await myAccounts()) as { id: string; unipile_account_id: string; status: string; inbox_synced_at: string | null }[]).filter((a) => a.status === "ok");
       let synced = 0, chats = 0;
       const errors: string[] = [];
@@ -233,7 +233,7 @@ serve(async (req) => {
           // LinkedIn usa bandejas: la principal es CLASSIC_PRIMARY (GET /chats da "not implemented").
           // En LinkedIn Unipile da como mucho 25 por página (comprobado en vivo): dos páginas = 50.
           let cursor: string | undefined;
-          for (let page = 0; page < 2; page++) {
+          for (let page = 0; page < (body?.force ? 2 : 1); page++) {
             const r = await unipile<{ data?: any[]; next_cursor?: string }>(cfg, "GET", `/${encodeURIComponent(a.unipile_account_id)}/inboxes/CLASSIC_PRIMARY/chats`, { query: { limit: "25", cursor } });
             for (const c of r?.data || []) { if (await storeChat(admin, user.id, a.id, c)) chats++; }
             cursor = r?.next_cursor || undefined;

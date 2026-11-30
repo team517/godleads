@@ -13,7 +13,7 @@
 //
 // Contesta 200 rápido (Unipile reintenta a los 2 y a los 12 s).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { ACCOUNT_STATUS, attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
 import { unipile, verifyUnipileSignature, type UnipileConfig } from "../_shared/unipile.ts";
 import { normalizePhone, phoneFromWaId } from "../_shared/whatsapp.ts";
@@ -34,6 +34,7 @@ async function handleWhatsApp(admin: AnyObj, cfg: UnipileConfig, type: string, p
   }
   if (type.startsWith("account.status.")) {
     const st = WA_ACCOUNT_STATUS[type.slice("account.status.".length)];
+    if (st === "ok") await admin.from("whatsapp_accounts").update({ connected_at: new Date().toISOString() }).eq("id", wa.id).neq("status", "ok");
     if (st) await admin.from("whatsapp_accounts").update({
       status: st, updated_at: new Date().toISOString(),
       ...(st === "credentials" ? { pause_reason: "El WhatsApp se ha desconectado. Vuelve a escanear el QR." } : st === "ok" ? { pause_reason: null } : {}),

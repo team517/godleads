@@ -10,7 +10,7 @@
 //   connected      → sigue con los mensajes; antes de cada uno mira si ya contestó
 //   replied / finished / not_accepted / failed / skipped → nada más
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import {
   classifyUnipileError, fitInviteNote, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
@@ -330,7 +330,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
 
   // ── WhatsApp de la campaña y comprobación de respuestas por otros canales ─────────────────────
   const waCache = new Map<string, WaAccountRow | null>();
-  const waBudgets = new Map<string, { newChats: number; messages: number }>();
+  const waBudgets = new Map<string, { newChats: number; messages: number; warmingUntil?: string; lowReplies?: boolean }>();
   const waAccountOf = async (campaignId: string): Promise<WaAccountRow | null> => {
     const id = campaigns.get(campaignId)?.whatsapp_account_id;
     if (!id) return null;
@@ -517,6 +517,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
         if (forced ? waPaused : !waCanSendNow(wa, now)) { if (forced) return "wa_pausado"; await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(15, 45)).toISOString() }); continue; }
         if (!waBudgets.has(wa.id)) waBudgets.set(wa.id, await waBudget(admin, wa, now));
         const b = waBudgets.get(wa.id)!;
+        if (b.warmingUntil) { if (forced) return `calentando:${b.warmingUntil}`; await updLead(lead, { next_action_at: new Date(Date.parse(b.warmingUntil) + jitterMs(5, 90)).toISOString() }); continue; }
         if (b.messages <= 0 || (!lead.wa_chat_id && b.newChats <= 0)) { if (forced) return "cupo"; await updLead(lead, { next_action_at: new Date(now.getTime() + 3 * 3_600_000 + jitterMs(0, 60)).toISOString() }); continue; }
         if (forced) await admin.from("whatsapp_accounts").update({ next_action_at: new Date(now.getTime() + jitterMs(4, 12)).toISOString(), last_action_at: now.toISOString() }).eq("id", wa.id);
         else if (!(await claimWaSlot(admin, wa, now))) { await updLead(lead, { next_action_at: new Date(now.getTime() + jitterMs(10, 30)).toISOString() }); continue; }

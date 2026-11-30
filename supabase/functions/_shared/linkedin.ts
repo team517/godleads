@@ -180,14 +180,14 @@ export function cleanFirstName(raw: string | null | undefined): string {
 // Datos: Unipile admite 50 invitaciones/día por cuenta; LinkedIn ~100-200/semana en cuentas activas y
 // recomienda subir poco a poco en cuentas nuevas. Las cuentas GRATUITAS sólo pueden poner nota en
 // ~5 invitaciones al MES (200 caracteres) y ~150 a la semana sin nota (docs de Unipile).
-export const WEEKLY_INVITES_DEFAULT = 80;
+export const WEEKLY_INVITES_DEFAULT = 100;   // Unipile V2: gratuitas ~150/semana sin nota; de pago ~200
 export const FREE_NOTES_PER_MONTH = 5;
 
 /** Invitaciones que aún caben hoy: tope diario (con rampa las 2 primeras semanas) y tope semanal. */
 export function invitesLeftToday(o: { daily: number; weekly: number; sentToday: number; sentWeek: number; daysSinceFirstInvite: number | null }): number {
   const d = o.daysSinceFirstInvite;
-  // Rampa: semana 1 → 8/día; semana 2 → 12/día; después, lo configurado.
-  const rampCap = d === null || d < 7 ? 8 : d < 14 ? 12 : Infinity;
+  // Rampa: semana 1 → 10/día; semana 2 → 15/día; después, lo configurado (guía de Unipile V2).
+  const rampCap = d === null || d < 7 ? 10 : d < 14 ? 15 : Infinity;
   const dailyCap = Math.min(o.daily, rampCap, 50);
   return Math.max(0, Math.min(dailyCap - o.sentToday, o.weekly - o.sentWeek));
 }

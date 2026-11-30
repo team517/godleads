@@ -46,6 +46,10 @@ const KO: Record<string, string> = {
 };
 
 export function sendNowMessage(result: string): { ok: boolean; message: string } {
+  if (result.startsWith("calentando:")) {
+    const when = new Date(result.slice(11)).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return { ok: false, message: `Ese WhatsApp se conectó hace menos de 24 h y WhatsApp vigila los números recién conectados: podrá escribir a partir del ${when}.` };
+  }
   if (OK[result]) return { ok: true, message: OK[result] };
   if (KO[result]) return { ok: false, message: KO[result] };
   if (result.startsWith("pausada")) return { ok: false, message: "La cuenta se ha pausado para protegerla. Mira el aviso en Cuentas." };

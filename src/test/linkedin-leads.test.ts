@@ -69,8 +69,8 @@ describe("cleanCompanyName / cleanFirstName", () => {
 
 describe("invitesLeftToday (anti-bloqueos)", () => {
   it("rampa las dos primeras semanas", () => {
-    expect(invitesLeftToday({ daily: 20, weekly: 80, sentToday: 0, sentWeek: 0, daysSinceFirstInvite: null })).toBe(8);
-    expect(invitesLeftToday({ daily: 20, weekly: 80, sentToday: 3, sentWeek: 10, daysSinceFirstInvite: 9 })).toBe(9);
+    expect(invitesLeftToday({ daily: 20, weekly: 80, sentToday: 0, sentWeek: 0, daysSinceFirstInvite: null })).toBe(10);
+    expect(invitesLeftToday({ daily: 20, weekly: 80, sentToday: 3, sentWeek: 10, daysSinceFirstInvite: 9 })).toBe(12);
     expect(invitesLeftToday({ daily: 20, weekly: 80, sentToday: 5, sentWeek: 30, daysSinceFirstInvite: 30 })).toBe(15);
   });
   it("tope semanal y máximo de Unipile", () => {

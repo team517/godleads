@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Clock, Loader2, MoreHorizontal, RefreshCw, Settings2, Unplug } from "lucide-react";
+import { AlertTriangle, Clock, Hourglass, Loader2, MoreHorizontal, RefreshCw, Settings2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,9 @@ export function WhatsAppAccountCard({ account, usage, firstNewChatAt, onReconnec
   const st = ACCOUNT_STATUS[account.status] || { label: account.status, tone: "bad" as const };
   const paused = account.paused_until && Date.parse(account.paused_until) > Date.now();
   const cap = rampCap(account, firstNewChatAt);
+  // Unipile: tras conectar o reconectar, 24 h sin escribir a nadie.
+  const warmUntil = account.connected_at ? Date.parse(account.connected_at) + 24 * 3_600_000 : 0;
+  const warming = warmUntil > Date.now();
 
   const save = async () => {
     if (form.send_end_hour <= form.send_start_hour) { toast.error("La hora de fin tiene que ser posterior a la de inicio."); return; }
@@ -70,7 +73,7 @@ export function WhatsAppAccountCard({ account, usage, firstNewChatAt, onReconnec
       send_start_hour: form.send_start_hour, send_end_hour: form.send_end_hour, send_days: form.send_days, updated_at: new Date().toISOString(),
     }).eq("id", account.id);
     setSaving(false);
-    if (error) { toast.error(/limits_chk/.test(error.message) ? "Revisa los topes: conversaciones nuevas de 1 a 60 y mensajes de 1 a 200." : error.message); return; }
+    if (error) { toast.error(/limits_chk/.test(error.message) ? "Revisa los topes: conversaciones nuevas de 1 a 40 y mensajes de 1 a 200." : error.message); return; }
     toast.success("Ajustes del WhatsApp guardados");
     setOpen(false);
     onSaved();
@@ -109,6 +112,12 @@ export function WhatsAppAccountCard({ account, usage, firstNewChatAt, onReconnec
           <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" /> {account.pause_reason || "El WhatsApp no está activo."} <b className="ml-auto">Escanear QR</b>
         </button>
       )}
+      {account.status === "ok" && warming && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-sky-300/60 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+          <Hourglass className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          <span>Recién conectado: WhatsApp vigila los números que nada más conectarse escriben a gente nueva. Empieza a escribir el <b>{new Date(warmUntil).toLocaleString("es-ES", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b>. Mientras, usa el móvil con normalidad.</span>
+        </p>
+      )}
       {account.status === "ok" && paused && (
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <Clock className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" /> {account.pause_reason || "En pausa."}
@@ -131,13 +140,13 @@ export function WhatsAppAccountCard({ account, usage, firstNewChatAt, onReconnec
             <DialogDescription>WhatsApp cierra números que escriben a muchos desconocidos. Empieza bajo y sube poco a poco.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label htmlFor="wa-new">Conversaciones nuevas/día</Label><Input id="wa-new" type="number" min={1} max={60} value={form.daily_new_chats} onChange={num("daily_new_chats")} /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-new">Conversaciones nuevas/día</Label><Input id="wa-new" type="number" min={1} max={40} value={form.daily_new_chats} onChange={num("daily_new_chats")} /></div>
             <div className="space-y-1.5"><Label htmlFor="wa-msg">Mensajes/día (total)</Label><Input id="wa-msg" type="number" min={1} max={200} value={form.daily_messages} onChange={num("daily_messages")} /></div>
           </div>
           <div className="-mt-1 space-y-1 rounded-lg bg-muted/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
-            <p><b className="text-foreground">Para no tener bloqueos:</b> 15-20 conversaciones nuevas al día como mucho, mensajes personalizados y solo a gente a la que tenga sentido escribir.</p>
-            <p>La primera semana salen como mucho 10 nuevas al día y la segunda 15, aunque pongas más. Si WhatsApp limita el número, se pausa solo 48 h.</p>
-            <p>Los seguimientos a quien ya tiene conversación contigo cuentan en "mensajes", no en "nuevas".</p>
+            <p><b className="text-foreground">Recomendado:</b> 20 conversaciones nuevas al día (hasta 30-40 con un número con mucho uso y buenas respuestas) y 60 mensajes en total.</p>
+            <p>Automático: 24 h sin escribir tras conectar, 10 nuevas/día la 1.ª semana y 15 la 2.ª, de uno en uno con 4-12 min al azar. Si en una semana casi nadie responde (menos del 5 %), ese día baja a 5 nuevas. Si WhatsApp limita el número, se pausa 48 h.</p>
+            <p>Lo que más protege: un número con historial (no uno recién creado) y mensajes que inviten a responder. Los seguimientos a quien ya tiene conversación contigo cuentan en "mensajes", no en "nuevas".</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label htmlFor="wa-from">Desde (hora)</Label><Input id="wa-from" type="number" min={0} max={23} value={form.send_start_hour} onChange={num("send_start_hour")} /></div>

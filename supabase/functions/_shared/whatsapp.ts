@@ -45,11 +45,24 @@ export function formatPhone(phone: string | null | undefined): string {
 
 /** Topes anti-bloqueo. Conversaciones NUEVAS al día: rampa las dos primeras semanas. */
 export const WA_NEW_CHATS_DEFAULT = 20;
-export const WA_NEW_CHATS_MAX = 60;
+export const WA_NEW_CHATS_MAX = 40;
 export const WA_MESSAGES_DEFAULT = 60;
 export const WA_RAMP = [{ days: 7, max: 10 }, { days: 14, max: 15 }];
 export const WA_GAP_MIN = 4, WA_GAP_MAX = 12;          // minutos al azar entre envíos
 export const WA_BODY_MAX = 4000;
+/** Unipile: tras conectar o reconectar un WhatsApp, esperar hasta 24 h antes de escribir a nadie. */
+export const WA_WARMUP_HOURS = 24;
+/** Si en 7 días se empiezan ≥15 conversaciones y responde <5 %, WhatsApp puede limitar el número:
+ *  ese día como mucho 5 nuevas (Unipile: "too many new chats without replies"). */
+export const WA_LOW_REPLY = { minNew: 15, rate: 0.05, cap: 5 };
+
+/** Hasta cuándo no se escribe tras conectar (o null si ya se puede). */
+export function waWarmupUntil(connectedAt: string | null | undefined, nowMs = Date.now()): Date | null {
+  const t = connectedAt ? Date.parse(connectedAt) : NaN;
+  if (!Number.isFinite(t)) return null;
+  const until = t + WA_WARMUP_HOURS * 3_600_000;
+  return until > nowMs ? new Date(until) : null;
+}
 
 export function newChatsLeftToday(o: { daily: number; sentToday: number; daysSinceFirst: number | null }): number {
   let cap = Math.min(o.daily, WA_NEW_CHATS_MAX);

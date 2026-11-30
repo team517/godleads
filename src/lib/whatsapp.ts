@@ -22,7 +22,7 @@ export async function waCall<T = any>(action: string, extra: Record<string, unkn
 export interface WaAccount {
   id: string; unipile_account_id: string; name: string | null; phone: string | null; picture_url: string | null; status: string;
   daily_new_chats: number; daily_messages: number; send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
-  paused_until: string | null; pause_reason: string | null; last_action_at: string | null; created_at: string;
+  paused_until: string | null; pause_reason: string | null; last_action_at: string | null; created_at: string; connected_at?: string | null;
 }
 export interface WaCampaign {
   id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null; email_account_id: string | null;

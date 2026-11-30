@@ -51,7 +51,7 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
     if (!form.send_days.length) { toast.error("Elige al menos un día."); return; }
     setSaving(true);
     const { error } = await (supabase as any).from("linkedin_accounts").update({
-      daily_invites: form.daily_invites, daily_messages: form.daily_messages, daily_visits: form.daily_visits, weekly_invites: form.weekly_invites ?? 80,
+      daily_invites: form.daily_invites, daily_messages: form.daily_messages, daily_visits: form.daily_visits, weekly_invites: form.weekly_invites ?? 100,
       send_start_hour: form.send_start_hour, send_end_hour: form.send_end_hour, send_days: form.send_days, updated_at: new Date().toISOString(),
     }).eq("id", account.id);
     setSaving(false);
@@ -104,7 +104,7 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Meter label="Invitaciones hoy" used={usage.invite} max={account.daily_invites} />
-        <Meter label="Esta semana" used={usage.inviteWeek} max={account.weekly_invites ?? 80} />
+        <Meter label="Esta semana" used={usage.inviteWeek} max={account.weekly_invites ?? 100} />
         <Meter label="Mensajes hoy" used={usage.message} max={account.daily_messages} />
         <Meter label="Visitas hoy" used={usage.visit} max={account.daily_visits} />
       </div>
@@ -123,10 +123,10 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
             <div className="space-y-1.5"><Label htmlFor="li-msg">Mensajes/día</Label><Input id="li-msg" type="number" min={1} max={100} value={form.daily_messages} onChange={num("daily_messages")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-vis">Visitas/día</Label><Input id="li-vis" type="number" min={0} max={100} value={form.daily_visits} onChange={num("daily_visits")} /></div>
           </div>
-          <div className="space-y-1.5"><Label htmlFor="li-week">Invitaciones por semana</Label><Input id="li-week" type="number" min={1} max={200} value={form.weekly_invites ?? 80} onChange={num("weekly_invites")} /></div>
+          <div className="space-y-1.5"><Label htmlFor="li-week">Invitaciones por semana</Label><Input id="li-week" type="number" min={1} max={200} value={form.weekly_invites ?? 100} onChange={num("weekly_invites")} /></div>
           <div className="-mt-1 space-y-1 rounded-lg bg-muted/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
-            <p><b className="text-foreground">Para no tener bloqueos:</b> 15-20 invitaciones al día y unas 80 a la semana (LinkedIn deja ~100-200 a la semana; Unipile, 50 al día como mucho).</p>
-            <p>Las dos primeras semanas se envían como mucho 8 y luego 12 al día aunque pongas más, y las invitaciones sin aceptar se retiran a los 21 días.</p>
+            <p><b className="text-foreground">Recomendado:</b> 20 invitaciones al día y 100 a la semana con cuenta gratuita (LinkedIn deja ~150 sin nota); con Premium o Sales Navigator, hasta 25-30 al día y 150 a la semana (LinkedIn deja ~200). Mensajes, hasta 40-50 al día.</p>
+            <p>Automático: la 1.ª semana como mucho 10 invitaciones al día y la 2.ª 15, una acción cada 3-9 min al azar, solo en tu horario, y las invitaciones sin aceptar se retiran a los 21 días. Si LinkedIn avisa de límite, la cuenta para hasta el día siguiente.</p>
             {account.is_premium === false && <p className="text-amber-700 dark:text-amber-400">Tu cuenta es gratuita: LinkedIn solo deja poner nota en ~5 invitaciones al mes (200 caracteres). Las demás saldrán sin nota.</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">

@@ -8,7 +8,7 @@
 //   pending/active → su paso actual: "whatsapp" (antes mira si ya contestó) o "email"
 //   replied / finished / no_whatsapp / failed / skipped → nada más
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay } from "../_shared/linkedin.ts";
 import { loadPlatform } from "../_shared/linkedin-db.ts";
@@ -117,6 +117,12 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
   }
 
   const budget = await waBudget(admin, acc, now);
+  // Recién conectado: 24 h sin escribir a nadie (guía de Unipile).
+  if (budget.warmingUntil) {
+    if (forced) return `calentando:${budget.warmingUntil}`;
+    await setNext(new Date(Date.parse(budget.warmingUntil) + jitterMs(5, 60)));
+    return "esperando 24 h tras conectar";
+  }
   const stepsCache = new Map<string, Step[]>();
   const stepsOf = async (campaignId: string) => {
     if (!stepsCache.has(campaignId)) {

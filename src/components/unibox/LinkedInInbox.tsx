@@ -4,6 +4,8 @@ import { ArrowLeft, ExternalLink, Loader2, Megaphone, MessageSquare, Paperclip, 
 import { formatDistanceToNowStrict } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
+import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
+import { ScheduledBubbles, useChatScheduled } from "@/components/unibox/ChatScheduled";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +72,7 @@ export function LinkedInInbox() {
   const [loadingThread, setLoadingThread] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [draft, setDraft] = useState("");
+  const sched = useChatScheduled("linkedin", openId);
   const [sending, setSending] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -365,6 +368,18 @@ export function LinkedInInbox() {
                   </div>
                 );
               })}
+              {msgs !== null && (
+                <ScheduledBubbles items={sched.items} tone="linkedin" onCancel={(id) => void sched.cancel(id)}
+                  onSendNow={async (m) => {
+                    try {
+                      await liCall("inbox_send", { chat_ref: openId, text: m.text });
+                      await (supabase as any).from("chat_scheduled_messages").update({ status: "cancelled" }).eq("id", m.id);
+                      toast.success("Enviado");
+                      void openChat(openId!, true);
+                    } catch (e) { toast.error((e as Error).message); }
+                    await sched.reload();
+                  }} />
+              )}
             </div>
 
             <div className="border-t border-border/60 p-3">
@@ -373,6 +388,9 @@ export function LinkedInInbox() {
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
                   placeholder={`Escribe a ${open.attendee_name?.split(" ")[0] || "este contacto"}…`}
                   className="max-h-40 min-h-[44px] flex-1 resize-none rounded-xl text-sm" />
+                <ScheduleSendButton disabled={!draft.trim()} busy={sending} triggerClassName="h-11 gap-1.5 rounded-xl px-3 text-sm"
+                  note="Sale a esa hora por LinkedIn desde la cuenta de esta conversación."
+                  onSchedule={async (when) => { const ok = await sched.schedule(draft.trim(), when); if (ok) setDraft(""); return ok; }} />
                 <Button onClick={() => void send()} disabled={sending || !draft.trim()} className="h-11 gap-1.5 rounded-xl bg-[#0280BA] px-4 hover:bg-[#02639a]">
                   {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}<span className="hidden sm:inline">Enviar</span>
                 </Button>
