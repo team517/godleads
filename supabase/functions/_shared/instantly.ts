@@ -66,7 +66,9 @@ function warmupFor(acc: InstantlyAccountRow) {
   };
 }
 
-/** Da de alta el buzón en Instantly. Devuelve created=true si lo creó, exists=true si ya estaba. */
+/** Da de alta el buzón en Instantly. Devuelve created=true si lo creó, exists=true si ya estaba.
+ *  Instantly comprueba la conexión del buzón al crearlo y, si va justo de tiempo, devuelve un 500
+ *  pasajero: se reintenta un par de veces con una espera antes de darlo por fallido. */
 async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }> {
   const local = String(acc.email || "").split("@")[0] || "";
   const body = {
@@ -80,11 +82,17 @@ async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolea
     enable_slow_ramp: true,
     warmup: warmupFor(acc),
   };
-  const { status, json, text } = await call("/accounts", "POST", body);
-  if (status >= 200 && status < 300) return { ok: true, created: true, exists: false, noSlots: false, error: null };
-  if (alreadyExists(status, text)) return { ok: true, created: false, exists: true, noSlots: false, error: null };
-  if (noSlotsLeft(status, text)) return { ok: false, created: false, exists: false, noSlots: true, error: "Sin plazas en Instantly" };
-  return { ok: false, created: false, exists: false, noSlots: false, error: `Instantly ${status}: ${(json?.message || text || "").slice(0, 160)}` };
+  let last = { status: 0, json: null as Any, text: "" };
+  for (let intento = 0; intento < 3; intento++) {
+    if (intento > 0) await new Promise((r) => setTimeout(r, 1500 * intento));
+    const r = await call("/accounts", "POST", body);
+    last = r;
+    if (r.status >= 200 && r.status < 300) return { ok: true, created: true, exists: false, noSlots: false, error: null };
+    if (alreadyExists(r.status, r.text)) return { ok: true, created: false, exists: true, noSlots: false, error: null };
+    if (noSlotsLeft(r.status, r.text)) return { ok: false, created: false, exists: false, noSlots: true, error: "Sin plazas en Instantly" };
+    if (r.status < 500 && r.status !== 429) break; // 4xx que no es "sin plazas": no se reintenta (p. ej. IMAP mal)
+  }
+  return { ok: false, created: false, exists: false, noSlots: false, error: `Instantly ${last.status}: ${(last.json?.message || last.text || "").slice(0, 160)}` };
 }
 
 /** Enciende el warm-up de uno o varios buzones (asíncrono en Instantly; aquí sólo se lanza). */

@@ -26,20 +26,24 @@ Deno.serve(async (req) => {
   const { data: accounts, error } = await q.limit(body?.account_id ? 1 : limit);
   if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-  let created = 0, existed = 0, failed = 0, noSlots = 0;
-  const errors: string[] = [];
-  for (const acc of (accounts || []) as InstantlyAccountRow[]) {
-    const r = await syncAccountToInstantly(admin, acc);
-    if (r.ok && r.created) created++;
-    else if (r.ok && r.exists) existed++;
-    else { failed++; if (r.noSlots) noSlots++; if (r.error && errors.length < 10) errors.push(`${r.email}: ${r.error}`); }
-    // Respiro entre altas para no pasarse del límite de Instantly.
-    await new Promise((res) => setTimeout(res, 400));
-    // En cuanto Instantly dice que no hay plazas, no se sigue intentando (todas darían lo mismo).
-    if (r.noSlots) break;
-  }
+  const rows = (accounts || []) as InstantlyAccountRow[];
 
-  return new Response(JSON.stringify({ ok: true, processed: (accounts || []).length, created, existed, failed, noSlots, errors }), {
+  // El alta en Instantly va una a una y tarda, más de lo que el cron espera por la respuesta. Así que
+  // se responde al instante y el lote se procesa EN SEGUNDO PLANO (EdgeRuntime.waitUntil): el isolate
+  // sigue vivo tras la respuesta hasta terminar. Cada buzón queda anotado en email_accounts, que es de
+  // donde se lee el resultado; el cron vuelve en 10 min a por el siguiente lote.
+  const work = (async () => {
+    for (const acc of rows) {
+      const r = await syncAccountToInstantly(admin, acc);
+      await new Promise((res) => setTimeout(res, 800)); // respiro para no pasarse del límite de Instantly
+      if (r.noSlots) break; // sin plazas: el resto daría lo mismo
+    }
+  })();
+
+  const bg = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (bg?.waitUntil) bg.waitUntil(work); else await work;
+
+  return new Response(JSON.stringify({ ok: true, queued: rows.length }), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 });
