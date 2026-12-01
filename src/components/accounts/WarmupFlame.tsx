@@ -19,24 +19,35 @@ export interface WarmupDetail {
   days?: WarmupDay[];
 }
 
-const GRAD_ID = "fl-flame-grad";
 const GRAD = "linear-gradient(90deg,#2FC6EE,#8B6BFF,#FF6FC5)";
+let flameSeq = 0;
 
-/** El icono del fueguito. Encendido = relleno con el degradado de Funnyleads; apagado = contorno gris. */
+/** El icono del fueguito: una llama rellena con el degradado de Funnyleads (cian → azul → morado) y un
+ *  remolino interior más claro. Apagado = el mismo contorno en gris. */
 function FlameIcon({ lit, muted, size = 18 }: { lit: boolean; muted?: boolean; size?: number }) {
+  // Un id único por instancia para que los degradados no choquen cuando hay varios fueguitos.
+  const [uid] = useState(() => `flg${++flameSeq}`);
+  const outer = "M15.9 2.2c-.6 2.9-.1 4.6 1.3 6.6 1.3 1.8 2.3 3.1 2.6 4.9.9 4.8-2.3 9.3-7.2 10.1C7.3 24.7 2.6 21.6 1.8 16.6c-.5-3 .5-5.3 2.2-7.3-.2 1.6.2 3 1.3 4.1.5.5 1.3.2 1.3-.5-.1-2.4.6-4.3 2.3-6-.1 1.9.3 3.2 1.4 4.2.5.4 1.2.1 1.2-.6-.2-3 .9-5.6 3.1-7.6.4-.4 1-.6 1-.6z";
+  const inner = "M12.4 12.1c1 .6 1.7 1.3 2.1 2.3.8 1.9-.2 4-2.1 4.7-1.8.7-3.8-.2-4.5-2-.6-1.6 0-3.3 1.4-4.4-.2 1 .2 1.8 1 2.1.9.3 1.8-.3 2-1.3.1-.6 0-1.1-.2-1.6l.3.2z";
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 26" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id={GRAD_ID} x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2FC6EE" /><stop offset="52%" stopColor="#8B6BFF" /><stop offset="100%" stopColor="#FF6FC5" />
+        <linearGradient id={`${uid}o`} x1="3" y1="24" x2="18" y2="3" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#22D3F0" /><stop offset="38%" stopColor="#4D7CF0" />
+          <stop offset="70%" stopColor="#7D5BFF" /><stop offset="100%" stopColor="#A84BEE" />
+        </linearGradient>
+        <linearGradient id={`${uid}i`} x1="8" y1="21" x2="15" y2="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#5EE6FF" /><stop offset="100%" stopColor="#7FA8FF" />
         </linearGradient>
       </defs>
-      <path
-        d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"
-        fill={lit ? `url(#${GRAD_ID})` : "none"}
-        stroke={lit ? "none" : (muted ? "#F59E0B" : "#94A3B8")}
-        strokeWidth={lit ? 0 : 1.8} strokeLinecap="round" strokeLinejoin="round"
-      />
+      {lit ? (
+        <>
+          <path d={outer} fill={`url(#${uid}o)`} />
+          <path d={inner} fill={`url(#${uid}i)`} opacity="0.85" />
+        </>
+      ) : (
+        <path d={outer} fill="none" stroke={muted ? "#F59E0B" : "#94A3B8"} strokeWidth="1.6" strokeLinejoin="round" />
+      )}
     </svg>
   );
 }
