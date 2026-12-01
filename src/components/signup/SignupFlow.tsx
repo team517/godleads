@@ -26,7 +26,7 @@ import {
    NUNCA lo da esta pantalla: lo da la suscripción que el webhook de Stripe guarda en el servidor. */
 
 const PLAN_LINES: Record<SignupPlan, string[]> = {
-  starter: ["15.000 correos al mes", "5.000 contactos", "Buzones y warm-up ilimitados"],
+  starter: ["15.000 correos al mes", "5.000 contactos", "Solo email (sin LinkedIn ni WhatsApp)"],
   growth: ["180.000 correos al mes", "60.000 contactos", "Respuestas con IA"],
   scale: ["500.000 correos al mes", "Contactos ilimitados", "Soporte 1:1"],
 };

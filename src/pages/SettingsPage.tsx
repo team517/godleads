@@ -34,7 +34,7 @@ import { CustomPlanBuilder } from "@/components/pricing/CustomPlanBuilder";
 
 const planCards: { tier: PlanTier; features: string[] }[] = [
   // Planes de Funnyleads (10-11-2026): los mismos que la landing y los enlaces de pago de Stripe.
-  { tier: "starter", features: ["5.000 contactos", "Buzones y warm-up ilimitados", "Campañas ilimitadas", "Follow-ups automáticos", "Soporte por email"] },
+  { tier: "starter", features: ["5.000 contactos", "Solo email (sin LinkedIn ni WhatsApp)", "Buzones y warm-up ilimitados", "Campañas ilimitadas", "Follow-ups automáticos", "Soporte por email"] },
   { tier: "growth", features: ["60.000 contactos", "Buzones y warm-up ilimitados", "A/B Testing", "Respuestas con IA", "Unibox centralizado", "Soporte prioritario"] },
   { tier: "scale", features: ["Contactos ilimitados", "Buzones y warm-up ilimitados", "Respuestas con IA", "Analíticas avanzadas", "Soporte 1:1", "Account manager dedicado"] },
 ];
