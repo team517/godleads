@@ -87,10 +87,18 @@ function warmupFor(acc: InstantlyAccountRow) {
   };
 }
 
-/** Da de alta el buzón en Instantly. Devuelve created=true si lo creó, exists=true si ya estaba.
- *  Instantly comprueba la conexión del buzón al crearlo y, si va justo de tiempo, devuelve un 500
- *  pasajero: se reintenta un par de veces con una espera antes de darlo por fallido. */
+/** Da de alta el buzón en Instantly. Devuelve created=true si lo creó, exists=true si YA estaba.
+ *  Primero MIRA si ya está (consulta rápida): si está, no se vuelve a crear y se enciende al instante —
+ *  así una cuenta ya activada sale con el fueguito al momento, sin esperar. Si no está, se crea (un solo
+ *  intento: Instantly valida el IMAP y puede tardar/fallar; los reintentos los hace el cron con calma). */
 async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }> {
+  // 1. ¿Ya está en Instantly? (rápido, no crea nada)
+  try {
+    const g = await getInstantlyAccount(acc.email);
+    if (g.status === 200 && g.json?.email) return { ok: true, created: false, exists: true, noSlots: false, error: null };
+  } catch { /* si la comprobación falla, se intenta crear igual */ }
+
+  // 2. No está: se crea.
   const local = String(acc.email || "").split("@")[0] || "";
   const body = {
     email: acc.email,
@@ -103,19 +111,11 @@ async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolea
     enable_slow_ramp: true,
     warmup: warmupFor(acc),
   };
-  let last = { status: 0, json: null as Any, text: "" };
-  // Un solo reintento rápido (un parpadeo de verdad); los bloqueos de IONOS no se arreglan reintentando
-  // al instante, así que de esos se encarga la espera creciente del cron (nextRetryAt), no un bucle aquí.
-  for (let intento = 0; intento < 2; intento++) {
-    if (intento > 0) await new Promise((r) => setTimeout(r, 1500));
-    const r = await call("/accounts", "POST", body);
-    last = r;
-    if (r.status >= 200 && r.status < 300) return { ok: true, created: true, exists: false, noSlots: false, error: null };
-    if (alreadyExists(r.status, r.text)) return { ok: true, created: false, exists: true, noSlots: false, error: null };
-    if (noSlotsLeft(r.status, r.text)) return { ok: false, created: false, exists: false, noSlots: true, error: "Sin plazas en Instantly" };
-    if (r.status < 500 && r.status !== 429) break; // 4xx que no es "sin plazas": no se reintenta (p. ej. IMAP mal)
-  }
-  return { ok: false, created: false, exists: false, noSlots: false, error: `Instantly ${last.status}: ${(last.json?.message || last.text || "").slice(0, 160)}` };
+  const r = await call("/accounts", "POST", body);
+  if (r.status >= 200 && r.status < 300) return { ok: true, created: true, exists: false, noSlots: false, error: null };
+  if (alreadyExists(r.status, r.text)) return { ok: true, created: false, exists: true, noSlots: false, error: null };
+  if (noSlotsLeft(r.status, r.text)) return { ok: false, created: false, exists: false, noSlots: true, error: "Sin plazas en Instantly" };
+  return { ok: false, created: false, exists: false, noSlots: false, error: `Instantly ${r.status}: ${(r.json?.message || r.text || "").slice(0, 160)}` };
 }
 
 /** Enciende el warm-up de uno o varios buzones (asíncrono en Instantly; aquí sólo se lanza). */
