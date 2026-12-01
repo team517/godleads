@@ -125,6 +125,36 @@ export async function enableWarmup(emails: string[]): Promise<boolean> {
   return status >= 200 && status < 300;
 }
 
+/** Apaga el warm-up de uno o varios buzones. */
+export async function disableWarmup(emails: string[]): Promise<boolean> {
+  if (!emails.length) return true;
+  const { status } = await call("/accounts/warmup/disable", "POST", { emails: emails.slice(0, 100) });
+  return status >= 200 && status < 300;
+}
+
+/** Quita el buzón de Instantly del todo (libera la plaza). Devuelve ok si ya no está allí. */
+export async function deleteInstantlyAccount(email: string): Promise<boolean> {
+  const { status, text } = await call(`/accounts/${encodeURIComponent(email)}`, "DELETE");
+  return (status >= 200 && status < 300) || status === 404 || /not found|no existe/i.test(text || "");
+}
+
+/** Desconecta el calentamiento de un buzón: apaga el warm-up, lo saca de Instantly y limpia las marcas
+ *  en email_accounts para que el fueguito vuelva a apagarse. Nunca lanza. */
+export async function deactivateAccountInstantly(admin: Any, acc: { id: string; email: string }): Promise<{ ok: boolean; error: string | null }> {
+  if (!KEY()) return { ok: false, error: "INSTANTLY_API_KEY sin configurar" };
+  try {
+    await disableWarmup([acc.email]);
+    const gone = await deleteInstantlyAccount(acc.email);
+    await admin.from("email_accounts").update({
+      instantly_synced_at: null, instantly_requested_at: null, instantly_retry_at: null,
+      instantly_attempts: 0, instantly_error: null, warmup_status_instantly: null, warmup_score: null,
+    }).eq("id", acc.id);
+    return { ok: gone, error: gone ? null : "No se pudo quitar de Instantly" };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /** Estado y puntuación de un buzón en Instantly (GET /accounts/{email}). */
 export async function getInstantlyAccount(email: string): Promise<{ status: number; json: Any }> {
   const { status, json } = await call(`/accounts/${encodeURIComponent(email)}`, "GET");
