@@ -1,4 +1,5 @@
 import { DEFAULT_DAILY_LIMIT } from "@/lib/warmup";
+import { WarmupFlame } from "@/components/accounts/WarmupFlame";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -175,6 +176,7 @@ export default function AccountsTable(p: Props) {
                           account.status === "connected" ? "bg-[#05D17F]" : account.status === "error" ? "bg-destructive" : "bg-warning")}
                       />
                       <span className="truncate">{[account.first_name, account.last_name].filter(Boolean).join(" ") || account.email}</span>
+                      <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} status={account.warmup_status_instantly} />
                     </p>
                     <p className="truncate pl-3 text-[12.5px] text-muted-foreground">{account.email}</p>
                   </td>
