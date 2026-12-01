@@ -12,6 +12,14 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 const V2 = "https://api.instantly.ai/api/v2";
 const KEY = () => Deno.env.get("INSTANTLY_API_KEY") || "";
 
+// Arranque controlado (01-12-2026): de momento SÓLO se mandan a Instantly los buzones que llevan esta
+// etiqueta, para probar con unos pocos sin cargar IONOS ni gastar plazas de más. Para abrirlo a todos,
+// basta con quitar el filtro por etiqueta en instantly-sync y en verify-email-connection.
+export const INSTANTLY_TAG = "instantly";
+export function hasInstantlyTag(tags: unknown): boolean {
+  return Array.isArray(tags) && tags.some((t) => String(t).trim().toLowerCase() === INSTANTLY_TAG);
+}
+
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
