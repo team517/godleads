@@ -40,6 +40,9 @@ export function esBotonDeAlta(href: string | null | undefined, texto: string | n
 /** Enlaces de pago de Stripe del diseño ("Choose" de cada plan): con la prueba con tarjeta, primero
  *  se crea la cuenta y luego se pide la tarjeta, así que llevan al alta con ese plan elegido. */
 export const ENLACES_PLAN_DISENO: Record<string, { plan: PlanLanding; periodo: Periodo }> = {
+  // Starter desde el 01-12-2026 (26 € / 264 €); los dos de abajo son los de antes (21 € / 204 €).
+  "https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N": { plan: "starter", periodo: "month" },
+  "https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O": { plan: "starter", periodo: "year" },
   "https://buy.stripe.com/aFa28kcYmbhy0e55o42ZO0g": { plan: "starter", periodo: "month" },
   "https://buy.stripe.com/5kQbIUcYm4Ta0e5bMs2ZO0h": { plan: "starter", periodo: "year" },
   "https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i": { plan: "growth", periodo: "month" },
@@ -87,7 +90,7 @@ export type Periodo = "month" | "year";
 
 /** Precios que enseña la landing (por mes; en anual se cobra el año entero). */
 export const PRECIOS_LANDING: Record<PlanLanding, Record<Periodo, number>> = {
-  starter: { month: 17, year: 14 },
+  starter: { month: 26, year: 22 },
   growth: { month: 65, year: 54 },
   scale: { month: 170, year: 141 },
 };

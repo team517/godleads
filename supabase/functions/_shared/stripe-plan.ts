@@ -28,6 +28,10 @@ export const TIER_BY_PRODUCT: Record<string, Plan> = {
 
 /** Precios de Funnyleads (los únicos que acepta create-checkout). */
 export const PRECIOS_FUNNYLEADS: Record<string, { tier: Plan; interval: "month" | "year" }> = {
+  // Starter desde el 01-12-2026: 26 €/mes y 264 €/año (22 €/mes). Los de 21/204 € siguen valiendo
+  // para quien ya los tiene (cambios de plan, webhooks), pero la app ya no los ofrece.
+  price_1UhnH12ObXNkJIexPEOubqrR: { tier: "starter", interval: "month" },
+  price_1UhnHJ2ObXNkJIexMdsaVP0v: { tier: "starter", interval: "year" },
   price_1UaCJz2ObXNkJIexLnC0KEao: { tier: "starter", interval: "month" },
   price_1UaCK82ObXNkJIex9sAU4ko7: { tier: "starter", interval: "year" },
   price_1UaCK42ObXNkJIexveYDJQRh: { tier: "growth", interval: "month" },

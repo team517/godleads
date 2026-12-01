@@ -78,7 +78,7 @@ export function priceIdFor(c: SignupChoice): string {
  *  se puede abrir el checkout de la app (clave de Stripe mal o Stripe caído), el alta usa el enlace
  *  del plan con el usuario en client_reference_id y el webhook le da la prueba a ESA cuenta. */
 export const SIGNUP_PAYMENT_LINKS: Record<SignupPlan, Record<SignupPeriod, string>> = {
-  starter: { month: "https://buy.stripe.com/aFa28kcYmbhy0e55o42ZO0g", year: "https://buy.stripe.com/5kQbIUcYm4Ta0e5bMs2ZO0h" },
+  starter: { month: "https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N", year: "https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O" },
   growth: { month: "https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i", year: "https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j" },
   scale: { month: "https://buy.stripe.com/8x200c0bA2L2e4V17O2ZO0k", year: "https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l" },
 };

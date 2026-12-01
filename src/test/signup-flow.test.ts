@@ -32,13 +32,13 @@ describe("alta — plan y periodo preseleccionados", () => {
 
 describe("alta — precios y prueba", () => {
   it("los price ids son los de Funnyleads que acepta create-checkout", () => {
-    expect(priceIdFor({ plan: "starter", period: "month" })).toBe("price_1UaCJz2ObXNkJIexLnC0KEao");
-    expect(priceIdFor({ plan: "starter", period: "year" })).toBe("price_1UaCK82ObXNkJIex9sAU4ko7");
+    expect(priceIdFor({ plan: "starter", period: "month" })).toBe("price_1UhnH12ObXNkJIexPEOubqrR");
+    expect(priceIdFor({ plan: "starter", period: "year" })).toBe("price_1UhnHJ2ObXNkJIexMdsaVP0v");
     expect(priceIdFor({ plan: "growth", period: "month" })).toBe("price_1UaCK42ObXNkJIexveYDJQRh");
     expect(priceIdFor({ plan: "scale", period: "year" })).toBe("price_1UaCKD2ObXNkJIexO8o0rU1L");
   });
   it("lo que se cobrará al acabar la prueba", () => {
-    expect(priceInfo({ plan: "starter", period: "month" })).toMatchObject({ perMonth: 21, charge: 21 });
+    expect(priceInfo({ plan: "starter", period: "month" })).toMatchObject({ perMonth: 26, charge: 26 });
     expect(priceInfo({ plan: "growth", period: "year" })).toMatchObject({ perMonth: 54, charge: 648 });
     expect(priceInfo({ plan: "scale", period: "month" }).chargeLabel).toBe("170 € al mes");
   });

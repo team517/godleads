@@ -20,6 +20,9 @@ describe("botones de la landing → aplicación real", () => {
   });
   it("los Choose de precios (enlaces de pago del diseño) llevan al alta con su plan y periodo", () => {
     expect(landingTarget("https://buy.stripe.com/aFa28kcYmbhy0e55o42ZO0g", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=starter&periodo=month" });
+    // Starter nuevo (01-12-2026): 26 €/mes y 264 €/año.
+    expect(landingTarget("https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=starter&periodo=month" });
+    expect(landingTarget("https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=starter&periodo=year" });
     expect(landingTarget("https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=growth&periodo=year" });
     expect(landingTarget("https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l")).toEqual({ kind: "route", to: "/empezar?plan=scale&periodo=year" });
     // La formación de 350 € (pago único) sigue yendo a Stripe.
@@ -69,8 +72,9 @@ describe("pantalla de carga de la landing", () => {
 });
 
 describe("la landing de Funnyleads (landing-src/funnyleads)", () => {
-  // El diseño de Claude Design se sirve tal cual: página + runtime + imágenes + vídeo. Cada archivo
-  // lleva su huella en el manifiesto; los grandes van en trozos. Lo que se monta debe ser idéntico.
+  // El diseño de Claude Design se sirve tal cual: página + imágenes + vídeo. Desde el 01-12-2026 llega
+  // como un único .html autocontenido; al importarlo (build-landing.mjs --funnyleads) cada recurso
+  // incrustado pasa a assets/media/<huella>. Cada archivo lleva su huella; los grandes van en trozos.
   const base = "landing-src/funnyleads";
   const manifest = JSON.parse(readFileSync(`${base}/manifest.json`, "utf-8"));
   const fileOf = (f: { path: string; parts?: number }) => f.parts
@@ -78,21 +82,21 @@ describe("la landing de Funnyleads (landing-src/funnyleads)", () => {
     : readFileSync(`${base}/${f.path}`);
 
   it("todos los archivos del manifiesto existen y coinciden en tamaño y huella", () => {
-    expect(manifest.files.length).toBe(59); // 14-11-2026: + logo de OnePulso (Funnyleads × OnePulso)
+    expect(manifest.files.length).toBe(58); // 01-12-2026: página + 56 imágenes + vídeo
     for (const f of manifest.files) {
       const buf = fileOf(f);
       expect(buf.length, f.path).toBe(f.size);
       expect(sha256(buf), f.path).toBe(f.sha256);
     }
   });
-  it("la página es el diseño de Funnyleads y carga su runtime y sus recursos en relativo", () => {
+  it("la página es el diseño de Funnyleads, sin recursos grandes incrustados y con sus rutas en relativo", () => {
     const html = fileOf(manifest.files.find((f: any) => f.path === "index.html")).toString("utf-8");
-    expect(html).toContain("Funnyleads");
-    expect(html).toContain('<script src="./support.js">');
-    expect(html).toContain('<script src="./image-slot.js">');
-    expect(html).toContain("./assets/video/reel.mp4");
-    expect(html).toContain("./assets/onepulso-logo.png");
-    expect(html).toContain("Funnyleads × OnePulso");
+    expect(html).toContain("Turn cold email into booked revenue");
+    expect(html).not.toMatch(/data:(image|video)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{2000}/);
+    expect(html).toMatch(/src="assets\/media\/[0-9a-f]{16}\.mp4"/);
+    // Los Choose llevan los enlaces de pago vigentes (Starter 26 € / 264 €).
+    expect(html).toContain("https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N");
+    expect(html).toContain("https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O");
     // Todo recurso que la página referencia está en el manifiesto.
     const refs = new Set([...html.matchAll(/["'(](?:\.\/)?(assets\/[^"')\s]+)/g)].map((m) => m[1]));
     const paths = new Set(manifest.files.map((f: any) => f.path));
@@ -100,11 +104,12 @@ describe("la landing de Funnyleads (landing-src/funnyleads)", () => {
     // Botones del diseño que la aplicación traduce.
     for (const h of ["#login", "#demo", "#contact", "#privacy", "#terms"]) expect(html).toContain(`href="${h}"`);
   });
-  it("el vídeo y el mapa van troceados en partes de 1,4 MB como mucho", () => {
+  it("lo que pasa de 1,4 MB (el vídeo y la imagen grande) va en trozos de 1,4 MB como mucho", () => {
     const big = manifest.files.filter((f: any) => f.parts);
-    expect(big.map((f: any) => f.path).sort()).toEqual(["assets/opt/worldmap2.png", "assets/video/reel.mp4"]);
-    for (const f of readdirSync(`${base}/assets/video`)) {
-      if (/\.part-\d+$/.test(f)) expect(readFileSync(`${base}/assets/video/${f}`).length).toBeLessThanOrEqual(1_400_000);
+    expect(big.length).toBe(2);
+    expect(big.some((f: any) => f.path.endsWith(".mp4"))).toBe(true);
+    for (const f of readdirSync(`${base}/assets/media`)) {
+      if (/\.part-\d+$/.test(f)) expect(readFileSync(`${base}/assets/media/${f}`).length).toBeLessThanOrEqual(1_400_000);
     }
   });
 });

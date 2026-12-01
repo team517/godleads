@@ -65,8 +65,54 @@ function writeFunnyleads() {
   console.log(`funnyleads: ${files.length} archivos montados (huellas verificadas)`);
 }
 
+/* ── Importar una exportación autocontenida (01-12-2026) ────────────────────────────────────────
+   El diseño nuevo llega como UN .html de ~26 MB con las imágenes y el vídeo incrustados en base64.
+   Se guarda así: cada recurso incrustado pasa a assets/media/<huella>.<ext> (los repetidos, una vez) y
+   el HTML queda idéntico salvo esas rutas. Los archivos de más de partSize van en trozos .part-NN.
+   Uso:  node scripts/build-landing.mjs --funnyleads "ruta/al/funnyleads-landing.html" */
+const MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "video/mp4": "mp4", "video/webm": "webm", "font/woff2": "woff2", "font/woff": "woff" };
+
+export function importFunnyleads(source) {
+  const partSize = 1_400_000;
+  const html = readFileSync(source, "utf-8");
+  const media = new Map();
+  const out = html.replace(/data:([a-z0-9.+\/-]+);base64,([A-Za-z0-9+/=]+)/gi, (whole, mime, data) => {
+    const ext = MIME_EXT[mime.toLowerCase()];
+    if (!ext || data.length < 2000) return whole; // iconos diminutos: se quedan dentro
+    const buf = Buffer.from(data, "base64");
+    const path = `assets/media/${sha256(buf).slice(0, 16)}.${ext}`;
+    media.set(path, buf);
+    return path;
+  });
+  rmSync(FL_SRC, { recursive: true, force: true });
+  const files = [{ path: "index.html", buf: Buffer.from(out, "utf-8") }, ...[...media].map(([path, buf]) => ({ path, buf }))];
+  const manifestFiles = [];
+  for (const f of files) {
+    const dest = join(FL_SRC, f.path);
+    mkdirSync(dirname(dest), { recursive: true });
+    const entry = { path: f.path, size: f.buf.length, sha256: sha256(f.buf) };
+    if (f.buf.length > partSize) {
+      const parts = Math.ceil(f.buf.length / partSize);
+      for (let i = 0; i < parts; i++) writeFileSync(`${dest}.part-${String(i).padStart(2, "0")}`, f.buf.subarray(i * partSize, (i + 1) * partSize));
+      entry.parts = parts;
+    } else {
+      writeFileSync(dest, f.buf);
+    }
+    manifestFiles.push(entry);
+  }
+  const manifest = { name: "funnyleads", source: `Claude Design · exportación autocontenida (${new Date().toISOString().slice(0, 10)})`, partSize, files: manifestFiles };
+  writeFileSync(join(FL_SRC, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+  console.log(`funnyleads: ${files.length} archivos importados (${media.size} recursos sacados del HTML)`);
+}
+
+const importArg = process.argv.indexOf("--funnyleads");
 const splitArg = process.argv.indexOf("--split");
-if (splitArg >= 0) {
+if (importArg >= 0) {
+  const source = process.argv[importArg + 1];
+  if (!source) throw new Error("uso: node scripts/build-landing.mjs --funnyleads <archivo.html>");
+  importFunnyleads(source);
+  writeFunnyleads();
+} else if (splitArg >= 0) {
   const source = process.argv[splitArg + 1];
   if (!source) throw new Error("uso: node scripts/build-landing.mjs --split <archivo.html>");
   const buf = readFileSync(source);

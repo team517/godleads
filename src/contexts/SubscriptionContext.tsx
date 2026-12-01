@@ -18,8 +18,8 @@ export const PLAN_CONFIG = {
     // Clientes que puede crear el usuario dentro de su cuenta (sección Clientes). Misma cifra que
     // aplica el servidor en public.client_slots_for; aquí sólo sirve para que los precios digan la verdad.
     maxClients: 0,
-    monthly: { priceId: "price_1UaCJz2ObXNkJIexLnC0KEao", price: 21 },
-    annual: { priceId: "price_1UaCK82ObXNkJIex9sAU4ko7", price: 204, perMonth: 17 },
+    monthly: { priceId: "price_1UhnH12ObXNkJIexPEOubqrR", price: 26 },
+    annual: { priceId: "price_1UhnHJ2ObXNkJIexMdsaVP0v", price: 264, perMonth: 22 },
     productIds: ["prod_VbP8mquDtmuTKr", "prod_U29mvQRMbo5m6f", "prod_U29mwf36xp5tzO"],
   },
   growth: {
@@ -33,7 +33,7 @@ export const PLAN_CONFIG = {
     productIds: ["prod_VbP8T2qoDDeJOO", "prod_U29mEi2w9ltRwG", "prod_U29nlSXrrxJsWI"],
   },
   scale: {
-    label: "Pack Agency",
+    label: "Scale",
     maxLeads: Infinity,
     emailsPerMonth: 500000,
     maxAccounts: Infinity,

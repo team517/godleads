@@ -3,7 +3,7 @@ import { destinoChoose, planesEnTexto, textoDeTarjeta } from "@/lib/landing-link
 
 describe("planesEnTexto", () => {
   it("reconoce el plan y el periodo por el precio", () => {
-    expect(planesEnTexto("Starter $17 /month")).toEqual([{ tier: "starter", periodo: "month" }]);
+    expect(planesEnTexto("Starter $26 /month")).toEqual([{ tier: "starter", periodo: "month" }]);
     expect(planesEnTexto("Growth $54 per month, billed yearly")).toEqual([{ tier: "growth", periodo: "year" }]);
     expect(planesEnTexto("Scale $170")).toEqual([{ tier: "scale", periodo: "month" }]);
   });
@@ -18,7 +18,7 @@ describe("destinoChoose", () => {
     expect(destinoChoose("Scale $141 /month billed yearly Choose")).toEqual({ kind: "route", to: "/empezar?plan=scale&periodo=year" });
   });
   it("una zona con precios de varios planes no es una tarjeta", () => {
-    expect(destinoChoose("Starter $17 Growth $65 Scale $170")).toBeNull();
+    expect(destinoChoose("Starter $26 Growth $65 Scale $170")).toBeNull();
     expect(destinoChoose("Start free today")).toBeNull();
   });
 });
@@ -26,7 +26,7 @@ describe("destinoChoose", () => {
 describe("textoDeTarjeta (DOM como el de la landing)", () => {
   document.body.innerHTML = `
     <section id="pricing">
-      <div class="card"><h3>Starter</h3><p>$14</p><p>billed yearly</p><a id="c1" href="#signup">Choose</a></div>
+      <div class="card"><h3>Starter</h3><p>$22</p><p>billed yearly</p><a id="c1" href="#signup">Choose</a></div>
       <div class="card"><h3>Growth</h3><p>$54</p><p>billed yearly</p><a id="c2" href="#signup">Choose</a></div>
       <div class="card"><h3>Scale</h3><p>$141</p><p>billed yearly</p><a id="c3" href="#signup">Choose</a></div>
     </section>

@@ -55,7 +55,7 @@ describe("webhook sin clave: la prueba sale del aviso del enlace de pago", () =>
 describe("enlace de pago del usuario", () => {
   it("lleva su id (para asignarle la suscripción), su correo y Stripe en español", () => {
     const u = new URL(paymentLinkFor({ plan: "starter", period: "month" }, USER));
-    expect(u.origin + u.pathname).toBe("https://buy.stripe.com/aFa28kcYmbhy0e55o42ZO0g");
+    expect(u.origin + u.pathname).toBe("https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N");
     expect(u.searchParams.get("client_reference_id")).toBe(USER.id);
     expect(u.searchParams.get("prefilled_email")).toBe(USER.email);
     expect(u.searchParams.get("locale")).toBe("es");
