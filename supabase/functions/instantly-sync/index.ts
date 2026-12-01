@@ -1,15 +1,22 @@
-// Alta en Instantly de los buzones conectados que falten (01-12-2026). La ejecuta el cron cada 10 min
-// (para recoger las importaciones en lote y reintentar los que fallaron por red) y también se puede
-// disparar a mano desde verify-email-connection para un buzón recién conectado.
-//
-// Autorización: sólo el cron (secreto compartido) o el service_role. No hay interfaz ni acción de usuario.
-import { createClient, syncAccountToInstantly, recoverAccountInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow } from "../_shared/instantly.ts";
+// Vigilante del calentamiento (cron cada 10 min, 01-12-2026):
+//  1. Lee TODAS las cuentas de Instantly y las cruza con email_accounts: estado REAL del warm-up y de la
+//     conexión, y fueguito para los buzones que ya están en Instantly (aunque se subieran a mano / por CSV).
+//  2. Da de alta los buzones que alguien pidió activar y aún no están (goteo suave, espera creciente).
+//  3. Vuelve a encender, en un solo trabajo, los que están dentro pero en pausa con la conexión bien.
+//  4. Recupera (quita y vuelve a dar de alta) los que tienen problema de conexión, poquitos y espaciados.
+//  5. Vuelve a leer Instantly para dejar guardado el estado final.
+// Solo cron / service role. Responde al momento y trabaja en segundo plano con un tope de tiempo.
+import {
+  createClient, createInInstantly, enableWarmupAndWait, markAltaFailed, reconcileFromInstantly, recoverAccountInstantly,
+  INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow,
+} from "../_shared/instantly.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
 };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -17,51 +24,64 @@ Deno.serve(async (req) => {
   if (!cronOrServiceAuthorised(req, body)) return unauthorized(corsHeaders);
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-
-  // Goteo suave: pocos por pasada para no darle a IONOS una ráfaga de logins (el cron vuelve en 10 min).
-  const limit = Math.max(1, Math.min(100, Number(body?.limit) || 12));
-  const nowIso = new Date().toISOString();
-  // Buzones que el usuario PIDIÓ activar, aún no dentro, y a los que YA TOCA (re)intentar (espera creciente).
-  // Primero los que nunca se han intentado o llevan más tiempo esperando. La activación inmediata la hace
-  // instantly-warmup-activate; esto remata en el tiempo los que faltan y reintenta los fallos con calma.
-  let q = admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS)
-    .eq("status", "connected").is("instantly_synced_at", null).not("instantly_requested_at", "is", null)
-    .or(`instantly_retry_at.is.null,instantly_retry_at.lte.${nowIso}`)
-    .order("instantly_retry_at", { ascending: true, nullsFirst: true });
-  if (body?.account_id) q = admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS).eq("id", body.account_id);
-  const { data: accounts, error } = await q.limit(body?.account_id ? 1 : limit);
-  if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
-  const rows = (accounts || []) as InstantlyAccountRow[];
-
-  // El alta en Instantly va una a una y tarda, más de lo que el cron espera por la respuesta. Así que
-  // se responde al instante y el lote se procesa EN SEGUNDO PLANO (EdgeRuntime.waitUntil): el isolate
-  // sigue vivo tras la respuesta hasta terminar. Cada buzón queda anotado en email_accounts, que es de
-  // donde se lee el resultado; el cron vuelve en 10 min a por el siguiente lote.
-  // Auto-recuperación: buzones ya dentro pero que Instantly dejó "Bloqueados"/"En pausa" (status < 0),
-  // normalmente porque IONOS le cortó el login. Se quitan y se vuelven a dar de alta limpios, poquitos por
-  // pasada. Al recrearse su estado queda "sin saber" (null), así que no se vuelven a coger hasta que se
-  // compruebe de nuevo y siga mal — sin bucles.
-  const { data: bloqueados } = await admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS)
-    .eq("status", "connected").not("instantly_synced_at", "is", null).lt("warmup_status_instantly", 0).limit(5);
-  const recuperar = (bloqueados || []) as InstantlyAccountRow[];
+  const deadline = Date.now() + 110_000;
+  const left = () => Date.now() < deadline;
 
   const work = (async () => {
-    for (const acc of rows) {
-      const r = await syncAccountToInstantly(admin, acc);
-      await new Promise((res) => setTimeout(res, 2500)); // goteo suave: un login cada 2,5 s, no en ráfaga
-      if (r.noSlots) break; // sin plazas: el resto daría lo mismo
+    // 1. Estado real desde Instantly.
+    await reconcileFromInstantly(admin).catch(() => null);
+
+    // 2. Altas pendientes (pedidas y aún fuera), las que ya toca intentar.
+    const nowIso = new Date().toISOString();
+    const { data: queue } = await admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS)
+      .eq("status", "connected").is("instantly_synced_at", null).not("instantly_requested_at", "is", null)
+      .or(`instantly_retry_at.is.null,instantly_retry_at.lte.${nowIso}`)
+      .order("instantly_retry_at", { ascending: true, nullsFirst: true }).limit(10);
+    const created: string[] = [];
+    for (const acc of (queue || []) as InstantlyAccountRow[]) {
+      if (!left()) break;
+      const r = await createInInstantly(acc).catch((e) => ({ ok: false, created: false, exists: false, noSlots: false, error: String(e) }));
+      if (r.ok) created.push(acc.email);
+      else { await markAltaFailed(admin, acc, r.error || "error", r.noSlots); if (r.noSlots) break; }
+      await sleep(1500); // goteo suave, sin ráfagas de logins
     }
-    for (const acc of recuperar) {
-      await recoverAccountInstantly(admin, acc);
-      await new Promise((res) => setTimeout(res, 2500));
+
+    // 3. Encender en un solo trabajo: las recién creadas + las que están dentro pero en pausa (conexión bien).
+    // SOLO buzones activados desde aquí (instantly_requested_at): las cuentas que el dueño subió a mano a
+    // Instantly se respetan tal cual están; aquí solo se muestran con su estado real.
+    const { data: paused } = await admin.from("email_accounts").select("email")
+      .eq("status", "connected").not("instantly_synced_at", "is", null).not("instantly_requested_at", "is", null)
+      .lte("warmup_status_instantly", 0)
+      .or("instantly_account_status.is.null,instantly_account_status.eq.1").limit(300);
+    const toEnable = [...created, ...((paused || []) as { email: string }[]).map((p) => p.email)];
+    if (toEnable.length && left()) {
+      if (created.length) await sleep(3000); // Instantly necesita un momento tras crear
+      await enableWarmupAndWait(toEnable, Math.max(5000, Math.min(40000, deadline - Date.now() - 20000))).catch(() => null);
     }
+
+    // 4. Problemas de conexión: quitar y volver a dar de alta limpio (pocos y espaciados).
+    if (left()) {
+      // SOLO buzones activados desde aquí y SOLO con problema de CONEXIÓN (nunca se borra una cuenta que el
+      // dueño subió a mano a Instantly; un warm-up parado se reenciende en el paso 3, no se recrea).
+      const { data: brokenAll } = await admin.from("email_accounts").select(`${INSTANTLY_ACCOUNT_COLS}, instantly_retry_at`)
+        .eq("status", "connected").not("instantly_synced_at", "is", null).not("instantly_requested_at", "is", null)
+        .lt("instantly_account_status", 0).limit(30);
+      const ahora = Date.now();
+      const broken = ((brokenAll || []) as (InstantlyAccountRow & { instantly_retry_at: string | null })[])
+        .filter((a) => !a.instantly_retry_at || Date.parse(a.instantly_retry_at) <= ahora).slice(0, 3);
+      for (const acc of broken) {
+        if (!left()) break;
+        const r = await recoverAccountInstantly(admin, acc).catch(() => null);
+        if (r && !r.warming) await markAltaFailed(admin, acc, r.error || "sin recuperar todavía");
+        await sleep(1500);
+      }
+    }
+
+    // 5. Estado final.
+    if (left()) await reconcileFromInstantly(admin).catch(() => null);
   })();
 
   const bg = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
   if (bg?.waitUntil) bg.waitUntil(work); else await work;
-
-  return new Response(JSON.stringify({ ok: true, queued: rows.length }), {
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  return new Response(JSON.stringify({ ok: true, started: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });

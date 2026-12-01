@@ -83,7 +83,7 @@ export const ACCOUNT_LIST_COLS = [
   "status", "tags", "daily_limit", "sent_today",
   "send_start_hour", "send_end_hour", "last_send_at",
   "warmup_enabled", "warmup_day", "warmup_limit", "warmup_increment", "warmup_started_at",
-  "warmup_score", "warmup_status_instantly", "warmup_synced_at", "instantly_synced_at", "instantly_requested_at",
+  "warmup_score", "warmup_status_instantly", "warmup_synced_at", "instantly_synced_at", "instantly_requested_at", "instantly_account_status",
   "last_health_check", "created_at", "updated_at",
   "last_uid_inbox", "last_uid_sent", "last_error", "last_sync", "notes", "backoff_until",
   "imap_password", "smtp_password",
@@ -2357,7 +2357,7 @@ export default function EmailAccounts() {
                     <div>
                       <p className="flex items-center gap-1.5 font-medium text-[15px]">
                         {account.email}
-                        <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} requested={!!account.instantly_requested_at} status={account.warmup_status_instantly} onChanged={loadAccounts} />
+                        <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} requested={!!account.instantly_requested_at} status={account.warmup_status_instantly} connStatus={account.instantly_account_status} onChanged={loadAccounts} />
                       </p>
                       <p className="text-xs text-muted-foreground">{account.first_name} {account.last_name}</p>
                     </div>

@@ -1,14 +1,18 @@
-// Activar el calentamiento de uno o varios buzones (01-12-2026). Lo llama el fueguito al pulsarlo (y el
-// botón "Activar calentamiento" en lote). Da de alta el buzón en la cuenta de Instantly con las MISMAS
-// credenciales con las que se conectó y le enciende el warm-up. Lo puede usar el dueño o un cliente: cada
-// uno solo sobre SUS buzones (se comprueba user_id). Nada de esto se ve como "Instantly" en la interfaz.
-import { createClient, syncAccountToInstantly, recoverAccountInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow } from "../_shared/instantly.ts";
+// Activar el calentamiento (01-12-2026). Lo llaman el fueguito (un buzón) y "Activar calentamiento" en lote.
+// Da de alta el buzón en Instantly con EXACTAMENTE las credenciales con que se conectó aquí (las del Bulk
+// Connect / CSV) y le enciende el warm-up, esperando a que Instantly lo confirme: "activado" = calentando de
+// verdad. Dueño o cliente, cada uno solo sobre SUS buzones. Nada de esto se ve como "Instantly".
+import {
+  createClient, createInInstantly, enableWarmupAndWait, markAltaFailed, reconcileFromInstantly, recoverAccountInstantly,
+  syncAccountToInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow,
+} from "../_shared/instantly.ts";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -24,53 +28,44 @@ Deno.serve(async (req) => {
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  // Reactivar un buzón "Bloqueado"/"En pausa": se quita de Instantly y se vuelve a dar de alta limpio.
-  if (body?.recover) {
-    const { data: accs } = await admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS).in("id", ids.slice(0, 500)).eq("user_id", user.id);
-    const rows = (accs || []) as InstantlyAccountRow[];
-    if (!rows.length) return json({ error: "Cuenta no encontrada" }, 404);
-    if (rows.length === 1) { const r = await recoverAccountInstantly(admin, rows[0]); return json({ ok: true, active: r.ok, pending: !r.ok, error: r.ok ? null : r.error }); }
-    const workR = (async () => { for (const acc of rows.slice(0, 8)) { await recoverAccountInstantly(admin, acc); await new Promise((res) => setTimeout(res, 2500)); } })();
-    const bgR = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
-    if (bgR?.waitUntil) bgR.waitUntil(workR); else await workR;
-    return json({ ok: true, queued: rows.length });
-  }
-
-  // Deja constancia del "quiero activar" SOLO en los buzones de quien lo pide y que aún no estén dentro.
-  // Reinicia el contador de intentos y los pone "para ya": aunque el alta falle por un corte pasajero, el
-  // cron instantly-sync los reintenta con espera creciente (sin machacar a IONOS).
+  // Solo buzones de quien lo pide. Se deja constancia del "quiero activar" y se reinicia el contador.
   const now = new Date().toISOString();
-  const { data: marcados } = await admin.from("email_accounts")
+  const { data: mine } = await admin.from("email_accounts")
     .update({ instantly_requested_at: now, instantly_attempts: 0, instantly_retry_at: now })
-    .in("id", ids.slice(0, 2000)).eq("user_id", user.id).is("instantly_synced_at", null)
-    .select(INSTANTLY_ACCOUNT_COLS);
-  const pendientes = (marcados || []) as InstantlyAccountRow[];
+    .in("id", ids.slice(0, 2000)).eq("user_id", user.id)
+    .select(`${INSTANTLY_ACCOUNT_COLS}, instantly_synced_at, warmup_status_instantly, status`);
+  const rows = (mine || []) as (InstantlyAccountRow & { instantly_synced_at: string | null; warmup_status_instantly: number | null; status: string })[];
+  if (!rows.length) return json({ error: "Cuenta no encontrada" }, 404);
 
-  // Uno solo (el caso del fueguito): se intenta al momento y se devuelve si quedó activo o en camino.
-  if (ids.length === 1) {
-    if (!pendientes.length) {
-      // O no es suyo, o ya estaba activo: se mira cuál de las dos.
-      const { data: acc } = await admin.from("email_accounts").select("instantly_synced_at").eq("id", ids[0]).eq("user_id", user.id).maybeSingle();
-      if (!acc) return json({ error: "Cuenta no encontrada" }, 404);
-      return json({ ok: true, active: !!acc.instantly_synced_at, already: true });
-    }
-    const r = await syncAccountToInstantly(admin, pendientes[0]);
-    return json({ ok: true, active: r.ok, pending: !r.ok, noSlots: r.noSlots, error: r.ok ? null : r.error });
+  // ── Uno solo (el fueguito): se hace entero al momento y se devuelve el estado REAL. ──
+  if (rows.length === 1) {
+    const acc = rows[0];
+    const r = body?.recover ? await recoverAccountInstantly(admin, acc) : await syncAccountToInstantly(admin, acc);
+    return json({ ok: r.ok, active: r.warming, inInstantly: r.ok, pending: r.ok && !r.warming, noSlots: r.noSlots, error: r.ok ? null : r.error });
   }
 
-  // Varias (botón "Activar en los seleccionados"): quedan todas en cola. Para que se note algo enseguida se
-  // activan AQUÍ unas pocas, con goteo suave (un login cada 2,5 s), y el cron remata el resto con calma y con
-  // la espera creciente. Así ni IONOS recibe una ráfaga ni el usuario se queda sin ver nada.
-  const ahora = pendientes.slice(0, 8);
+  // ── Varios: altas con goteo suave + UN trabajo de encendido para todos; el vigilante remata lo que falte. ──
   const work = (async () => {
-    for (const acc of ahora) {
-      const r = await syncAccountToInstantly(admin, acc);
-      await new Promise((res) => setTimeout(res, 2500));
-      if (r.noSlots) break;
+    const deadline = Date.now() + 120_000;
+    const created: string[] = [];
+    const fuera = rows.filter((a) => !a.instantly_synced_at && a.status === "connected");
+    for (const acc of fuera.slice(0, 12)) {
+      if (Date.now() > deadline) break;
+      const r = await createInInstantly(acc).catch((e) => ({ ok: false, created: false, exists: false, noSlots: false, error: String(e) }));
+      if (r.ok) created.push(acc.email);
+      else { await markAltaFailed(admin, acc, r.error || "error", r.noSlots); if (r.noSlots) break; }
+      await sleep(1500);
     }
+    const dentroSinCalentar = rows.filter((a) => a.instantly_synced_at && a.warmup_status_instantly !== 1).map((a) => a.email);
+    const toEnable = [...created, ...dentroSinCalentar];
+    if (toEnable.length) {
+      if (created.length) await sleep(3000);
+      await enableWarmupAndWait(toEnable, 40000).catch(() => null);
+    }
+    await reconcileFromInstantly(admin).catch(() => null);
   })();
   const bg = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
   if (bg?.waitUntil) bg.waitUntil(work); else await work;
 
-  return json({ ok: true, queued: pendientes.length });
+  return json({ ok: true, queued: rows.length });
 });

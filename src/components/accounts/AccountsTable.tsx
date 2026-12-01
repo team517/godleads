@@ -178,7 +178,7 @@ export default function AccountsTable(p: Props) {
                           account.status === "connected" ? "bg-[#05D17F]" : account.status === "error" ? "bg-destructive" : "bg-warning")}
                       />
                       <span className="truncate">{[account.first_name, account.last_name].filter(Boolean).join(" ") || account.email}</span>
-                      <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} requested={!!account.instantly_requested_at} status={account.warmup_status_instantly} onChanged={p.onWarmupChanged} />
+                      <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} requested={!!account.instantly_requested_at} status={account.warmup_status_instantly} connStatus={account.instantly_account_status} onChanged={p.onWarmupChanged} />
                     </p>
                     <p className="truncate pl-3 text-[12.5px] text-muted-foreground">{account.email}</p>
                   </td>
