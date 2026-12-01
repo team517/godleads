@@ -33,6 +33,19 @@ export interface InstantlyAccountRow {
   daily_limit: number | null;
   warmup_limit: number | null;
   warmup_increment: number | null;
+  instantly_attempts?: number | null;
+}
+
+// Espera creciente entre intentos (minutos), con un poco de azar para no sincronizar todos a la vez.
+// Así un fallo pasajero (IONOS cortando logins de una IP nueva) se reintenta pronto y, si sigue fallando,
+// cada vez se espera más, dándole tiempo a IONOS a desbloquear, sin machacarlo.
+const BACKOFF_MIN = [5, 15, 45, 120, 360, 720, 1440]; // 5 min → 24 h
+const MAX_ATTEMPTS = 8; // tras esto, se deja de insistir (no se machaca a IONOS para siempre)
+function nextRetryAt(attempts: number): string {
+  if (attempts >= MAX_ATTEMPTS) return new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString(); // parar (30 días)
+  const base = BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)];
+  const jitter = 0.8 + Math.random() * 0.4; // ±20 %
+  return new Date(Date.now() + base * jitter * 60_000).toISOString();
 }
 
 async function call(path: string, method: string, body?: unknown): Promise<{ status: number; json: Any; text: string }> {
@@ -91,8 +104,10 @@ async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolea
     warmup: warmupFor(acc),
   };
   let last = { status: 0, json: null as Any, text: "" };
-  for (let intento = 0; intento < 3; intento++) {
-    if (intento > 0) await new Promise((r) => setTimeout(r, 1500 * intento));
+  // Un solo reintento rápido (un parpadeo de verdad); los bloqueos de IONOS no se arreglan reintentando
+  // al instante, así que de esos se encarga la espera creciente del cron (nextRetryAt), no un bucle aquí.
+  for (let intento = 0; intento < 2; intento++) {
+    if (intento > 0) await new Promise((r) => setTimeout(r, 1500));
     const r = await call("/accounts", "POST", body);
     last = r;
     if (r.status >= 200 && r.status < 300) return { ok: true, created: true, exists: false, noSlots: false, error: null };
@@ -133,24 +148,36 @@ export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRo
   if (!acc.imap_host || !acc.smtp_host || !acc.imap_password || !acc.smtp_password) {
     return { email: acc.email, ok: false, created: false, exists: false, noSlots: false, error: "faltan credenciales IMAP/SMTP" };
   }
+  const fail = async (msg: string, noSlots = false): Promise<SyncResult> => {
+    const attempts = (acc.instantly_attempts ?? 0) + 1;
+    // Sin plazas: no es culpa del buzón; se espera 1 h y NO cuenta como intento gastado.
+    const retryAt = noSlots ? new Date(Date.now() + 60 * 60_000).toISOString() : nextRetryAt(attempts);
+    try {
+      await admin.from("email_accounts").update({
+        instantly_error: (msg || "error").slice(0, 300),
+        instantly_attempts: noSlots ? (acc.instantly_attempts ?? 0) : attempts,
+        instantly_retry_at: retryAt,
+      }).eq("id", acc.id);
+    } catch { /* nada */ }
+    return { email: acc.email, ok: false, created: false, exists: false, noSlots, error: msg };
+  };
   try {
     const r = await createInInstantly(acc);
-    if (r.ok) await enableWarmup([acc.email]);
     if (r.ok) {
-      await admin.from("email_accounts").update({ instantly_synced_at: new Date().toISOString(), instantly_error: null }).eq("id", acc.id);
-    } else {
-      await admin.from("email_accounts").update({ instantly_error: (r.error || "error").slice(0, 300) }).eq("id", acc.id);
+      await enableWarmup([acc.email]);
+      await admin.from("email_accounts").update({
+        instantly_synced_at: new Date().toISOString(), instantly_error: null, instantly_retry_at: null,
+      }).eq("id", acc.id);
+      return { email: acc.email, ok: true, created: r.created, exists: r.exists, noSlots: false, error: null };
     }
-    return { email: acc.email, ok: r.ok, created: r.created, exists: r.exists, noSlots: r.noSlots, error: r.error };
+    return await fail(r.error || "error", r.noSlots);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    try { await admin.from("email_accounts").update({ instantly_error: msg.slice(0, 300) }).eq("id", acc.id); } catch { /* nada */ }
-    return { email: acc.email, ok: false, created: false, exists: false, noSlots: false, error: msg };
+    return await fail(e instanceof Error ? e.message : String(e));
   }
 }
 
 /** Las columnas que necesita syncAccountToInstantly (para el select). */
 export const INSTANTLY_ACCOUNT_COLS =
-  "id, email, first_name, last_name, imap_host, imap_port, imap_username, imap_password, smtp_host, smtp_port, smtp_username, smtp_password, daily_limit, warmup_limit, warmup_increment";
+  "id, email, first_name, last_name, imap_host, imap_port, imap_username, imap_password, smtp_host, smtp_port, smtp_username, smtp_password, daily_limit, warmup_limit, warmup_increment, instantly_attempts";
 
 export { createClient };

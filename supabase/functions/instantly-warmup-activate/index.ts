@@ -25,10 +25,11 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   // Deja constancia del "quiero activar" SOLO en los buzones de quien lo pide y que aún no estén dentro.
-  // Con eso, aunque el alta falle por un 500 pasajero, el cron instantly-sync los reintenta luego.
+  // Reinicia el contador de intentos y los pone "para ya": aunque el alta falle por un corte pasajero, el
+  // cron instantly-sync los reintenta con espera creciente (sin machacar a IONOS).
   const now = new Date().toISOString();
   const { data: marcados } = await admin.from("email_accounts")
-    .update({ instantly_requested_at: now })
+    .update({ instantly_requested_at: now, instantly_attempts: 0, instantly_retry_at: now })
     .in("id", ids.slice(0, 2000)).eq("user_id", user.id).is("instantly_synced_at", null)
     .select(INSTANTLY_ACCOUNT_COLS);
   const pendientes = (marcados || []) as InstantlyAccountRow[];
@@ -45,12 +46,14 @@ Deno.serve(async (req) => {
     return json({ ok: true, active: r.ok, pending: !r.ok, noSlots: r.noSlots, error: r.ok ? null : r.error });
   }
 
-  // Varias (botón "Activar en los seleccionados"): se marcan todas y se van activando en segundo plano;
-  // el cron remata las que falten. Se responde al momento con cuántas se han puesto en cola.
+  // Varias (botón "Activar en los seleccionados"): quedan todas en cola. Para que se note algo enseguida se
+  // activan AQUÍ unas pocas, con goteo suave (un login cada 2,5 s), y el cron remata el resto con calma y con
+  // la espera creciente. Así ni IONOS recibe una ráfaga ni el usuario se queda sin ver nada.
+  const ahora = pendientes.slice(0, 8);
   const work = (async () => {
-    for (const acc of pendientes) {
+    for (const acc of ahora) {
       const r = await syncAccountToInstantly(admin, acc);
-      await new Promise((res) => setTimeout(res, 800));
+      await new Promise((res) => setTimeout(res, 2500));
       if (r.noSlots) break;
     }
   })();
