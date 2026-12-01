@@ -104,15 +104,17 @@ export default function Landing() {
         <p>Starter 26 € per month, Growth 65 € per month, Scale 170 € per month, Enterprise on request, or a custom plan from 250,000 to 5,000,000 emails per month (99 € to 1,229 € per month). Up to 17% off with yearly billing (22 €, 54 € and 141 € per month).</p>
         <p><a href="/auth">Log in</a> · <a href="/auth?mode=signup">Start free trial</a></p>
       </section>
-      {/* Espera: el fondo de la propia landing y la marca, nada de pantallas de color. */}
+      {/* Espera (01-12-2026): la misma pantalla de carga con el logo que se ve al abrir la web y dentro de
+          la landing (public/brand/loader.css), así el paso de una a otra no se nota. */}
       <div
         aria-hidden={ready}
-        className={`absolute inset-0 flex flex-col items-center justify-center gap-5 transition-opacity duration-300 ${ready ? "pointer-events-none opacity-0" : "opacity-100"}`}
+        className={`absolute inset-0 flex items-center justify-center bg-[#FBFAFE] transition-opacity duration-300 ${ready ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
-        <span className="text-2xl font-semibold tracking-tight text-[#0F172B]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>Funnyleads</span>
-        <span className="block h-[3px] w-28 overflow-hidden rounded-full bg-[#EAE7F4]">
-          <span className="skeleton-shimmer block h-full w-full rounded-full [background-image:linear-gradient(90deg,#EAE7F4_0%,#8B6BFF_45%,#EAE7F4_90%)]" />
-        </span>
+        <div className="fl-ld">
+          <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width={92} height={92} /></div>
+          <div className="fl-ld-name">Funnyleads</div>
+          <div className="fl-ld-sub">Loading…</div>
+        </div>
       </div>
       <iframe
         ref={frameRef}

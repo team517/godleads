@@ -27,6 +27,9 @@
     <!-- La API: el apretón de manos TLS con Supabase empieza antes de que arranque el JS. -->
     <link rel="preconnect" href="https://iqhhybmhlkmulwhizpzi.supabase.co" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <!-- Pantalla de carga con el logo (01-12-2026): se pinta antes de que llegue el JS. -->
+    <link rel="stylesheet" href="/brand/loader.css" />
+    <link rel="preload" as="image" href="/brand/funnyleads-logo.webp" type="image/webp" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Las mismas fuentes, sin bloquear el primer pintado: se precargan y se activan al llegar
          (con un <noscript> para navegadores sin JS). -->
@@ -51,11 +54,13 @@
     <meta name="twitter:image" content="https://www.funnyleads.com/pwa-512x512.png">
 
     <!-- Datos de empresa para Google: el nombre del sitio es "Funnyleads" (no "funny leads"). -->
-    <script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Funnyleads", "alternateName": ["Funny Leads", "funnyleads.com"], "url": "https://www.funnyleads.com/"}, {"@context": "https://schema.org", "@type": "Organization", "name": "Funnyleads", "url": "https://www.funnyleads.com/", "logo": "https://www.funnyleads.com/pwa-512x512.png"}, {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Funnyleads", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://www.funnyleads.com/", "description": "Funnyleads: plataforma de cold email para equipos de ventas B2B. Buzones y warm-up ilimitados, respuestas con IA y bandeja unificada para que tus correos lleguen a la bandeja principal y consigas más reuniones. Prueba gratis 14 días.", "offers": {"@type": "AggregateOffer", "priceCurrency": "EUR", "lowPrice": "21", "highPrice": "170", "offerCount": "3"}}]</script>
+    <script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Funnyleads", "alternateName": ["Funny Leads", "funnyleads.com"], "url": "https://www.funnyleads.com/"}, {"@context": "https://schema.org", "@type": "Organization", "name": "Funnyleads", "url": "https://www.funnyleads.com/", "logo": "https://www.funnyleads.com/pwa-512x512.png"}, {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Funnyleads", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://www.funnyleads.com/", "description": "Funnyleads: plataforma de cold email para equipos de ventas B2B. Buzones y warm-up ilimitados, respuestas con IA y bandeja unificada para que tus correos lleguen a la bandeja principal y consigas más reuniones. Prueba gratis 14 días.", "offers": {"@type": "AggregateOffer", "priceCurrency": "EUR", "lowPrice": "26", "highPrice": "170", "offerCount": "3"}}]</script>
 </head>
 
   <body>
-    <div id="root"></div>
+    <!-- Lo de dentro de #root se ve mientras carga la app; React lo sustituye al arrancar. -->
+    <div id="root"><div class="fl-ld-screen" aria-hidden="true"><div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width="92" height="92" /></div><div class="fl-ld-name">Funnyleads</div><div class="fl-ld-sub" id="fl-boot-sub">Loading…</div></div></div></div>
+    <script>if (location.pathname !== "/") document.getElementById("fl-boot-sub").textContent = "Cargando…";</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

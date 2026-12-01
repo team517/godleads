@@ -72,6 +72,49 @@ function writeFunnyleads() {
    Uso:  node scripts/build-landing.mjs --funnyleads "ruta/al/funnyleads-landing.html" */
 const MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "video/mp4": "mp4", "video/webm": "webm", "font/woff2": "woff2", "font/woff": "woff" };
 
+/* Lo único que se cambia del diseño al importarlo (01-12-2026). Si un diseño futuro ya no trae alguna de
+   estas piezas, se avisa y se sigue: la landing se publica igual, sólo sin ese retoque. */
+const LOADER_HTML = '<div id="fl-loader" class="fl-ld-screen" aria-hidden="true" style="transition:opacity .35s ease, visibility .35s ease;">'
+  + '<div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width="92" height="92" fetchpriority="high"></div>'
+  + '<div class="fl-ld-name">Funnyleads</div><div class="fl-ld-sub">Loading…</div></div></div>';
+const DASH = '<span style="display: block; width: 12px; height: 2px; border-radius: 1px; background: #C9C4DC;"></span>';
+
+export function patchFunnyleadsHtml(html) {
+  let s = html;
+  const step = (name, fn) => { const before = s; s = fn(s); if (s === before) console.warn(`funnyleads: retoque "${name}" no aplicado (el diseño ha cambiado)`); };
+  // 1. Pantalla de carga: el logo de Funnyleads, la misma que al abrir la web (public/brand/loader.css).
+  step("estilo de la carga", (h) => h.replace("</head>", '<link rel="stylesheet" href="/brand/loader.css">\n</head>'));
+  step("pantalla de carga", (h) => h.replace(/<div id="fl-loader"[\s\S]*?<\/svg><\/div>\s*<\/div>/, LOADER_HTML));
+  // 2. Se quita en cuanto la portada está lista (máx. 0,9 s), no al acabar de bajar TODAS las imágenes
+  //    de la página (6 MB, hasta 4 s). Lo de más abajo sigue cargando detrás.
+  step("quitar la carga antes", (h) => h.replace(
+    /if \(document\.readyState==='complete'\) setTimeout\(hideLoader, 300\); else window\.addEventListener\('load', function\(\)\{ setTimeout\(hideLoader, 300\); \}\);\s*setTimeout\(hideLoader, 4000\);/,
+    "var hero=[].slice.call(document.querySelectorAll('header img, #top img')).map(function(i){ return i.decode ? i.decode().catch(function(){}) : null; });\n"
+    + "  Promise.race([Promise.all(hero), new Promise(function(r){ setTimeout(r, 900); })]).then(function(){ setTimeout(hideLoader, 60); });\n"
+    + "  setTimeout(hideLoader, 1500);",
+  ));
+  // 2b. Las fuentes de Google sin bloquear el primer pintado (como en index.html de la app): se
+  //     precargan y se activan al llegar; mientras, el texto sale con la de sistema (display=swap).
+  step("fuentes sin bloquear", (h) => h.replace(
+    /<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)" rel="stylesheet">/,
+    (_m, url) => `<link rel="preload" as="style" href="${url}" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="${url}"></noscript>`,
+  ));
+  // 3. Imágenes por debajo de la portada: se bajan al acercarse a ellas.
+  step("imágenes diferidas", (h) => {
+    const cut = h.indexOf('<section id="scale"');
+    if (cut < 0) return h;
+    return h.slice(0, cut) + h.slice(cut).replace(/<img (?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async" ');
+  });
+  // 4. Starter (26 €) sin LinkedIn ni WhatsApp: en la tabla, la rayita de "no incluido".
+  step("Starter sin LinkedIn/WhatsApp", (h) => {
+    const a = h.indexOf(">Starter<"), b = h.indexOf(">Growth<", a);
+    if (a < 0 || b < 0) return h;
+    const card = h.slice(a, b).replace(/<span style="font-size: 14\.5px; font-weight: 600; color: #0F172B; line-height: 1\.25;">(100|50) \/ mo<\/span>/g, DASH);
+    return h.slice(0, a) + card + h.slice(b);
+  });
+  return s;
+}
+
 export function importFunnyleads(source) {
   const partSize = 1_400_000;
   const html = readFileSync(source, "utf-8");
@@ -84,8 +127,9 @@ export function importFunnyleads(source) {
     media.set(path, buf);
     return path;
   });
+  const patched = patchFunnyleadsHtml(out);
   rmSync(FL_SRC, { recursive: true, force: true });
-  const files = [{ path: "index.html", buf: Buffer.from(out, "utf-8") }, ...[...media].map(([path, buf]) => ({ path, buf }))];
+  const files = [{ path: "index.html", buf: Buffer.from(patched, "utf-8") }, ...[...media].map(([path, buf]) => ({ path, buf }))];
   const manifestFiles = [];
   for (const f of files) {
     const dest = join(FL_SRC, f.path);

@@ -61,11 +61,21 @@ const Welcome = lazyWithRetry(() => import("./pages/Welcome"));
 // @tanstack/react-query: no useQuery/useMutation anywhere in src → the provider (and its 8 KB gz
 // chunk on every page) is gone.
 
-const PageLoader = () => (
+// En la portada (01-12-2026): la misma pantalla con el logo que se ve al abrir la web y dentro de la
+// landing (public/brand/loader.css), para que no salga un spinner entre una y otra.
+const PageLoader = () => (typeof window !== "undefined" && window.location.pathname === "/" ? (
+  <div className="fl-ld-screen" aria-hidden="true">
+    <div className="fl-ld">
+      <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width={92} height={92} /></div>
+      <div className="fl-ld-name">Funnyleads</div>
+      <div className="fl-ld-sub">Loading…</div>
+    </div>
+  </div>
+) : (
   <div className="flex items-center justify-center py-20">
     <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
   </div>
-);
+));
 
 const App = () => (
   <ErrorBoundary>

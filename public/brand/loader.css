@@ -1,0 +1,14 @@
+/* Pantalla de carga de Funnyleads (01-12-2026). La misma en tres sitios, para que no se note el paso
+   de uno a otro: al abrir la web (index.html), mientras la landing se prepara (Landing.tsx) y dentro
+   de la propia landing (#fl-loader, ver scripts/build-landing.mjs). */
+.fl-ld{display:flex;flex-direction:column;align-items:center;gap:14px;font-family:"Schibsted Grotesk",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.fl-ld-ring{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center}
+.fl-ld-ring::before{content:"";position:absolute;inset:0;border-radius:50%;border:4px solid #EAE7F4}
+.fl-ld-ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 60%,#2FC6EE 68%,#8B6BFF 84%,#FF6FC5 100%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));animation:fl-ld-spin 1.1s linear infinite}
+.fl-ld-ring img{width:92px;height:92px;display:block;border-radius:22px;animation:fl-ld-pulse 1.6s ease-in-out infinite}
+.fl-ld-name{font-size:22px;font-weight:600;letter-spacing:-.03em;color:#0F172B;margin-top:6px}
+.fl-ld-sub{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;color:#65768D;margin-top:-8px}
+.fl-ld-screen{position:fixed;inset:0;z-index:9999;background:#FBFAFE;display:flex;align-items:center;justify-content:center}
+@keyframes fl-ld-spin{to{transform:rotate(360deg)}}
+@keyframes fl-ld-pulse{50%{transform:scale(1.05)}}
+@media (prefers-reduced-motion:reduce){.fl-ld-ring::after,.fl-ld-ring img{animation:none}}
