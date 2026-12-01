@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, ImagePlus, Link2, Loader2, Palette, Sparkles
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { BRAND_SWATCHES, HEX_RE, callClients, uploadBrandLogo, type AgencyBranding } from "@/lib/clients-api";
-import { SLUG_RE, agencyLoginUrl, slugify } from "@/lib/client-access";
+import { PUBLIC_APP_HOST, PUBLIC_APP_ORIGIN, SLUG_RE, agencyLoginUrl, slugify } from "@/lib/client-access";
 import { extractLogoColor } from "@/lib/logoColor";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const color = HEX_RE.test(form.brand_color) ? form.brand_color : "#6E58F1";
-  const link = agencyLoginUrl(window.location.origin, agency?.slug || null);
+  const link = agencyLoginUrl(PUBLIC_APP_ORIGIN, agency?.slug || null);
   const dirty = !!agency && (
     form.agency_name !== (agency.agency_name || "") || form.logo_url !== (agency.logo_url || "")
     || form.brand_color !== (agency.brand_color || "") || form.slug !== agency.slug
@@ -136,7 +136,7 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
             <div className="flex flex-wrap items-center gap-2">
               <div className={cn("flex h-10 min-w-0 flex-1 items-center rounded-xl border bg-[#FBFAFF] pl-3 text-[13px] dark:bg-background", slugOk ? "border-[#E2DEEF] dark:border-border" : "border-destructive")}>
                 <Link2 className="mr-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span className="hidden shrink-0 text-muted-foreground sm:inline">{window.location.host}/acceso/</span>
+                <span className="hidden shrink-0 text-muted-foreground sm:inline">{PUBLIC_APP_HOST}/acceso/</span>
                 <input id="agencia-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) || e.target.value.toLowerCase() })}
                   className="h-full min-w-0 flex-1 bg-transparent font-mono text-[13px] text-foreground outline-none" aria-invalid={!slugOk} />
               </div>

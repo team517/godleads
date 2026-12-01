@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 // Standalone white page that renders the result (edge functions on *.supabase.co are
 // forced to text/plain by the platform, so they can't render HTML themselves).
-const APP_URL = "https://backend-onepulso-platfomr.25kofp.easypanel.host";
+const APP_URL = "https://www.funnyleads.com";
 const PAGE = `${APP_URL}/unsubscribe.html`;
 
 const corsHeaders = {

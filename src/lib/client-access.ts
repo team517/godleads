@@ -6,6 +6,10 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export const CLIENT_SLUG_KEY = "fl_client_login_slug";
+/** Dirección pública de la plataforma (02-12-2026): el enlace que la agencia manda a sus clientes es siempre
+ *  el de Funnyleads, aunque el panel se esté usando desde otra dirección (p. ej. la de EasyPanel). */
+export const PUBLIC_APP_ORIGIN = "https://www.funnyleads.com";
+export const PUBLIC_APP_HOST = "www.funnyleads.com";
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
 /** Enlace que la agencia manda a sus clientes. */

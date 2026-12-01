@@ -34,7 +34,7 @@ const json = (body: unknown, status = 200) =>
 
 const TEAM_EMAIL = "team@onepulso.online";
 const FROM_EMAIL = "support@onepulso.online";
-const APP_URL = "https://backend-onepulso-platfomr.25kofp.easypanel.host";
+const APP_URL = "https://www.funnyleads.com";
 const VISITOR_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

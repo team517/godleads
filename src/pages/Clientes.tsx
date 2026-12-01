@@ -28,7 +28,7 @@ import { usePlanUsage } from "@/hooks/usePlanUsage";
 import { familyNote, monthlyEmailsLine, usageTone } from "@/lib/plan-usage";
 import { extractLogoColor } from "@/lib/logoColor";
 import { BRAND_SWATCHES, HEX_RE, callClients, uploadBrandLogo, type AgencyBranding } from "@/lib/clients-api";
-import { agencyLoginUrl } from "@/lib/client-access";
+import { PUBLIC_APP_ORIGIN, agencyLoginUrl } from "@/lib/client-access";
 import { enterClient } from "@/lib/impersonation";
 import { cn } from "@/lib/utils";
 import { AgencyBrandCard } from "@/components/clients/AgencyBrandCard";
@@ -1043,7 +1043,7 @@ function ClientSetupDialog({
   const [sections, setSections] = useState<string[]>(() => [...(client.allowed_sections || [])]);
 
   // La entrada EXCLUSIVA de los clientes de esta agencia (con su logo), no el login de Funnyleads.
-  const accessLink = agencyLoginUrl(window.location.origin, agencySlug || null);
+  const accessLink = agencyLoginUrl(PUBLIC_APP_ORIGIN, agencySlug || null);
   const pending = useMemo(() => PHASES.filter((p) => !setup?.[p.key]), [setup]);
   const doneCount = PHASES.length - pending.length;
   const goNext = () => {
