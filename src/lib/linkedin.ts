@@ -2,12 +2,21 @@
 import { supabase } from "@/integrations/supabase/client";
 import { INVITE_NOTE_MAX, publicIdFromUrl, renderText, sequenceProblem, type StepKind } from "../../supabase/functions/_shared/linkedin";
 
+import { CHANNEL_ADMINS, CHANNEL_PLANS } from "../../supabase/functions/_shared/channel-plans";
+
 export { INVITE_NOTE_MAX, publicIdFromUrl, renderText, sequenceProblem };
 export type { StepKind };
 
 /** Quién ve el apartado. La función linkedin-api aplica la misma lista. */
 export const LINKEDIN_EMAILS = ["hello@onepulso.blog"];
-export const canUseLinkedIn = (email?: string | null) => LINKEDIN_EMAILS.includes(String(email || "").trim().toLowerCase());
+/** Planes con LinkedIn y WhatsApp (01-12-2026): Growth y Scale (y el plan a medida, que va como Scale).
+ *  Starter (26 €) no. El equipo (CHANNEL_ADMINS) los ve siempre. Igual que _shared/channel-plans.ts. */
+export const planIncludesChannels = (tier?: string | null) => CHANNEL_PLANS.includes(String(tier || "").toLowerCase());
+export const canUseLinkedIn = (email?: string | null, tier?: string | null) => {
+  const e = String(email || "").trim().toLowerCase();
+  if (CHANNEL_ADMINS.includes(e)) return true;
+  return LINKEDIN_EMAILS.includes(e) && planIncludesChannels(tier);
+};
 
 export async function liCall<T = any>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke("linkedin-api", { body: { action, ...extra } });

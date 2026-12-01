@@ -16,6 +16,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
+import { channelsAllowedForUser, CHANNELS_PLAN_ERROR } from "../_shared/channel-plans.ts";
 import { cleanCompanyName, cleanEmail, cleanFirstName, publicIdFromUrl, profileUrl, sequenceProblem } from "../_shared/linkedin.ts";
 import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
@@ -48,6 +49,9 @@ serve(async (req) => {
   const isAdmin = ADMINS.includes(email);
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  // Plan (01-12-2026): Starter no incluye LinkedIn ni WhatsApp; Growth, Scale y el equipo, sí.
+  if (!(await channelsAllowedForUser(admin, user.id, email))) return json({ error: CHANNELS_PLAN_ERROR, code: "plan_sin_canales" }, 403);
   const body = await req.json().catch(() => ({}));
   const action = String(body?.action || "");
   const webhookUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/linkedin-webhook`;

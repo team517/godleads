@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CAMPAIGN_STATUS } from "@/lib/linkedin";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 import { canUseWhatsApp, emptyWaStats, formatPhone, waCall, type WaAccount, type WaCampaign, type WaStats } from "@/lib/whatsapp";
 import { pct } from "@/components/linkedin/LinkedInCampaignView";
 import { useMailboxes } from "@/components/linkedin/MailboxSelect";
@@ -34,6 +35,7 @@ let CACHE: { status: Status; campaigns: WaCampaign[]; stats: Map<string, WaStats
 
 export default function WhatsApp() {
   const { user } = useAuth();
+  const { tier: planTier, loading: planLoading } = useSubscription();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState<Status | null>(() => CACHE?.status ?? null);
@@ -155,7 +157,8 @@ export default function WhatsApp() {
     return { started: sum("started"), replied: sum("replied"), sent: sum("messages_sent"), total: sum("total"), today };
   }, [stats, usage]);
 
-  if (!canUseWhatsApp(user?.email)) return <Navigate to="/dashboard" replace />;
+  // Starter (26 €) no incluye WhatsApp (01-12-2026): sólo Growth, Scale y el equipo.
+  if (!canUseWhatsApp(user?.email, planTier)) return planLoading ? null : <Navigate to="/dashboard" replace />;
 
   if (!status) {
     return loadError

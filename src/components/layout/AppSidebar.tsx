@@ -88,16 +88,16 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
   // Real relevant-unread count, published by the Unibox (matches what it shows).
   // Counting raw unread rows here showed a fake "99+" of warm-up noise.
   const [emailUnread, setUnreadCount] = useState(readCachedUniboxUnread());
+  // The role was already read at boot by SubscriptionContext: no second user_roles query here.
+  const { isAdmin, status: subStatus, tier: planTier } = useSubscription();
   // El número de la Unibox incluye las conversaciones de LinkedIn sin leer (apartado LinkedIn).
-  const linkedInUnread = useLinkedInUnread(canUseLinkedIn(user?.email));
+  const linkedInUnread = useLinkedInUnread(canUseLinkedIn(user?.email, planTier));
   // …y las de WhatsApp (apartado WhatsApp de la Unibox).
-  const whatsAppUnread = useWhatsAppUnread(canUseLinkedIn(user?.email));
+  const whatsAppUnread = useWhatsAppUnread(canUseLinkedIn(user?.email, planTier));
   const unreadCount = emailUnread + linkedInUnread + whatsAppUnread;
   // How many personalization jobs are generating right now → shows an "en curso" badge on the
   // Personalización item from ANY screen, so you always know a batch is still running.
   const [personalizing, setPersonalizing] = useState(0);
-  // The role was already read at boot by SubscriptionContext: no second user_roles query here.
-  const { isAdmin, status: subStatus } = useSubscription();
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>(readClosedGroups);
   const isManager = !!profileData.is_client_manager;
   const allowedRoutes = profileData.allowed_routes;
@@ -132,9 +132,9 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
     // Zapmail (pasar dominios de IONOS a Zapmail): sólo hello@ y support@.
     if (path === "/zapmail") return canUseZapmail(userEmail);
     // LinkedIn (campañas sobre Unipile): de momento sólo hello@.
-    if (path === "/linkedin") return canUseLinkedIn(userEmail);
+    if (path === "/linkedin") return canUseLinkedIn(userEmail, planTier);
     // WhatsApp (campañas sobre Unipile): las mismas cuentas que LinkedIn.
-    if (path === "/whatsapp") return canUseLinkedIn(userEmail);
+    if (path === "/whatsapp") return canUseLinkedIn(userEmail, planTier);
     // Onboarding: the owner AND client-managers (e.g. support@).
     if (path === "/onboarding") return isOwner || isManager;
     // Modificaciones IA (chat sobre la cuenta de un cliente): sólo hello@, support@ y equipo@.

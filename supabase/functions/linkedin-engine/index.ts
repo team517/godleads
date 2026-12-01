@@ -12,6 +12,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
+import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import {
   classifyUnipileError, fitInviteNote, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
   nextWindowStart, renderText, startOfLocalDay, WEEKLY_INVITES_DEFAULT,
@@ -102,6 +103,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
     admin.from("linkedin_accounts").update({ next_action_at: at.toISOString(), updated_at: now.toISOString(), ...extra }).eq("id", acc.id);
 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
+  // Plan (01-12-2026): si el dueño de la cuenta ya no tiene Growth/Scale (p. ej. bajó a Starter), no se envía nada.
+  if (!(await channelsAllowedForUser(admin, acc.user_id))) { if (!forced) await setNext(new Date(now.getTime() + 6 * 60 * 60_000)); return "plan_sin_canales"; }
   if (!forced && !inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
   // ¿Premium o gratuita? Cambia el tamaño y el número de notas de las invitaciones. Si aún no se

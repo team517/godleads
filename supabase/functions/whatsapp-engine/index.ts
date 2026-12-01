@@ -10,6 +10,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
+import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import { inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay } from "../_shared/linkedin.ts";
 import { loadPlatform } from "../_shared/linkedin-db.ts";
 import type { UnipileConfig } from "../_shared/unipile.ts";
@@ -88,6 +89,8 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
     admin.from("whatsapp_accounts").update({ next_action_at: at.toISOString(), updated_at: now.toISOString(), ...extra }).eq("id", acc.id);
 
   if (!cfg) { await setNext(new Date(now.getTime() + 60 * 60_000)); return "sin clave"; }
+  // Plan (01-12-2026): si el dueño de la cuenta ya no tiene Growth/Scale (p. ej. bajó a Starter), no se envía nada.
+  if (!(await channelsAllowedForUser(admin, acc.user_id))) { if (!forced) await setNext(new Date(now.getTime() + 6 * 60 * 60_000)); return "plan_sin_canales"; }
   if (!forced && !inWindow(acc, now)) { await setNext(new Date(nextWindowStart(acc, now).getTime() + jitterMs(0, 25))); return "fuera de horario"; }
 
   // Campañas activas que ya han empezado (las programadas esperan a su fecha).

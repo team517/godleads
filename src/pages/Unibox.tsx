@@ -41,6 +41,7 @@ import { WhatsAppInbox, useWhatsAppUnread } from "@/components/unibox/WhatsAppIn
 import { WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
 import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
 import { canUseLinkedIn } from "@/lib/linkedin";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 import {
   ATTACHMENT_CUT_RE,
   HTML_QUOTE_START_RE,
@@ -698,7 +699,8 @@ export default function Unibox() {
   // son lo que se mira— y se recuerda la última que se usó en este navegador.
   const [viewTab, setViewTab] = useState<"global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin" | "whatsapp">(() => readSavedUniboxTab());
   // Apartado LinkedIn (28-11-2026): sólo para quien tiene la pestaña LinkedIn.
-  const showLinkedIn = canUseLinkedIn(user?.email);
+  const { tier: planTier } = useSubscription();
+  const showLinkedIn = canUseLinkedIn(user?.email, planTier);
   const linkedInUnread = useLinkedInUnread(showLinkedIn);
   // Apartado WhatsApp (30-11-2026): las mismas cuentas que LinkedIn.
   const whatsAppUnread = useWhatsAppUnread(showLinkedIn);

@@ -19,6 +19,7 @@ import { AccountAvatar, LinkedInAccountCard } from "@/components/linkedin/Linked
 import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/components/linkedin/LinkedInCampaignView";
 import { NewCampaignDialog } from "@/components/linkedin/NewCampaignDialog";
 import { useMailboxes } from "@/components/linkedin/MailboxSelect";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 import { CAMPAIGN_STATUS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
 
 /* LinkedIn (28-11-2026): pestaña de campañas de LinkedIn. Unipile va por debajo con una clave de la
@@ -35,6 +36,7 @@ let CACHE: { status: Status; campaigns: LiCampaign[]; stats: Map<string, LiStats
 
 export default function LinkedIn() {
   const { user } = useAuth();
+  const { tier: planTier, loading: planLoading } = useSubscription();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState<Status | null>(() => CACHE?.status ?? null);
   const [campaigns, setCampaigns] = useState<LiCampaign[]>(() => CACHE?.campaigns ?? []);
@@ -158,7 +160,8 @@ export default function LinkedIn() {
     return { invited: sum("invited"), accepted: sum("accepted"), replied: sum("replied"), today };
   }, [stats, usage]);
 
-  if (!canUseLinkedIn(user?.email)) return <Navigate to="/dashboard" replace />;
+  // Starter (26 €) no incluye LinkedIn (01-12-2026): sólo Growth, Scale y el equipo.
+  if (!canUseLinkedIn(user?.email, planTier)) return planLoading ? null : <Navigate to="/dashboard" replace />;
 
   if (!status) {
     return loadError
