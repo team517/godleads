@@ -206,6 +206,15 @@ export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRo
   }
 }
 
+/** Recupera un buzón que Instantly dejó "Bloqueado"/"En pausa" (no conseguía operarlo, normalmente porque
+ *  IONOS le cortó el login): lo quita de Instantly y lo vuelve a dar de alta limpio. Si vuelve a fallar,
+ *  la espera creciente de syncAccountToInstantly lo reintentará más tarde. */
+export async function recoverAccountInstantly(admin: Any, acc: InstantlyAccountRow): Promise<SyncResult> {
+  try { await deleteInstantlyAccount(acc.email); } catch { /* si no se puede borrar, se intenta recrear igual */ }
+  await admin.from("email_accounts").update({ instantly_synced_at: null, warmup_status_instantly: null }).eq("id", acc.id);
+  return await syncAccountToInstantly(admin, acc);
+}
+
 /** Las columnas que necesita syncAccountToInstantly (para el select). */
 export const INSTANTLY_ACCOUNT_COLS =
   "id, email, first_name, last_name, imap_host, imap_port, imap_username, imap_password, smtp_host, smtp_port, smtp_username, smtp_password, daily_limit, warmup_limit, warmup_increment, instantly_attempts";

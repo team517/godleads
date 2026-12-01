@@ -2,7 +2,7 @@
 // botón "Activar calentamiento" en lote). Da de alta el buzón en la cuenta de Instantly con las MISMAS
 // credenciales con las que se conectó y le enciende el warm-up. Lo puede usar el dueño o un cliente: cada
 // uno solo sobre SUS buzones (se comprueba user_id). Nada de esto se ve como "Instantly" en la interfaz.
-import { createClient, syncAccountToInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow } from "../_shared/instantly.ts";
+import { createClient, syncAccountToInstantly, recoverAccountInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow } from "../_shared/instantly.ts";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {
@@ -23,6 +23,18 @@ Deno.serve(async (req) => {
   if (!ids.length) return json({ error: "Sin cuentas" }, 400);
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  // Reactivar un buzón "Bloqueado"/"En pausa": se quita de Instantly y se vuelve a dar de alta limpio.
+  if (body?.recover) {
+    const { data: accs } = await admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS).in("id", ids.slice(0, 500)).eq("user_id", user.id);
+    const rows = (accs || []) as InstantlyAccountRow[];
+    if (!rows.length) return json({ error: "Cuenta no encontrada" }, 404);
+    if (rows.length === 1) { const r = await recoverAccountInstantly(admin, rows[0]); return json({ ok: true, active: r.ok, pending: !r.ok, error: r.ok ? null : r.error }); }
+    const workR = (async () => { for (const acc of rows.slice(0, 8)) { await recoverAccountInstantly(admin, acc); await new Promise((res) => setTimeout(res, 2500)); } })();
+    const bgR = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    if (bgR?.waitUntil) bgR.waitUntil(workR); else await workR;
+    return json({ ok: true, queued: rows.length });
+  }
 
   // Deja constancia del "quiero activar" SOLO en los buzones de quien lo pide y que aún no estén dentro.
   // Reinicia el contador de intentos y los pone "para ya": aunque el alta falle por un corte pasajero, el

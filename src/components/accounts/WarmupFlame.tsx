@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Loader2, Mail, Inbox, Shield, Flame, Send, Check, Info, X, Power, TrendingUp, TrendingDown } from "lucide-react";
+import { Loader2, Mail, Inbox, Shield, Flame, Send, Check, Info, X, Power, TrendingUp, TrendingDown, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 export interface WarmupDay { date: string; sent: number; received: number; inbox: number; spam: number }
@@ -183,6 +183,27 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
   })();
   const dot = data?.tone === "paused" ? "#F59E0B" : data?.tone === "bad" ? "#EF4444" : "#05D17F";
   const progressDays = data?.startedAt ? Math.max(1, Math.round((Date.now() - Date.parse(data.startedAt)) / 86400000)) : null;
+  // Progreso del warm-up: lo maduro que está (un buzón se considera calentado hacia los ~30 días).
+  const maturity = progressDays != null ? Math.min(100, Math.round((progressDays / 30) * 100)) : (data?.score ?? 0);
+  const score = data?.score ?? null;
+  const healthBadge = data?.tone === "bad" ? { t: "Revisar", tone: "red" as const }
+    : score != null && score >= 80 ? { t: "Óptima", tone: "green" as const }
+    : score != null && score >= 50 ? { t: "Mejorando", tone: "amber" as const }
+    : data?.tone === "paused" ? { t: "En pausa", tone: "amber" as const }
+    : { t: "Calentando", tone: "green" as const };
+  const blocked = data?.enrolled && (data?.tone === "bad" || data?.tone === "paused");
+
+  const reactivate = useCallback(async () => {
+    setActivating(true);
+    try {
+      const { data: d, error: e } = await supabase.functions.invoke("instantly-warmup-activate", { body: { account_id: accountId, recover: true } });
+      if (e) throw e;
+      const r = d as { active?: boolean };
+      if (r.active) { toast.success("Reconectado"); } else { toast.message("Reconectando…", { description: "Puede tardar un momento." }); }
+      void load(); onChanged?.();
+    } catch (err: any) { toast.error(err?.message || "No se pudo reactivar"); }
+    finally { setActivating(false); }
+  }, [accountId, load, onChanged]);
 
   const DisconnectBtn = () => (
     <button type="button" onClick={deactivate} disabled={deactivating}
@@ -200,7 +221,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-xl gap-0 p-0 max-h-[92vh] overflow-y-auto">
+        <DialogContent className="max-w-xl gap-0 p-0 max-h-[92vh] overflow-y-auto [&>button.absolute]:hidden">
           {/* Cabecera */}
           <div className="flex items-start gap-3 px-5 pt-5 pb-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10"><FlameIcon lit={lit || !enrolled} muted={muted} size={24} /></span>
@@ -240,25 +261,45 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
             )}
 
             {enrolled && !loading && !error && data?.enrolled && (
-              <div className="space-y-3.5">
-                {/* Estado + salud */}
-                <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.06] to-transparent px-5 py-4">
-                  <div className="absolute -right-6 top-0 h-full w-40 opacity-60" style={{ background: "radial-gradient(circle at 70% 50%, rgba(139,107,255,.18), transparent 70%)" }} />
-                  <div className="relative flex items-center justify-between">
-                    <div>
-                      <div className="text-[12px] font-medium text-muted-foreground">Estado</div>
-                      <div className="mt-1 flex items-center gap-2 text-[20px] font-bold tracking-tight text-foreground">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: dot }} /> {data.statusLabel}
+              <div className="space-y-3">
+                {/* Estado + progreso + salud (tarjeta grande con la llama) */}
+                <div className="relative overflow-hidden rounded-[22px] border border-border/50 px-5 py-4"
+                  style={{ background: "linear-gradient(120deg, rgba(139,107,255,.10), rgba(47,198,238,.07) 60%, transparent)" }}>
+                  <div className="relative z-10 flex items-center justify-between gap-4">
+                    {/* Izquierda: estado + barra de progreso */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground"><span className="h-2.5 w-2.5 rounded-full" style={{ background: dot }} /> Estado</div>
+                      <div className="mt-0.5 text-[24px] font-extrabold tracking-tight text-foreground">{data.statusLabel}</div>
+                      <div className="mt-2 flex items-center gap-1 text-[12px] font-medium text-muted-foreground">Progreso del warmup <Info className="h-3 w-3" /></div>
+                      <div className="mt-1.5 h-2.5 w-full max-w-[230px] overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
+                        <div className="h-full rounded-full" style={{ width: `${Math.max(6, maturity)}%`, background: GRAD }} />
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="flex items-center justify-end gap-1 text-[12px] font-medium text-muted-foreground">Salud de la cuenta <Info className="h-3 w-3" /></div>
-                      <div className="text-[30px] font-extrabold leading-none" style={{ background: GRAD, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
-                        {data.healthLabel || (data.score != null ? `${data.score}%` : "—")}
+                    {/* Centro: llama grande */}
+                    <div className="hidden shrink-0 sm:block" style={{ filter: "drop-shadow(0 8px 16px rgba(123,91,255,.35))" }}>
+                      <FlameIcon lit={lit} muted={muted} size={72} />
+                    </div>
+                    {/* Derecha: salud */}
+                    <div className="shrink-0 rounded-2xl border border-white/50 bg-white/55 px-4 py-3 text-center shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5">
+                      <div className="flex items-center justify-center gap-1 text-[11.5px] font-medium text-muted-foreground">Salud de la cuenta <Info className="h-3 w-3" /></div>
+                      <div className="text-[30px] font-extrabold leading-tight" style={{ background: GRAD, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
+                        {data.healthLabel || (score != null ? `${score}%` : "—")}
                       </div>
+                      <div className="mt-0.5 flex justify-center"><Badge tone={healthBadge.tone === "red" ? "amber" : healthBadge.tone}>{healthBadge.tone !== "red" && <Check className="h-3 w-3" />}{healthBadge.t}</Badge></div>
                     </div>
                   </div>
                 </div>
+
+                {/* Si está bloqueado o en pausa: reactivar (se reconecta solo, y botón para hacerlo ya) */}
+                {blocked && (
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300/50 bg-amber-50/60 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                    <p className="text-[12.5px] text-amber-700 dark:text-amber-300">Este buzón se reconecta solo. Si quieres, puedes reintentarlo ahora.</p>
+                    <button type="button" onClick={reactivate} disabled={activating}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold text-white shadow-sm disabled:opacity-60" style={{ background: GRAD }}>
+                      {activating ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Reconectando…</> : <><RefreshCw className="h-3.5 w-3.5" /> Reactivar</>}
+                    </button>
+                  </div>
+                )}
 
                 {/* Tarjetas */}
                 <div className="grid grid-cols-2 gap-2.5">
@@ -266,7 +307,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                     sub={data.perDayTarget ? `Objetivo: ${data.perDayTarget}/día` : undefined}
                     badge={sentOk ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="h-3.5 w-3.5" /></span> : undefined} />
                   <StatCard icon={<Mail className="h-4 w-4" />} label="Recibidos hoy" value={String(today?.received ?? 0)}
-                    badge={recvDelta != null ? <Badge tone={recvDelta >= 0 ? "green" : "amber"}>{recvDelta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{recvDelta >= 0 ? "+" : ""}{recvDelta}%</Badge> : undefined} />
+                    badge={recvDelta != null ? <div className="text-right"><Badge tone={recvDelta >= 0 ? "green" : "amber"}>{recvDelta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{recvDelta >= 0 ? "+" : ""}{recvDelta}%</Badge><div className="mt-0.5 text-[10px] text-muted-foreground">vs. ayer</div></div> : undefined} />
                   <StatCard icon={<Inbox className="h-4 w-4" />} label="A bandeja (total)" value={String(total?.inbox ?? 0)}
                     sub={`de ${total?.sent ?? 0} enviados`} badge={inboxPct != null ? <Badge>{inboxPct}%</Badge> : undefined} />
                   <StatCard icon={<Shield className="h-4 w-4" />} label="A spam (total)" value={String(total?.spam ?? 0)}
@@ -276,14 +317,17 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                 {/* Gráfico */}
                 {daysArr.length > 0 && (
                   <div className="rounded-2xl border border-border/60 bg-muted/10 p-3.5">
-                    <div className="mb-1 text-[13px] font-semibold text-foreground">Envíos de calentamiento <span className="font-normal text-muted-foreground">(últimos {daysArr.length} días)</span></div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-[13.5px] font-semibold text-foreground"><TrendingUp className="h-4 w-4 text-primary" /> Envíos de calentamiento <span className="font-normal text-muted-foreground">(últimos {daysArr.length} días)</span></div>
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-border/60 bg-background px-2.5 py-1 text-[11.5px] font-medium text-muted-foreground">Últimos {daysArr.length} días</span>
+                    </div>
                     <WarmupChart days={daysArr} />
                   </div>
                 )}
 
-                {/* Pie + desconectar */}
-                <div className="flex items-center justify-between pt-1">
-                  <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                {/* Pie centrado + desconectar */}
+                <div className="flex flex-col items-center gap-2 pt-0.5">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-muted/40 px-3.5 py-1.5 text-[11.5px] text-muted-foreground">
                     <Info className="h-3.5 w-3.5" />
                     {data.startedAt ? <>Calentando desde el {new Date(data.startedAt).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}{progressDays != null && <> · Progreso: <span className="font-semibold text-primary">{progressDays} {progressDays === 1 ? "día" : "días"}</span></>}</> : "Calentamiento activo"}
                   </div>
