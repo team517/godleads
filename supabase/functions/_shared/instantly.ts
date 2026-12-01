@@ -1,0 +1,127 @@
+// Alta automática de buzones en Instantly para warm-up (01-12-2026, petición del dueño).
+//
+// Cuando un buzón pasa a "conectado" (login real OK en verify-email-connection), se da de alta en la
+// cuenta de Instantly del dueño (una sola, la clave INSTANTLY_API_KEY) y se le enciende el warm-up.
+// Es silencioso: no hay nada en la interfaz y el cliente no se entera. La función sync-instantly-warmup
+// ya LEÍA la puntuación de Instantly cruzando por email; esto es la otra mitad, CREAR el buzón allí.
+//
+// Nunca se registran las contraseñas: se leen de email_accounts y se mandan a Instantly por HTTPS desde
+// el servidor, sin pasar por el navegador ni por los logs.
+import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+
+const V2 = "https://api.instantly.ai/api/v2";
+const KEY = () => Deno.env.get("INSTANTLY_API_KEY") || "";
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+export interface InstantlyAccountRow {
+  id: string;
+  email: string;
+  first_name: string | null;
+  last_name: string | null;
+  imap_host: string | null; imap_port: number | null; imap_username: string | null; imap_password: string | null;
+  smtp_host: string | null; smtp_port: number | null; smtp_username: string | null; smtp_password: string | null;
+  daily_limit: number | null;
+  warmup_limit: number | null;
+  warmup_increment: number | null;
+}
+
+async function call(path: string, method: string, body?: unknown): Promise<{ status: number; json: Any; text: string }> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const res = await fetch(`${V2}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${KEY()}`, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: ctl.signal,
+    });
+    const text = await res.text();
+    let json: Any = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* la API puede devolver texto plano */ }
+    return { status: res.status, json, text };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** El error ya existe = el buzón ya estaba dado de alta en Instantly (no es un fallo). */
+function alreadyExists(status: number, text: string): boolean {
+  return status === 409 || /already\s*(exist|added)|duplicate|ya existe/i.test(text || "");
+}
+
+/** Una plaza de buzón de más de las contratadas: el plan de Instantly no da para más. */
+export function noSlotsLeft(status: number, text: string): boolean {
+  return status === 402 || /slot|seat|limit reached|no active|upgrade|payment required|plan/i.test(text || "");
+}
+
+/** El warm-up con el que se da de alta: la rampa suave de siempre y una tasa de respuesta sana. */
+function warmupFor(acc: InstantlyAccountRow) {
+  const inc = Math.max(0, Math.min(4, acc.warmup_increment ?? 1));
+  return {
+    limit: Math.max(10, Math.min(200, acc.warmup_limit ?? 40)),
+    increment: String(inc) as "0" | "1" | "2" | "3" | "4",
+    reply_rate: 0.3,
+  };
+}
+
+/** Da de alta el buzón en Instantly. Devuelve created=true si lo creó, exists=true si ya estaba. */
+async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }> {
+  const local = String(acc.email || "").split("@")[0] || "";
+  const body = {
+    email: acc.email,
+    first_name: (acc.first_name || "").trim() || local || "Mailbox",
+    last_name: (acc.last_name || "").trim() || "Funnyleads",
+    provider_code: 1, // IMAP/SMTP propio (los buzones de IONOS)
+    imap_host: acc.imap_host, imap_port: acc.imap_port, imap_username: acc.imap_username, imap_password: acc.imap_password,
+    smtp_host: acc.smtp_host, smtp_port: acc.smtp_port, smtp_username: acc.smtp_username, smtp_password: acc.smtp_password,
+    daily_limit: Math.max(1, acc.daily_limit ?? 40),
+    enable_slow_ramp: true,
+    warmup: warmupFor(acc),
+  };
+  const { status, json, text } = await call("/accounts", "POST", body);
+  if (status >= 200 && status < 300) return { ok: true, created: true, exists: false, noSlots: false, error: null };
+  if (alreadyExists(status, text)) return { ok: true, created: false, exists: true, noSlots: false, error: null };
+  if (noSlotsLeft(status, text)) return { ok: false, created: false, exists: false, noSlots: true, error: "Sin plazas en Instantly" };
+  return { ok: false, created: false, exists: false, noSlots: false, error: `Instantly ${status}: ${(json?.message || text || "").slice(0, 160)}` };
+}
+
+/** Enciende el warm-up de uno o varios buzones (asíncrono en Instantly; aquí sólo se lanza). */
+export async function enableWarmup(emails: string[]): Promise<boolean> {
+  if (!emails.length) return true;
+  const { status } = await call("/accounts/warmup/enable", "POST", { emails: emails.slice(0, 100) });
+  return status >= 200 && status < 300;
+}
+
+export interface SyncResult { email: string; ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }
+
+/** Da de alta el buzón en Instantly y le enciende el warm-up; anota el resultado en email_accounts.
+ *  Nunca lanza: si algo falla, deja el motivo en instantly_error y lo reintentará el cron. */
+export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRow): Promise<SyncResult> {
+  if (!KEY()) return { email: acc.email, ok: false, created: false, exists: false, noSlots: false, error: "INSTANTLY_API_KEY sin configurar" };
+  // Sin credenciales completas no se puede: se salta sin marcarlo como error permanente.
+  if (!acc.imap_host || !acc.smtp_host || !acc.imap_password || !acc.smtp_password) {
+    return { email: acc.email, ok: false, created: false, exists: false, noSlots: false, error: "faltan credenciales IMAP/SMTP" };
+  }
+  try {
+    const r = await createInInstantly(acc);
+    if (r.ok) await enableWarmup([acc.email]);
+    if (r.ok) {
+      await admin.from("email_accounts").update({ instantly_synced_at: new Date().toISOString(), instantly_error: null }).eq("id", acc.id);
+    } else {
+      await admin.from("email_accounts").update({ instantly_error: (r.error || "error").slice(0, 300) }).eq("id", acc.id);
+    }
+    return { email: acc.email, ok: r.ok, created: r.created, exists: r.exists, noSlots: r.noSlots, error: r.error };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    try { await admin.from("email_accounts").update({ instantly_error: msg.slice(0, 300) }).eq("id", acc.id); } catch { /* nada */ }
+    return { email: acc.email, ok: false, created: false, exists: false, noSlots: false, error: msg };
+  }
+}
+
+/** Las columnas que necesita syncAccountToInstantly (para el select). */
+export const INSTANTLY_ACCOUNT_COLS =
+  "id, email, first_name, last_name, imap_host, imap_port, imap_username, imap_password, smtp_host, smtp_port, smtp_username, smtp_password, daily_limit, warmup_limit, warmup_increment";
+
+export { createClient };
