@@ -1362,18 +1362,35 @@ export default function EmailAccounts() {
   // Activar el calentamiento en lote: las seleccionadas (o, si no hay ninguna, todas las que se ven).
   const [activatingWarmup, setActivatingWarmup] = useState(false);
   const handleBulkActivateWarmup = async () => {
+    // Todos los conectados que NO estén calentando de verdad: los que faltan, los pausados (naranjas) y los
+    // que tienen error de conexión. El servidor decide qué hacer con cada uno según su estado real.
+    const calienta = (a: any) => !!a.instantly_synced_at && a.warmup_status_instantly === 1 && (a.instantly_account_status == null || a.instantly_account_status === 1);
     const targets = (selectedIds.size > 0 ? filteredAccounts.filter(a => selectedIds.has(a.id)) : filteredAccounts)
-      .filter(a => a.status === "connected" && !a.instantly_synced_at);
-    if (targets.length === 0) { toast.message("No hay buzones conectados pendientes de activar."); return; }
+      .filter(a => a.status === "connected" && !calienta(a));
+    if (targets.length === 0) { toast.success("Todos los buzones seleccionados ya están calentando."); return; }
     if (targets.length > 30 && !window.confirm(`Vas a activar el calentamiento en ${targets.length} buzones. Se irán encendiendo poco a poco. ¿Seguir?`)) return;
     setActivatingWarmup(true);
     try {
-      const { error } = await supabase.functions.invoke("instantly-warmup-activate", { body: { account_ids: targets.map(a => a.id) } });
+      const { data, error } = await supabase.functions.invoke("instantly-warmup-activate", { body: { account_ids: targets.map(a => a.id) } });
       if (error) throw error;
-      toast.success(`Activando el calentamiento en ${targets.length} buzón(es). Se encenderán en unos minutos.`);
-      // Se refresca enseguida y otra vez en 15 s, para que los fueguitos se vayan encendiendo.
+      const r = (data || {}) as { crear?: number; encender?: number; reconectar?: number; vetados?: number };
+      const enMarcha = (r.crear || 0) + (r.encender || 0) + (r.reconectar || 0);
+      const partes = [
+        r.crear ? `${r.crear} se dan de alta` : "",
+        r.encender ? `${r.encender} se reactivan` : "",
+        r.reconectar ? `${r.reconectar} se reconectan` : "",
+      ].filter(Boolean).join(" · ");
+      if (enMarcha > 0) toast.success(`Activando el calentamiento: ${partes}. Se irán encendiendo en unos minutos.`);
+      if (r.vetados) {
+        toast.message(`${r.vetados} buzón(es) no se pueden reactivar`, {
+          description: "Tienen el calentamiento desactivado por baja reputación (afectaban a la red de calentamiento). Conviene dejarlos descansar y calentar otros buzones sanos.",
+          duration: 12000,
+        });
+      }
+      // Se refresca enseguida y otra vez en 15 s y 45 s, para que los fueguitos se vayan encendiendo.
       void loadAccounts();
       setTimeout(() => { void loadAccounts(); }, 15000);
+      setTimeout(() => { void loadAccounts(); }, 45000);
     } catch (e: any) {
       toast.error(e?.message || "No se pudo activar el calentamiento");
     } finally {

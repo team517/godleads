@@ -33,8 +33,8 @@ Deno.serve(async (req) => {
   const { data: mine } = await admin.from("email_accounts")
     .update({ instantly_requested_at: now, instantly_attempts: 0, instantly_retry_at: now })
     .in("id", ids.slice(0, 2000)).eq("user_id", user.id)
-    .select(`${INSTANTLY_ACCOUNT_COLS}, instantly_synced_at, warmup_status_instantly, status`);
-  const rows = (mine || []) as (InstantlyAccountRow & { instantly_synced_at: string | null; warmup_status_instantly: number | null; status: string })[];
+    .select(`${INSTANTLY_ACCOUNT_COLS}, instantly_synced_at, warmup_status_instantly, instantly_account_status, status`);
+  const rows = (mine || []) as (InstantlyAccountRow & { instantly_synced_at: string | null; warmup_status_instantly: number | null; instantly_account_status: number | null; status: string })[];
   if (!rows.length) return json({ error: "Cuenta no encontrada" }, 404);
 
   // ── Uno solo (el fueguito): se hace entero al momento y se devuelve el estado REAL. ──
@@ -44,28 +44,44 @@ Deno.serve(async (req) => {
     return json({ ok: r.ok, active: r.warming, inInstantly: r.ok, pending: r.ok && !r.warming && !r.banned, banned: !!r.banned, noSlots: r.noSlots, error: r.warming ? null : r.error });
   }
 
-  // ── Varios: altas con goteo suave + UN trabajo de encendido para todos; el vigilante remata lo que falte. ──
+  // ── Varios: se reparte cada buzón según su estado real y se actúa en segundo plano. ──
+  //   · fuera de Instantly            → alta + encender
+  //   · dentro, conexión bien, parado → encender (un solo trabajo para todos)
+  //   · dentro, error de conexión     → reconectar con las credenciales actuales (que sí funcionan aquí)
+  //   · dentro, warm-up VETADO (-1/-3) → no se toca: Instantly no deja reactivarlo (ni se recrea para saltárselo)
+  const calienta = (a: typeof rows[number]) => !!a.instantly_synced_at && a.warmup_status_instantly === 1 && (a.instantly_account_status == null || a.instantly_account_status === 1);
+  const vetado = (a: typeof rows[number]) => !!a.instantly_synced_at && (a.warmup_status_instantly === -1 || a.warmup_status_instantly === -3);
+  const conectadas = rows.filter((a) => a.status === "connected");
+  const crear = conectadas.filter((a) => !a.instantly_synced_at);
+  const vetados = conectadas.filter((a) => vetado(a));
+  const reconectar = conectadas.filter((a) => a.instantly_synced_at && !vetado(a) && (a.instantly_account_status ?? 1) < 0);
+  const encender = conectadas.filter((a) => a.instantly_synced_at && !vetado(a) && !calienta(a) && (a.instantly_account_status ?? 1) >= 0);
+  const yaCalientan = conectadas.filter((a) => calienta(a)).length;
+
   const work = (async () => {
     const deadline = Date.now() + 120_000;
     const created: string[] = [];
-    const fuera = rows.filter((a) => !a.instantly_synced_at && a.status === "connected");
-    for (const acc of fuera.slice(0, 12)) {
+    for (const acc of crear.slice(0, 12)) {
       if (Date.now() > deadline) break;
       const r = await createInInstantly(acc).catch((e) => ({ ok: false, created: false, exists: false, noSlots: false, error: String(e) }));
       if (r.ok) created.push(acc.email);
       else { await markAltaFailed(admin, acc, r.error || "error", r.noSlots); if (r.noSlots) break; }
       await sleep(1500);
     }
-    const dentroSinCalentar = rows.filter((a) => a.instantly_synced_at && a.warmup_status_instantly !== 1).map((a) => a.email);
-    const toEnable = [...created, ...dentroSinCalentar];
+    const toEnable = [...created, ...encender.map((a) => a.email)];
     if (toEnable.length) {
       if (created.length) await sleep(3000);
       await enableWarmupAndWait(toEnable, 40000).catch(() => null);
+    }
+    for (const acc of reconectar.slice(0, 6)) { // el resto lo remata el vigilante (quedan pedidos)
+      if (Date.now() > deadline) break;
+      await recoverAccountInstantly(admin, acc).catch(() => null);
+      await sleep(1500);
     }
     await reconcileFromInstantly(admin).catch(() => null);
   })();
   const bg = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
   if (bg?.waitUntil) bg.waitUntil(work); else await work;
 
-  return json({ ok: true, queued: rows.length });
+  return json({ ok: true, queued: crear.length + encender.length + reconectar.length, crear: crear.length, encender: encender.length, reconectar: reconectar.length, vetados: vetados.length, yaCalientan });
 });

@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   const work = (async () => {
     const { data: accs } = await admin.from("email_accounts")
       .select("id, email, status, imap_host, imap_port, smtp_host, smtp_port, imap_username, smtp_username, warmup_status_instantly, instantly_synced_at, instantly_requested_at, instantly_error, instantly_attempts")
-      .or("instantly_synced_at.not.is.null,instantly_requested_at.not.is.null").limit(60);
+      .not("instantly_synced_at", "is", null).eq("instantly_account_status", -1).eq("warmup_status_instantly", -1).limit(20);
     const rows = (accs || []) as Any[];
 
     const results = await Promise.all(rows.map(async (a, i) => {
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
 
     // Prueba: encender el warm-up de un buzón en pausa y seguir el trabajo en segundo plano.
     let enableTest: Any = null;
-    const paused = rows.find((_, idx) => results[idx].http === 200 && results[idx].inst_status === 1 && results[idx].inst_warmup_status === -1);
+    const paused = rows.find((_, idx) => results[idx].http === 200 && results[idx].inst_status === -1 && results[idx].inst_warmup_status === -1);
     if (paused) {
       const en = await call("/accounts/warmup/enable", "POST", { emails: [paused.email] });
       const jobId = (en.json as Any)?.id;
