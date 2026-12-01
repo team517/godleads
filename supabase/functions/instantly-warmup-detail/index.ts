@@ -2,7 +2,7 @@
 // (calentando / en pausa y por qué), salud y envíos de warm-up por día y en total. Si está en pausa con la
 // conexión bien, al abrir el panel se vuelve a encender solo (en segundo plano) y el panel se refresca.
 // Nada de esto menciona de dónde salen los datos.
-import { createClient, enableWarmupAndWait, readInstantlyState, warmupAnalytics } from "../_shared/instantly.ts";
+import { createClient, enableWarmupAndWait, isWarmupBanned, readInstantlyState, warmupAnalytics } from "../_shared/instantly.ts";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {
@@ -49,7 +49,9 @@ Deno.serve(async (req) => {
       if (bg?.waitUntil) bg.waitUntil(job); else await job;
     }
 
+    const banned = !warming && isWarmupBanned(s.ws);
     const reason = warming ? null
+      : banned ? "El calentamiento de este buzón está desactivado por baja reputación (afectaba a la red de calentamiento). No se puede reactivar; conviene dejarlo descansar o usar otro buzón."
       : !connOk ? "No se puede conectar con el buzón ahora mismo. Se reconecta solo."
       : autoEnabling ? "Activando el calentamiento…"
       : "El calentamiento está parado. Se reactiva solo.";
@@ -75,7 +77,7 @@ Deno.serve(async (req) => {
     }).eq("id", acc.id);
 
     return json({
-      ok: true, enrolled: true, warming, autoEnabling, reason, connOk,
+      ok: true, enrolled: true, warming, autoEnabling, reason, connOk, banned,
       statusLabel: warming ? "Calentando" : "En pausa",
       tone: warming ? "warm" : "paused",
       score, healthLabel: score != null ? `${score}%` : null,

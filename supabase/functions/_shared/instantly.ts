@@ -208,7 +208,12 @@ export async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok:
   return { ok: false, created: false, exists: false, noSlots: false, error: `Instantly ${r.status}: ${(r.json?.message || r.text || "").slice(0, 160)}` };
 }
 
-export interface SyncResult { email: string; ok: boolean; warming: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }
+export interface SyncResult { email: string; ok: boolean; warming: boolean; created: boolean; exists: boolean; noSlots: boolean; banned?: boolean; error: string | null }
+
+/** Instantly ha sacado el buzón de su red de calentamiento (-1 = desactivado por reputación, -3 = suspensión
+ *  permanente). Eso NO se intenta saltar: ni se recrea la cuenta ni se insiste en encenderla. */
+export const isWarmupBanned = (ws: number | null | undefined) => ws === -1 || ws === -3;
+export const BANNED_MSG = "Calentamiento desactivado por baja reputación del buzón (afectaba a la red de calentamiento). No se puede reactivar.";
 
 /** Anota un alta fallida con espera creciente (sin plazas: 1 h y no cuenta como intento). */
 export async function markAltaFailed(admin: Any, acc: InstantlyAccountRow, msg: string, noSlots = false): Promise<void> {
@@ -232,8 +237,8 @@ async function saveState(admin: Any, id: string, s: { ws: number | null; st: num
     instantly_account_status: s.st,
     ...(s.score != null ? { warmup_score: s.score } : {}),
     warmup_synced_at: new Date().toISOString(),
-    instantly_error: warming ? null : "El calentamiento está en pausa en Instantly; se reintenta solo.",
-    instantly_retry_at: warming ? null : new Date(Date.now() + 10 * 60_000).toISOString(),
+    instantly_error: warming ? null : isWarmupBanned(s.ws) ? BANNED_MSG : "El calentamiento está en pausa; se reintenta solo.",
+    instantly_retry_at: warming ? null : new Date(Date.now() + (isWarmupBanned(s.ws) ? 7 * 24 * 60 : 10) * 60_000).toISOString(),
     instantly_attempts: 0,
   }).eq("id", id);
 }
@@ -265,6 +270,10 @@ export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRo
 
     // ¿Ya calienta? (cuenta que ya estaba en Instantly)
     let s = await readInstantlyState(acc.email);
+    if (s.exists && isWarmupBanned(s.ws)) {
+      await saveState(admin, acc.id, s);
+      return { ...base, ok: true, warming: false, exists: true, banned: true, error: BANNED_MSG };
+    }
     if (!(s.ws === 1 && (s.st == null || s.st === 1))) {
       if (r.created) await sleep(3000); // recién creada: Instantly necesita un momento antes de encender
       await enableWarmupAndWait([acc.email]);
@@ -287,6 +296,12 @@ export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRo
 /** Recupera un buzón con problema de CONEXIÓN en Instantly: lo quita y lo vuelve a dar de alta limpio con
  *  las credenciales actuales. (Un simple "en pausa" no se recrea: se vuelve a encender.) */
 export async function recoverAccountInstantly(admin: Any, acc: InstantlyAccountRow): Promise<SyncResult> {
+  const cur = await readInstantlyState(acc.email);
+  if (cur.exists && isWarmupBanned(cur.ws)) {
+    // Vetado por Instantly: recrearlo sería saltarse el veto. Se deja como está.
+    await saveState(admin, acc.id, cur);
+    return { email: acc.email, ok: true, warming: false, created: false, exists: true, noSlots: false, banned: true, error: BANNED_MSG };
+  }
   try { await deleteInstantlyAccount(acc.email); } catch { /* se intenta recrear igual */ }
   await admin.from("email_accounts").update({ instantly_synced_at: null, warmup_status_instantly: null, instantly_account_status: null }).eq("id", acc.id);
   return await syncAccountToInstantly(admin, acc);

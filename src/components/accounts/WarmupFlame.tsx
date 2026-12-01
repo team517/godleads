@@ -14,7 +14,7 @@ import { toast } from "sonner";
 
 export interface WarmupDay { date: string; sent: number; received: number; inbox: number; spam: number }
 export interface WarmupDetail {
-  ok: boolean; enrolled: boolean; requested?: boolean; warming?: boolean; autoEnabling?: boolean; connOk?: boolean;
+  ok: boolean; enrolled: boolean; requested?: boolean; warming?: boolean; autoEnabling?: boolean; connOk?: boolean; banned?: boolean;
   reason?: string | null; statusLabel?: string; tone?: "warm" | "paused";
   score?: number | null; healthLabel?: string | null; startedAt?: string | null; perDayTarget?: number | null;
   total?: { sent: number; received: number; inbox: number; spam: number };
@@ -171,6 +171,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
       const r = d as { ok?: boolean; active?: boolean; inInstantly?: boolean; noSlots?: boolean; error?: string | null };
       if (r.active) { toast.success("Calentamiento activado"); setSt((p) => ({ ...p, enrolled: true, requested: true, ws: 1, conn: 1 })); }
       else if (r.noSlots) toast.error("No quedan plazas de calentamiento disponibles.");
+      else if ((r as { banned?: boolean }).banned) { toast.message("Este buzón tiene el calentamiento desactivado por baja reputación; no se puede reactivar."); setSt((p) => ({ ...p, enrolled: true, requested: true, ws: -1 })); }
       else if (r.inInstantly) { toast.message("Buzón conectado. El calentamiento se está encendiendo…"); setSt((p) => ({ ...p, enrolled: true, requested: true, ws: 0 })); }
       else { toast.message("No se pudo conectar ahora. Queda en pausa y se reintenta solo."); setSt((p) => ({ ...p, requested: true })); }
       onChanged?.();
@@ -211,7 +212,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
   const maturity = progressDays != null ? Math.min(100, Math.round((progressDays / 30) * 100)) : 0;
   const score = data?.score ?? null;
   const panelLook: Look = enrolledView ? (warming ? "warm" : data?.autoEnabling ? "activating" : "paused") : look;
-  const health = !warming ? { t: data?.autoEnabling ? "Activando" : "En pausa", tone: "amber" as const, icon: data?.autoEnabling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PauseCircle className="h-3.5 w-3.5" /> }
+  const health = !warming ? { t: data?.banned ? "Desactivado" : data?.autoEnabling ? "Activando" : "En pausa", tone: "amber" as const, icon: data?.autoEnabling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PauseCircle className="h-3.5 w-3.5" /> }
     : score != null && score >= 80 ? { t: "Óptima", tone: "green" as const, icon: <Check className="h-3.5 w-3.5" /> }
     : score != null && score >= 50 ? { t: "Mejorando", tone: "amber" as const, icon: <TrendingUp className="h-3.5 w-3.5" /> }
     : { t: "Calentando", tone: "green" as const, icon: <Check className="h-3.5 w-3.5" /> };
@@ -329,7 +330,15 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                 </div>
 
                 {/* En pausa: reactivar ya (además se reintenta solo) */}
-                {!warming && !data.autoEnabling && (
+                {/* Vetado por la red de calentamiento: se explica, sin botón (reactivarlo no es posible). */}
+                {!warming && data.banned && (
+                  <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-[13.5px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>Este buzón no puede calentar ahora mismo. Recomendación: no usarlo para enviar unos días y activar el calentamiento en otro buzón sano.</span>
+                  </div>
+                )}
+
+                {!warming && !data.autoEnabling && !data.banned && (
                   <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center">
                     <p className="flex items-center gap-2 text-[13.5px] text-amber-800 dark:text-amber-300">
                       {data.connOk === false ? <PlugZap className="h-4 w-4 shrink-0" /> : <PauseCircle className="h-4 w-4 shrink-0" />}

@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
 
     // Prueba: encender el warm-up de un buzón en pausa y seguir el trabajo en segundo plano.
     let enableTest: Any = null;
-    const paused = rows.find((_, idx) => results[idx].http === 200 && results[idx].inst_warmup_status === 0);
+    const paused = rows.find((_, idx) => results[idx].http === 200 && results[idx].inst_status === 1 && results[idx].inst_warmup_status === -1);
     if (paused) {
       const en = await call("/accounts/warmup/enable", "POST", { emails: [paused.email] });
       const jobId = (en.json as Any)?.id;

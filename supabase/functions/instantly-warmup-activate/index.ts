@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
   if (rows.length === 1) {
     const acc = rows[0];
     const r = body?.recover ? await recoverAccountInstantly(admin, acc) : await syncAccountToInstantly(admin, acc);
-    return json({ ok: r.ok, active: r.warming, inInstantly: r.ok, pending: r.ok && !r.warming, noSlots: r.noSlots, error: r.ok ? null : r.error });
+    return json({ ok: r.ok, active: r.warming, inInstantly: r.ok, pending: r.ok && !r.warming && !r.banned, banned: !!r.banned, noSlots: r.noSlots, error: r.warming ? null : r.error });
   }
 
   // ── Varios: altas con goteo suave + UN trabajo de encendido para todos; el vigilante remata lo que falte. ──

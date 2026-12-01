@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
     // Instantly se respetan tal cual están; aquí solo se muestran con su estado real.
     const { data: paused } = await admin.from("email_accounts").select("email")
       .eq("status", "connected").not("instantly_synced_at", "is", null).not("instantly_requested_at", "is", null)
-      .lte("warmup_status_instantly", 0)
+      .eq("warmup_status_instantly", 0)
       .or("instantly_account_status.is.null,instantly_account_status.eq.1").limit(300);
     const toEnable = [...created, ...((paused || []) as { email: string }[]).map((p) => p.email)];
     if (toEnable.length && left()) {
@@ -63,11 +63,12 @@ Deno.serve(async (req) => {
     if (left()) {
       // SOLO buzones activados desde aquí y SOLO con problema de CONEXIÓN (nunca se borra una cuenta que el
       // dueño subió a mano a Instantly; un warm-up parado se reenciende en el paso 3, no se recrea).
-      const { data: brokenAll } = await admin.from("email_accounts").select(`${INSTANTLY_ACCOUNT_COLS}, instantly_retry_at`)
+      const { data: brokenAll } = await admin.from("email_accounts").select(`${INSTANTLY_ACCOUNT_COLS}, instantly_retry_at, warmup_status_instantly`)
         .eq("status", "connected").not("instantly_synced_at", "is", null).not("instantly_requested_at", "is", null)
         .lt("instantly_account_status", 0).limit(30);
       const ahora = Date.now();
-      const broken = ((brokenAll || []) as (InstantlyAccountRow & { instantly_retry_at: string | null })[])
+      const broken = ((brokenAll || []) as (InstantlyAccountRow & { instantly_retry_at: string | null; warmup_status_instantly: number | null })[])
+        .filter((a) => a.warmup_status_instantly !== -1 && a.warmup_status_instantly !== -3) // vetados por Instantly: no se tocan
         .filter((a) => !a.instantly_retry_at || Date.parse(a.instantly_retry_at) <= ahora).slice(0, 3);
       for (const acc of broken) {
         if (!left()) break;
