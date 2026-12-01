@@ -1365,9 +1365,18 @@ export default function EmailAccounts() {
     // Todos los conectados que NO estén calentando de verdad: los que faltan, los pausados (naranjas) y los
     // que tienen error de conexión. El servidor decide qué hacer con cada uno según su estado real.
     const calienta = (a: any) => !!a.instantly_synced_at && a.warmup_status_instantly === 1 && (a.instantly_account_status == null || a.instantly_account_status === 1);
-    const targets = (selectedIds.size > 0 ? filteredAccounts.filter(a => selectedIds.has(a.id)) : filteredAccounts)
-      .filter(a => a.status === "connected" && !calienta(a));
-    if (targets.length === 0) { toast.success("Todos los buzones seleccionados ya están calentando."); return; }
+    const vetado = (a: any) => !!a.instantly_synced_at && (a.warmup_status_instantly === -1 || a.warmup_status_instantly === -3);
+    const scope = (selectedIds.size > 0 ? filteredAccounts.filter(a => selectedIds.has(a.id)) : filteredAccounts).filter(a => a.status === "connected");
+    // Los vetados por la red de calentamiento se apartan ANTES de intentar nada: así no hay intentos fallidos.
+    const vetados = scope.filter(vetado);
+    const targets = scope.filter(a => !calienta(a) && !vetado(a));
+    if (vetados.length) {
+      toast.message(`${vetados.length} buzón(es) no pueden entrar en la red de calentamiento`, {
+        description: "Tienen el calentamiento desactivado por baja reputación. Ábrelos con el fueguito y pulsa «Recuperar con Slow ramp».",
+        duration: 12000,
+      });
+    }
+    if (targets.length === 0) { if (!vetados.length) toast.success("Todos los buzones seleccionados ya están calentando."); return; }
     if (targets.length > 30 && !window.confirm(`Vas a activar el calentamiento en ${targets.length} buzones. Se irán encendiendo poco a poco. ¿Seguir?`)) return;
     setActivatingWarmup(true);
     try {
@@ -1381,12 +1390,6 @@ export default function EmailAccounts() {
         r.reconectar ? `${r.reconectar} se reconectan` : "",
       ].filter(Boolean).join(" · ");
       if (enMarcha > 0) toast.success(`Activando el calentamiento: ${partes}. Se irán encendiendo en unos minutos.`);
-      if (r.vetados) {
-        toast.message(`${r.vetados} buzón(es) no se pueden reactivar`, {
-          description: "Tienen el calentamiento desactivado por baja reputación (afectaban a la red de calentamiento). Conviene dejarlos descansar y calentar otros buzones sanos.",
-          duration: 12000,
-        });
-      }
       // Se refresca enseguida y otra vez en 15 s y 45 s, para que los fueguitos se vayan encendiendo.
       void loadAccounts();
       setTimeout(() => { void loadAccounts(); }, 15000);

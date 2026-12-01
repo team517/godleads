@@ -28,12 +28,14 @@ const GRAD_TEXT = "linear-gradient(90deg,#7C3AED 0%,#A855F7 45%,#EC4899 100%)";
 const GRAD_BAR = "linear-gradient(90deg,#8B5CF6 0%,#6366F1 45%,#38BDF8 100%)";
 const GRAD_BTN = "linear-gradient(90deg,#2FC6EE 0%,#8B6BFF 55%,#FF6FC5 100%)";
 
-type Look = "warm" | "paused" | "activating" | "off";
+type Look = "warm" | "paused" | "activating" | "off" | "banned";
+const isBanned = (ws: number | null | undefined) => ws === -1 || ws === -3;
 
 /** La llama del diseño en el estado que toque. */
 function FlameImg({ look, size }: { look: Look; size: number }) {
-  const src = look === "paused" ? FLAME_PAUSED : FLAME;
-  const style: React.CSSProperties = look === "off" ? { filter: "grayscale(1)", opacity: 0.45 } : {};
+  const src = look === "paused" || look === "banned" ? FLAME_PAUSED : FLAME;
+  const style: React.CSSProperties = look === "off" ? { filter: "grayscale(1)", opacity: 0.45 }
+    : look === "banned" ? { filter: "grayscale(0.55)", opacity: 0.6 } : {};
   return (
     <img src={src} alt="" width={size} height={size} draggable={false}
       className={look === "activating" ? "animate-pulse" : undefined}
@@ -132,7 +134,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
   useEffect(() => { setSt({ enrolled: enrolledProp, requested: !!requested, ws: status ?? null, conn: connStatus ?? null }); }, [enrolledProp, requested, status, connStatus]);
 
   const look: Look = busy === "activate" || busy === "recover" ? "activating"
-    : st.enrolled ? (st.ws == null ? "activating" : st.ws === 1 && (st.conn == null || st.conn === 1) ? "warm" : "paused")
+    : st.enrolled ? (st.ws == null ? "activating" : isBanned(st.ws) ? "banned" : st.ws === 1 && (st.conn == null || st.conn === 1) ? "warm" : "paused")
     : st.requested ? "activating" : "off";
 
   const pollRef = useRef<number | null>(null);
@@ -181,6 +183,24 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
     } finally { window.clearTimeout(t1); window.clearTimeout(t2); setBusy(null); }
   }, [accountId, load, onChanged]);
 
+  // Vetados: la vía que sí funciona es el Slow ramp de la plataforma (envíos bajos que suben poco a poco).
+  const [rampBusy, setRampBusy] = useState(false);
+  const [rampOn, setRampOn] = useState(false);
+  const recoverReputation = useCallback(async () => {
+    setRampBusy(true);
+    try {
+      const { error: e } = await supabase.from("email_accounts").update({
+        warmup_enabled: true, warmup_increment: 1, warmup_day: 2, warmup_limit: 15, daily_limit: 15,
+        warmup_started_at: new Date().toISOString(),
+      } as any).eq("id", accountId);
+      if (e) throw e;
+      setRampOn(true);
+      toast.success("Slow ramp activado: empieza con 2 envíos al día y sube de 1 en 1 hasta 15.");
+      onChanged?.();
+    } catch (err: any) { toast.error(err?.message || "No se pudo activar el Slow ramp"); }
+    finally { setRampBusy(false); }
+  }, [accountId, onChanged]);
+
   const deactivate = useCallback(async () => {
     if (!window.confirm("¿Desconectar el calentamiento de este buzón? Se apaga el warm-up y se quita.")) return;
     setBusy("off");
@@ -211,7 +231,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
   const progressDays = data?.startedAt ? Math.max(1, Math.round((Date.now() - Date.parse(data.startedAt)) / 86400000)) : null;
   const maturity = progressDays != null ? Math.min(100, Math.round((progressDays / 30) * 100)) : 0;
   const score = data?.score ?? null;
-  const panelLook: Look = enrolledView ? (warming ? "warm" : data?.autoEnabling ? "activating" : "paused") : look;
+  const panelLook: Look = enrolledView ? (warming ? "warm" : data?.banned ? "banned" : data?.autoEnabling ? "activating" : "paused") : look;
   const health = !warming ? { t: data?.banned ? "Desactivado" : data?.autoEnabling ? "Activando" : "En pausa", tone: "amber" as const, icon: data?.autoEnabling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PauseCircle className="h-3.5 w-3.5" /> }
     : score != null && score >= 80 ? { t: "Óptima", tone: "green" as const, icon: <Check className="h-3.5 w-3.5" /> }
     : score != null && score >= 50 ? { t: "Mejorando", tone: "amber" as const, icon: <TrendingUp className="h-3.5 w-3.5" /> }
@@ -244,8 +264,8 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
   return (
     <>
       <button type="button" onClick={openPanel}
-        title={look === "warm" ? "Calentando — ver cómo va" : look === "paused" ? "En pausa — ver por qué" : look === "activating" ? "Activando el calentamiento…" : "Activar calentamiento"}
-        aria-label={look === "warm" ? "Calentamiento activo" : look === "paused" ? "Calentamiento en pausa" : look === "activating" ? "Activando calentamiento" : "Activar calentamiento"}
+        title={look === "warm" ? "Calentando — ver cómo va" : look === "banned" ? "No disponible: calentamiento desactivado por baja reputación" : look === "paused" ? "En pausa — ver por qué" : look === "activating" ? "Activando el calentamiento…" : "Activar calentamiento"}
+        aria-label={look === "warm" ? "Calentamiento activo" : look === "banned" ? "Calentamiento no disponible" : look === "paused" ? "Calentamiento en pausa" : look === "activating" ? "Activando calentamiento" : "Activar calentamiento"}
         className="inline-flex shrink-0 items-center justify-center rounded-md p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
         <FlameImg look={look} size={20} />
       </button>
@@ -307,7 +327,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                       <div className="flex items-center gap-2 text-[14.5px] font-medium text-[#45556C] dark:text-muted-foreground">
                         <span className="h-2.5 w-2.5 rounded-full" style={{ background: warming ? "#10B981" : "#F59E0B" }} /> Estado
                       </div>
-                      <div className="mt-0.5 text-[28px] font-extrabold tracking-tight text-[#0F172B] dark:text-foreground sm:text-[30px]">{warming ? "Calentando" : "En pausa"}</div>
+                      <div className="mt-0.5 text-[28px] font-extrabold tracking-tight text-[#0F172B] dark:text-foreground sm:text-[30px]">{warming ? "Calentando" : data.banned ? "No disponible" : "En pausa"}</div>
                       {!warming && data.reason && <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">{data.reason}</p>}
                       <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#ECE8FB] bg-white px-3 py-1 text-[13px] text-[#45556C] dark:border-border dark:bg-white/5 dark:text-muted-foreground">
                         Progreso del warmup <Info className="h-3.5 w-3.5" />
@@ -332,9 +352,15 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                 {/* En pausa: reactivar ya (además se reintenta solo) */}
                 {/* Vetado por la red de calentamiento: se explica, sin botón (reactivarlo no es posible). */}
                 {!warming && data.banned && (
-                  <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-[13.5px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-                    <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>Este buzón no puede calentar ahora mismo. Recomendación: no usarlo para enviar unos días y activar el calentamiento en otro buzón sano.</span>
+                  <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="flex items-start gap-2 text-[13.5px] text-amber-800 dark:text-amber-300">
+                      <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>Este buzón no puede entrar en la red de calentamiento. Lo que sí funciona: bajar sus envíos y subirlos poco a poco para que recupere reputación.</span>
+                    </p>
+                    <button type="button" onClick={recoverReputation} disabled={rampBusy || rampOn}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-[13.5px] font-bold text-white shadow-sm disabled:opacity-60" style={{ background: GRAD_BTN }}>
+                      {rampBusy ? <><Loader2 className="h-4 w-4 animate-spin" /> Aplicando…</> : rampOn ? <><Check className="h-4 w-4" /> Slow ramp activado</> : <><TrendingUp className="h-4 w-4" /> Recuperar con Slow ramp</>}
+                    </button>
                   </div>
                 )}
 
