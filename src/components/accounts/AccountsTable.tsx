@@ -41,6 +41,8 @@ interface Props {
   /** Rampa de la cuenta si está activada: día en curso, límite de hoy y objetivo.
    *  Es lo que decide el "0 / 2" de la columna y la etiqueta "Slow ramp". */
   rampOf: (account: any) => { day: number; eff: number; target: number } | null;
+  /** Recargar la lista cuando se activa el calentamiento de un buzón (para que el fueguito se refresque). */
+  onWarmupChanged?: () => void;
 }
 
 const domainOf = (email: string) => (email || "").split("@")[1]?.trim().toLowerCase() || "";
@@ -176,7 +178,7 @@ export default function AccountsTable(p: Props) {
                           account.status === "connected" ? "bg-[#05D17F]" : account.status === "error" ? "bg-destructive" : "bg-warning")}
                       />
                       <span className="truncate">{[account.first_name, account.last_name].filter(Boolean).join(" ") || account.email}</span>
-                      <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} status={account.warmup_status_instantly} />
+                      <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} requested={!!account.instantly_requested_at} status={account.warmup_status_instantly} onChanged={p.onWarmupChanged} />
                     </p>
                     <p className="truncate pl-3 text-[12.5px] text-muted-foreground">{account.email}</p>
                   </td>

@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { assertPublicMailHost } from "../_shared/host-guard.ts";
 import { isCompleteSmtpReply, sanitizeServerText } from "../_shared/smtp-wire.ts";
-import { syncAccountToInstantly, hasInstantlyTag, type InstantlyAccountRow } from "../_shared/instantly.ts";
+import { syncAccountToInstantly, type InstantlyAccountRow } from "../_shared/instantly.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -261,7 +261,7 @@ Deno.serve(async (req) => {
       // Warm-up en Instantly (01-12-2026): si aún no está dado de alta allí, se da de alta y se le enciende
       // el warm-up. Va en segundo plano, después de responder, para no hacer esperar a quien conecta el buzón;
       // si se corta, el cron instantly-sync lo recoge en los 10 min siguientes. Nunca hace fallar la conexión.
-      if (!account.instantly_synced_at && hasInstantlyTag(account.tags)) {
+      if (account.instantly_requested_at && !account.instantly_synced_at) {
         const push = syncAccountToInstantly(adminClient, account as unknown as InstantlyAccountRow).catch(() => null);
         const bg = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
         if (bg?.waitUntil) bg.waitUntil(push); else await push;

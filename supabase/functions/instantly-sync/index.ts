@@ -3,7 +3,7 @@
 // disparar a mano desde verify-email-connection para un buzón recién conectado.
 //
 // Autorización: sólo el cron (secreto compartido) o el service_role. No hay interfaz ni acción de usuario.
-import { createClient, syncAccountToInstantly, INSTANTLY_ACCOUNT_COLS, INSTANTLY_TAG, type InstantlyAccountRow } from "../_shared/instantly.ts";
+import { createClient, syncAccountToInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow } from "../_shared/instantly.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {
@@ -20,9 +20,9 @@ Deno.serve(async (req) => {
 
   // Cuántos por pasada: Instantly limita el ritmo, así que se van de 25 en 25 (el cron vuelve en 10 min).
   const limit = Math.max(1, Math.min(100, Number(body?.limit) || 25));
-  // Un buzón suelto (lo llama verify-email-connection al conectar) o la cola de pendientes. De momento
-  // SÓLO los que llevan la etiqueta de prueba (arranque controlado); un buzón suelto por id ya viene filtrado.
-  let q = admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS).eq("status", "connected").is("instantly_synced_at", null).contains("tags", [INSTANTLY_TAG]);
+  // Reintenta los buzones que el usuario PIDIÓ activar (instantly_requested_at) y aún no entraron. La
+  // activación en sí la hace instantly-warmup-activate; esto recoge los que fallaron por un 500 pasajero.
+  let q = admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS).eq("status", "connected").is("instantly_synced_at", null).not("instantly_requested_at", "is", null);
   if (body?.account_id) q = admin.from("email_accounts").select(INSTANTLY_ACCOUNT_COLS).eq("id", body.account_id);
   const { data: accounts, error } = await q.limit(body?.account_id ? 1 : limit);
   if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });

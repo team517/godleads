@@ -2,10 +2,11 @@
 // Encendido con el degradado de Funnyleads (azul → morado → rosa) cuando el buzón está calentándose;
 // apagado (gris) cuando no. Al pulsarlo se abre un panel con cómo va: salud, envíos de hoy y del total,
 // cuántos caen en bandeja o en spam y la evolución por días. Nada dice de dónde salen los datos.
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Mail, Inbox, ShieldAlert, Flame } from "lucide-react";
+import { toast } from "sonner";
 
 export interface WarmupDay { date: string; sent: number; received: number; inbox: number; spam: number }
 export interface WarmupDetail {
@@ -52,15 +53,20 @@ function Stat({ icon, label, value, sub }: { icon: React.ReactNode; label: strin
   );
 }
 
-export function WarmupFlame({ accountId, enrolled, status }: { accountId: string; enrolled: boolean; status?: number | null }) {
+export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, status, onChanged }: { accountId: string; enrolled: boolean; requested?: boolean; status?: number | null; onChanged?: () => void }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<WarmupDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // El estado se lleva dentro para que el fueguito se encienda al momento al activar, sin recargar la lista.
+  const [enrolled, setEnrolled] = useState(enrolledProp);
+  const [pending, setPending] = useState(!!requested && !enrolledProp);
+  const [activating, setActivating] = useState(false);
+  useEffect(() => { setEnrolled(enrolledProp); setPending(!!requested && !enrolledProp); }, [enrolledProp, requested]);
 
-  // Encendido si está calentando; si Instantly lo pausó o bloqueó (status ≤ 0 guardado), ámbar de aviso.
+  // Encendido si está calentando; ámbar si Instantly lo pausó/bloqueó, o si está activándose (en camino).
   const lit = enrolled && (status == null || status === 1);
-  const muted = enrolled && status != null && status <= 0;
+  const muted = (enrolled && status != null && status <= 0) || (pending && !enrolled);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -75,9 +81,26 @@ export function WarmupFlame({ accountId, enrolled, status }: { accountId: string
     }
   }, [accountId]);
 
-  const openPanel = () => { setOpen(true); if (!data) void load(); };
+  const activate = useCallback(async () => {
+    setActivating(true);
+    try {
+      const { data: d, error: e } = await supabase.functions.invoke("instantly-warmup-activate", { body: { account_id: accountId } });
+      if (e) throw e;
+      const r = d as { ok?: boolean; active?: boolean; pending?: boolean; noSlots?: boolean; error?: string };
+      if (r.active) { setEnrolled(true); setPending(false); toast.success("Calentamiento activado"); void load(); }
+      else if (r.noSlots) { toast.error("No quedan plazas de calentamiento disponibles."); }
+      else { setPending(true); toast.message("Activando el calentamiento…", { description: "Puede tardar un momento en encenderse." }); }
+      onChanged?.();
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo activar el calentamiento");
+    } finally {
+      setActivating(false);
+    }
+  }, [accountId, load, onChanged]);
 
-  const title = enrolled ? "Calentamiento" : "Sin calentamiento";
+  const openPanel = () => { setOpen(true); if (enrolled && !data) void load(); };
+
+  const title = enrolled ? "Calentamiento" : "Activar calentamiento";
   const maxDay = Math.max(1, ...((data?.days || []).map((x) => x.sent)));
 
   return (
@@ -96,13 +119,40 @@ export function WarmupFlame({ accountId, enrolled, status }: { accountId: string
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <FlameIcon lit={lit} muted={muted} size={20} /> Calentamiento
+              <FlameIcon lit={lit} muted={muted} size={20} /> {enrolled ? "Calentamiento" : "Activar calentamiento"}
             </DialogTitle>
           </DialogHeader>
 
-          {loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</div>}
-          {!loading && error && <div className="py-8 text-center text-sm text-destructive">{error}</div>}
-          {!loading && !error && data && !data.enrolled && (
+          {/* Apagado: botón para activarlo. El buzón entra en el calentamiento con sus propias credenciales. */}
+          {!enrolled && (
+            <div className="space-y-4 py-2 text-center">
+              {pending ? (
+                <div className="flex flex-col items-center gap-2 py-4 text-sm text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                  Activando el calentamiento… puede tardar un momento en encenderse.
+                </div>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    Enciende el calentamiento de este buzón para mejorar la entrega. Se hace solo, por detrás, con la conexión que ya tiene.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={activate}
+                    disabled={activating}
+                    className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] disabled:opacity-60"
+                    style={{ background: "linear-gradient(90deg,#2FC6EE,#8B6BFF,#FF6FC5)" }}
+                  >
+                    {activating ? <><Loader2 className="h-4 w-4 animate-spin" /> Activando…</> : <><Flame className="h-4 w-4" /> Activar calentamiento</>}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {enrolled && loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</div>}
+          {enrolled && !loading && error && <div className="py-8 text-center text-sm text-destructive">{error}</div>}
+          {enrolled && !loading && !error && data && !data.enrolled && (
             <div className="py-8 text-center text-sm text-muted-foreground">Esta cuenta todavía no está en calentamiento.</div>
           )}
 

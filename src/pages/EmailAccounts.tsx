@@ -25,7 +25,7 @@ import { buildAccountPayload, type ConnectProvider } from "@/lib/account-connect
 import { findDataImages, replaceDataImages, decodeBase64Image, isWorthHosting } from "@/lib/signature-images";
 import { accountsCsvTemplate, accountsToCsv, downloadCsv } from "@/lib/accounts-csv";
 import { isAgencyAccount } from "@/lib/access";
-import { Plus, Upload, Download, CheckCircle, XCircle, Mail, Trash2, RefreshCw, Wifi, Pencil, Tag, X, Check, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Wand2, Search, Globe, TrendingUp } from "lucide-react";
+import { Plus, Upload, Download, CheckCircle, XCircle, Mail, Trash2, RefreshCw, Wifi, Pencil, Tag, X, Check, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Wand2, Search, Globe, TrendingUp, Flame } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -83,7 +83,7 @@ export const ACCOUNT_LIST_COLS = [
   "status", "tags", "daily_limit", "sent_today",
   "send_start_hour", "send_end_hour", "last_send_at",
   "warmup_enabled", "warmup_day", "warmup_limit", "warmup_increment", "warmup_started_at",
-  "warmup_score", "warmup_status_instantly", "warmup_synced_at", "instantly_synced_at",
+  "warmup_score", "warmup_status_instantly", "warmup_synced_at", "instantly_synced_at", "instantly_requested_at",
   "last_health_check", "created_at", "updated_at",
   "last_uid_inbox", "last_uid_sent", "last_error", "last_sync", "notes", "backoff_until",
   "imap_password", "smtp_password",
@@ -1359,6 +1359,28 @@ export default function EmailAccounts() {
     await applyRampChange(ids, { warmup_enabled: false }, "Desactivando slow ramp", "desactivado");
   };
 
+  // Activar el calentamiento en lote: las seleccionadas (o, si no hay ninguna, todas las que se ven).
+  const [activatingWarmup, setActivatingWarmup] = useState(false);
+  const handleBulkActivateWarmup = async () => {
+    const targets = (selectedIds.size > 0 ? filteredAccounts.filter(a => selectedIds.has(a.id)) : filteredAccounts)
+      .filter(a => a.status === "connected" && !a.instantly_synced_at);
+    if (targets.length === 0) { toast.message("No hay buzones conectados pendientes de activar."); return; }
+    if (targets.length > 30 && !window.confirm(`Vas a activar el calentamiento en ${targets.length} buzones. Se irán encendiendo poco a poco. ¿Seguir?`)) return;
+    setActivatingWarmup(true);
+    try {
+      const { error } = await supabase.functions.invoke("instantly-warmup-activate", { body: { account_ids: targets.map(a => a.id) } });
+      if (error) throw error;
+      toast.success(`Activando el calentamiento en ${targets.length} buzón(es). Se encenderán en unos minutos.`);
+      // Se refresca enseguida y otra vez en 15 s, para que los fueguitos se vayan encendiendo.
+      void loadAccounts();
+      setTimeout(() => { void loadAccounts(); }, 15000);
+    } catch (e: any) {
+      toast.error(e?.message || "No se pudo activar el calentamiento");
+    } finally {
+      setActivatingWarmup(false);
+    }
+  };
+
   const handleBulkEdit = async () => {
     if (selectedIds.size === 0 || bulkEditFields.size === 0) return;
     const updates: Record<string, any> = {};
@@ -1957,6 +1979,19 @@ export default function EmailAccounts() {
           >
             <TrendingUp className="h-4 w-4" /> Slow ramp {selectedIds.size > 0 ? `(${selectedIds.size})` : `(${filteredAccounts.length})`}
           </button>
+          {/* Activar el calentamiento (en las seleccionadas o en todas las visibles) */}
+          <button
+            type="button"
+            onClick={handleBulkActivateWarmup}
+            disabled={activatingWarmup}
+            title="Activa el calentamiento de las cuentas (las seleccionadas, o todas las de la lista)"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] disabled:opacity-60"
+            style={{ background: "linear-gradient(90deg,#2FC6EE,#8B6BFF,#FF6FC5)" }}
+          >
+            {activatingWarmup
+              ? <><Loader2 className="h-4 w-4 animate-spin" /> Activando…</>
+              : <><Flame className="h-4 w-4" /> Activar calentamiento {selectedIds.size > 0 ? `(${selectedIds.size})` : `(${filteredAccounts.length})`}</>}
+          </button>
           <button
             type="button"
             onClick={handleReconnect}
@@ -2302,6 +2337,7 @@ export default function EmailAccounts() {
             allTags={allTags}
             filterTag={filterTag}
             rampOf={rampInfo}
+            onWarmupChanged={loadAccounts}
           />
         )}
         {isMobile && (
@@ -2321,7 +2357,7 @@ export default function EmailAccounts() {
                     <div>
                       <p className="flex items-center gap-1.5 font-medium text-[15px]">
                         {account.email}
-                        <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} status={account.warmup_status_instantly} />
+                        <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} requested={!!account.instantly_requested_at} status={account.warmup_status_instantly} onChanged={loadAccounts} />
                       </p>
                       <p className="text-xs text-muted-foreground">{account.first_name} {account.last_name}</p>
                     </div>
