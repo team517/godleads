@@ -110,6 +110,19 @@ export async function enableWarmup(emails: string[]): Promise<boolean> {
   return status >= 200 && status < 300;
 }
 
+/** Estado y puntuación de un buzón en Instantly (GET /accounts/{email}). */
+export async function getInstantlyAccount(email: string): Promise<{ status: number; json: Any }> {
+  const { status, json } = await call(`/accounts/${encodeURIComponent(email)}`, "GET");
+  return { status, json };
+}
+
+/** Analítica de warm-up de uno o varios buzones (POST /accounts/warmup-analytics): envíos, recibidos,
+ *  cuántos cayeron en bandeja o en spam y la salud, por día y en total. */
+export async function warmupAnalytics(emails: string[]): Promise<{ status: number; json: Any }> {
+  const { status, json } = await call("/accounts/warmup-analytics", "POST", { emails: emails.slice(0, 100) });
+  return { status, json };
+}
+
 export interface SyncResult { email: string; ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }
 
 /** Da de alta el buzón en Instantly y le enciende el warm-up; anota el resultado en email_accounts.

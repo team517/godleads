@@ -1,0 +1,163 @@
+// Fueguito de calentamiento al lado de cada cuenta de correo (01-12-2026).
+// Encendido con el degradado de Funnyleads (azul → morado → rosa) cuando el buzón está calentándose;
+// apagado (gris) cuando no. Al pulsarlo se abre un panel con cómo va: salud, envíos de hoy y del total,
+// cuántos caen en bandeja o en spam y la evolución por días. Nada dice de dónde salen los datos.
+import { useCallback, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Loader2, Mail, Inbox, ShieldAlert, Flame } from "lucide-react";
+
+export interface WarmupDay { date: string; sent: number; received: number; inbox: number; spam: number }
+export interface WarmupDetail {
+  ok: boolean; enrolled: boolean; warming?: boolean; statusLabel?: string; tone?: "warm" | "paused" | "bad";
+  score?: number | null; healthLabel?: string | null; startedAt?: string | null; perDayTarget?: number | null;
+  total?: { sent: number; received: number; inbox: number; spam: number };
+  today?: { sent: number; received: number; inbox: number; spam: number };
+  days?: WarmupDay[];
+}
+
+const GRAD_ID = "fl-flame-grad";
+
+/** El icono del fueguito. Encendido = relleno con el degradado de Funnyleads; apagado = contorno gris. */
+function FlameIcon({ lit, muted, size = 18 }: { lit: boolean; muted?: boolean; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={GRAD_ID} x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2FC6EE" />
+          <stop offset="52%" stopColor="#8B6BFF" />
+          <stop offset="100%" stopColor="#FF6FC5" />
+        </linearGradient>
+      </defs>
+      {/* Llama (mismo trazo que lucide Flame) */}
+      <path
+        d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+        fill={lit ? `url(#${GRAD_ID})` : "none"}
+        stroke={lit ? "none" : (muted ? "#F59E0B" : "#CBD5E1")}
+        strokeWidth={lit ? 0 : 1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function Stat({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">{icon}{label}</div>
+      <div className="mt-0.5 text-lg font-semibold tracking-tight text-foreground">{value}</div>
+      {sub && <div className="text-[11px] text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
+
+export function WarmupFlame({ accountId, enrolled, status }: { accountId: string; enrolled: boolean; status?: number | null }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<WarmupDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Encendido si está calentando; si Instantly lo pausó o bloqueó (status ≤ 0 guardado), ámbar de aviso.
+  const lit = enrolled && (status == null || status === 1);
+  const muted = enrolled && status != null && status <= 0;
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const { data: d, error: e } = await supabase.functions.invoke("instantly-warmup-detail", { body: { account_id: accountId } });
+      if (e) throw e;
+      setData(d as WarmupDetail);
+    } catch (err: any) {
+      setError(err?.message || "No se pudo cargar el calentamiento");
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId]);
+
+  const openPanel = () => { setOpen(true); if (!data) void load(); };
+
+  const title = enrolled ? "Calentamiento" : "Sin calentamiento";
+  const maxDay = Math.max(1, ...((data?.days || []).map((x) => x.sent)));
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={openPanel}
+        title={enrolled ? "Ver el calentamiento" : "Aún sin calentamiento"}
+        className="inline-flex items-center justify-center rounded-md p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        aria-label={title}
+      >
+        <FlameIcon lit={lit} muted={muted} />
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FlameIcon lit={lit} muted={muted} size={20} /> Calentamiento
+            </DialogTitle>
+          </DialogHeader>
+
+          {loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</div>}
+          {!loading && error && <div className="py-8 text-center text-sm text-destructive">{error}</div>}
+          {!loading && !error && data && !data.enrolled && (
+            <div className="py-8 text-center text-sm text-muted-foreground">Esta cuenta todavía no está en calentamiento.</div>
+          )}
+
+          {!loading && !error && data?.enrolled && (
+            <div className="space-y-4">
+              {/* Estado + salud */}
+              <div className="flex items-center justify-between rounded-xl border border-border/60 bg-muted/20 px-4 py-3">
+                <div>
+                  <div className="text-[11px] font-medium text-muted-foreground">Estado</div>
+                  <div className="flex items-center gap-1.5 text-[15px] font-semibold">
+                    <FlameIcon lit={lit} muted={muted} size={16} /> {data.statusLabel}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] font-medium text-muted-foreground">Salud</div>
+                  <div className="text-xl font-bold" style={{ background: "linear-gradient(90deg,#2FC6EE,#8B6BFF,#FF6FC5)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
+                    {data.healthLabel || (data.score != null ? `${data.score}%` : "—")}
+                  </div>
+                </div>
+              </div>
+
+              {/* Hoy */}
+              <div className="grid grid-cols-2 gap-2">
+                <Stat icon={<Flame className="h-3 w-3" />} label="Enviados hoy" value={String(data.today?.sent ?? 0)} sub={data.perDayTarget ? `objetivo ${data.perDayTarget}/día` : undefined} />
+                <Stat icon={<Mail className="h-3 w-3" />} label="Recibidos hoy" value={String(data.today?.received ?? 0)} />
+                <Stat icon={<Inbox className="h-3 w-3" />} label="A bandeja (total)" value={String(data.total?.inbox ?? 0)} sub={`de ${data.total?.sent ?? 0} enviados`} />
+                <Stat icon={<ShieldAlert className="h-3 w-3" />} label="A spam (total)" value={String(data.total?.spam ?? 0)} />
+              </div>
+
+              {/* Últimos días */}
+              {!!(data.days && data.days.length) && (
+                <div>
+                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">Envíos de calentamiento (últimos días)</div>
+                  <div className="flex items-end gap-1 h-20">
+                    {data.days!.map((d) => (
+                      <div
+                        key={d.date}
+                        className="flex-1 rounded-t"
+                        title={`${d.date}: ${d.sent} enviados · ${d.inbox} a bandeja · ${d.spam} a spam`}
+                        style={{ height: `${Math.max(d.sent ? 6 : 0, Math.round((d.sent / maxDay) * 100))}%`, background: "linear-gradient(180deg,#FF6FC5,#8B6BFF,#2FC6EE)" }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {data.startedAt && (
+                <div className="text-center text-[11px] text-muted-foreground">
+                  Calentando desde el {new Date(data.startedAt).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

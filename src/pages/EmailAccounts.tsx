@@ -29,6 +29,7 @@ import { Plus, Upload, Download, CheckCircle, XCircle, Mail, Trash2, RefreshCw, 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { WarmupFlame } from "@/components/accounts/WarmupFlame";
 import { applyInChunks, chunk, type BulkProgress } from "@/lib/bulk-apply";
 import { campanasActivasQueUsan, mensajeBloqueo, type CampanaBorrado, type EnlaceDirecto } from "@/lib/account-delete";
 import { toast } from "sonner";
@@ -82,7 +83,7 @@ export const ACCOUNT_LIST_COLS = [
   "status", "tags", "daily_limit", "sent_today",
   "send_start_hour", "send_end_hour", "last_send_at",
   "warmup_enabled", "warmup_day", "warmup_limit", "warmup_increment", "warmup_started_at",
-  "warmup_score", "warmup_status_instantly", "warmup_synced_at",
+  "warmup_score", "warmup_status_instantly", "warmup_synced_at", "instantly_synced_at",
   "last_health_check", "created_at", "updated_at",
   "last_uid_inbox", "last_uid_sent", "last_error", "last_sync", "notes", "backoff_until",
   "imap_password", "smtp_password",
@@ -2318,7 +2319,10 @@ export default function EmailAccounts() {
                       <Mail className="h-5 w-5 text-primary" />
                     </div>
                     <div>
-                      <p className="font-medium text-[15px]">{account.email}</p>
+                      <p className="flex items-center gap-1.5 font-medium text-[15px]">
+                        {account.email}
+                        <WarmupFlame accountId={account.id} enrolled={!!account.instantly_synced_at} status={account.warmup_status_instantly} />
+                      </p>
                       <p className="text-xs text-muted-foreground">{account.first_name} {account.last_name}</p>
                     </div>
                   </div>
