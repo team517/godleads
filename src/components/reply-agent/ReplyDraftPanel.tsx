@@ -1,6 +1,7 @@
+import { FunnyBotMark } from "./FunnyBotMark";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Bot, Loader2, PencilLine, Send, X } from "lucide-react";
+import { Loader2, PencilLine, Send, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -96,7 +97,7 @@ export function ReplyDraftPanel({
     <div className="mb-3 rounded-md border border-primary/25 bg-primary/5 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-primary">
-          <Bot className="h-3.5 w-3.5 shrink-0" />
+          <FunnyBotMark size={16} className="shrink-0" />
           <span className="truncate">Borrador del agente{agentName ? ` ${agentName}` : ""}</span>
         </span>
       </div>

@@ -1,9 +1,9 @@
+import { FunnyBotMark } from "./FunnyBotMark";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -184,7 +184,7 @@ export function ReplyAgentLog() {
                   <TableCell className="text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       {log.mode === "auto"
-                        ? <><Bot className="h-3 w-3" /> Automático</>
+                        ? <><FunnyBotMark size={14} /> Automático</>
                         : <><UserCheck className="h-3 w-3" /> Borrador</>}
                     </span>
                   </TableCell>

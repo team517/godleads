@@ -1,9 +1,10 @@
+import { FunnyBotMark } from "./FunnyBotMark";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { Bot, Clock, Pencil, Plus, Target, Trash2, UserCheck } from "lucide-react";
+import { Clock, Pencil, Plus, Target, Trash2, UserCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -133,7 +134,7 @@ export function ReplyAgentTab() {
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-16">
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-              <Bot className="h-8 w-8 text-primary" />
+              <FunnyBotMark size={60} />
             </div>
             <h3 className="font-display tracking-[-0.03em] mb-2 text-lg font-semibold">Sin agentes de respuesta</h3>
             <p className="mb-4 max-w-sm text-center text-sm text-muted-foreground">
@@ -160,7 +161,7 @@ export function ReplyAgentTab() {
                     >
                       <CardTitle className="flex items-center gap-2 text-base">
                         {auto
-                          ? <Bot className={`h-4 w-4 shrink-0 ${a.is_active ? "text-primary" : "text-muted-foreground"}`} />
+                          ? <FunnyBotMark size={22} className={`shrink-0 ${a.is_active ? "" : "opacity-50 grayscale"}`} />
                           : <UserCheck className={`h-4 w-4 shrink-0 ${a.is_active ? "text-primary" : "text-muted-foreground"}`} />}
                         <span className="truncate">{a.name}</span>
                       </CardTitle>
@@ -181,7 +182,7 @@ export function ReplyAgentTab() {
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge variant={auto ? "default" : "secondary"} className="gap-1 text-[10.5px] font-semibold">
-                      {auto ? <Bot className="h-2.5 w-2.5" /> : <UserCheck className="h-2.5 w-2.5" />}
+                      {auto ? <FunnyBotMark size={14} /> : <UserCheck className="h-2.5 w-2.5" />}
                       {auto ? "Envío automático" : "Borradores para revisar"}
                     </Badge>
                     <Badge variant={a.is_active ? "outline" : "secondary"} className="text-[10.5px] font-semibold">
