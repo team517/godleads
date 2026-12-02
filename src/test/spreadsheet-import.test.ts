@@ -46,6 +46,16 @@ describe("contactos desde Excel", () => {
     expect(r.rows[1].company_name).toBe("Gil & Hijos");
   });
 
+  it("CSV con punto y coma (el que exporta Excel en español) y con comas: mismos datos", async () => {
+    const semi = "﻿Nombre;Empresa;LinkedIn;Email;Móvil\nLaura Martín;Transportes Ibérica;https://www.linkedin.com/in/laura-martin-123;laura@example.test;+34 600 11 22 33\n";
+    const comma = "linkedin_url,first_name,company_name,email,phone\nhttps://www.linkedin.com/in/laura-martin-123,Laura,\"Transportes Ibérica, S.L.\",laura@example.test,600112233\n";
+    const a = parseLeadsText(await readContactsFile(new File([semi], "contactos.csv", { type: "text/csv" })));
+    const b = parseLeadsText(await readContactsFile(new File([comma], "contactos.csv", { type: "text/csv" })));
+    expect(a.rows[0]).toMatchObject({ url: "https://www.linkedin.com/in/laura-martin-123", email: "laura@example.test" });
+    expect(a.rows[0].phone).toMatch(/600 ?11 ?22 ?33|600112233/);
+    expect(b.rows[0]).toMatchObject({ url: "https://www.linkedin.com/in/laura-martin-123", email: "laura@example.test", phone: "600112233" });
+  });
+
   it("un .xls antiguo pide guardarlo como .xlsx o CSV; un CSV se lee tal cual", async () => {
     await expect(readContactsFile(new File(["x"], "viejo.xls"))).rejects.toThrow(/\.xlsx o CSV/);
     expect(await readContactsFile(new File(["a,b\n1,2"], "c.csv", { type: "text/csv" }))).toBe("a,b\n1,2");
