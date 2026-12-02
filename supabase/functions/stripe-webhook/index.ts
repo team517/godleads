@@ -195,6 +195,10 @@ Deno.serve(async (req) => {
           // Pago único (formación 1:1 de 350 €, Funny Pro). Queda registrado y, si es Funny Pro ya
           // cobrado, se guarda la compra: eso abre la agenda en /funny-pro (12-11-2026).
           const userId = await findUserId(ses.customer ? String(ses.customer) : "", email, ses.client_reference_id);
+          // Su cliente de Stripe (puede llevar otro correo): para que Facturación encuentre la factura.
+          if (userId && ses.customer) {
+            await db.from("user_stripe_customers").upsert({ user_id: userId, customer_id: String(typeof ses.customer === "string" ? ses.customer : (ses.customer as any).id) }, { onConflict: "user_id,customer_id", ignoreDuplicates: true });
+          }
           const sesPago = {
             mode: ses.mode, payment_status: ses.payment_status, metadata: ses.metadata as any,
             payment_link: typeof ses.payment_link === "string" ? ses.payment_link : (ses.payment_link as any)?.id ?? null,

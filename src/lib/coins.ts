@@ -1,9 +1,9 @@
 // Monedas en el navegador (13-11-2026). Las reglas (packs y costes) son las mismas del servidor.
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, costePersonalizar, type PackMonedas } from "../../supabase/functions/_shared/coins";
+import { COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, PACK_PRUEBA_MONEDAS, costePersonalizar, type PackMonedas } from "../../supabase/functions/_shared/coins";
 
-export { COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, costePersonalizar, type PackMonedas };
+export { COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, PACK_PRUEBA_MONEDAS, costePersonalizar, type PackMonedas };
 
 /** "0,75" / "1" para enseñar un coste por unidad. */
 export const fmtCoste = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 });

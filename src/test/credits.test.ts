@@ -56,3 +56,19 @@ describe("formulario de procesamiento", () => {
     expect(fmtK(1_500)).toBe("1,5k");
   });
 });
+
+import { PACK_PRUEBA_CREDITOS, esCuentaPruebas } from "../../supabase/functions/_shared/credits";
+import { PACK_PRUEBA_MONEDAS } from "../../supabase/functions/_shared/coins";
+
+describe("packs de prueba (solo info@onepulso.fun)", () => {
+  it("suman lo suyo, solo la cuenta de pruebas los ve y no salen más baratos que los normales", () => {
+    const base = { mode: "payment", payment_status: "paid" };
+    expect(creditosDeSesion({ ...base, payment_link: PACK_PRUEBA_CREDITOS.linkId })).toBe(100);
+    expect(monedasDeSesion({ ...base, payment_link: PACK_PRUEBA_MONEDAS.linkId })).toBe(100);
+    expect(esCuentaPruebas("Info@OnePulso.fun")).toBe(true);
+    expect(esCuentaPruebas("otro@example.test")).toBe(false);
+    expect(PACKS_CREDITOS.some((p) => p.id === "prueba")).toBe(false);
+    expect(PACK_PRUEBA_CREDITOS.cents / PACK_PRUEBA_CREDITOS.credits).toBeGreaterThan(Math.max(...PACKS_CREDITOS.map((p) => p.cents / p.credits)));
+    expect(PACK_PRUEBA_MONEDAS.cents / PACK_PRUEBA_MONEDAS.coins).toBeGreaterThan(Math.max(...PACKS_MONEDAS.map((p) => p.cents / p.coins)));
+  });
+});

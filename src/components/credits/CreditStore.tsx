@@ -11,7 +11,7 @@ import { PaymentProgress } from "@/components/pricing/PaymentProgress";
 import { type PaymentStage } from "@/hooks/usePaymentConfirmation";
 import { toast } from "sonner";
 import { SparkMark } from "@/components/linkedin/BrandMarks";
-import { PACKS_CREDITOS, creditPackUrl, fmtUsd, precioPorMil, type CreditStatus, type PackCreditos } from "@/lib/credits";
+import { PACKS_CREDITOS, PACK_PRUEBA_CREDITOS, creditPackUrl, esCuentaPruebas, fmtUsd, precioPorMil, type CreditStatus, type PackCreditos } from "@/lib/credits";
 import { fmtNum } from "@/lib/coins";
 import { cn } from "@/lib/utils";
 import goldCoin from "@/assets/credit-coin.webp";
@@ -97,7 +97,9 @@ export function CreditStore({ open, onOpenChange, status, refresh, waitingFromRe
 }) {
   const { user } = useAuth();
   const [sel, setSel] = useState<PackCreditos["id"]>("scale");
-  const pack = PACKS_CREDITOS.find((p) => p.id === sel) || PACKS_CREDITOS[2];
+  // La cuenta de pruebas ve además el pack «Prueba» (0,60 $) para probar los pagos de verdad.
+  const packs = esCuentaPruebas(user?.email) ? [PACK_PRUEBA_CREDITOS, ...PACKS_CREDITOS] : PACKS_CREDITOS;
+  const pack = packs.find((p) => p.id === sel) || PACKS_CREDITOS[2];
   // Compra: un clic abre Stripe en otra pestaña y esta ventana espera a ver los créditos en el saldo
   // (los suma el webhook firmado; aquí solo se mira). Igual que la tienda de monedas.
   const [esperando, setEsperando] = useState<PackCreditos | "vuelta" | null>(null);
@@ -218,7 +220,7 @@ export function CreditStore({ open, onOpenChange, status, refresh, waitingFromRe
           ) : (
           <div className="relative mt-6 grid gap-5 lg:grid-cols-[1fr_320px]">
             <div role="radiogroup" aria-label="Pack de créditos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {PACKS_CREDITOS.map((p) => <PackCard key={p.id} p={p} on={p.id === sel} onSelect={() => setSel(p.id)} onBuy={() => buy(p)} disabled={!status} />)}
+              {packs.map((p) => <PackCard key={p.id} p={p} on={p.id === sel} onSelect={() => setSel(p.id)} onBuy={() => buy(p)} disabled={!status} />)}
               <div className="flex flex-col rounded-[20px] border-2 border-violet-100/80 bg-white/90 p-4 dark:border-border dark:bg-card/80">
                 <div className="flex items-start gap-3">
                   <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><Crown className="h-6 w-6" /></span>

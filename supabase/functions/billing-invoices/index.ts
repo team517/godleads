@@ -25,6 +25,9 @@ Deno.serve(async (req) => {
     const ids = new Set<string>();
     const { data: ent } = await db.from("user_entitlements").select("stripe_customer_id").eq("user_id", user.id).maybeSingle();
     if (ent?.stripe_customer_id) ids.add(String(ent.stripe_customer_id));
+    // Clientes de Stripe de sus compras (aunque pagara con otro correo), apuntados por el webhook.
+    const { data: own } = await db.from("user_stripe_customers").select("customer_id").eq("user_id", user.id);
+    for (const r of own || []) ids.add(String((r as { customer_id: string }).customer_id));
     // Solo con el correo confirmado (si no, alguien podría registrarse con el correo de otro comprador).
     if (user.email_confirmed_at) {
       const email = user.email.toLowerCase();

@@ -9,7 +9,7 @@ export const LEADS_MIN = 1_000;
 export const LEADS_MAX = 50_000;
 
 export interface PackCreditos {
-  id: "starter" | "growth" | "scale" | "pro" | "business";
+  id: "starter" | "growth" | "scale" | "pro" | "business" | "prueba";
   name: string; blurb: string; credits: number; cents: number; linkId: string; url: string; recommended?: boolean;
 }
 
@@ -20,6 +20,13 @@ export const PACKS_CREDITOS: PackCreditos[] = [
   { id: "pro", name: "Pro", blurb: "Para un uso intensivo y equipos más activos.", credits: 85_000, cents: 21_900, linkId: "plink_1UiF6J2ObXNkJIexCWCDUUyQ", url: "https://buy.stripe.com/bJecMYcYmclC4ul7wc2ZO0U" },
   { id: "business", name: "Business", blurb: "Máximo rendimiento para equipos grandes.", credits: 150_000, cents: 37_900, linkId: "plink_1UiF6K2ObXNkJIexqt6BZc7L", url: "https://buy.stripe.com/eVq00cf6u71i4ul4k02ZO0V" },
 ];
+
+/** Cuenta de pruebas del dueño (02-12-2026): solo ella ve los packs «Prueba» (lo mínimo que deja cobrar Stripe). */
+export const CUENTA_PRUEBAS = "info@onepulso.fun";
+/** Pack de prueba: 100 créditos por 0,60 $ (Stripe no deja cobrar menos de ~0,50 €). Sale más caro por crédito
+ *  que cualquier pack normal, así que aunque alguien diera con el enlace no le saldría a cuenta. */
+export const PACK_PRUEBA_CREDITOS: PackCreditos = { id: "prueba", name: "Prueba", blurb: "Solo para probar los pagos.", credits: 100, cents: 60, linkId: "plink_1UiGjy2ObXNkJIexS6prUszN", url: "https://buy.stripe.com/cNi8wIgayadu3qh2bS2ZO0X" };
+export const esCuentaPruebas = (email?: string | null) => String(email || "").trim().toLowerCase() === CUENTA_PRUEBAS;
 
 /** "$2,64" por cada 1.000 créditos (dos decimales, redondeo normal). */
 export function precioPorMil(p: Pick<PackCreditos, "credits" | "cents">): number {
@@ -35,11 +42,11 @@ export interface SesionCompraCreditos {
  *  Manda el enlace de pago; la metadata sólo vale si además cuadran importe y moneda con un pack. */
 export function creditosDeSesion(s: SesionCompraCreditos | null | undefined): number {
   if (!s || s.mode !== "payment" || s.payment_status !== "paid") return 0;
-  const porEnlace = PACKS_CREDITOS.find((p) => p.linkId === s.payment_link);
+  const porEnlace = [...PACKS_CREDITOS, PACK_PRUEBA_CREDITOS].find((p) => p.linkId === s.payment_link);
   if (porEnlace) return porEnlace.credits;
   if (s.metadata?.kind === "credits" && String(s.currency || "").toLowerCase() === "usd") {
     const n = Number(s.metadata.credits);
-    const pack = PACKS_CREDITOS.find((p) => p.credits === n && p.cents === s.amount_total);
+    const pack = [...PACKS_CREDITOS, PACK_PRUEBA_CREDITOS].find((p) => p.credits === n && p.cents === s.amount_total);
     if (pack) return pack.credits;
   }
   return 0;

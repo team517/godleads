@@ -3,9 +3,9 @@
 // correos y personalizar con IA. Las reglas (packs y costes) son las mismas del servidor.
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { COSTE_LEAD, LEADS_MAX, LEADS_MIN, PACKS_CREDITOS, esEnlaceApollo, precioPorMil, type PackCreditos } from "../../supabase/functions/_shared/credits";
+import { COSTE_LEAD, LEADS_MAX, LEADS_MIN, PACKS_CREDITOS, PACK_PRUEBA_CREDITOS, esCuentaPruebas, esEnlaceApollo, precioPorMil, type PackCreditos } from "../../supabase/functions/_shared/credits";
 
-export { COSTE_LEAD, LEADS_MAX, LEADS_MIN, PACKS_CREDITOS, esEnlaceApollo, precioPorMil, type PackCreditos };
+export { COSTE_LEAD, LEADS_MAX, LEADS_MIN, PACKS_CREDITOS, PACK_PRUEBA_CREDITOS, esCuentaPruebas, esEnlaceApollo, precioPorMil, type PackCreditos };
 
 /** "$30" / "$2,64" (dólares con coma decimal, como el resto de la web en español). */
 export function fmtUsd(dollars: number): string {

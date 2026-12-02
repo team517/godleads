@@ -28,6 +28,10 @@ export const PACKS_MONEDAS: PackMonedas[] = [
   { coins: 50_000, cents: 9_900, linkId: "plink_1UbIkA2ObXNkJIexUqoILRU1", url: "https://buy.stripe.com/bJe3co7E271igd317O2ZO0L" },
 ];
 
+/** Pack de prueba (02-12-2026), solo para la cuenta de pruebas del dueño: 100 monedas por 0,50 € (lo mínimo
+ *  de Stripe). Más caro por moneda que cualquier pack normal: no le sale a cuenta a nadie más. */
+export const PACK_PRUEBA_MONEDAS: PackMonedas = { coins: 100, cents: 50, linkId: "plink_1UiGjT2ObXNkJIexQJid4y3Z", url: "https://buy.stripe.com/3cI7sE2jIadu0e5bMs2ZO0W" };
+
 /** Cuentas con monedas ilimitadas (el equipo y cuentas especiales), por su correo de ACCESO. */
 export const MONEDAS_INFINITAS = [
   "hello@onepulso.blog", "support@onepulso.online", "equipo@onepulso.online",
@@ -47,11 +51,11 @@ export interface SesionCompra {
  *  Manda el enlace de pago; la metadata sólo sirve si además cuadra el importe con un pack. */
 export function monedasDeSesion(s: SesionCompra | null | undefined): number {
   if (!s || s.mode !== "payment" || s.payment_status !== "paid") return 0;
-  const porEnlace = PACKS_MONEDAS.find((p) => p.linkId === s.payment_link);
+  const porEnlace = [...PACKS_MONEDAS, PACK_PRUEBA_MONEDAS].find((p) => p.linkId === s.payment_link);
   if (porEnlace) return porEnlace.coins;
   if (s.metadata?.kind === "coins") {
     const n = Number(s.metadata.coins);
-    const pack = PACKS_MONEDAS.find((p) => p.coins === n && p.cents === s.amount_total);
+    const pack = [...PACKS_MONEDAS, PACK_PRUEBA_MONEDAS].find((p) => p.coins === n && p.cents === s.amount_total);
     if (pack) return pack.coins;
   }
   return 0;
