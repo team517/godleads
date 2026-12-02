@@ -1,19 +1,20 @@
-// Las dos vistas de Leads (02-12-2026): tus contactos y el procesamiento de búsquedas de Apollo.
-import { Sparkles, Users } from "lucide-react";
+// Ir y volver entre Leads y el procesamiento de búsquedas de Apollo (02-12-2026). Sin pestaña de
+// "Contactos": en Leads sale el botón "Procesamiento de leads"; dentro, "Volver a Leads".
+import { ArrowLeft, Sparkles } from "lucide-react";
 
 export function LeadsViewSwitch({ value, onChange }: { value: "contactos" | "procesar"; onChange: (v: "contactos" | "procesar") => void }) {
-  const tab = (k: "contactos" | "procesar", label: string, Icon: typeof Users) => (
-    <button type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-      className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[14px] font-semibold transition-colors ${value === k
-        ? "bg-white text-violet-700 shadow-sm ring-1 ring-violet-200 dark:bg-card dark:text-violet-300 dark:ring-border"
-        : "text-slate-600 hover:text-violet-700 dark:text-muted-foreground"}`}>
-      <Icon className="h-4 w-4" /> {label}
-    </button>
-  );
+  if (value === "procesar") {
+    return (
+      <button type="button" onClick={() => onChange("contactos")}
+        className="inline-flex h-10 w-fit items-center gap-2 rounded-xl px-3 text-[14px] font-semibold text-slate-600 transition-colors hover:bg-violet-50 hover:text-violet-700 dark:text-muted-foreground dark:hover:bg-muted">
+        <ArrowLeft className="h-4 w-4" /> Volver a Leads
+      </button>
+    );
+  }
   return (
-    <div role="tablist" aria-label="Vista de Leads" className="flex w-fit gap-1 rounded-2xl bg-violet-100/60 p-1 dark:bg-muted/50">
-      {tab("contactos", "Contactos", Users)}
-      {tab("procesar", "Procesamiento de leads", Sparkles)}
-    </div>
+    <button type="button" onClick={() => onChange("procesar")}
+      className="inline-flex h-9 w-fit items-center gap-2 rounded-lg bg-white px-3.5 text-[13.5px] font-semibold text-violet-700 shadow-sm ring-1 ring-violet-200 transition-colors hover:bg-violet-50 dark:bg-card dark:text-violet-300 dark:ring-border">
+      <Sparkles className="h-4 w-4" /> Procesamiento de leads
+    </button>
   );
 }

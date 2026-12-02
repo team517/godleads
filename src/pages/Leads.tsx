@@ -580,13 +580,13 @@ export default function Leads() {
 
   return (
     <div className="space-y-6">
-      <LeadsViewSwitch value={vista} onChange={setVista} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.03em]">Leads</h1>
           <p className="text-xs sm:text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <LeadsViewSwitch value={vista} onChange={setVista} />
           <label className="cursor-pointer">
             <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
             <Button variant="outline" size="sm" className="gap-2" asChild><span><Upload className="h-4 w-4" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>
