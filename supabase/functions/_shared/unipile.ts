@@ -19,7 +19,7 @@ export async function unipile<T = any>(
   cfg: UnipileConfig,
   method: "GET" | "POST" | "DELETE" | "PATCH",
   path: string,
-  opts: { query?: Record<string, string | number | boolean | undefined>; json?: unknown } = {},
+  opts: { query?: Record<string, string | number | boolean | undefined>; json?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   const url = new URL(`${UNIPILE_BASE}${path}`);
   for (const [k, v] of Object.entries(opts.query || {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
@@ -27,12 +27,12 @@ export async function unipile<T = any>(
   let body: string | undefined;
   if (opts.json !== undefined) { headers["content-type"] = "application/json"; body = JSON.stringify(opts.json); }
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? TIMEOUT_MS);
   let r: Response;
   try {
     r = await fetch(url, { method, headers, body, signal: ctrl.signal });
   } catch (e) {
-    throw new UnipileError(0, "network", (e as Error).name === "AbortError" ? "Unipile no ha contestado a tiempo" : `No se pudo conectar con Unipile: ${(e as Error).message}`);
+    throw new UnipileError(0, "network", (e as Error).name === "AbortError" ? "El servicio de canales no ha contestado a tiempo" : `No se pudo conectar con el servicio de canales: ${(e as Error).message}`);
   } finally {
     clearTimeout(timer);
   }
@@ -51,8 +51,8 @@ export async function unipile<T = any>(
 /** El mensaje que se enseña al usuario por un error de Unipile. */
 export function unipileErrorText(e: unknown): string {
   if (e instanceof UnipileError) {
-    if (e.status === 401) return "Unipile rechaza la clave o la cuenta se ha desconectado.";
-    if (e.status === 403 && /inactive_subscription/.test(e.type || "")) return "La suscripción de Unipile no está activa.";
+    if (e.status === 401) return "La conexión se ha caído o hay que volver a conectar la cuenta.";
+    if (e.status === 403 && /inactive_subscription/.test(e.type || "")) return "Los canales no están disponibles ahora mismo. Avisa a soporte.";
     return `${e.message}${e.type ? ` (${e.type})` : ""}`;
   }
   return (e as Error)?.message || String(e);

@@ -15,7 +15,8 @@ export const planIncludesChannels = (tier?: string | null) => CHANNEL_PLANS.incl
 export const canUseLinkedIn = (email?: string | null, tier?: string | null) => {
   const e = String(email || "").trim().toLowerCase();
   if (CHANNEL_ADMINS.includes(e)) return true;
-  return LINKEDIN_EMAILS.includes(e) && planIncludesChannels(tier);
+  // 02-12-2026: abierto a todo cliente Growth/Scale (conexión propia con QR / login dentro de Funnyleads).
+  return planIncludesChannels(tier);
 };
 
 export async function liCall<T = any>(action: string, extra: Record<string, unknown> = {}): Promise<T> {

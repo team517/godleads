@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
 import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
 import { LinkedInGlyph, LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
+import { ConnectLinkedInDialog } from "@/components/channels/ConnectLinkedInDialog";
 import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelSkeleton, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
 
 const LI_HERO = <ChannelHero tile={<LogoTile from="#1d9be6" to="#0266a8" glow="rgba(2,102,168,0.55)"><LinkedInGlyph className="h-[80px] w-[80px]" /></LogoTile>} icons={[UserPlus, Users, MessageSquareText]} />;
@@ -24,7 +25,7 @@ import { CAMPAIGN_STATUS, canUseLinkedIn, liCall, type LiAccount, type LiCampaig
 
 /* LinkedIn (28-11-2026): pestaña de campañas de LinkedIn. Unipile va por debajo con una clave de la
    plataforma (la pone el administrador una vez); cada usuario sólo pulsa "Conectar LinkedIn" e inicia
-   sesión. De momento, sólo las cuentas de LINKEDIN_EMAILS (la función aplica la misma lista). */
+   sesión desde una ventana propia. Abierto a los planes Growth y Scale (la función aplica lo mismo). */
 
 type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service_key: boolean; unclaimed: number; accounts: LiAccount[] };
 type Usage = Record<string, { invite: number; message: number; visit: number; inviteWeek: number }>;
@@ -119,7 +120,10 @@ export default function LinkedIn() {
   const accounts = status?.accounts || [];
   const okAccounts = accounts.filter((a) => a.status === "ok");
 
-  const connect = async (reconnect?: string, another = false) => {
+  // Conectar (02-12-2026): ventana propia (QR / login) sin salir de Funnyleads; la página segura queda de reserva.
+  const [connectFor, setConnectFor] = useState<{ reconnect?: string; another?: boolean } | null>(null);
+  const connect = (reconnect?: string, another = false) => setConnectFor({ reconnect, another });
+  const connectHosted = async (reconnect?: string, another = false) => {
     setConnecting(true);
     try {
       const r = await liCall<{ url: string }>("connect_link", { origin: window.location.origin, reconnect, another });
@@ -200,7 +204,7 @@ export default function LinkedIn() {
 
       {accounts.length === 0 ? (
         <ChannelEmpty hero={LI_HERO} icon={ArrowRight} title="Conecta tu cuenta de LinkedIn"
-          text={<>Te llevamos a una página segura para iniciar sesión en LinkedIn. Tu contraseña no pasa por Funnyleads. Al terminar vuelves aquí y ya puedes crear campañas.
+          text={<>Inicia sesión con tu LinkedIn aquí mismo. Si LinkedIn te pide un código, te lo pedimos en la misma ventana. Tu contraseña no se guarda.
             {status.is_admin && status.unclaimed > 0 && <span className="mt-2 block text-sm">Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} de LinkedIn ya conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.</span>}</>}>
           <Button className={PRIMARY_BTN} onClick={() => void connect()} disabled={connecting || syncing}>
             {connecting || syncing ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
@@ -336,6 +340,9 @@ export default function LinkedIn() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <ConnectLinkedInDialog open={!!connectFor} onOpenChange={(o) => { if (!o) setConnectFor(null); }}
+        onConnected={(accs: LiAccount[]) => { if (accs.length) setStatus((s) => (s ? { ...s, accounts: accs } : s)); void load(); }}
+        onFallback={() => { const f = connectFor; setConnectFor(null); void connectHosted(f?.reconnect, !!f?.another); }} />
     </div>
   );
 }

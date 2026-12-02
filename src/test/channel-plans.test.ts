@@ -17,9 +17,11 @@ describe("LinkedIn y WhatsApp según el plan", () => {
     expect(canUseLinkedIn("hello@onepulso.blog", "free")).toBe(true);
     expect(canUseWhatsApp("Hello@OnePulso.blog", undefined)).toBe(true);
   });
-  it("una cuenta cualquiera no los ve (y con Starter, nunca)", () => {
+  it("02-12-2026: abierto a clientes Growth/Scale; con Starter o sin plan, nunca", () => {
     expect(canUseLinkedIn("cliente@example.test", "starter")).toBe(false);
-    expect(canUseWhatsApp("cliente@example.test", "growth")).toBe(false); // aún sin abrir a clientes
+    expect(canUseWhatsApp("cliente@example.test", null)).toBe(false);
+    expect(canUseWhatsApp("cliente@example.test", "growth")).toBe(true);
+    expect(canUseLinkedIn("cliente@example.test", "scale")).toBe(true);
   });
   it("en el servidor: además del plan, tiene que estar en vigor", () => {
     expect(serverPlan("growth", "active")).toBe(true);

@@ -100,8 +100,18 @@ serve(async (req) => {
   try {
     // Cuenta conectada desde "Conectar LinkedIn": el vale (state) dice de quién es.
     if (type === "account.add") {
-      const reqRow = await findLinkRequest(admin, String(p?.state || ""));
-      const waReq = reqRow ? null : await findWaLinkRequest(admin, String(p?.state || ""));
+      let reqRow = await findLinkRequest(admin, String(p?.state || ""));
+      let waReq = reqRow ? null : await findWaLinkRequest(admin, String(p?.state || ""));
+      // Conexión propia (02-12-2026): sin vale, pero el intento quedó apuntado con su id (intent_id).
+      if (!reqRow && !waReq && accId) {
+        const since = new Date(Date.now() - 30 * 60_000).toISOString();
+        const { data: li } = await admin.from("linkedin_link_requests").select("user_id, reconnect_account_id").eq("intent_id", accId).gte("created_at", since).maybeSingle();
+        if (li) reqRow = li as { user_id: string; reconnect_account_id: string | null };
+        else {
+          const { data: wr } = await admin.from("whatsapp_link_requests").select("user_id, reconnect_account_id").eq("intent_id", accId).gte("created_at", since).maybeSingle();
+          if (wr) waReq = wr as { user_id: string; reconnect_account_id: string | null };
+        }
+      }
       if (reqRow || waReq) {
         const a = p?.account?.provider ? p.account : await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(accId)}`);
         if (reqRow) await claimAccount(admin, cfg, reqRow.user_id, a);

@@ -21,6 +21,7 @@ import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../
 import { looksMobile, normalizePhone, waSequenceProblem } from "../_shared/whatsapp.ts";
 import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { claimWaAccount, findWaLinkRequest, saveWaAccount, sendWa, storeWaChat, storeWaMessage, WaSendError } from "../_shared/whatsapp-db.ts";
+import { publicStep, solveCheckpoint, startIntent } from "../_shared/unipile-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -38,7 +39,7 @@ serve(async (req) => {
   const user = await userFromRequest(req);
   if (!user) return json({ error: "Unauthorized" }, 401);
   const email = user.email.toLowerCase();
-  if (!ALLOWED.includes(email)) return json({ error: "Este apartado no está disponible para tu cuenta." }, 403);
+  // Abierto a clientes (02-12-2026): ya no hay lista cerrada; decide el plan (Growth/Scale) y el equipo, abajo.
   const isAdmin = ADMINS.includes(email);
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -77,7 +78,7 @@ serve(async (req) => {
       return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, unclaimed, accounts: await myAccounts() });
     }
 
-    if (!platform) return json({ error: "La conexión con Unipile aún no está configurada (se pone una vez en LinkedIn)." }, 400);
+    if (!platform) return json({ error: "Los canales aún no están activados en la plataforma. Avisa a soporte." }, 400);
     const cfg: UnipileConfig = { apiKey: platform.api_key };
 
     if (action === "import_accounts") {
@@ -90,6 +91,41 @@ serve(async (req) => {
         if (r.id) imported++; else if (r.error) skipped.push(a.name || a.id);
       }
       return json({ imported, skipped, accounts: await myAccounts() });
+    }
+
+    // ── Conexión propia (02-12-2026): QR o código por número en pantallas de Funnyleads ──────────
+    if (action === "auth_start") {
+      // Freno: como mucho 15 intentos en 10 min por usuario (el QR se renueva solo y gasta alguno).
+      const { count } = await admin.from("whatsapp_link_requests").select("state", { count: "exact", head: true })
+        .eq("user_id", user.id).not("intent_id", "is", null).gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
+      if ((count || 0) >= 15) return json({ step: "error", code: "rate", message: "Demasiados intentos seguidos. Espera unos minutos.", retryable: true });
+      const phone = String(body?.phone || "").replace(/\D/g, "");
+      if (body?.mode === "phone" && (phone.length < 8 || phone.length > 15)) return json({ step: "error", code: "bad_phone", message: "Escribe el número completo con el prefijo del país (por ejemplo 34612345678).", retryable: true });
+      const st = await startIntent(cfg, "whatsapp", body?.mode === "phone" ? { phone_number: phone } : { qrcode: true });
+      if (st.kind === "qr" || st.kind === "checkpoint") {
+        await admin.from("whatsapp_link_requests").insert({ state: crypto.randomUUID(), user_id: user.id, intent_id: st.intentId });
+      }
+      return json(publicStep(st));
+    }
+
+    if (action === "auth_wait") {
+      // Espera (hasta ~60 s) a que el usuario escanee el QR o meta el código en WhatsApp. Solo el que lo empezó.
+      const intentId = String(body?.intent_id || "");
+      const { data: reqRow } = await admin.from("whatsapp_link_requests").select("state, used_at")
+        .eq("intent_id", intentId).eq("user_id", user.id).gte("created_at", new Date(Date.now() - 20 * 60_000).toISOString()).maybeSingle();
+      if (!reqRow) return json({ step: "error", code: "expired", message: "Este intento ya no es válido. Empieza de nuevo.", retryable: true });
+      const st = await solveCheckpoint(cfg, intentId, "");
+      if (st.kind === "account") {
+        const r = await claimWaAccount(admin, cfg, user.id, st.account);
+        await admin.from("whatsapp_link_requests").update({ used_at: new Date().toISOString() }).eq("state", (reqRow as { state: string }).state);
+        if (!r.id) return json({ step: "error", code: "claim", message: r.error || "No se ha podido conectar el WhatsApp.", retryable: false });
+        return json({ step: "connected", accounts: await myAccounts() });
+      }
+      if (st.kind === "qr") {
+        // QR nuevo dentro del mismo intento: se apunta para poder seguir esperándolo.
+        if (st.intentId && st.intentId !== intentId) await admin.from("whatsapp_link_requests").insert({ state: crypto.randomUUID(), user_id: user.id, intent_id: st.intentId });
+      }
+      return json(publicStep(st));
     }
 
     if (action === "connect_link") {

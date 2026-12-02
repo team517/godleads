@@ -14,6 +14,7 @@ import { pct } from "@/components/linkedin/LinkedInCampaignView";
 import { useMailboxes } from "@/components/linkedin/MailboxSelect";
 import { WhatsAppHeader } from "@/components/whatsapp/WhatsAppHeader";
 import { WhatsAppGlyph, WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
+import { ConnectWhatsAppDialog } from "@/components/channels/ConnectWhatsAppDialog";
 import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelSkeleton, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
 
 const WA_HERO = <ChannelHero tile={<LogoTile from="#3ee07f" to="#16a34a" glow="rgba(22,163,74,0.55)"><WhatsAppGlyph className="h-[84px] w-[84px]" /></LogoTile>} icons={[Send, Users, MessageSquareText]} />;
@@ -22,8 +23,8 @@ import { WhatsAppCampaignView } from "@/components/whatsapp/WhatsAppCampaignView
 import { NewWaCampaignDialog } from "@/components/whatsapp/NewWaCampaignDialog";
 
 /* WhatsApp (30-11-2026): campañas por WhatsApp sobre Unipile (misma clave de la plataforma que
-   LinkedIn). Cada usuario conecta su WhatsApp escaneando un QR. De momento, sólo las cuentas de
-   LINKEDIN_EMAILS (la función whatsapp-api aplica la misma lista). */
+   LinkedIn). Cada usuario conecta su WhatsApp escaneando un QR propio. Abierto a los planes Growth y
+   Scale (la función whatsapp-api aplica lo mismo). */
 
 type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: WaAccount[] };
 type Usage = Record<string, { newChats: number; messages: number; firstNewChatAt: string | null }>;
@@ -117,7 +118,10 @@ export default function WhatsApp() {
   const accounts = status?.accounts || [];
   const okAccounts = accounts.filter((a) => a.status === "ok");
 
-  const connect = async (reconnect?: string, another = false) => {
+  // Conectar (02-12-2026): ventana propia (QR / login) sin salir de Funnyleads; la página segura queda de reserva.
+  const [connectFor, setConnectFor] = useState<{ reconnect?: string; another?: boolean } | null>(null);
+  const connect = (reconnect?: string, another = false) => setConnectFor({ reconnect, another });
+  const connectHosted = async (reconnect?: string, another = false) => {
     setConnecting(true);
     try {
       const r = await waCall<{ url: string }>("connect_link", { origin: window.location.origin, reconnect, another });
@@ -195,7 +199,7 @@ export default function WhatsApp() {
 
       {accounts.length === 0 ? (
         <ChannelEmpty hero={WA_HERO} icon={QrCode} title="Conecta tu WhatsApp"
-          text={<>Te llevamos a una página segura con un código QR. En el móvil abre WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo y escanéalo. Mejor con un número de trabajo.
+          text={<>Escanea un código QR desde aquí mismo (o pide un código con tu número) y en menos de un minuto lo tienes. Mejor con un número de trabajo.
             {status.is_admin && status.unclaimed > 0 && <span className="mt-2 block text-sm">Ya hay {status.unclaimed} WhatsApp conectado{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar: impórtalo{status.unclaimed === 1 ? "" : "s"} y no tendrás que escanear otra vez.</span>}</>}>
           <Button className={PRIMARY_BTN} onClick={() => void connect()} disabled={connecting || syncing}>
             {connecting || syncing ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}
@@ -304,6 +308,9 @@ export default function WhatsApp() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <ConnectWhatsAppDialog open={!!connectFor} onOpenChange={(o) => { if (!o) setConnectFor(null); }}
+        onConnected={(accs: WaAccount[]) => { if (accs.length) setStatus((s) => (s ? { ...s, accounts: accs } : s)); void load(); }}
+        onFallback={() => { const f = connectFor; setConnectFor(null); void connectHosted(f?.reconnect, !!f?.another); }} />
     </div>
   );
 }

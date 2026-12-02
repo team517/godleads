@@ -22,6 +22,7 @@ import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
 import { looksMobile, normalizePhone } from "../_shared/whatsapp.ts";
 import { attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
+import { publicStep, requestCheckpoint, resendCheckpoint, solveCheckpoint, startIntent, type AuthStep } from "../_shared/unipile-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -45,7 +46,7 @@ serve(async (req) => {
   const user = await userFromRequest(req);
   if (!user) return json({ error: "Unauthorized" }, 401);
   const email = user.email.toLowerCase();
-  if (!ALLOWED.includes(email)) return json({ error: "Este apartado no está disponible para tu cuenta." }, 403);
+  // Abierto a clientes (02-12-2026): ya no hay lista cerrada; decide el plan (Growth/Scale) y el equipo, abajo.
   const isAdmin = ADMINS.includes(email);
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -168,6 +169,61 @@ serve(async (req) => {
         if (r.id) imported++; else if (r.error) skipped.push(a.name || a.id);
       }
       return json({ imported, skipped, accounts: await myAccounts() });
+    }
+
+    // ── Conexión propia (02-12-2026): email + contraseña de LinkedIn en pantallas de Funnyleads ──────
+    // La contraseña solo pasa de camino a la conexión segura; no se guarda ni se registra en ningún sitio.
+    const ownIntent = async (intentId: string) => {
+      const { data } = await admin.from("linkedin_link_requests").select("state")
+        .eq("intent_id", intentId).eq("user_id", user.id).gte("created_at", new Date(Date.now() - 30 * 60_000).toISOString()).maybeSingle();
+      return data as { state: string } | null;
+    };
+    const finishLi = async (st: AuthStep, state?: string) => {
+      let acc: any = st.kind === "account" ? st.account : null;
+      // Ya estaba conectada en la conexión segura (p. ej. se conectó antes): se reaprovecha.
+      if (!acc && st.kind === "error" && st.code === "already_exists") {
+        const id = (st.message.match(/acc_[\w-]+/) || [])[0];
+        if (id) { try { acc = await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(id)}`); } catch { acc = null; } }
+        if (!acc) return json({ step: "error", code: "already_exists", message: "Esa cuenta de LinkedIn ya está conectada.", retryable: false });
+      }
+      if (acc) {
+        const r = await claimAccount(admin, cfg, user.id, acc);
+        if (state) await admin.from("linkedin_link_requests").update({ used_at: new Date().toISOString() }).eq("state", state);
+        if (!r.id) return json({ step: "error", code: "claim", message: r.error || "No se ha podido conectar la cuenta.", retryable: false });
+        return json({ step: "connected", accounts: await myAccounts() });
+      }
+      return json(publicStep(st));
+    };
+
+    if (action === "auth_start") {
+      const username = String(body?.username || "").trim();
+      const password = String(body?.password || "");
+      if (!username || !password) return json({ step: "error", code: "missing", message: "Escribe el email (o teléfono) y la contraseña de LinkedIn.", retryable: true });
+      const { count } = await admin.from("linkedin_link_requests").select("state", { count: "exact", head: true })
+        .eq("user_id", user.id).not("intent_id", "is", null).gte("created_at", new Date(Date.now() - 15 * 60_000).toISOString());
+      if ((count || 0) >= 8) return json({ step: "error", code: "rate", message: "Demasiados intentos seguidos. Espera unos minutos.", retryable: true });
+      const ua = String(body?.user_agent || "").slice(0, 400);
+      const st = await startIntent(cfg, "linkedin", { username, password, ...(ua ? { user_agent: ua } : {}) });
+      let state: string | undefined;
+      if (st.kind === "checkpoint" || st.kind === "qr") {
+        state = crypto.randomUUID();
+        await admin.from("linkedin_link_requests").insert({ state, user_id: user.id, intent_id: st.intentId });
+      }
+      return await finishLi(st, state);
+    }
+
+    if (action === "auth_solve" || action === "auth_request" || action === "auth_resend") {
+      const intentId = String(body?.intent_id || "");
+      const own = await ownIntent(intentId);
+      if (!own) return json({ step: "error", code: "expired", message: "Este intento ya no es válido. Empieza de nuevo.", retryable: true });
+      if (action === "auth_resend") {
+        const r = await resendCheckpoint(cfg, intentId);
+        return json(r.ok ? { step: "resent" } : { step: "error", code: "resend", message: r.message || "No se ha podido reenviar el código.", retryable: true });
+      }
+      const st = action === "auth_request"
+        ? await requestCheckpoint(cfg, intentId, body?.challenge ? String(body.challenge) : undefined)
+        : await solveCheckpoint(cfg, intentId, String(body?.code ?? ""));
+      return await finishLi(st, own.state);
     }
 
     if (action === "connect_link") {
