@@ -24,6 +24,9 @@ import { prefetchRoute } from "@/lib/route-prefetch";
 import { useTheme } from "@/hooks/use-theme";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
 import coinImg from "@/assets/coin-funny-sm.webp";
+import creditImg from "@/assets/credit-coin.webp";
+import { CreditStore } from "@/components/credits/CreditStore";
+import { OPEN_CREDIT_STORE, useCreditStatus } from "@/lib/credits";
 import { CoinStore } from "@/components/coins/CoinStore";
 import { OPEN_COIN_STORE, fmtNum, useCoinStatus } from "@/lib/coins";
 import { AccountSwitcherDialog } from "@/components/AccountSwitcherDialog";
@@ -171,6 +174,16 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
     return () => window.removeEventListener(OPEN_COIN_STORE, abrir);
   }, [refreshCoins]);
 
+  // Créditos (02-12-2026): OTRA moneda (procesar leads), con su propia pastilla dorada y su tienda.
+  const [creditStoreOpen, setCreditStoreOpen] = useState(false);
+  const { status: creditStatus, refresh: refreshCredits } = useCreditStatus(!!user);
+  const creditDisplay = creditStatus?.free ? "∞" : fmtNum(creditStatus?.credits ?? 0);
+  useEffect(() => {
+    const abrir = () => { void refreshCredits(); setCreditStoreOpen(true); };
+    window.addEventListener(OPEN_CREDIT_STORE, abrir);
+    return () => window.removeEventListener(OPEN_CREDIT_STORE, abrir);
+  }, [refreshCredits]);
+
   const allowed = profileData.allowed_routes;
   const canSeeAI = !allowed || allowed.includes("/ai-prompts");
   // Cuenta de un cliente: su agencia paga y gestiona el plan → ni planes, ni monedas, ni tutorial.
@@ -293,10 +306,18 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
         </button>
 
         {!clientLogin && (<>
+        {/* Créditos (02-12-2026): procesar leads. Dorados, para no confundirlos con las monedas (moradas). */}
+        <button type="button" onClick={() => setCreditStoreOpen(true)} title="Créditos · para procesar leads" aria-label={`Créditos: ${creditDisplay}. Comprar créditos`}
+          className="hidden h-10 items-center gap-2 rounded-full border border-amber-200/80 bg-amber-50/70 px-3 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:border-amber-400 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-foreground md:inline-flex">
+          <img src={creditImg} alt="" className="h-6 w-6" /> {creditDisplay}
+          <span className="hidden text-[12px] font-medium text-amber-700 dark:text-amber-300 xl:inline">créditos</span>
+        </button>
+        <CreditStore open={creditStoreOpen} onOpenChange={setCreditStoreOpen} status={creditStatus} />
         {/* Monedas (13-11-2026): el saldo en una pastilla; abre la tienda casi a pantalla completa. */}
-        <button type="button" onClick={() => setCoinStoreOpen(true)} title="Tienda de monedas" aria-label={`Monedas: ${coinDisplay}. Abrir la tienda`}
+        <button type="button" onClick={() => setCoinStoreOpen(true)} title="Monedas · para verificar correos y personalizar con IA" aria-label={`Monedas: ${coinDisplay}. Abrir la tienda`}
           className="hidden h-10 items-center gap-2 rounded-full border border-[#ebe8f8] bg-white px-3 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:border-primary/40 dark:border-border dark:bg-card dark:text-foreground sm:inline-flex">
           <img src={coinImg} alt="" className="h-6 w-6" /> {coinDisplay}
+          <span className="hidden text-[12px] font-medium text-violet-600 dark:text-violet-300 xl:inline">monedas</span>
         </button>
         <button type="button" onClick={() => setCoinStoreOpen(true)} aria-label="Tienda de monedas" className={`${TOPBAR_ICON} sm:hidden`}>
           <img src={coinImg} alt="" className="h-6 w-6" />

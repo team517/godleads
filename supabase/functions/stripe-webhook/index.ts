@@ -19,6 +19,7 @@ import Stripe from "https://esm.sh/stripe@18.5.0?target=deno";
 import { ESTADOS_BAJA, ESTADOS_IMPAGO, camposAMedida, filaDesdeSesionDeEnlace, leerSuscripcion, tierDeMetadata } from "../_shared/stripe-plan.ts";
 import { esPagoFunnyPro } from "../_shared/funny-pro.ts";
 import { monedasDeSesion } from "../_shared/coins.ts";
+import { creditosDeSesion } from "../_shared/credits.ts";
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 
@@ -214,6 +215,16 @@ Deno.serve(async (req) => {
             });
             if (error) throw new Error(`credit_coin_purchase: ${error.message}`);
             console.log(`monedas: +${monedas} → ${userId || email || "sin usuario"}${sumadas ? "" : " (ya estaban)"}`);
+          }
+          // Pack de créditos (02-12-2026, otra moneda: procesar leads). Igual que las monedas: una vez por sesión.
+          const creditos = creditosDeSesion({ ...sesPago, amount_total: ses.amount_total ?? null, currency: ses.currency ?? null });
+          if (creditos > 0) {
+            const { data: sumados, error } = await db.rpc("credit_lead_credit_purchase", {
+              p_session: ses.id, p_user: userId, p_email: email, p_credits: creditos,
+              p_amount: ses.amount_total ?? null, p_currency: ses.currency ?? null,
+            });
+            if (error) throw new Error(`credit_lead_credit_purchase: ${error.message}`);
+            console.log(`créditos: +${creditos} → ${userId || email || "sin usuario"}${sumados ? "" : " (ya estaban)"}`);
           }
           await registrar({ user_id: userId, email, tier: null, status: ses.payment_status ?? null, amount_cents: ses.amount_total ?? null, currency: ses.currency ?? null });
         }

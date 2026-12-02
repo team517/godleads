@@ -22,6 +22,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { parseCSVToObjects } from "@/lib/csv-parser";
 import { useVerification } from "@/contexts/VerificationContext";
 import { useSearchParams } from "react-router-dom";
+import { LeadProcessing } from "@/components/leads/LeadProcessing";
+import { LeadsViewSwitch } from "@/components/leads/LeadsViewSwitch";
 import { cacheGet, cacheSet } from "@/lib/instant-cache";
 import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
@@ -59,7 +61,7 @@ export default function Leads() {
   const [leads, setLeads] = useState<any[]>(() => cacheGet<any>("leads:first")?.leads || []);
   const [lists, setLists] = useState<any[]>(() => cacheGet<any>("leads:first")?.lists || []);
   const [loading, setLoading] = useState(() => !cacheGet<any>("leads:first"));
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("q") || "");
   // Búsqueda en el SERVIDOR, en toda la cuenta: también los leads que sólo viven dentro de una
   // campaña (is_campaign_only), que esta pantalla no lista. null = no se está buscando.
@@ -560,10 +562,25 @@ export default function Leads() {
     }
   };
 
+  // Procesamiento de leads (02-12-2026): segunda vista de Leads (?vista=procesar), con créditos.
+  const vista = searchParams.get("vista") === "procesar" ? "procesar" : "contactos";
+  const setVista = (v: "contactos" | "procesar") => {
+    const next = new URLSearchParams(searchParams);
+    if (v === "procesar") next.set("vista", "procesar"); else next.delete("vista");
+    setSearchParams(next, { replace: true });
+  };
+  if (vista === "procesar") return (
+    <div className="space-y-6">
+      <LeadsViewSwitch value={vista} onChange={setVista} />
+      <LeadProcessing onOpenList={(id) => { setVista("contactos"); setActiveList(id); setPage(0); }} />
+    </div>
+  );
+
   if (loading) return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>;
 
   return (
     <div className="space-y-6">
+      <LeadsViewSwitch value={vista} onChange={setVista} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.03em]">Leads</h1>
