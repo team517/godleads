@@ -170,6 +170,10 @@ Deno.serve(async (req) => {
           catch (e) { console.warn("no se pudo leer la suscripción en Stripe, se usa el aviso:", (e as any)?.type || "error"); }
           if (sub) {
             const r = await applySubscription(sub, { clientRef: ses.client_reference_id });
+            // Su cliente de Stripe (aunque pagara con otro correo): para que Facturación encuentre sus facturas.
+            if (r?.userId && sub.customer) {
+              await db.from("user_stripe_customers").upsert({ user_id: r.userId, customer_id: String(typeof sub.customer === "string" ? sub.customer : (sub.customer as any).id) }, { onConflict: "user_id,customer_id", ignoreDuplicates: true });
+            }
             await registrar({ user_id: r?.userId ?? null, email: r?.email ?? email, tier: r?.row.tier ?? null, status: r?.row.status ?? null, amount_cents: ses.amount_total ?? null, currency: ses.currency ?? null });
           } else {
             // Plan B (clave de Stripe mal o caída): el enlace de pago trae el plan en la metadata y el

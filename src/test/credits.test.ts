@@ -60,12 +60,13 @@ describe("formulario de procesamiento", () => {
 import { PACK_PRUEBA_CREDITOS, esCuentaPruebas } from "../../supabase/functions/_shared/credits";
 import { PACK_PRUEBA_MONEDAS } from "../../supabase/functions/_shared/coins";
 
-describe("packs de prueba (solo info@onepulso.fun)", () => {
+describe("pack de prueba (solo xaviriera03@gmail.com)", () => {
   it("suman lo suyo, solo la cuenta de pruebas los ve y no salen más baratos que los normales", () => {
     const base = { mode: "payment", payment_status: "paid" };
     expect(creditosDeSesion({ ...base, payment_link: PACK_PRUEBA_CREDITOS.linkId })).toBe(100);
     expect(monedasDeSesion({ ...base, payment_link: PACK_PRUEBA_MONEDAS.linkId })).toBe(100);
-    expect(esCuentaPruebas("Info@OnePulso.fun")).toBe(true);
+    expect(esCuentaPruebas("XaviRiera03@gmail.com")).toBe(true);
+    expect(esCuentaPruebas("info@onepulso.fun")).toBe(false);
     expect(esCuentaPruebas("otro@example.test")).toBe(false);
     expect(PACKS_CREDITOS.some((p) => p.id === "prueba")).toBe(false);
     expect(PACK_PRUEBA_CREDITOS.cents / PACK_PRUEBA_CREDITOS.credits).toBeGreaterThan(Math.max(...PACKS_CREDITOS.map((p) => p.cents / p.credits)));

@@ -9,11 +9,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { PaymentProgress } from "@/components/pricing/PaymentProgress";
 import { type PaymentStage } from "@/hooks/usePaymentConfirmation";
 import {
-  COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, PACK_PRUEBA_MONEDAS, coinPackUrl, fmtCoste, fmtEur, fmtNum, precioPorVerificacion, queHacerCon,
+  COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, coinPackUrl, fmtCoste, fmtEur, fmtNum, precioPorVerificacion, queHacerCon,
   type CoinStatus, type PackMonedas,
 } from "@/lib/coins";
 import { cn } from "@/lib/utils";
-import { esCuentaPruebas } from "@/lib/credits";
 import { toast } from "sonner";
 import coin from "@/assets/coin-funny.webp";
 
@@ -197,14 +196,6 @@ export function CoinStore({ open, onOpenChange, status, refresh, waitingFromRetu
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                {esCuentaPruebas(user?.email) && (
-                  <article className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/60 px-4 py-5 text-center dark:bg-amber-500/10">
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[12px] font-semibold text-amber-800">Prueba · solo tu cuenta</span>
-                    <p className="mt-3 flex items-center gap-1.5 font-display text-[24px] font-semibold text-[#0b1040] dark:text-foreground"><img src={coin} alt="" className="h-6 w-6" /> {fmtNum(PACK_PRUEBA_MONEDAS.coins)}</p>
-                    <p className="text-[18px] font-bold text-[#0b1040] dark:text-foreground">{fmtEur(PACK_PRUEBA_MONEDAS.cents)}</p>
-                    <button type="button" onClick={() => comprar(PACK_PRUEBA_MONEDAS)} disabled={!status} className="mt-3 w-full rounded-xl border border-amber-300 bg-white py-2.5 text-[14px] font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-60">Comprar prueba</button>
-                  </article>
-                )}
                 {PACKS_MONEDAS.map((p, i) => {
                   const dest = DESTACADOS[p.coins];
                   const popular = p.coins === 5_000;
