@@ -176,11 +176,21 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
 
   // Créditos (02-12-2026): OTRA moneda (procesar leads), con su propia pastilla dorada y su tienda.
   const [creditStoreOpen, setCreditStoreOpen] = useState(false);
+  const [creditReturn, setCreditReturn] = useState(false);
   const { status: creditStatus, refresh: refreshCredits } = useCreditStatus(!!user);
   const creditDisplay = creditStatus?.free ? "∞" : fmtNum(creditStatus?.credits ?? 0);
   useEffect(() => {
     const abrir = () => { void refreshCredits(); setCreditStoreOpen(true); };
     window.addEventListener(OPEN_CREDIT_STORE, abrir);
+    // Vuelta de Stripe tras comprar créditos (?creditos=ok): se abre la tienda esperando la confirmación.
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("creditos") === "ok") {
+      qs.delete("creditos"); qs.delete("vista");
+      const resto = qs.toString();
+      window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash);
+      setCreditReturn(true);
+      setCreditStoreOpen(true);
+    }
     return () => window.removeEventListener(OPEN_CREDIT_STORE, abrir);
   }, [refreshCredits]);
 
@@ -319,7 +329,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
             <img src={coinImg} alt="" className="h-6 w-6" /> {coinDisplay}
           </button>
         </div>
-        <CreditStore open={creditStoreOpen} onOpenChange={setCreditStoreOpen} status={creditStatus} />
+        <CreditStore open={creditStoreOpen} onOpenChange={(v) => { setCreditStoreOpen(v); if (!v) setCreditReturn(false); }} status={creditStatus} refresh={refreshCredits} waitingFromReturn={creditReturn} />
         <button type="button" onClick={() => setCoinStoreOpen(true)} aria-label="Tienda de monedas" className={`${TOPBAR_ICON} sm:hidden`}>
           <img src={coinImg} alt="" className="h-6 w-6" />
         </button>

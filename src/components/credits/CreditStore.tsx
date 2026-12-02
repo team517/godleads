@@ -2,10 +2,14 @@
 // la pantalla): 5 packs en dólares + Enterprise, resumen del pedido y pago con el enlace de Stripe del
 // pack. Los créditos los suma el webhook firmado; aquí solo se elige y se va a pagar.
 // Créditos ≠ monedas: créditos → procesar leads; monedas → verificar correos y personalizar con IA.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Crown, ExternalLink, Infinity as InfinityIcon, Layers, Loader2, ShieldCheck, Star, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { PaymentProgress } from "@/components/pricing/PaymentProgress";
+import { PAYMENT_PROCESSING_MS, type PaymentStage } from "@/hooks/usePaymentConfirmation";
+import { toast } from "sonner";
 import { SparkMark } from "@/components/linkedin/BrandMarks";
 import { PACKS_CREDITOS, creditPackUrl, fmtUsd, precioPorMil, type CreditStatus, type PackCreditos } from "@/lib/credits";
 import { fmtNum } from "@/lib/coins";
@@ -47,11 +51,12 @@ function HeroCoins() {
   );
 }
 
-function PackCard({ p, on, onSelect }: { p: PackCreditos; on: boolean; onSelect: () => void }) {
+function PackCard({ p, on, onSelect, onBuy, disabled }: { p: PackCreditos; on: boolean; onSelect: () => void; onBuy: () => void; disabled?: boolean }) {
   const stack = p.credits >= 85_000 ? 4 : p.credits >= 25_000 ? 3 : 2;
   return (
-    <div role="radio" aria-checked={on} tabIndex={0} onClick={onSelect}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); } }}
+    <div role="button" tabIndex={0} aria-label={`Comprar ${p.name}: ${fmtNum(p.credits)} créditos por ${fmtUsd(p.cents / 100)}`}
+      onClick={() => { if (!disabled) onBuy(); }} onMouseEnter={onSelect} onFocus={onSelect}
+      onKeyDown={(e) => { if (!disabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onBuy(); } }}
       className={cn("relative flex cursor-pointer flex-col rounded-[20px] border-2 bg-white/90 p-4 transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300/50 dark:bg-card/80",
         on ? "border-violet-500 shadow-[0_14px_36px_-16px_rgba(124,58,237,.6)]" : "border-violet-100/80 hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md dark:border-border")}>
       {p.recommended && (
@@ -78,23 +83,65 @@ function PackCard({ p, on, onSelect }: { p: PackCreditos; on: boolean; onSelect:
       </span>
       <span className={cn("mt-4 flex h-11 items-center justify-center gap-2 rounded-xl text-[15px] font-semibold transition-colors",
         on ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/30" : "border border-slate-200 bg-white text-[#16122e] dark:border-border dark:bg-background dark:text-foreground")}>
-        {on ? <>Seleccionado <Check className="h-4 w-4" strokeWidth={3} /></> : "Seleccionar"}
+        {on ? <>Comprar <ArrowRight className="h-4 w-4" strokeWidth={2.6} /></> : "Comprar"}
       </span>
     </div>
   );
 }
 
-export function CreditStore({ open, onOpenChange, status }: { open: boolean; onOpenChange: (v: boolean) => void; status: CreditStatus | null }) {
+export function CreditStore({ open, onOpenChange, status, refresh, waitingFromReturn = false }: {
+  open: boolean; onOpenChange: (v: boolean) => void; status: CreditStatus | null;
+  refresh: () => Promise<CreditStatus | null>;
+  /** Vuelve de pagar en Stripe (?creditos=ok): se espera a que el servidor sume los créditos. */
+  waitingFromReturn?: boolean;
+}) {
   const { user } = useAuth();
   const [sel, setSel] = useState<PackCreditos["id"]>("scale");
-  const [going, setGoing] = useState(false);
   const pack = PACKS_CREDITOS.find((p) => p.id === sel) || PACKS_CREDITOS[2];
-  useEffect(() => { if (!open) setGoing(false); }, [open]);
+  // Compra: un clic abre Stripe en otra pestaña y esta ventana espera a ver los créditos en el saldo
+  // (los suma el webhook firmado; aquí solo se mira). Igual que la tienda de monedas.
+  const [esperando, setEsperando] = useState<PackCreditos | "vuelta" | null>(null);
+  const [stage, setStage] = useState<PaymentStage>("esperando");
+  const base = useRef<number | null>(null);
+  useEffect(() => { if (open && waitingFromReturn) { setEsperando("vuelta"); setStage("esperando"); } }, [open, waitingFromReturn]);
+  useEffect(() => { if (!open) { setEsperando(null); setStage("esperando"); } }, [open]);
 
-  const pay = () => {
-    setGoing(true);
-    window.location.assign(creditPackUrl(pack, user));
+  useEffect(() => {
+    if (!open || !esperando || stage !== "esperando") return;
+    let vivo = true;
+    const mirar = async () => {
+      const st = await refresh();
+      if (!vivo || !st) return;
+      let listo = false;
+      if (esperando === "vuelta") {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data } = await (supabase as any).from("credit_purchases").select("credited_at, created_at").order("created_at", { ascending: false }).limit(1);
+        const r = data?.[0];
+        listo = !!r?.credited_at && Date.now() - Date.parse(r.created_at) < 30 * 60_000;
+      } else {
+        if (base.current === null) base.current = st.credits;
+        listo = st.free || st.credits >= base.current + esperando.credits;
+      }
+      if (listo) {
+        setStage("procesando");
+        setTimeout(() => { if (vivo) { setStage("listo"); toast.success(`¡Créditos añadidos! Ahora tienes ${fmtNum(st.credits)}.`); } }, PAYMENT_PROCESSING_MS);
+      }
+    };
+    void mirar();
+    const t = setInterval(() => void mirar(), 3000);
+    const onFocus = () => void mirar();
+    window.addEventListener("focus", onFocus);
+    return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", onFocus); };
+  }, [open, esperando, stage, refresh]);
+
+  const buy = (p: PackCreditos) => {
+    base.current = status?.credits ?? 0;
+    setSel(p.id);
+    window.open(creditPackUrl(p, user), "_blank", "noopener");
+    setStage("esperando");
+    setEsperando(p);
   };
+  const going = !!esperando && stage === "esperando";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -126,9 +173,27 @@ export function CreditStore({ open, onOpenChange, status }: { open: boolean; onO
             </p>
           )}
 
+          {esperando ? (
+            <section className="relative mt-6 rounded-[20px] border-2 border-violet-100/80 bg-white/95 px-5 py-8 dark:border-border dark:bg-card">
+              <PaymentProgress
+                stage={stage}
+                reopenUrl={esperando === "vuelta" ? null : creditPackUrl(esperando, user)}
+                waitingTitle={esperando === "vuelta" ? "Confirmando tu pago…" : "Esperando tu pago en Stripe…"}
+                waitingText={esperando === "vuelta"
+                  ? "En cuanto Stripe nos lo confirme, los créditos aparecen en tu saldo (suele ser al momento)."
+                  : `Completa el pago de ${fmtNum(esperando.credits)} créditos (${fmtUsd(esperando.cents / 100)}) en la pestaña de Stripe. Se suman solos en cuanto se confirme.`}
+                doneTitle="¡Listo! Créditos añadidos"
+                doneText={status ? (status.free ? "Tienes créditos ilimitados." : `Ahora tienes ${fmtNum(status.credits)} créditos.`) : undefined}
+                doneAction={<button type="button" onClick={() => onOpenChange(false)} className="mt-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-[14px] font-semibold text-white">Seguir</button>}
+              />
+              {stage === "esperando" && (
+                <p className="mt-3 text-center text-[12.5px] text-muted-foreground">Tu saldo: {status?.free ? "ilimitados" : fmtNum(status?.credits ?? 0)} créditos · <button type="button" className="font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={() => setEsperando(null)}>Ver los packs</button></p>
+              )}
+            </section>
+          ) : (
           <div className="relative mt-6 grid gap-5 lg:grid-cols-[1fr_320px]">
             <div role="radiogroup" aria-label="Pack de créditos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {PACKS_CREDITOS.map((p) => <PackCard key={p.id} p={p} on={p.id === sel} onSelect={() => setSel(p.id)} />)}
+              {PACKS_CREDITOS.map((p) => <PackCard key={p.id} p={p} on={p.id === sel} onSelect={() => setSel(p.id)} onBuy={() => buy(p)} disabled={!status} />)}
               <div className="flex flex-col rounded-[20px] border-2 border-violet-100/80 bg-white/90 p-4 dark:border-border dark:bg-card/80">
                 <div className="flex items-start gap-3">
                   <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><Crown className="h-6 w-6" /></span>
@@ -162,7 +227,7 @@ export function CreditStore({ open, onOpenChange, status }: { open: boolean; onO
                     <li key={t} className="flex items-center gap-2.5"><Check className="h-4 w-4 text-violet-600" strokeWidth={3} /> {t}</li>
                   ))}
                 </ul>
-                <button type="button" onClick={pay} disabled={going}
+                <button type="button" onClick={() => buy(pack)} disabled={going || !status}
                   className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-[15.5px] font-semibold text-white shadow-lg shadow-violet-500/35 transition hover:brightness-110 disabled:opacity-70">
                   {going ? <Loader2 className="h-5 w-5 animate-spin" /> : <>Continuar con el pago <ArrowRight className="h-5 w-5" /></>}
                 </button>
@@ -174,6 +239,7 @@ export function CreditStore({ open, onOpenChange, status }: { open: boolean; onO
               </div>
             </div>
           </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

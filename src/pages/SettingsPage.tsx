@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BillingInvoices } from "@/components/settings/BillingInvoices";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -478,6 +479,9 @@ export default function SettingsPage() {
 
           {/* Plan a medida: la barra con envíos, contactos y clientes (11-11-2026). */}
           <CustomPlanBuilder />
+
+          {/* Facturación (02-12-2026): facturas de Stripe con su PDF. */}
+          <div id="facturacion"><BillingInvoices /></div>
         </TabsContent>}
 
         <TabsContent value="sending" className="space-y-4 mt-4">

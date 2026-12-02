@@ -24,3 +24,19 @@ describe("resultados de un pedido", () => {
     expect(rowToLead({ email: "sin-arroba" })).toBeNull();
   });
 });
+
+import { leadsToCsv } from "@/components/leads/LeadProcessing";
+import { fmtMoney } from "@/components/settings/BillingInvoices";
+
+describe("descarga y facturas", () => {
+  it("CSV de resultados: correo + todas las columnas, con comillas cuando hace falta y BOM para Excel", () => {
+    const csv = leadsToCsv([{ email: "ana@example.test", custom_fields: { first_name: "Ana", company: "Acme, S.L." } }, { email: "bo@example.test", custom_fields: { title: "CEO" } }]);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv.slice(1).split("\r\n")).toEqual(["email,first_name,company,title", 'ana@example.test,Ana,"Acme, S.L.",', "bo@example.test,,,CEO"]);
+  });
+  it("importes en su moneda", () => {
+    expect(fmtMoney(3000, "usd")).toMatch(/30/);
+    expect(fmtMoney(3000, "usd")).toMatch(/US\$|\$/);
+    expect(fmtMoney(2650, "eur")).toMatch(/26,50/);
+  });
+});

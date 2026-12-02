@@ -3,10 +3,8 @@
 // Se paga en CRÉDITOS (1 crédito = 1 lead), no en monedas. El servicio que lee Apollo aún no está
 // conectado: "Procesar" valida todo pero no cobra ni crea nada hasta que se conecte.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUpRight, CalendarDays, CheckCircle2, Clock, FileText, Layers, Link2, Loader2, MoreHorizontal, Play, Plus, Search, Users, XCircle, Zap } from "lucide-react";
-import { SparkMark } from "@/components/linkedin/BrandMarks";
+import { ArrowDown, ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, Layers, Link2, Loader2, MoreHorizontal, Play, Plus, Search, Users, XCircle, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Input } from "@/components/ui/input";
@@ -15,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { fmtNum } from "@/lib/coins";
 import { COSTE_LEAD, LEADS_MAX, LEADS_MIN, esEnlaceApollo, notifyCreditsChanged, openCreditStore, useCreditStatus } from "@/lib/credits";
 import goldCoin from "@/assets/credit-coin.webp";
+import leadsHero from "@/assets/leads-hero.webp";
 
 /** Los pedidos los prepara el equipo (Mensajes › Pedidos de leads). */
 export const APOLLO_PROCESSING_ENABLED = true;
@@ -59,45 +58,23 @@ function Stat({ icon, value, label, tone }: { icon: React.ReactNode; value: stri
   );
 }
 
-const STAR_PATH = "M12 0c.6 6.5 5.5 11.4 12 12-6.5.6-11.4 5.5-12 12-.6-6.5-5.5-11.4-12-12C6.5 11.4 11.4 6.5 12 0z";
-
-/** Ilustración de la cabecera: ficha de contacto, Apollo y Funnyleads, con un anillo y destellos. */
+/** Dibujo de la cabecera (el del diseño): ficha, Apollo.io y Funnyleads, con los bordes fundidos. */
 function HeroArt() {
   return (
-    <div className="pointer-events-none absolute -top-4 right-0 hidden h-[270px] w-[420px] select-none xl:block" aria-hidden>
-      {/* puntitos */}
-      <div className="absolute right-0 top-0 grid grid-cols-6 gap-3 opacity-60">
-        {Array.from({ length: 24 }).map((_, i) => <span key={i} className="h-1.5 w-1.5 rounded-full bg-violet-300/70" />)}
-      </div>
-      <div className="absolute left-1/2 top-1/2 h-48 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-400/30 blur-3xl" />
-      <svg className="absolute inset-0" viewBox="0 0 420 270" fill="none">
-        <ellipse cx="205" cy="140" rx="190" ry="62" transform="rotate(-18 205 140)" stroke="url(#lpRing)" strokeWidth="3" />
-        <defs><linearGradient id="lpRing" x1="0" x2="420" y1="0" y2="0" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#fff" stopOpacity=".2" /><stop offset=".45" stopColor="#fff" stopOpacity="1" /><stop offset="1" stopColor="#c4b5fd" stopOpacity=".6" />
-        </linearGradient></defs>
-      </svg>
-      {/* ficha de contacto (cristal) */}
-      <div className="absolute left-[78px] top-[34px] h-[150px] w-[190px] -rotate-[10deg] rounded-[26px] border border-white/90 bg-gradient-to-br from-white/90 to-violet-100/80 p-5 shadow-[0_24px_44px_-16px_rgba(109,40,217,.45)] backdrop-blur">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 to-fuchsia-400 text-white">
-            <svg viewBox="0 0 24 24" className="h-7 w-7" fill="currentColor"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z" /></svg>
-          </span>
-          <div className="flex-1 space-y-2"><span className="block h-2.5 w-full rounded-full bg-violet-300/80" /><span className="block h-2.5 w-2/3 rounded-full bg-violet-200" /></div>
-        </div>
-        <div className="mt-5 space-y-2.5"><span className="block h-2.5 w-full rounded-full bg-violet-200/90" /><span className="block h-2.5 w-4/5 rounded-full bg-violet-200/70" /><span className="block h-2.5 w-3/5 rounded-full bg-violet-200/60" /></div>
-      </div>
-      {/* Apollo */}
-      <div className="absolute left-[208px] top-[96px] flex h-[118px] w-[118px] rotate-[6deg] items-center justify-center rounded-[28px] border border-white bg-gradient-to-br from-white to-slate-100 shadow-[0_26px_44px_-14px_rgba(30,20,80,.45)]">
-        <svg viewBox="0 0 64 64" className="h-16 w-16" aria-label="Apollo"><path d="M32 6 58 56H45.5L32 29.5 24.6 44H39l-6 12H6z" fill="#0b0b2e" /></svg>
-      </div>
-      {/* Funnyleads */}
-      <div className="absolute left-[318px] top-[42px] flex h-[78px] w-[78px] -rotate-[8deg] items-center justify-center rounded-[22px] border border-white/90 bg-gradient-to-br from-white/95 to-violet-100/90 shadow-[0_20px_36px_-14px_rgba(109,40,217,.55)]">
-        <SparkMark size={44} />
-      </div>
-      <svg className="absolute left-[60px] top-[180px] h-7 w-7 text-white drop-shadow-[0_0_10px_rgba(255,255,255,.9)]" viewBox="0 0 24 24" fill="currentColor"><path d={STAR_PATH} /></svg>
-      <svg className="absolute left-[300px] top-[214px] h-4 w-4 text-white/90" viewBox="0 0 24 24" fill="currentColor"><path d={STAR_PATH} /></svg>
-    </div>
+    <img src={leadsHero} alt="" aria-hidden draggable={false}
+      className="pointer-events-none absolute -top-10 -right-4 hidden w-[480px] select-none xl:block 2xl:w-[560px]"
+      style={{ WebkitMaskImage: "radial-gradient(ellipse 66% 62% at 56% 52%, #000 48%, transparent 98%)", maskImage: "radial-gradient(ellipse 66% 62% at 56% 52%, #000 48%, transparent 98%)" }} />
   );
+}
+
+/** Lo que trae una carpeta de resultados → CSV (correo + todas las columnas). Puro. */
+export function leadsToCsv(leads: { email: string; custom_fields?: Record<string, unknown> | null }[]): string {
+  const cols: string[] = [];
+  for (const l of leads) for (const k of Object.keys(l.custom_fields || {})) if (!cols.includes(k)) cols.push(k);
+  const esc = (v: unknown) => { const t = String(v ?? ""); return /[",\n\r;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const lines = [["email", ...cols].map(esc).join(",")];
+  for (const l of leads) lines.push([l.email, ...cols.map((c) => (l.custom_fields || {})[c] ?? "")].map(esc).join(","));
+  return "\ufeff" + lines.join("\r\n");
 }
 
 export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) => void }) {
@@ -125,19 +102,6 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
     return () => clearInterval(t);
   }, [hasOpen, load]);
 
-  // Vuelta de Stripe tras comprar créditos (?creditos=ok): el webhook los suma en unos segundos.
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    if (params.get("creditos") !== "ok") return;
-    const next = new URLSearchParams(params); next.delete("creditos"); setParams(next, { replace: true });
-    const before = credits?.credits ?? null;
-    toast.success("Pago recibido", { description: "Estamos sumando tus créditos. Tardan unos segundos." });
-    const timers = [2000, 5000, 10000, 20000].map((ms) => setTimeout(() => {
-      notifyCreditsChanged(); void refresh().then((st) => { if (st && before !== null && st.credits > before) toast.success(`Ya tienes ${fmtNum(st.credits)} créditos`); });
-    }, ms));
-    return () => timers.forEach(clearTimeout);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
 
   const n = Number(String(leads).replace(/\D/g, "")) || 0;
   const cost = n * COSTE_LEAD;
@@ -180,6 +144,30 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
 
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const download = async (j: LeadJob) => {
+    if (!j.result_list_id) return;
+    setDownloading(j.id);
+    try {
+      const all: { email: string; custom_fields: Record<string, unknown> | null }[] = [];
+      for (let from = 0; ; from += 1000) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase as any).from("leads").select("email, custom_fields").eq("list_id", j.result_list_id).order("created_at").range(from, from + 999);
+        if (error) throw new Error(error.message);
+        all.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      if (!all.length) { toast.error("Esta carpeta ya no tiene leads (puede que se hayan borrado en Contactos)."); return; }
+      const blob = new Blob([leadsToCsv(all)], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${j.file_name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "leads"}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast.success(`${fmtNum(all.length)} leads descargados`);
+    } catch (e) { toast.error(`No se pudo descargar: ${(e as Error).message}`); } finally { setDownloading(null); }
+  };
+
   const fmtDate = (s: string) => new Date(s).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit" });
   const INPUT = "h-12 rounded-xl border-[#e3e1f3] bg-[#fbfaff] text-[15px] shadow-none focus-visible:border-violet-400 focus-visible:ring-violet-300/40 dark:border-border dark:bg-background";
 
@@ -192,7 +180,7 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
           <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl border border-[#ebe8f8] bg-white text-violet-600 shadow-[0_6px_18px_-10px_rgba(110,88,241,.5)] dark:border-border dark:bg-card"><Users className="h-7 w-7" strokeWidth={1.8} /></span>
           <div className="min-w-0 max-w-[600px]">
             <h1 className="font-display text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-[#0b1040] dark:text-foreground sm:text-[36px]">Procesamiento de leads</h1>
-            <p className="mt-1 text-[15.5px] leading-relaxed text-slate-600 dark:text-muted-foreground sm:text-[17px]">Saca y procesa tus búsquedas de Apollo con Funnyleads. Se paga con créditos: 1 crédito = 1 lead.</p>
+            <p className="mt-1 text-[15.5px] leading-relaxed text-slate-600 dark:text-muted-foreground sm:text-[17px]">Saca y procesa tus búsquedas de Apollo con Funnyleads.<br className="hidden sm:block" /> Se paga con créditos: 1 crédito = 1 lead.</p>
           </div>
         </div>
         <div className="relative mt-6 grid gap-3 sm:grid-cols-3 lg:max-w-[880px]">
@@ -286,7 +274,7 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
                     <td className="max-w-[250px] truncate px-3 py-3.5 text-slate-600 dark:text-muted-foreground" title={j.apollo_url}>{j.apollo_url}</td>
                     <td className="px-3 py-3.5">
                       {j.result_list_id && j.status === "completed"
-                        ? <button type="button" onClick={() => onOpenList?.(j.result_list_id!)} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1 text-[13px] font-semibold text-orange-600 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-300"><ArrowUpRight className="h-3.5 w-3.5" /> Resultados</button>
+                        ? <button type="button" onClick={() => void download(j)} disabled={downloading === j.id} title="Descargar los leads en CSV" className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1 text-[13px] font-semibold text-orange-600 hover:bg-orange-100 disabled:opacity-60 dark:bg-orange-500/10 dark:text-orange-300">{downloading === j.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />} Resultados</button>
                         : <span className="text-[13px] text-slate-400">—</span>}
                     </td>
                     <td className="px-3 py-3.5">
@@ -302,7 +290,8 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(j.apollo_url); toast.success("Enlace copiado"); }}>Copiar enlace de búsqueda</DropdownMenuItem>
                           <DropdownMenuItem onClick={() => { setUrl(j.apollo_url); setLeads(String(j.requested)); setFileName(`${j.file_name} (2)`); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Repetir búsqueda</DropdownMenuItem>
-                          {j.result_list_id && <DropdownMenuItem onClick={() => onOpenList?.(j.result_list_id!)}>Ver los leads</DropdownMenuItem>}
+                          {j.result_list_id && j.status === "completed" && <DropdownMenuItem onClick={() => void download(j)}>Descargar CSV</DropdownMenuItem>}
+                          {j.result_list_id && <DropdownMenuItem onClick={() => onOpenList?.(j.result_list_id!)}>Ver en Contactos</DropdownMenuItem>}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>
