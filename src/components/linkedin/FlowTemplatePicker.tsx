@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, ChartNoAxesColumn, ChevronRight, Link2, Mail, MessageSquare, RefreshCw, UserPlus, Users, Zap } from "lucide-react";
+import { Check, ChartNoAxesColumn, ChevronRight, Link2, Mail, MessageSquare, PencilRuler, RefreshCw, UserPlus, Users, Zap } from "lucide-react";
 import { FLOW_TEMPLATES, STEP_META, type FlowTemplate, type LiStep } from "@/lib/linkedin";
 import { LinkedInLogo } from "./LinkedInLogo";
 import { MailMark } from "./BrandMarks";
@@ -26,6 +26,7 @@ function FlowIcon({ id }: { id: string }) {
   if (id === "omnicanal") return combo(LI_MINI, MAIL_MINI, WA_MINI);
   if (id === "wa-correo") return combo(WA_MINI, MAIL_MINI);
   if (id === "correo-wa") return combo(MAIL_MINI, WA_MINI);
+  if (id === "desde-cero") return <span className={TILE}><PencilRuler className="h-7 w-7" strokeWidth={1.8} /></span>;
   if (id === "solo-correo") return <span className={`${TILE} bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90`}><MailMark size={34} /></span>;
   if (id === "wa-presentacion" || id === "wa-uno") return <span className={`${TILE} bg-green-50 dark:bg-green-500/10`}><WhatsAppLogo size={34} className="rounded-lg" /></span>;
   const Icon = id === "sin-nota" ? UserPlus : id === "solo-conectar" ? Link2 : id === "contactos" ? Users : id === "wa-reactivar" ? RefreshCw : Zap;
@@ -67,6 +68,7 @@ const BADGE: Record<string, string> = {
   multicanal: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
   "wa-correo": "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
   omnicanal: "bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300",
+  "desde-cero": "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300",
 };
 
 export function FlowTemplatePicker({ value, onChange, templates = FLOW_TEMPLATES, wide = ["omnicanal"] }: {
