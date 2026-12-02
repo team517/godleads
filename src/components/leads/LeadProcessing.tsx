@@ -3,7 +3,8 @@
 // Se paga en CRÉDITOS (1 crédito = 1 lead), no en monedas. El servicio que lee Apollo aún no está
 // conectado: "Procesar" valida todo pero no cobra ni crea nada hasta que se conecte.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, CheckCircle2, Clock, ExternalLink, FileText, Layers, Link2, Loader2, MoreHorizontal, Play, Plus, Search, Users, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUpRight, CalendarDays, CheckCircle2, Clock, FileText, Layers, Link2, Loader2, MoreHorizontal, Play, Plus, Search, Users, XCircle, Zap } from "lucide-react";
+import { SparkMark } from "@/components/linkedin/BrandMarks";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,14 +48,54 @@ const STATUS: Record<LeadJob["status"], { label: string; cls: string; Icon: type
   failed: { label: "Fallido", cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300", Icon: XCircle },
 };
 
-const CARD = "rounded-2xl border border-[#ebe8f8] bg-white shadow-[0_1px_2px_rgba(16,24,64,.04)] dark:border-border dark:bg-card";
 
 function Stat({ icon, value, label, tone }: { icon: React.ReactNode; value: string; label: string; tone: string }) {
   return (
-    <div className={`${CARD} flex min-w-0 items-center gap-3 px-4 py-3.5`}>
-      <span className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ${tone}`}>{icon}</span>
-      <div className="min-w-0"><p className="whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-[#0b1040] dark:text-foreground">{value}</p>
-        <p className="mt-1.5 truncate whitespace-nowrap text-[13px] text-slate-500 dark:text-muted-foreground" title={label}>{label}</p></div>
+    <div className="flex min-w-0 items-center gap-4 rounded-[20px] border border-[#ebe8f8] bg-white/95 px-5 py-4 shadow-[0_10px_28px_-20px_rgba(110,88,241,.6)] dark:border-border dark:bg-card">
+      <span className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl ${tone}`}>{icon}</span>
+      <div className="min-w-0"><p className="whitespace-nowrap text-[26px] font-extrabold leading-none tracking-tight text-[#0b1040] dark:text-foreground">{value}</p>
+        <p className="mt-1.5 truncate whitespace-nowrap text-[14.5px] text-slate-600 dark:text-muted-foreground" title={label}>{label}</p></div>
+    </div>
+  );
+}
+
+const STAR_PATH = "M12 0c.6 6.5 5.5 11.4 12 12-6.5.6-11.4 5.5-12 12-.6-6.5-5.5-11.4-12-12C6.5 11.4 11.4 6.5 12 0z";
+
+/** Ilustración de la cabecera: ficha de contacto, Apollo y Funnyleads, con un anillo y destellos. */
+function HeroArt() {
+  return (
+    <div className="pointer-events-none absolute -top-4 right-0 hidden h-[270px] w-[420px] select-none xl:block" aria-hidden>
+      {/* puntitos */}
+      <div className="absolute right-0 top-0 grid grid-cols-6 gap-3 opacity-60">
+        {Array.from({ length: 24 }).map((_, i) => <span key={i} className="h-1.5 w-1.5 rounded-full bg-violet-300/70" />)}
+      </div>
+      <div className="absolute left-1/2 top-1/2 h-48 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-400/30 blur-3xl" />
+      <svg className="absolute inset-0" viewBox="0 0 420 270" fill="none">
+        <ellipse cx="205" cy="140" rx="190" ry="62" transform="rotate(-18 205 140)" stroke="url(#lpRing)" strokeWidth="3" />
+        <defs><linearGradient id="lpRing" x1="0" x2="420" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#fff" stopOpacity=".2" /><stop offset=".45" stopColor="#fff" stopOpacity="1" /><stop offset="1" stopColor="#c4b5fd" stopOpacity=".6" />
+        </linearGradient></defs>
+      </svg>
+      {/* ficha de contacto (cristal) */}
+      <div className="absolute left-[78px] top-[34px] h-[150px] w-[190px] -rotate-[10deg] rounded-[26px] border border-white/90 bg-gradient-to-br from-white/90 to-violet-100/80 p-5 shadow-[0_24px_44px_-16px_rgba(109,40,217,.45)] backdrop-blur">
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 to-fuchsia-400 text-white">
+            <svg viewBox="0 0 24 24" className="h-7 w-7" fill="currentColor"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z" /></svg>
+          </span>
+          <div className="flex-1 space-y-2"><span className="block h-2.5 w-full rounded-full bg-violet-300/80" /><span className="block h-2.5 w-2/3 rounded-full bg-violet-200" /></div>
+        </div>
+        <div className="mt-5 space-y-2.5"><span className="block h-2.5 w-full rounded-full bg-violet-200/90" /><span className="block h-2.5 w-4/5 rounded-full bg-violet-200/70" /><span className="block h-2.5 w-3/5 rounded-full bg-violet-200/60" /></div>
+      </div>
+      {/* Apollo */}
+      <div className="absolute left-[208px] top-[96px] flex h-[118px] w-[118px] rotate-[6deg] items-center justify-center rounded-[28px] border border-white bg-gradient-to-br from-white to-slate-100 shadow-[0_26px_44px_-14px_rgba(30,20,80,.45)]">
+        <svg viewBox="0 0 64 64" className="h-16 w-16" aria-label="Apollo"><path d="M32 6 58 56H45.5L32 29.5 24.6 44H39l-6 12H6z" fill="#0b0b2e" /></svg>
+      </div>
+      {/* Funnyleads */}
+      <div className="absolute left-[318px] top-[42px] flex h-[78px] w-[78px] -rotate-[8deg] items-center justify-center rounded-[22px] border border-white/90 bg-gradient-to-br from-white/95 to-violet-100/90 shadow-[0_20px_36px_-14px_rgba(109,40,217,.55)]">
+        <SparkMark size={44} />
+      </div>
+      <svg className="absolute left-[60px] top-[180px] h-7 w-7 text-white drop-shadow-[0_0_10px_rgba(255,255,255,.9)]" viewBox="0 0 24 24" fill="currentColor"><path d={STAR_PATH} /></svg>
+      <svg className="absolute left-[300px] top-[214px] h-4 w-4 text-white/90" viewBox="0 0 24 24" fill="currentColor"><path d={STAR_PATH} /></svg>
     </div>
   );
 }
@@ -129,67 +170,75 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
   };
 
   const fmtDate = (s: string) => new Date(s).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const INPUT = "h-12 rounded-xl border-[#e3e1f3] bg-[#fbfaff] text-[15px] shadow-none focus-visible:border-violet-400 focus-visible:ring-violet-300/40 dark:border-border dark:bg-background";
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-[300px] flex-1 items-center gap-4">
-          <span className={`${CARD} flex h-14 w-14 items-center justify-center text-violet-600`}><Users className="h-7 w-7" /></span>
-          <div>
-            <h2 className="font-display text-[22px] font-bold tracking-[-0.03em] text-[#0b1040] dark:text-foreground sm:text-[26px]">Procesamiento de leads</h2>
-            <p className="text-[14px] text-slate-500 dark:text-muted-foreground">Saca y procesa tus búsquedas de Apollo con Funnyleads. Se paga con créditos: 1 crédito = 1 lead.</p>
+    <div className="relative space-y-6">
+      {/* Cabecera: título, cifras e ilustración (Apollo → Funnyleads) */}
+      <div className="relative">
+        <HeroArt />
+        <div className="relative flex items-start gap-4">
+          <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl border border-[#ebe8f8] bg-white text-violet-600 shadow-[0_6px_18px_-10px_rgba(110,88,241,.5)] dark:border-border dark:bg-card"><Users className="h-7 w-7" strokeWidth={1.8} /></span>
+          <div className="min-w-0 max-w-[600px]">
+            <h1 className="font-display text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-[#0b1040] dark:text-foreground sm:text-[36px]">Procesamiento de leads</h1>
+            <p className="mt-1 text-[15.5px] leading-relaxed text-slate-600 dark:text-muted-foreground sm:text-[17px]">Saca y procesa tus búsquedas de Apollo con Funnyleads. Se paga con créditos: 1 crédito = 1 lead.</p>
           </div>
         </div>
-        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3 2xl:w-auto 2xl:grid-cols-[repeat(3,minmax(210px,auto))]">
-          <Stat icon={<Users className="h-5 w-5" />} value={fmtK(stats.processed)} label="Leads procesados" tone="bg-violet-50 text-violet-600 dark:bg-violet-500/10" />
-          <Stat icon={<Layers className="h-5 w-5" />} value="1k – 50k" label="Rango disponible" tone="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10" />
-          <Stat icon={<CheckCircle2 className="h-5 w-5" />} value={stats.rate === null ? "—" : `${stats.rate}%`} label="Procesamientos exitosos" tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" />
+        <div className="relative mt-6 grid gap-3 sm:grid-cols-3 lg:max-w-[880px]">
+          <Stat icon={<Users className="h-6 w-6" strokeWidth={1.8} />} value={fmtK(stats.processed)} label="Leads procesados" tone="bg-violet-50 text-violet-600 dark:bg-violet-500/10" />
+          <Stat icon={<Layers className="h-6 w-6" strokeWidth={1.8} />} value="1k – 50k" label="Rango disponible" tone="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10" />
+          <Stat icon={<CheckCircle2 className="h-6 w-6" strokeWidth={1.8} />} value={stats.rate === null ? "—" : `${stats.rate}%`} label="Procesamientos exitosos" tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" />
         </div>
       </div>
 
-      <div className={`${CARD} p-4 sm:p-5`}>
-        <div className="grid items-end gap-4 lg:grid-cols-[auto_1.2fr_1fr_1fr_auto]">
-          <span className="hidden h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/10 lg:flex"><Link2 className="h-5 w-5" /></span>
-          <label className="space-y-1.5">
-            <span className="text-[13px] font-semibold text-[#0b1040] dark:text-foreground">Apollo Link<span className="text-violet-600">*</span></span>
+      {/* Formulario */}
+      <div className="rounded-[24px] border-2 border-violet-200/70 bg-white/95 p-4 shadow-[0_18px_40px_-24px_rgba(110,88,241,.45)] dark:border-border dark:bg-card sm:p-6">
+        <div className="grid items-end gap-4 lg:grid-cols-[auto_1.25fr_1fr_1.1fr_auto]">
+          <span className="hidden h-12 w-12 items-center justify-center rounded-2xl border border-[#ebe8f8] bg-white text-violet-600 shadow-sm dark:border-border dark:bg-background lg:flex"><Link2 className="h-5 w-5" /></span>
+          <label className="block space-y-2">
+            <span className="block text-[16px] font-bold text-[#0b1040] dark:text-foreground">Apollo Link<span className="text-violet-600">*</span></span>
             <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://app.apollo.io/#/people" inputMode="url" aria-label="Enlace de búsqueda de Apollo"
-              className={`h-11 rounded-xl ${url && !esEnlaceApollo(url) ? "border-amber-400 focus-visible:ring-amber-300" : ""}`} />
+              className={`${INPUT} ${url && !esEnlaceApollo(url) ? "border-amber-400 focus-visible:ring-amber-300/50" : ""}`} />
           </label>
-          <label className="space-y-1.5">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#0b1040] dark:text-foreground"><Users className="h-3.5 w-3.5 text-violet-600" /> Número de leads</span>
+          <label className="block space-y-2">
+            <span className="flex items-center gap-2 text-[16px] font-bold text-[#0b1040] dark:text-foreground"><Users className="h-[18px] w-[18px] text-violet-600" /> Número de leads</span>
             <div className="relative">
               <Input value={leads} onChange={(e) => setLeads(e.target.value.replace(/[^\d.]/g, ""))} placeholder="1.000" inputMode="numeric" aria-label="Número de leads"
-                className="h-11 rounded-xl pr-28 text-[16px] font-bold text-amber-600 placeholder:font-normal placeholder:text-slate-400" />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-slate-500">1k – 50k leads</span>
+                className={`${INPUT} pr-32 font-semibold text-[#0b1040] dark:text-foreground`} />
+              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[14px] text-slate-500">1k – 50k leads</span>
             </div>
           </label>
-          <label className="space-y-1.5">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#0b1040] dark:text-foreground"><FileText className="h-3.5 w-3.5 text-violet-600" /> Nombre del archivo</span>
-            <Input value={fileName} onChange={(e) => setFileName(e.target.value.slice(0, 120))} placeholder="Leads de ferias · diciembre" className="h-11 rounded-xl" aria-label="Nombre del archivo" />
+          <label className="block space-y-2">
+            <span className="flex items-center gap-2 text-[16px] font-bold text-[#0b1040] dark:text-foreground"><FileText className="h-[18px] w-[18px] text-violet-600" /> Nombre del archivo</span>
+            <Input value={fileName} onChange={(e) => setFileName(e.target.value.slice(0, 120))} placeholder="Leads de ferias · diciembre" className={INPUT} aria-label="Nombre del archivo" />
           </label>
           <button type="button" onClick={() => void submit()} disabled={busy}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-7 text-[15px] font-semibold text-white shadow-md shadow-violet-500/30 transition hover:brightness-110 disabled:opacity-60">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />} Procesar
+            className="flex h-[52px] items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-9 text-[17px] font-bold text-white shadow-[0_12px_26px_-10px_rgba(110,88,241,.8)] transition hover:brightness-110 disabled:opacity-60">
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />} Procesar
           </button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-slate-500 dark:text-muted-foreground">
-          <span className="flex items-center gap-1.5"><img src={goldCoin} alt="" className="h-4 w-4" />
-            {n > 0 ? <>Costará <b className="text-[#0b1040] dark:text-foreground">{fmtNum(cost)} créditos</b></> : "1 crédito por lead"}
-            {credits && <> · tienes <b className={`${enough || !n ? "text-[#0b1040] dark:text-foreground" : "text-red-600"}`}>{credits.free ? "ilimitados" : fmtNum(credits.credits)}</b></>}
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl bg-gradient-to-r from-amber-50 via-amber-50/70 to-orange-50/60 px-4 py-3 text-[15px] text-[#3b2f12] dark:from-amber-500/10 dark:via-amber-500/5 dark:to-transparent dark:text-amber-100">
+          <span className="flex items-center gap-2"><img src={goldCoin} alt="" className="h-6 w-6" />
+            {n > 0 ? <>Costará <b>{fmtNum(cost)} créditos</b></> : "1 crédito por lead"}
+            {credits && <> · tienes <b className={!credits.free && n > 0 && !enough ? "text-red-600" : ""}>{credits.free ? "ilimitados" : fmtNum(credits.credits)}</b></>}
+            {credits && !credits.free && <button type="button" onClick={openCreditStore} className="ml-1 inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline dark:text-violet-300"><Plus className="h-3.5 w-3.5" /> Comprar</button>}
           </span>
-          {!credits?.free && <button type="button" onClick={openCreditStore} className="inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline dark:text-violet-300"><Plus className="h-3.5 w-3.5" /> Comprar créditos</button>}
-          {!APOLLO_PROCESSING_ENABLED && <span className="rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Se activa muy pronto · no se cobra nada hasta entonces</span>}
+          {!APOLLO_PROCESSING_ENABLED && <>
+            <span className="hidden h-6 w-px bg-amber-200 dark:bg-amber-500/30 sm:block" aria-hidden />
+            <span className="flex items-center gap-2 text-amber-800 dark:text-amber-200"><Zap className="h-5 w-5 text-amber-500" /> Se activa muy pronto · no se cobra nada hasta entonces.</span>
+          </>}
         </div>
       </div>
 
-      <div className={`${CARD} overflow-hidden`}>
-        <div className="flex flex-col gap-3 border-b border-[#f0eef9] p-3 sm:flex-row sm:items-center sm:justify-between dark:border-border">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar archivo, enlace o estado..." className="h-10 rounded-xl pl-9" aria-label="Buscar" />
+      {/* Historial */}
+      <div className="rounded-[24px] border border-[#ebe8f8] bg-white/95 p-3 shadow-[0_1px_2px_rgba(16,24,64,.04)] dark:border-border dark:bg-card sm:p-4">
+        <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-md">
+            <Search className="absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar archivo, enlace o estado..." className="h-11 rounded-xl border-[#e3e1f3] pl-10 text-[14.5px] dark:border-border" aria-label="Buscar" />
           </div>
           <Select value={range} onValueChange={setRange}>
-            <SelectTrigger className="h-10 w-full rounded-xl sm:w-[200px]" aria-label="Fechas"><CalendarDays className="mr-2 h-4 w-4 text-slate-500" /><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-11 w-full rounded-xl border-[#e3e1f3] text-[14.5px] sm:w-[220px] dark:border-border" aria-label="Fechas"><CalendarDays className="mr-2 h-[18px] w-[18px] text-slate-500" /><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas las fechas</SelectItem><SelectItem value="7">Últimos 7 días</SelectItem>
               <SelectItem value="30">Últimos 30 días</SelectItem><SelectItem value="90">Últimos 90 días</SelectItem>
@@ -197,11 +246,13 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
           </Select>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-[14px]">
-            <thead className="text-[13px] text-slate-500 dark:text-muted-foreground">
-              <tr className="border-b border-[#f0eef9] dark:border-border">
-                {["Fecha", "Nombre del archivo", "Enlace de búsqueda", "Archivo de resultados", "Estado", "Leads solicitados", "Leads enriquecidos", "Créditos deducidos", ""].map((h) => (
-                  <th key={h} className="whitespace-nowrap px-4 py-3 font-semibold">{h}</th>
+          <table className="w-full min-w-[1000px] text-left text-[14px]">
+            <thead>
+              <tr className="bg-[#f6f5fd] text-[13.5px] text-[#1b1f45] dark:bg-muted/40 dark:text-foreground">
+                {["Fecha", "Nombre del archivo", "Enlace de búsqueda", "Archivo de resultados", "Estado", "Leads solicitados", "Leads enriquecidos", "Créditos deducidos", ""].map((h, i) => (
+                  <th key={h || i} className={`whitespace-nowrap px-3 py-3 font-semibold first:rounded-l-xl last:rounded-r-xl`}>
+                    {h}{h === "Fecha" && <ArrowDown className="ml-1.5 inline h-3.5 w-3.5" />}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -209,30 +260,31 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
               {jobs === null ? (
                 <tr><td colSpan={9} className="py-14 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" /></td></tr>
               ) : shown.length === 0 ? (
-                <tr><td colSpan={9} className="px-4 py-14 text-center">
+                <tr><td colSpan={9} className="px-4 py-16 text-center">
+                  <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-600 dark:bg-violet-500/10"><Search className="h-6 w-6" /></span>
                   <p className="font-semibold text-[#0b1040] dark:text-foreground">{jobs.length ? "No hay procesamientos con ese filtro" : "Aún no has procesado ninguna búsqueda"}</p>
-                  <p className="mt-1 text-[13px] text-slate-500 dark:text-muted-foreground">{jobs.length ? "Prueba con otra búsqueda u otras fechas." : "Pega arriba el enlace de una búsqueda de personas de Apollo, elige cuántos leads y pulsa Procesar."}</p>
+                  <p className="mt-1 text-[13.5px] text-slate-500 dark:text-muted-foreground">{jobs.length ? "Prueba con otra búsqueda u otras fechas." : "Pega arriba el enlace de una búsqueda de personas de Apollo, elige cuántos leads y pulsa Procesar."}</p>
                 </td></tr>
               ) : shown.map((j) => {
                 const st = STATUS[j.status];
                 const net = Math.max(0, j.credits_charged - j.credits_refunded);
                 return (
-                  <tr key={j.id} className="border-b border-[#f6f5fc] last:border-0 hover:bg-violet-50/30 dark:border-border dark:hover:bg-muted/30">
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-muted-foreground">{fmtDate(j.created_at)}</td>
-                    <td className="max-w-[200px] truncate px-4 py-3 font-medium text-[#0b1040] dark:text-foreground" title={j.file_name}>{j.file_name}</td>
-                    <td className="max-w-[240px] truncate px-4 py-3 text-slate-600 dark:text-muted-foreground" title={j.apollo_url}>{j.apollo_url}</td>
-                    <td className="px-4 py-3">
+                  <tr key={j.id} className="border-b border-[#f1f0f8] last:border-0 hover:bg-violet-50/40 dark:border-border dark:hover:bg-muted/30">
+                    <td className="whitespace-nowrap px-3 py-3.5 text-[#1b1f45] dark:text-foreground">{fmtDate(j.created_at)}</td>
+                    <td className="max-w-[210px] truncate px-3 py-3.5 font-medium text-[#0b1040] dark:text-foreground" title={j.file_name}>{j.file_name}</td>
+                    <td className="max-w-[250px] truncate px-3 py-3.5 text-slate-600 dark:text-muted-foreground" title={j.apollo_url}>{j.apollo_url}</td>
+                    <td className="px-3 py-3.5">
                       {j.result_list_id && j.status === "completed"
-                        ? <button type="button" onClick={() => onOpenList?.(j.result_list_id!)} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-[13px] font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300"><ExternalLink className="h-3.5 w-3.5" /> Archivo de resultados</button>
+                        ? <button type="button" onClick={() => onOpenList?.(j.result_list_id!)} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1 text-[13px] font-semibold text-orange-600 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-300"><ArrowUpRight className="h-3.5 w-3.5" /> Resultados</button>
                         : <span className="text-[13px] text-slate-400">—</span>}
                     </td>
-                    <td className="px-4 py-3"><span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-semibold ${st.cls}`}><st.Icon className={`h-3.5 w-3.5 ${j.status === "processing" ? "animate-spin" : ""}`} /> {st.label}</span></td>
-                    <td className="px-4 py-3 tabular-nums">{fmtNum(j.requested)}</td>
-                    <td className="px-4 py-3 tabular-nums">{fmtNum(j.enriched)}</td>
-                    <td className="px-4 py-3 tabular-nums">{fmtNum(net)}</td>
-                    <td className="px-2 py-3 text-right">
+                    <td className="px-3 py-3.5"><span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold ${st.cls}`}><st.Icon className={`h-4 w-4 ${j.status === "processing" ? "animate-spin" : ""}`} /> {st.label}</span></td>
+                    <td className="px-3 py-3.5 tabular-nums">{fmtNum(j.requested)}</td>
+                    <td className="px-3 py-3.5 tabular-nums">{fmtNum(j.enriched)}</td>
+                    <td className="px-3 py-3.5 tabular-nums">{fmtNum(net)}</td>
+                    <td className="px-2 py-3.5 text-right">
                       <DropdownMenu>
-                        <DropdownMenuTrigger asChild><button type="button" aria-label="Más opciones" className="rounded-lg p-1.5 text-slate-500 hover:bg-muted"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
+                        <DropdownMenuTrigger asChild><button type="button" aria-label="Más opciones" className="rounded-lg p-1.5 text-violet-600 hover:bg-violet-50 dark:hover:bg-muted"><MoreHorizontal className="h-5 w-5" /></button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(j.apollo_url); toast.success("Enlace copiado"); }}>Copiar enlace de búsqueda</DropdownMenuItem>
                           <DropdownMenuItem onClick={() => { setUrl(j.apollo_url); setLeads(String(j.requested)); setFileName(`${j.file_name} (2)`); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Repetir búsqueda</DropdownMenuItem>

@@ -21,7 +21,8 @@ const NAV: { label: string; path: string; keywords: string; icon: any }[] = [
   { label: "Dashboard", path: "/dashboard", keywords: "dashboard inicio panel resumen", icon: LayoutDashboard },
   { label: "Cuentas Email", path: "/email-accounts", keywords: "cuentas email correos buzones smtp", icon: Mail },
   { label: "Campañas", path: "/campaigns", keywords: "campanas campaigns secuencias envios", icon: Send },
-  { label: "Leads", path: "/leads", keywords: "leads contactos base datos", icon: Users },
+  { label: "Leads", path: "/leads", keywords: "leads apollo procesar creditos buscar", icon: Users },
+  { label: "Contactos", path: "/leads/contactos", keywords: "contactos leads base datos carpetas importar csv", icon: Users },
   { label: "Unibox", path: "/unibox", keywords: "unibox bandeja mensajes respuestas inbox", icon: Inbox },
   { label: "Estadísticas", path: "/stats", keywords: "estadisticas stats metricas analytics", icon: BarChart3 },
   { label: "Entregabilidad", path: "/deliverability", keywords: "entregabilidad deliverability spam dkim", icon: ShieldCheck },
@@ -105,7 +106,7 @@ export function GlobalSearch() {
         ]);
         dataMatches = [
           ...(camps.data || []).map((c: any) => ({ kind: "campaign" as const, id: c.id, title: c.name || "(sin nombre)", subtitle: "Campaña", to: `/campaigns?q=${encodeURIComponent(c.name || "")}` })),
-          ...(leads.data || []).map((l: any) => ({ kind: "lead" as const, id: l.id, title: l.email, subtitle: "Lead", to: `/leads?q=${encodeURIComponent(l.email)}` })),
+          ...(leads.data || []).map((l: any) => ({ kind: "lead" as const, id: l.id, title: l.email, subtitle: "Lead", to: `/leads/contactos?q=${encodeURIComponent(l.email)}` })),
           ...(accts.data || []).map((a: any) => ({ kind: "account" as const, id: a.id, title: a.email, subtitle: "Cuenta de envío", to: `/email-accounts?q=${encodeURIComponent(a.email)}` })),
         ];
       }

@@ -22,8 +22,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { parseCSVToObjects } from "@/lib/csv-parser";
 import { useVerification } from "@/contexts/VerificationContext";
 import { useSearchParams } from "react-router-dom";
-import { LeadProcessing } from "@/components/leads/LeadProcessing";
-import { LeadsViewSwitch } from "@/components/leads/LeadsViewSwitch";
 import { cacheGet, cacheSet } from "@/lib/instant-cache";
 import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
@@ -61,7 +59,7 @@ export default function Leads() {
   const [leads, setLeads] = useState<any[]>(() => cacheGet<any>("leads:first")?.leads || []);
   const [lists, setLists] = useState<any[]>(() => cacheGet<any>("leads:first")?.lists || []);
   const [loading, setLoading] = useState(() => !cacheGet<any>("leads:first"));
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("q") || "");
   // Búsqueda en el SERVIDOR, en toda la cuenta: también los leads que sólo viven dentro de una
   // campaña (is_campaign_only), que esta pantalla no lista. null = no se está buscando.
@@ -77,7 +75,8 @@ export default function Leads() {
   const [showMoveDialog, setShowMoveDialog] = useState(false);
   const [form, setForm] = useState({ email: "", first_name: "", last_name: "", company: "", list_id: "" });
   const [listName, setListName] = useState("");
-  const [activeList, setActiveList] = useState<string | null>(null);
+  // ?lista=… abre esa carpeta (p. ej. los leads que salen de un procesamiento).
+  const [activeList, setActiveList] = useState<string | null>(() => searchParams.get("lista"));
   const [selectedLeads, setSelectedLeads] = useState<Set<string>>(new Set());
   const [moveTargetList, setMoveTargetList] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -562,31 +561,16 @@ export default function Leads() {
     }
   };
 
-  // Procesamiento de leads (02-12-2026): segunda vista de Leads (?vista=procesar), con créditos.
-  const vista = searchParams.get("vista") === "procesar" ? "procesar" : "contactos";
-  const setVista = (v: "contactos" | "procesar") => {
-    const next = new URLSearchParams(searchParams);
-    if (v === "procesar") next.set("vista", "procesar"); else next.delete("vista");
-    setSearchParams(next, { replace: true });
-  };
-  if (vista === "procesar") return (
-    <div className="space-y-6">
-      <LeadsViewSwitch value={vista} onChange={setVista} />
-      <LeadProcessing onOpenList={(id) => { setVista("contactos"); setActiveList(id); setPage(0); }} />
-    </div>
-  );
-
   if (loading) return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.03em]">Leads</h1>
+          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.03em]">Contactos</h1>
           <p className="text-xs sm:text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <LeadsViewSwitch value={vista} onChange={setVista} />
           <label className="cursor-pointer">
             <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
             <Button variant="outline" size="sm" className="gap-2" asChild><span><Upload className="h-4 w-4" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>

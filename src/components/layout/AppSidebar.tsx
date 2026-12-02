@@ -1,7 +1,11 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
+import creditImg from "@/assets/credit-coin.webp";
+import { GoldStack } from "@/components/credits/CreditStore";
+import { openCreditStore, useCreditStatus } from "@/lib/credits";
+import { fmtNum } from "@/lib/coins";
 import {
-  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
+  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, ChevronRight, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { SparkMark } from "@/components/SparkMark";
 import { CoBrand } from "@/components/clients/CoBrand";
@@ -35,7 +39,8 @@ const NAV_GROUPS: NavGroup[] = [
     { icon: MessageCircle, label: "WhatsApp", path: "/whatsapp" },
     { icon: Inbox, label: "Unibox", path: "/unibox" },
     { icon: Mail, label: "Cuentas Email", path: "/email-accounts" },
-    { icon: Users, label: "Leads", path: "/leads" },
+    { icon: Users, label: "Leads", path: "/leads", exact: true },
+    { icon: Contact, label: "Contactos", path: "/leads/contactos" },
   ] },
   { id: "ai", title: "Equipo IA", items: [
     { icon: Sparkles, label: "Personalización", path: "/personalizacion" },
@@ -101,6 +106,7 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>(readClosedGroups);
   const isManager = !!profileData.is_client_manager;
   const allowedRoutes = profileData.allowed_routes;
+  const { status: creditStatus } = useCreditStatus(!!user && !profileData.client_login_of);
   // Owner-only agency tools — never shown to clients/managers.
   const userEmail = (user?.email || "").toLowerCase();
   const isOwner = userEmail === "hello@onepulso.blog";
@@ -123,7 +129,8 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
     if (path === "/funny-team") return canUseFunnyTeam(subStatus, isAgency);
     // Funny Pro (formación 1:1 de pago): quien ve Funny Team.
     if (path === "/funny-pro") return canUseFunnyTeam(subStatus, isAgency);
-    if (allowedRoutes && !allowedRoutes.includes(path)) return false;
+    // Una ruta hija (/leads/contactos) vale si su sección (/leads) está permitida.
+    if (allowedRoutes && !allowedRoutes.some((r) => path === r || path.startsWith(`${r}/`))) return false;
     if (path === "/clientes") return !isAgency;
     if (path === "/automatizacion") return canAutomation;
     // Copy (enviar el copy de las campañas a cada cliente): agencia — owner, managers (support@) y equipo@.
@@ -301,6 +308,20 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
 
       {/* Pie: cuenta + fila de utilidades en una sola pieza, como en un programa de escritorio. */}
       <div className={cn("shrink-0 border-t border-sidebar-border/70 safe-area-bottom", collapsed ? "p-2" : "p-3")}>
+        {/* Créditos (02-12-2026): saldo para procesar leads; abre la tienda de créditos. */}
+        {!collapsed && !profileData.client_login_of && (
+          <button type="button" onClick={openCreditStore}
+            className="group relative mb-3 mt-6 flex w-full flex-col rounded-2xl border border-[#ebe8f8] bg-white px-3.5 pb-3 pt-7 text-left shadow-[0_10px_26px_-18px_rgba(110,88,241,.6)] transition hover:border-amber-300 dark:border-border dark:bg-card">
+            <span className="absolute -top-6 left-1/2 -translate-x-1/2"><GoldStack n={3} size={30} /></span>
+            <span className="text-[13.5px] font-bold text-[#0b1040] dark:text-foreground">Créditos</span>
+            <span className="mt-0.5 flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[20px] font-extrabold tracking-tight text-[#0b1040] dark:text-foreground">
+                <img src={creditImg} alt="" className="h-6 w-6" /> {creditStatus?.free ? "∞" : fmtNum(creditStatus?.credits ?? 0)}
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-amber-600" />
+            </span>
+          </button>
+        )}
         {!collapsed && (
           <Link
             to="/settings"

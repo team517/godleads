@@ -566,12 +566,12 @@ export const TOUR_STEPS: TourStep[] = [
 
   /* ── Leads ── */
   {
-    id: "leads", chapter: "leads", route: "/leads", needsNav: true, point: [{ sel: "main label", text: /CSV/ }, H1],
+    id: "leads", chapter: "leads", route: "/leads/contactos", needsNav: true, point: [{ sel: "main label", text: /CSV/ }, H1],
     title: "Tus leads",
     text: "Tu base de contactos, ordenada en carpetas. Subes un CSV y cada columna se convierte en una variable para tus correos. Después los metes en las campañas que quieras.",
   },
   {
-    id: "lead-anadir", chapter: "leads", route: "/leads", needsNav: true,
+    id: "lead-anadir", chapter: "leads", route: "/leads/contactos", needsNav: true,
     actions: [
       { do: "click", target: [{ sel: "main button", text: /Añadir\s*Lead/ }], safe: "leads-add-open", skipIf: [{ sel: DIALOG, text: /Añadir lead/ }] },
       { do: "wait", ms: 400 },
@@ -582,7 +582,7 @@ export const TOUR_STEPS: TourStep[] = [
     text: "También puedes añadir leads uno a uno: email, nombre, empresa y carpeta. No lo guardo, es solo para que lo veas.",
   },
   {
-    id: "lead-bloquear", chapter: "leads", route: "/leads", needsNav: true,
+    id: "lead-bloquear", chapter: "leads", route: "/leads/contactos", needsNav: true,
     actions: [CLOSE_DIALOG, { do: "wait", ms: 300 }],
     point: [{ sel: "main button", text: /Eliminar\/bloquear|Eliminar/ }, H1],
     title: "Verificar y bloquear",
