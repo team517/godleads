@@ -14,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { CAMPAIGN_STATUS, type LiStep } from "@/lib/linkedin";
 import { formatPhone, WA_KINDS, WA_STEP_META, waSequenceProblem, type WaAccount, type WaCampaign, type WaStats } from "@/lib/whatsapp";
 import { SequenceEditor } from "@/components/linkedin/SequenceEditor";
+import { SaveFlowButton } from "@/components/channels/SaveFlowButton";
 import { MailboxSelect, useMailboxes } from "@/components/linkedin/MailboxSelect";
 import { pct } from "@/components/linkedin/LinkedInCampaignView";
 import { WaLeadsTable } from "./WaLeadsTable";
@@ -242,6 +243,10 @@ export function WhatsAppCampaignView({ campaign, accounts, stats, onBack, onChan
             <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
           ) : (
             <div className="max-w-4xl">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">{steps.length ? `${steps.length} paso${steps.length === 1 ? "" : "s"}` : "Añade el primer paso de la campaña."}</p>
+                <SaveFlowButton channel="whatsapp" steps={steps} defaultName={campaign.name} problem={problem} />
+              </div>
               <SequenceEditor steps={steps} onChange={setSteps} locked={locked} kinds={WA_KINDS} meta={WA_STEP_META} />
               <div className={`sticky bottom-3 z-10 mt-5 flex flex-wrap items-center gap-3 rounded-xl border bg-card/95 p-3 shadow-lg backdrop-blur transition-opacity ${dirty || problem ? "opacity-100" : "pointer-events-none opacity-0"}`}>
                 <p className={`min-w-0 flex-1 text-xs ${problem ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{problem || "Tienes cambios sin guardar."}</p>

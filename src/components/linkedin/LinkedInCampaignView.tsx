@@ -13,6 +13,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CAMPAIGN_STATUS, sequenceProblem, type LiAccount, type LiCampaign, type LiStep } from "@/lib/linkedin";
 import { SequenceEditor } from "./SequenceEditor";
+import { SaveFlowButton } from "@/components/channels/SaveFlowButton";
 import { LinkedInLeadsTable } from "./LinkedInLeadsTable";
 import { LinkedInActivity } from "./LinkedInActivity";
 import { LeadsImportDialog } from "./LeadsImportDialog";
@@ -272,6 +273,10 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
             <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
           ) : (
             <div className="max-w-4xl">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">{steps.length ? `${steps.length} paso${steps.length === 1 ? "" : "s"}` : "Añade el primer paso de la campaña."}</p>
+                <SaveFlowButton channel="linkedin" steps={steps} defaultName={campaign.name} problem={problem} />
+              </div>
               <SequenceEditor steps={steps} onChange={setSteps} locked={locked} />
               <div className={`sticky bottom-3 z-10 mt-5 flex flex-wrap items-center gap-3 rounded-xl border bg-card/95 p-3 shadow-lg backdrop-blur transition-opacity ${dirty || problem ? "opacity-100" : "pointer-events-none opacity-0"}`}>
                 <p className={`min-w-0 flex-1 text-xs ${problem ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{problem || "Tienes cambios sin guardar."}</p>

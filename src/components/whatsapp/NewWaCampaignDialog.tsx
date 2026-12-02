@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Loader2, Mail, Rocket, Smartphone, Tag, Target } from "lucide-react";
+import { Bookmark, Loader2, Mail, Rocket, Smartphone, Tag, Target } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,10 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { formatPhone, WA_FLOW_TEMPLATES, waSequenceProblem, type WaAccount } from "@/lib/whatsapp";
-import { sequenceProblem, type FlowTemplate, type LiStep } from "@/lib/linkedin";
-import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
-import { isLinkedInKind, SCRATCH_ID, ScratchFlowBuilder, scratchStart } from "./ScratchFlowBuilder";
+import { formatPhone, WA_FLOW_TEMPLATES, type WaAccount } from "@/lib/whatsapp";
+import type { FlowTemplate } from "@/lib/linkedin";
+import { listSavedFlows, removeSavedFlow, SAVED_PREFIX, SCRATCH_ID, savedToTemplate, type SavedFlow } from "@/lib/saved-flows";
+
+const CHANNEL = "whatsapp" as const;
+const BUILTIN = WA_FLOW_TEMPLATES;
+const DEFAULT_FLOW = WA_FLOW_TEMPLATES[0].id;
+/** Desde cero: la campaña nace con un WhatsApp y los seguimientos se añaden dentro, en la secuencia. */
+const SCRATCH: FlowTemplate = {
+  id: SCRATCH_ID, name: "Desde cero", badge: "A tu medida",
+  description: "Crea la campaña con un primer WhatsApp y añade dentro los seguimientos que quieras: WhatsApp o correo.",
+  steps: [{ ...WA_FLOW_TEMPLATES[0].steps[0], step_order: 0, delay_days: 0 }],
+};
 import { FlowTemplatePicker } from "@/components/linkedin/FlowTemplatePicker";
 import { MailboxSelect, type Mailbox } from "@/components/linkedin/MailboxSelect";
 import { MailMark, SparkMark } from "@/components/linkedin/BrandMarks";
@@ -49,66 +57,35 @@ export function NewWaCampaignDialog({ open, onOpenChange, accounts, mailboxes, o
   const [flowId, setFlowId] = useState(WA_FLOW_TEMPLATES[0].id);
   const [mailbox, setMailbox] = useState("");
   const [creating, setCreating] = useState(false);
-  const navigate = useNavigate();
-  // "Desde cero": el flujo lo arma el usuario (WhatsApp primero y los seguimientos que quiera).
-  const [scratch, setScratch] = useState<LiStep[]>(scratchStart);
-  const templates = useMemo<FlowTemplate[]>(() => [...WA_FLOW_TEMPLATES, {
-    id: SCRATCH_ID, name: "Desde cero", badge: "A tu medida",
-    description: "Empieza con un WhatsApp y elige tú cada seguimiento: otro WhatsApp, un correo o LinkedIn.",
-    steps: scratch,
-  }], [scratch]);
-  const flow = templates.find((f) => f.id === flowId) || templates[0];
+  // Flujos guardados por el usuario (02-12-2026) y "Desde cero" (la campaña se crea y los pasos se añaden dentro).
+  const [saved, setSaved] = useState<SavedFlow[] | null>(null);
+  useEffect(() => { if (open) listSavedFlows(CHANNEL).then(setSaved).catch(() => setSaved([])); }, [open]);
+  const removeSaved = async (tid: string) => {
+    const id = tid.slice(SAVED_PREFIX.length);
+    const f = saved?.find((x) => x.id === id);
+    if (!f || !window.confirm(`¿Borrar el flujo guardado «${f.name}»?`)) return;
+    try { await removeSavedFlow(id); setSaved((l) => (l || []).filter((x) => x.id !== id)); if (flowId === tid) setFlowId(DEFAULT_FLOW); toast.success("Flujo borrado"); }
+    catch (e) { toast.error((e as Error).message); }
+  };
+  const allFlows = useMemo<FlowTemplate[]>(() => [...(saved || []).map(savedToTemplate), ...BUILTIN, SCRATCH], [saved]);
+  const flow = allFlows.find((f) => f.id === flowId) || allFlows.find((f) => f.id === DEFAULT_FLOW)!;
   const isScratch = flow.id === SCRATCH_ID;
   const hasEmail = flow.steps.some((s) => s.kind === "email");
-  // Con pasos de LinkedIn, la campaña va por el motor de LinkedIn (que ya combina LinkedIn, correo y WhatsApp).
-  const hasLinkedIn = flow.steps.some((s) => isLinkedInKind(s.kind));
-  const [liAccounts, setLiAccounts] = useState<{ id: string; name: string | null }[] | null>(null);
-  const [liAccount, setLiAccount] = useState("");
-  const liAcc = liAccounts?.find((a) => a.id === liAccount) || null;
-  const flowProblem = isScratch ? (hasLinkedIn ? sequenceProblem(flow.steps) : waSequenceProblem(flow.steps as never)) : null;
   const acc = accounts.find((a) => a.id === account) || null;
 
   useEffect(() => {
     if (!open) return;
     setAccount((a) => (accounts.some((x) => x.id === a) ? a : accounts[0]?.id || ""));
-    setFlowId(WA_FLOW_TEMPLATES[0].id);
-    setScratch(scratchStart());
+    setFlowId(DEFAULT_FLOW);
   }, [open, accounts]);
-  useEffect(() => {
-    if (!open || !hasLinkedIn || liAccounts !== null || !user) return;
-    (supabase as any).from("linkedin_accounts").select("id, name").eq("user_id", user.id).eq("status", "ok").order("created_at")
-      .then(({ data }: { data: { id: string; name: string | null }[] | null }) => {
-        setLiAccounts(data || []);
-        if (data?.length) setLiAccount((a) => a || data[0].id);
-      });
-  }, [open, hasLinkedIn, liAccounts, user]);
   useEffect(() => { if (mailboxes?.length) setMailbox((m) => (mailboxes.some((b) => b.id === m) ? m : mailboxes[0].id)); }, [mailboxes]);
 
   const create = async () => {
-    if (!user || !name.trim() || creating || flowProblem || (hasLinkedIn && !liAccount)) return;
+    if (!user || !name.trim() || creating) return;
     setCreating(true);
     try {
-      if (hasLinkedIn) {
-        // Flujo con LinkedIn: campaña de LinkedIn con su WhatsApp y su buzón.
-        const { data, error } = await (supabase as any).from("linkedin_campaigns")
-          .insert({ user_id: user.id, name: name.trim().slice(0, 120), account_id: liAccount, email_account_id: hasEmail && mailbox ? mailbox : null, whatsapp_account_id: account || null })
-          .select("id").single();
-        if (error) throw new Error(error.message);
-        const { error: e2 } = await (supabase as any).from("linkedin_steps").insert(flow.steps.map((s, i) => ({
-          campaign_id: data.id, step_order: i, kind: s.kind, delay_days: i === 0 ? 0 : s.delay_days, body: s.body, subject: s.subject || "",
-        })));
-        if (e2) {
-          await (supabase as any).from("linkedin_campaigns").delete().eq("id", data.id);
-          throw new Error(e2.message);
-        }
-        onOpenChange(false);
-        setName("");
-        toast.success("Campaña creada", { description: "Como lleva LinkedIn, la tienes en el apartado LinkedIn. Adapta los textos y añade contactos." });
-        navigate(`/linkedin?c=${data.id}`);
-        return;
-      }
       const { data, error } = await (supabase as any).from("whatsapp_campaigns")
-        .insert({ user_id: user.id, name: name.trim().slice(0, 120), account_id: account || null, email_account_id: hasEmail && mailbox ? mailbox : null })
+        .insert({ user_id: user.id, name: name.trim().slice(0, 120), account_id: account || null, email_account_id: (hasEmail || isScratch) && mailbox ? mailbox : null })
         .select("id").single();
       if (error) throw new Error(error.message);
       const { error: e2 } = await (supabase as any).from("whatsapp_steps").insert(flow.steps.map((s, i) => ({
@@ -120,7 +97,7 @@ export function NewWaCampaignDialog({ open, onOpenChange, accounts, mailboxes, o
       }
       onOpenChange(false);
       setName("");
-      toast.success(`Campaña creada con el flujo «${flow.name}»`, { description: "Adapta los textos a tu mensaje y añade contactos con móvil." });
+      toast.success(isScratch ? "Campaña creada" : `Campaña creada con el flujo «${flow.name}»`, { description: isScratch ? "Añade los seguimientos en la secuencia y, si te gusta, pulsa «Guardar flujo»." : "Adapta los textos a tu mensaje y añade contactos con móvil." });
       await onCreated(data.id);
     } catch (e) {
       toast.error(`No se pudo crear la campaña: ${(e as Error).message}`);
@@ -144,7 +121,7 @@ export function NewWaCampaignDialog({ open, onOpenChange, accounts, mailboxes, o
           <div className="relative mt-7 max-w-[520px]">
             <DialogTitle className="text-[28px] font-bold leading-tight tracking-tight text-[#16122e] dark:text-foreground sm:text-[40px]">Nueva campaña de WhatsApp</DialogTitle>
             <DialogDescription className="mt-2 text-base leading-relaxed text-slate-600 dark:text-muted-foreground sm:text-lg">
-              Elige un flujo ya preparado. Los textos y las esperas se pueden personalizar después.
+              Elige un flujo ya preparado, uno tuyo guardado o empieza desde cero. Los textos y las esperas se pueden cambiar después.
             </DialogDescription>
           </div>
 
@@ -172,39 +149,23 @@ export function NewWaCampaignDialog({ open, onOpenChange, accounts, mailboxes, o
             </div>
           </div>
 
+          {saved && saved.length > 0 && (
+            <>
+              <h3 className="relative mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
+                <Bookmark className="h-6 w-6 text-violet-600" /> Tus flujos guardados
+              </h3>
+              <div className="relative mt-4">
+                <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={saved.map(savedToTemplate)} wide={[]} onRemove={(id) => void removeSaved(id)} />
+              </div>
+            </>
+          )}
+
           <h3 className="relative mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
             <Target className="h-6 w-6 text-violet-600" /> Elige un flujo de campaña
           </h3>
           <div className="relative mt-4">
-            <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={templates} wide={[SCRATCH_ID]} />
+            <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={[...BUILTIN, SCRATCH]} wide={[]} />
           </div>
-
-          {isScratch && (
-            <div className="relative mt-5 space-y-4">
-              <ScratchFlowBuilder steps={scratch} onChange={setScratch} />
-              {flowProblem && <p className="text-[13px] font-medium text-destructive">{flowProblem}</p>}
-              {hasLinkedIn && (
-                <div className="flex flex-col gap-3 rounded-2xl border-2 border-sky-100 bg-white/75 p-4 dark:border-border dark:bg-card/70 sm:flex-row sm:items-center sm:p-5">
-                  <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-500/10"><LinkedInLogo size={28} className="rounded-md" /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[#16122e] dark:text-foreground">Cuenta de LinkedIn</p>
-                    <p className="text-[13px] leading-snug text-slate-600 dark:text-muted-foreground">Al llevar LinkedIn, la campaña se guarda en el apartado LinkedIn. Tus contactos necesitan su perfil de LinkedIn; los WhatsApp salen a los que tengan móvil.</p>
-                  </div>
-                  {liAccounts === null ? <Loader2 className="h-5 w-5 animate-spin text-sky-600" />
-                    : liAccounts.length ? (
-                      <Select value={liAccount} onValueChange={setLiAccount}>
-                        <SelectTrigger aria-label="Cuenta de LinkedIn" className="h-12 w-full rounded-xl bg-white sm:w-[300px] dark:bg-background">
-                          {liAcc ? <span className="truncate font-medium">{liAcc.name || "LinkedIn"}</span> : <SelectValue placeholder="Elige la cuenta" />}
-                        </SelectTrigger>
-                        <SelectContent>{liAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name || "LinkedIn"}</SelectItem>)}</SelectContent>
-                      </Select>
-                    ) : (
-                      <Button variant="outline" className="h-12 rounded-xl" onClick={() => { onOpenChange(false); navigate("/linkedin"); }}>Conectar LinkedIn primero</Button>
-                    )}
-                </div>
-              )}
-            </div>
-          )}
 
           {hasEmail && (
             <div className="relative mt-5 flex flex-col gap-3 rounded-2xl border-2 border-violet-100/90 bg-white/75 p-4 dark:border-border dark:bg-card/70 sm:flex-row sm:items-center sm:p-5">
@@ -220,7 +181,7 @@ export function NewWaCampaignDialog({ open, onOpenChange, accounts, mailboxes, o
           <div className="relative mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => onOpenChange(false)}
               className="h-12 rounded-xl border-slate-300 bg-white px-9 text-base font-semibold text-violet-700 hover:bg-violet-50 hover:text-violet-800 dark:bg-transparent">Cancelar</Button>
-            <Button onClick={() => void create()} disabled={creating || !name.trim() || !account || !!flowProblem || (hasLinkedIn && !liAccount)}
+            <Button onClick={() => void create()} disabled={creating || !name.trim() || !account}
               className="h-12 gap-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-9 text-base font-semibold text-white shadow-lg shadow-violet-500/35 hover:from-violet-700 hover:to-purple-700">
               {creating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Rocket className="h-5 w-5" />} Crear campaña
             </Button>

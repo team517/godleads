@@ -1,12 +1,14 @@
-import { useRef } from "react";
-import { ArrowDown, ArrowUp, Clock, Eye, Mail, MessageSquare, Plus, Trash2, UserPlus } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Clock, Eye, MessageSquare, Plus, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { delayLabel, INVITE_NOTE_MAX, renderText, SAMPLE_LEAD, STEP_META, VARIABLES, type LiStep, type StepKind } from "@/lib/linkedin";
 
 import { STEP_ICON as ICON, STEP_TONE as TONE } from "./step-style";
-import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
+import { WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
+import { LinkedInLogo } from "./LinkedInLogo";
+import { MailMark } from "./BrandMarks";
 
 type Meta = Record<string, { label: string; help: string }>;
 const ALL_KINDS: StepKind[] = ["visit", "invite", "message", "email", "whatsapp"];
@@ -69,6 +71,15 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
     </div>
   );
 }
+
+// Botones de "Añadir paso" con el logo de cada canal (02-12-2026).
+const ADD_TILES: { kind: StepKind; label: string; tile: string; logo: ReactNode; badge?: ReactNode }[] = [
+  { kind: "whatsapp", label: "WhatsApp", tile: "bg-green-50 dark:bg-green-500/10", logo: <WhatsAppLogo size={26} className="rounded-md" /> },
+  { kind: "email", label: "Correo", tile: "bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90", logo: <MailMark size={24} /> },
+  { kind: "invite", label: "LinkedIn · Invitación", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <UserPlus className="h-3 w-3" /> },
+  { kind: "message", label: "LinkedIn · Mensaje", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <MessageSquare className="h-3 w-3" /> },
+  { kind: "visit", label: "LinkedIn · Visitar perfil", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <Eye className="h-3 w-3" /> },
+];
 
 /**
  * La secuencia de una campaña. `locked` = ya lanzada: se pueden cambiar textos y esperas, pero no
@@ -136,13 +147,23 @@ export function SequenceEditor({ steps, onChange, locked, kinds = ALL_KINDS, met
       {!locked ? (
         <div className="relative pl-14 pt-4 sm:pl-16">
           <span className="absolute left-[23px] top-0 h-4 w-px bg-border sm:left-[27px]" aria-hidden />
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed p-3">
-            <span className="mr-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Plus className="h-3.5 w-3.5" /> Añadir paso</span>
-            {kinds.includes("visit") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("visit")}><Eye className="h-3.5 w-3.5" /> Visitar perfil</Button>}
-            {kinds.includes("invite") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("invite")} disabled={hasInvite} title={hasInvite ? "Ya hay una invitación" : undefined}><UserPlus className="h-3.5 w-3.5" /> Invitación</Button>}
-            {kinds.includes("message") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("message")}><MessageSquare className="h-3.5 w-3.5" /> Mensaje</Button>}
-            {kinds.includes("whatsapp") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("whatsapp")}><WhatsAppGlyph className="h-3.5 w-3.5 text-[#1DA851]" /> WhatsApp</Button>}
-            {kinds.includes("email") && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => add("email")}><Mail className="h-3.5 w-3.5" /> Correo</Button>}
+          <div className="rounded-2xl border border-dashed border-primary/30 p-3 sm:p-4">
+            <p className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-primary"><Plus className="h-4 w-4" /> {steps.length ? "Añadir seguimiento" : "Añadir el primer paso"}</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {ADD_TILES.filter((t) => kinds.includes(t.kind)).map((t) => {
+                const off = t.kind === "invite" && hasInvite;
+                return (
+                  <button key={t.kind} type="button" onClick={() => add(t.kind)} disabled={off} title={off ? "Ya hay una invitación" : undefined} aria-label={`Añadir ${t.label}`}
+                    className="flex flex-col items-center gap-1.5 rounded-xl border bg-card px-2 py-3 text-[13px] font-semibold text-foreground transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md disabled:pointer-events-none disabled:opacity-40">
+                    <span className={`relative flex h-10 w-10 items-center justify-center rounded-xl ${t.tile}`}>
+                      {t.logo}
+                      {t.badge && <span className="absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-[#0A66C2] shadow ring-1 ring-slate-200">{t.badge}</span>}
+                    </span>
+                    <span className="text-center leading-tight">{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : (

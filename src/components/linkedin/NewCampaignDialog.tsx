@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Loader2, Mail, Rocket, Tag, Target, UserRound } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bookmark, Loader2, Mail, Rocket, Tag, Target, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -7,7 +7,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { FLOW_TEMPLATES, type LiAccount } from "@/lib/linkedin";
+import { FLOW_TEMPLATES, type FlowTemplate, type LiAccount } from "@/lib/linkedin";
+import { listSavedFlows, removeSavedFlow, SAVED_PREFIX, SCRATCH_ID, savedToTemplate, type SavedFlow } from "@/lib/saved-flows";
+
+const CHANNEL = "linkedin" as const;
+const BUILTIN = FLOW_TEMPLATES;
+const DEFAULT_FLOW = FLOW_TEMPLATES[0].id;
+/** Desde cero: la campaña nace vacía y los pasos (LinkedIn, correo o WhatsApp) se añaden dentro. */
+const SCRATCH: FlowTemplate = {
+  id: SCRATCH_ID, name: "Desde cero", badge: "A tu medida",
+  description: "Crea la campaña vacía y añade dentro los pasos que quieras: LinkedIn, correo o WhatsApp.",
+  steps: [],
+};
 import { AccountAvatar } from "./LinkedInAccountCard";
 import { FlowTemplatePicker } from "./FlowTemplatePicker";
 import { MailboxSelect, type Mailbox } from "./MailboxSelect";
@@ -47,7 +58,19 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
   const waAccounts = useWaAccounts();
   const [waAccount, setWaAccount] = useState("");
   const [creating, setCreating] = useState(false);
-  const flow = FLOW_TEMPLATES.find((f) => f.id === flowId) || FLOW_TEMPLATES[0];
+  // Flujos guardados por el usuario (02-12-2026) y "Desde cero" (la campaña se crea y los pasos se añaden dentro).
+  const [saved, setSaved] = useState<SavedFlow[] | null>(null);
+  useEffect(() => { if (open) listSavedFlows(CHANNEL).then(setSaved).catch(() => setSaved([])); }, [open]);
+  const removeSaved = async (tid: string) => {
+    const id = tid.slice(SAVED_PREFIX.length);
+    const f = saved?.find((x) => x.id === id);
+    if (!f || !window.confirm(`¿Borrar el flujo guardado «${f.name}»?`)) return;
+    try { await removeSavedFlow(id); setSaved((l) => (l || []).filter((x) => x.id !== id)); if (flowId === tid) setFlowId(DEFAULT_FLOW); toast.success("Flujo borrado"); }
+    catch (e) { toast.error((e as Error).message); }
+  };
+  const allFlows = useMemo<FlowTemplate[]>(() => [...(saved || []).map(savedToTemplate), ...BUILTIN, SCRATCH], [saved]);
+  const flow = allFlows.find((f) => f.id === flowId) || allFlows.find((f) => f.id === DEFAULT_FLOW)!;
+  const isScratch = flow.id === SCRATCH_ID;
   const hasEmail = flow.steps.some((s) => s.kind === "email");
   const hasWa = flow.steps.some((s) => s.kind === "whatsapp");
   const acc = accounts.find((a) => a.id === account) || null;
@@ -66,10 +89,10 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
     setCreating(true);
     try {
       const { data, error } = await (supabase as any).from("linkedin_campaigns")
-        .insert({ user_id: user.id, name: name.trim().slice(0, 120), account_id: account || null, email_account_id: hasEmail && mailbox ? mailbox : null, whatsapp_account_id: hasWa && waAccount ? waAccount : null })
+        .insert({ user_id: user.id, name: name.trim().slice(0, 120), account_id: account || null, email_account_id: (hasEmail || isScratch) && mailbox ? mailbox : null, whatsapp_account_id: (hasWa || isScratch) && waAccount ? waAccount : null })
         .select("id").single();
       if (error) throw new Error(error.message);
-      const { error: e2 } = await (supabase as any).from("linkedin_steps").insert(flow.steps.map((s, i) => ({
+      const { error: e2 } = !flow.steps.length ? { error: null } : await (supabase as any).from("linkedin_steps").insert(flow.steps.map((s, i) => ({
         campaign_id: data.id, step_order: i, kind: s.kind, delay_days: s.delay_days, body: s.body, subject: s.subject || "",
       })));
       if (e2) {
@@ -78,7 +101,7 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
       }
       onOpenChange(false);
       setName("");
-      toast.success(`Campaña creada con el flujo «${flow.name}»`, { description: "Adapta los textos a tu mensaje y añade contactos." });
+      toast.success(isScratch ? "Campaña creada" : `Campaña creada con el flujo «${flow.name}»`, { description: isScratch ? "Añade los pasos en la secuencia y, si te gusta, pulsa «Guardar flujo»." : "Adapta los textos a tu mensaje y añade contactos." });
       await onCreated(data.id);
     } catch (e) {
       toast.error(`No se pudo crear la campaña: ${(e as Error).message}`);
@@ -130,11 +153,22 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
             </div>
           </div>
 
+          {saved && saved.length > 0 && (
+            <>
+              <h3 className="relative mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
+                <Bookmark className="h-6 w-6 text-violet-600" /> Tus flujos guardados
+              </h3>
+              <div className="relative mt-4">
+                <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={saved.map(savedToTemplate)} wide={[]} onRemove={(id) => void removeSaved(id)} />
+              </div>
+            </>
+          )}
+
           <h3 className="relative mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
             <Target className="h-6 w-6 text-violet-600" /> Elige un flujo de campaña
           </h3>
           <div className="relative mt-4">
-            <FlowTemplatePicker value={flowId} onChange={setFlowId} />
+            <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={[...BUILTIN, SCRATCH]} wide={["omnicanal", SCRATCH_ID]} />
           </div>
 
           {hasEmail && (
