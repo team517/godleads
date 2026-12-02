@@ -16,8 +16,8 @@ import { fmtNum } from "@/lib/coins";
 import { COSTE_LEAD, LEADS_MAX, LEADS_MIN, esEnlaceApollo, notifyCreditsChanged, openCreditStore, useCreditStatus } from "@/lib/credits";
 import goldCoin from "@/assets/credit-coin.webp";
 
-/** El servicio que lee las búsquedas de Apollo aún no está conectado (cambiar a true al conectarlo). */
-export const APOLLO_PROCESSING_ENABLED = false;
+/** Los pedidos los prepara el equipo (Mensajes › Pedidos de leads). */
+export const APOLLO_PROCESSING_ENABLED = true;
 
 export interface LeadJob {
   id: string; apollo_url: string; file_name: string; requested: number; status: "queued" | "processing" | "completed" | "failed";
@@ -44,8 +44,8 @@ export function processingProblem(url: string, leads: number, fileName: string):
 const STATUS: Record<LeadJob["status"], { label: string; cls: string; Icon: typeof CheckCircle2 }> = {
   completed: { label: "Completado", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300", Icon: CheckCircle2 },
   processing: { label: "Procesando", cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300", Icon: Loader2 },
-  queued: { label: "En cola", cls: "bg-slate-100 text-slate-600 dark:bg-muted dark:text-muted-foreground", Icon: Clock },
-  failed: { label: "Fallido", cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300", Icon: XCircle },
+  queued: { label: "Pendiente", cls: "bg-slate-100 text-slate-600 dark:bg-muted dark:text-muted-foreground", Icon: Clock },
+  failed: { label: "No se pudo", cls: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300", Icon: XCircle },
 };
 
 
@@ -118,6 +118,12 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
     setJobs((data || []) as LeadJob[]);
   }, [user]);
   useEffect(() => { void load(); }, [load]);
+  const hasOpen = !!jobs?.some((j) => j.status === "queued" || j.status === "processing");
+  useEffect(() => {
+    if (!hasOpen) return;
+    const t = setInterval(() => { void load(); }, 30_000);
+    return () => clearInterval(t);
+  }, [hasOpen, load]);
 
   // Vuelta de Stripe tras comprar créditos (?creditos=ok): el webhook los suma en unos segundos.
   const [params, setParams] = useSearchParams();
@@ -162,10 +168,15 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke("lead-processing", { body: { action: "start", apollo_url: url.trim(), requested: n, file_name: fileName.trim() } });
-      if (error || (data as { error?: string })?.error) throw new Error((data as { error?: string })?.error || error?.message);
-      toast.success("Procesamiento en marcha", { description: `${fmtNum(n)} leads · ${fmtNum(cost)} créditos.` });
+      let msg = (data as { error?: string } | null)?.error;
+      if (error && !msg) {
+        try { const ctx = (error as { context?: Response }).context; const j = ctx ? await ctx.json() : null; msg = j?.error; } catch { /* sin cuerpo */ }
+        msg = msg || error.message;
+      }
+      if (msg) throw new Error(msg);
+      toast.success("Pedido creado", { description: `${fmtNum(n)} leads${credits?.free ? "" : ` · ${fmtNum(cost)} créditos`}. Te aparecerá aquí y en Contactos cuando esté listo.` });
       setUrl(""); setLeads(""); setFileName("");
-      void refresh(); void load();
+      notifyCreditsChanged(); void refresh(); void load();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -223,10 +234,10 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
             {credits && <> · tienes <b className={!credits.free && n > 0 && !enough ? "text-red-600" : ""}>{credits.free ? "ilimitados" : fmtNum(credits.credits)}</b></>}
             {credits && !credits.free && <button type="button" onClick={openCreditStore} className="ml-1 inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline dark:text-violet-300"><Plus className="h-3.5 w-3.5" /> Comprar</button>}
           </span>
-          {!APOLLO_PROCESSING_ENABLED && <>
-            <span className="hidden h-6 w-px bg-amber-200 dark:bg-amber-500/30 sm:block" aria-hidden />
-            <span className="flex items-center gap-2 text-amber-800 dark:text-amber-200"><Zap className="h-5 w-5 text-amber-500" /> Se activa muy pronto · no se cobra nada hasta entonces.</span>
-          </>}
+          <span className="hidden h-6 w-px bg-amber-200 dark:bg-amber-500/30 sm:block" aria-hidden />
+          <span className="flex items-center gap-2 text-amber-800 dark:text-amber-200"><Zap className="h-5 w-5 text-amber-500" />
+            {APOLLO_PROCESSING_ENABLED ? "Te avisamos aquí cuando esté listo · si salen menos leads, te devolvemos los créditos." : "Se activa muy pronto · no se cobra nada hasta entonces."}
+          </span>
         </div>
       </div>
 
@@ -278,7 +289,10 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
                         ? <button type="button" onClick={() => onOpenList?.(j.result_list_id!)} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1 text-[13px] font-semibold text-orange-600 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-300"><ArrowUpRight className="h-3.5 w-3.5" /> Resultados</button>
                         : <span className="text-[13px] text-slate-400">—</span>}
                     </td>
-                    <td className="px-3 py-3.5"><span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold ${st.cls}`}><st.Icon className={`h-4 w-4 ${j.status === "processing" ? "animate-spin" : ""}`} /> {st.label}</span></td>
+                    <td className="px-3 py-3.5">
+                      <span title={j.error || undefined} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold ${st.cls}`}><st.Icon className={`h-4 w-4 ${j.status === "processing" ? "animate-spin" : ""}`} /> {st.label}</span>
+                      {j.credits_refunded > 0 && <p className="mt-1 text-[12px] text-emerald-700 dark:text-emerald-300">+{fmtNum(j.credits_refunded)} créditos devueltos</p>}
+                    </td>
                     <td className="px-3 py-3.5 tabular-nums">{fmtNum(j.requested)}</td>
                     <td className="px-3 py-3.5 tabular-nums">{fmtNum(j.enriched)}</td>
                     <td className="px-3 py-3.5 tabular-nums">{fmtNum(net)}</td>

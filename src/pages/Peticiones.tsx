@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { isAgencyAccount } from "@/lib/access";
+import { LeadOrdersAdmin } from "@/components/leads/LeadOrdersAdmin";
 import { callChatHub, fechaCorta, loadMessages, type StoredMessage } from "@/lib/chat-hub-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,8 @@ export default function Peticiones() {
   const { user } = useAuth();
   const { profile } = useProfile();
   const { isAdmin, loading: subLoading } = useSubscription();
-  const [tab, setTab] = useState<"mensajes" | "peticiones" | "conversaciones">("mensajes");
+  const [tab, setTab] = useState<"mensajes" | "peticiones" | "conversaciones" | "pedidos">(() => (new URLSearchParams(window.location.search).get("tab") === "pedidos" ? "pedidos" : "mensajes"));
+  const [pedidosAbiertos, setPedidosAbiertos] = useState(0);
   const [noLeidos, setNoLeidos] = useState(0);
   const [filtro, setFiltro] = useState<"" | "new" | "contacted" | "closed">("");
   const [peticiones, setPeticiones] = useState<Peticion[]>([]);
@@ -65,7 +67,13 @@ export default function Peticiones() {
     } finally { setLoading(false); }
   }, [filtro]);
 
-  useEffect(() => { if (esEquipo && tab !== "mensajes") void cargar(); }, [esEquipo, cargar, tab]);
+  useEffect(() => { if (esEquipo && (tab === "peticiones" || tab === "conversaciones")) void cargar(); }, [esEquipo, cargar, tab]);
+  // Pedidos de leads abiertos (para el número de la pestaña, aunque no se haya abierto).
+  useEffect(() => {
+    if (!esEquipo) return;
+    supabase.functions.invoke("lead-processing", { body: { action: "admin_list", status: "open" } })
+      .then(({ data }) => setPedidosAbiertos(((data as { jobs?: unknown[] } | null)?.jobs || []).length)).catch(() => {});
+  }, [esEquipo]);
 
   const cambiarEstado = async (p: Peticion, status: Peticion["status"]) => {
     try {
@@ -118,6 +126,9 @@ export default function Peticiones() {
           <button type="button" role="tab" aria-selected={tab === "conversaciones"} onClick={() => setTab("conversaciones")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", tab === "conversaciones" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
             Conversaciones con FunnyBot
           </button>
+          <button type="button" role="tab" aria-selected={tab === "pedidos"} onClick={() => setTab("pedidos")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", tab === "pedidos" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+            Pedidos de leads{pedidosAbiertos > 0 && <span className="ml-1.5 rounded-full bg-violet-600 px-1.5 text-[10.5px] font-bold text-white">{pedidosAbiertos}</span>}
+          </button>
         </div>
         {tab === "peticiones" && (
           <div className="ml-auto flex items-center gap-1 text-xs">
@@ -129,6 +140,8 @@ export default function Peticiones() {
       </div>
 
       {tab === "mensajes" && <TeamInbox onUnread={setNoLeidos} />}
+
+      {tab === "pedidos" && <LeadOrdersAdmin onPending={setPedidosAbiertos} />}
 
       {tab === "peticiones" && (
         <div className={cn("grid gap-4", abierta ? "lg:grid-cols-[1fr_420px]" : "")}>
