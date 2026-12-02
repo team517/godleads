@@ -306,19 +306,20 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
         </button>
 
         {!clientLogin && (<>
-        {/* Créditos (02-12-2026): procesar leads. Dorados, para no confundirlos con las monedas (moradas). */}
-        <button type="button" onClick={() => setCreditStoreOpen(true)} title="Créditos · para procesar leads" aria-label={`Créditos: ${creditDisplay}. Comprar créditos`}
-          className="hidden h-10 items-center gap-2 rounded-full border border-amber-200/80 bg-amber-50/70 px-3 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:border-amber-400 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-foreground md:inline-flex">
-          <img src={creditImg} alt="" className="h-6 w-6" /> {creditDisplay}
-          <span className="hidden text-[12px] font-medium text-amber-700 dark:text-amber-300 xl:inline">créditos</span>
-        </button>
+        {/* Saldo (02-12-2026): créditos (dorados, procesar leads) y monedas (moradas, verificar y personalizar)
+            en UNA pastilla de dos mitades, para no robar sitio al buscador. Cada mitad abre su tienda. */}
+        <div className="hidden h-10 items-stretch overflow-hidden rounded-full border border-[#ebe8f8] bg-white text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] dark:border-border dark:bg-card dark:text-foreground sm:flex">
+          <button type="button" onClick={() => setCreditStoreOpen(true)} title="Créditos · para procesar leads" aria-label={`Créditos: ${creditDisplay}. Comprar créditos`}
+            className="flex items-center gap-1.5 bg-amber-50/80 pl-2 pr-2.5 transition-colors hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20">
+            <img src={creditImg} alt="" className="h-6 w-6" /> {creditDisplay}
+          </button>
+          <span className="w-px bg-[#ebe8f8] dark:bg-border" aria-hidden="true" />
+          <button type="button" onClick={() => setCoinStoreOpen(true)} title="Monedas · para verificar correos y personalizar con IA" aria-label={`Monedas: ${coinDisplay}. Abrir la tienda`}
+            className="flex items-center gap-1.5 pl-2 pr-3 transition-colors hover:bg-violet-50 dark:hover:bg-white/5">
+            <img src={coinImg} alt="" className="h-6 w-6" /> {coinDisplay}
+          </button>
+        </div>
         <CreditStore open={creditStoreOpen} onOpenChange={setCreditStoreOpen} status={creditStatus} />
-        {/* Monedas (13-11-2026): el saldo en una pastilla; abre la tienda casi a pantalla completa. */}
-        <button type="button" onClick={() => setCoinStoreOpen(true)} title="Monedas · para verificar correos y personalizar con IA" aria-label={`Monedas: ${coinDisplay}. Abrir la tienda`}
-          className="hidden h-10 items-center gap-2 rounded-full border border-[#ebe8f8] bg-white px-3 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:border-primary/40 dark:border-border dark:bg-card dark:text-foreground sm:inline-flex">
-          <img src={coinImg} alt="" className="h-6 w-6" /> {coinDisplay}
-          <span className="hidden text-[12px] font-medium text-violet-600 dark:text-violet-300 xl:inline">monedas</span>
-        </button>
         <button type="button" onClick={() => setCoinStoreOpen(true)} aria-label="Tienda de monedas" className={`${TOPBAR_ICON} sm:hidden`}>
           <img src={coinImg} alt="" className="h-6 w-6" />
         </button>

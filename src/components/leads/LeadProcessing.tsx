@@ -51,10 +51,10 @@ const CARD = "rounded-2xl border border-[#ebe8f8] bg-white shadow-[0_1px_2px_rgb
 
 function Stat({ icon, value, label, tone }: { icon: React.ReactNode; value: string; label: string; tone: string }) {
   return (
-    <div className={`${CARD} flex items-center gap-3 px-4 py-3`}>
-      <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone}`}>{icon}</span>
-      <div><p className="text-[22px] font-extrabold leading-none tracking-tight text-[#0b1040] dark:text-foreground">{value}</p>
-        <p className="mt-1 text-[13px] text-slate-500 dark:text-muted-foreground">{label}</p></div>
+    <div className={`${CARD} flex min-w-0 items-center gap-3 px-4 py-3.5`}>
+      <span className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ${tone}`}>{icon}</span>
+      <div className="min-w-0"><p className="whitespace-nowrap text-[22px] font-extrabold leading-none tracking-tight text-[#0b1040] dark:text-foreground">{value}</p>
+        <p className="mt-1.5 truncate whitespace-nowrap text-[13px] text-slate-500 dark:text-muted-foreground" title={label}>{label}</p></div>
     </div>
   );
 }
@@ -132,15 +132,15 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-[300px] flex-1 items-center gap-4">
           <span className={`${CARD} flex h-14 w-14 items-center justify-center text-violet-600`}><Users className="h-7 w-7" /></span>
           <div>
             <h2 className="font-display text-[22px] font-bold tracking-[-0.03em] text-[#0b1040] dark:text-foreground sm:text-[26px]">Procesamiento de leads</h2>
             <p className="text-[14px] text-slate-500 dark:text-muted-foreground">Saca y procesa tus búsquedas de Apollo con Funnyleads. Se paga con créditos: 1 crédito = 1 lead.</p>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3 2xl:w-auto 2xl:grid-cols-[repeat(3,minmax(210px,auto))]">
           <Stat icon={<Users className="h-5 w-5" />} value={fmtK(stats.processed)} label="Leads procesados" tone="bg-violet-50 text-violet-600 dark:bg-violet-500/10" />
           <Stat icon={<Layers className="h-5 w-5" />} value="1k – 50k" label="Rango disponible" tone="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10" />
           <Stat icon={<CheckCircle2 className="h-5 w-5" />} value={stats.rate === null ? "—" : `${stats.rate}%`} label="Procesamientos exitosos" tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" />
