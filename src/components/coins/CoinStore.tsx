@@ -7,7 +7,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { PaymentProgress } from "@/components/pricing/PaymentProgress";
-import { PAYMENT_PROCESSING_MS, type PaymentStage } from "@/hooks/usePaymentConfirmation";
+import { type PaymentStage } from "@/hooks/usePaymentConfirmation";
 import {
   COSTE_PERSONALIZAR, COSTE_VERIFICAR, PACKS_MONEDAS, coinPackUrl, fmtCoste, fmtEur, fmtNum, precioPorVerificacion, queHacerCon,
   type CoinStatus, type PackMonedas,
@@ -91,8 +91,10 @@ export function CoinStore({ open, onOpenChange, status, refresh, waitingFromRetu
         listo = st.coins >= base.current + esperando.coins;
       }
       if (listo) {
-        setStage("procesando");
-        setTimeout(() => { if (vivo) { setStage("listo"); toast.success(`¡Monedas añadidas! Ahora tienes ${fmtNum(st.coins)}.`); } }, PAYMENT_PROCESSING_MS);
+        // Directo a "listo": antes pasaba por "procesando" con un temporizador que se cancelaba al
+        // cambiar de paso y la ventana se quedaba ahí parada.
+        setStage("listo");
+        toast.success(`¡Pago recibido! Ya tienes ${fmtNum(st.coins)} monedas.`);
       }
     };
     void mirar();
@@ -166,7 +168,7 @@ export function CoinStore({ open, onOpenChange, status, refresh, waitingFromRetu
                 waitingText={esperando === "vuelta"
                   ? "En cuanto Stripe nos lo confirme, las monedas aparecen en tu saldo (suele ser al momento)."
                   : `Completa el pago de ${fmtNum(esperando.coins)} monedas en la pestaña de Stripe. Se suman solas en cuanto se confirme.`}
-                doneTitle="¡Listo! Monedas añadidas"
+                doneTitle="¡Pago recibido! Disfruta de tus monedas"
                 doneText={status ? `Ahora tienes ${fmtNum(status.coins)} monedas.` : undefined}
                 doneAction={<button type="button" onClick={() => setEsperando(null)} className="mt-2 rounded-xl bg-primary px-5 py-2.5 text-[14px] font-semibold text-white">Seguir</button>}
               />

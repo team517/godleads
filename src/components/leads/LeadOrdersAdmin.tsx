@@ -96,20 +96,20 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
         added += r.added; replace(r.job);
         setProgress({ id: o.id, done: Math.min(i + 1000, rows.length), total: rows.length });
       }
-      toast.success(`${fmtNum(added)} leads subidos a la carpeta «${o.file_name}» del cliente`, { description: rows.length > added ? `${fmtNum(rows.length - added)} no entraron (repetidos o bloqueados).` : "Pulsa «Terminar» para cerrar el pedido." });
+      toast.success(`${fmtNum(added)} leads nuevos en la carpeta «${o.file_name}» del cliente`, { description: rows.length > added ? `${fmtNum(rows.length - added)} no se añadieron (repetidos, ya subidos o bloqueados). Pulsa «Terminar» para cerrar el pedido.` : "Pulsa «Terminar» para cerrar el pedido." });
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); setProgress(null); }
   };
 
   const finish = async (o: Order) => {
     const devolver = Math.max(0, o.credits_charged - o.credits_refunded - Math.min(o.enriched, o.requested));
-    if (!window.confirm(`¿Terminar el pedido «${o.file_name}»?\n\nLe llegan ${fmtNum(o.enriched)} leads${devolver ? ` y se le devuelven ${fmtNum(devolver)} créditos` : ""}.`)) return;
+    if (!window.confirm(`¿Terminar el pedido «${o.file_name}»?\n\nLe llegan ${fmtNum(o.enriched)} leads (sin repetidos)${devolver ? ` y se le devuelven unos ${fmtNum(devolver)} créditos` : ""}.`)) return;
     setBusy(o.id);
     try { const r = await call<{ job: Order; refunded: number }>({ action: "admin_finish", id: o.id }); replace(r.job); toast.success("Pedido completado", { description: r.refunded ? `${fmtNum(r.refunded)} créditos devueltos.` : undefined }); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
 
   const fail = async (o: Order) => {
-    const reason = window.prompt("¿Por qué no se puede? (lo verá el cliente). Se le devuelven todos los créditos.", "No se ha podido procesar esta búsqueda. Revisa el enlace y vuelve a intentarlo.");
+    const reason = window.prompt("¿Por qué no se puede? (lo verá el cliente). Se le devuelven todos los créditos y se borran los leads que se hubieran subido.", "No se ha podido procesar esta búsqueda. Revisa el enlace y vuelve a intentarlo.");
     if (reason === null) return;
     setBusy(o.id);
     try { const r = await call<{ job: Order; refunded: number }>({ action: "admin_fail", id: o.id, reason }); replace(r.job); toast.success("Pedido cerrado", { description: r.refunded ? `${fmtNum(r.refunded)} créditos devueltos.` : undefined }); }

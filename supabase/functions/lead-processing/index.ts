@@ -54,16 +54,12 @@ Deno.serve(async (req) => {
         .eq("user_id", user.id).in("status", ["queued", "processing"]);
       if ((open || 0) >= MAX_OPEN_PER_USER) return json({ error: `Ya tienes ${MAX_OPEN_PER_USER} pedidos en marcha. Espera a que acabe alguno.` }, 429);
 
-      // Quién paga (el cliente o su agencia) y si no paga (equipo / cuentas especiales).
+      // Quién paga (el cliente o su agencia) y si no paga (equipo / cuentas especiales, del usuario o del pagador).
       const { data: st } = await asUser.rpc("my_credit_status");
       const status = (Array.isArray(st) ? st[0] : st) as { credits?: number; free?: boolean } | null;
       const free = status?.free === true;
-      const { data: prof } = await admin.from("profiles").select("client_login_of").eq("user_id", user.id).maybeSingle();
-      let payer = user.id;
-      if ((prof as Any)?.client_login_of) {
-        const { data: c } = await admin.from("clients").select("owner_user_id").eq("id", (prof as Any).client_login_of).maybeSingle();
-        if ((c as Any)?.owner_user_id) payer = (c as Any).owner_user_id;
-      }
+      const { data: payerId } = await admin.rpc("lead_credit_payer", { p_user: user.id });
+      const payer = String(payerId || user.id);
       const cost = requested * COSTE_LEAD;
       if (!free) {
         const { data: left, error } = await admin.rpc("spend_lead_credits", { p_user: payer, p_amount: cost });
@@ -134,37 +130,42 @@ Deno.serve(async (req) => {
         listId = (list as Any).id;
         await admin.from("lead_processing_jobs").update({ result_list_id: listId, status: "processing" }).eq("id", id);
       }
+      // Sin repetidos: ni dentro de la tanda ni con lo que ya está en la carpeta (volver a subir el
+      // mismo archivo tras un fallo no duplica nada).
+      const unique = new Map<string, { email: string; custom_fields: Record<string, string> }>();
+      for (const l of leads) if (!unique.has(l.email)) unique.set(l.email, l);
+      const emails = [...unique.keys()];
+      const existing = new Set<string>();
+      for (let i = 0; i < emails.length; i += 200) {
+        const { data } = await admin.from("leads").select("email").eq("list_id", listId).in("email", emails.slice(i, i + 200));
+        for (const r of (data || []) as Any[]) existing.add(String(r.email).toLowerCase());
+      }
+      const fresh = [...unique.values()].filter((l) => !existing.has(l.email));
       let added = 0;
-      if (leads.length) {
-        const { data, error } = await admin.from("leads").insert(leads.map((l) => ({ user_id: j.user_id, list_id: listId, email: l.email, custom_fields: l.custom_fields }))).select("id");
+      if (fresh.length) {
+        const { data, error } = await admin.from("leads").insert(fresh.map((l) => ({ user_id: j.user_id, list_id: listId, email: l.email, custom_fields: l.custom_fields }))).select("id");
         if (error) throw new Error(error.message);
         added = (data || []).length;   // los bloqueados los salta el trigger y no cuentan
       }
-      const { data: upd } = await admin.from("lead_processing_jobs").select("enriched").eq("id", id).single();
-      const enriched = Number((upd as Any)?.enriched || 0) + added;
-      const { data, error } = await touch({ enriched, status: "processing" });
+      // Entregados = correos distintos que hay de verdad en la carpeta (no un contador que se pueda descuadrar).
+      const { count } = await admin.from("leads").select("id", { count: "exact", head: true }).eq("list_id", listId);
+      const { data, error } = await touch({ enriched: count || 0, status: "processing" });
       if (error) throw new Error(error.message);
       return json({ added, skipped: rows.length - added, job: data });
     }
 
     if (action === "admin_finish" || action === "admin_fail") {
-      if (closed) return json({ error: "Este pedido ya está cerrado." }, 409);
       const fail = action === "admin_fail";
-      if (!fail && !j.result_list_id) return json({ error: "Sube antes el archivo de resultados." }, 400);
-      // Devolución: si falla, todo; si acaba, lo que no salió (pedidos 3.000 y salen 2.400 → 600).
-      const delivered = fail ? 0 : Math.min(Number(j.enriched || 0), Number(j.requested || 0)) * COSTE_LEAD;
-      const refund = Math.max(0, Number(j.credits_charged || 0) - Number(j.credits_refunded || 0) - delivered);
-      if (refund > 0 && j.payer_user_id) {
-        const { error } = await admin.rpc("refund_lead_credits", { p_user: j.payer_user_id, p_amount: refund });
-        if (error) throw new Error(error.message);
-      }
-      const { data, error } = await touch({
-        status: fail ? "failed" : "completed", finished_at: new Date().toISOString(),
-        credits_refunded: Number(j.credits_refunded || 0) + refund,
-        error: fail ? (String(body?.reason || "").trim().slice(0, 300) || "No se ha podido procesar esta búsqueda.") : null,
+      const { data: r, error } = await admin.rpc("close_lead_job", {
+        p_id: id, p_fail: fail, p_reason: String(body?.reason || "").slice(0, 300), p_by: who,
       });
       if (error) throw new Error(error.message);
-      return json({ job: data, refunded: refund });
+      const res = r as { error?: string; refunded?: number; delivered?: number };
+      if (res?.error === "closed") return json({ error: "Este pedido ya está cerrado." }, 409);
+      if (res?.error === "no_results") return json({ error: "Sube antes el archivo de resultados." }, 400);
+      if (res?.error) return json({ error: "Pedido no encontrado." }, 404);
+      const { data: fresh } = await admin.from("lead_processing_jobs").select("*").eq("id", id).single();
+      return json({ job: fresh, refunded: res?.refunded || 0, delivered: res?.delivered || 0 });
     }
 
     return json({ error: "Acción desconocida." }, 400);

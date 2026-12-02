@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { PaymentProgress } from "@/components/pricing/PaymentProgress";
-import { PAYMENT_PROCESSING_MS, type PaymentStage } from "@/hooks/usePaymentConfirmation";
+import { type PaymentStage } from "@/hooks/usePaymentConfirmation";
 import { toast } from "sonner";
 import { SparkMark } from "@/components/linkedin/BrandMarks";
 import { PACKS_CREDITOS, creditPackUrl, fmtUsd, precioPorMil, type CreditStatus, type PackCreditos } from "@/lib/credits";
@@ -103,42 +103,65 @@ export function CreditStore({ open, onOpenChange, status, refresh, waitingFromRe
   const [esperando, setEsperando] = useState<PackCreditos | "vuelta" | null>(null);
   const [stage, setStage] = useState<PaymentStage>("esperando");
   const base = useRef<number | null>(null);
-  useEffect(() => { if (open && waitingFromReturn) { setEsperando("vuelta"); setStage("esperando"); } }, [open, waitingFromReturn]);
+  // Vuelta de Stripe: el pago ya está hecho → "¡Pago recibido!" al momento. Por detrás se espera a que
+  // el servidor sume los créditos (suele ser en segundos) y se avisa con el saldo nuevo.
+  const [sumados, setSumados] = useState(false);
+  useEffect(() => { if (open && waitingFromReturn) { setEsperando("vuelta"); setStage("listo"); setSumados(false); } }, [open, waitingFromReturn]);
   useEffect(() => { if (!open) { setEsperando(null); setStage("esperando"); } }, [open]);
 
+  // Mientras paga en la otra pestaña: en cuanto el saldo sube, "¡Pago recibido!" (sin pasos intermedios).
   useEffect(() => {
-    if (!open || !esperando || stage !== "esperando") return;
+    if (!open || !esperando || esperando === "vuelta" || stage !== "esperando") return;
     let vivo = true;
     const mirar = async () => {
       const st = await refresh();
       if (!vivo || !st) return;
-      let listo = false;
-      if (esperando === "vuelta") {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data } = await (supabase as any).from("credit_purchases").select("credited_at, created_at").order("created_at", { ascending: false }).limit(1);
-        const r = data?.[0];
-        listo = !!r?.credited_at && Date.now() - Date.parse(r.created_at) < 30 * 60_000;
-      } else {
-        if (base.current === null) base.current = st.credits;
-        listo = st.free || st.credits >= base.current + esperando.credits;
-      }
-      if (listo) {
-        setStage("procesando");
-        setTimeout(() => { if (vivo) { setStage("listo"); toast.success(`¡Créditos añadidos! Ahora tienes ${fmtNum(st.credits)}.`); } }, PAYMENT_PROCESSING_MS);
+      if (base.current === null) base.current = st.credits;
+      if (st.credits >= base.current + esperando.credits) {
+        setSumados(true); setStage("listo");
+        toast.success(`¡Pago recibido! Ya tienes ${fmtNum(st.credits)} créditos.`);
       }
     };
     void mirar();
-    const t = setInterval(() => void mirar(), 3000);
+    const t = setInterval(() => void mirar(), 2500);
     const onFocus = () => void mirar();
     window.addEventListener("focus", onFocus);
     return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", onFocus); };
   }, [open, esperando, stage, refresh]);
 
+  // Tras volver de Stripe: comprobación por detrás (hasta 3 min) de que los créditos ya están en el saldo.
+  useEffect(() => {
+    if (!open || esperando !== "vuelta" || sumados) return;
+    let vivo = true;
+    let since = Date.now() - 30 * 60_000;
+    try { const saved = JSON.parse(localStorage.getItem("fl:credit-buy") || "null"); if (saved?.at) since = Number(saved.at) - 60_000; } catch { /* sin almacenamiento */ }
+    const started = Date.now();
+    const mirar = async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any).from("credit_purchases").select("credited_at, created_at").order("created_at", { ascending: false }).limit(1);
+      const r = data?.[0];
+      const ok = !!r?.credited_at && Date.parse(r.created_at) >= since;
+      const st = await refresh();
+      if (!vivo) return;
+      if (ok) {
+        setSumados(true);
+        try { localStorage.removeItem("fl:credit-buy"); } catch { /* */ }
+        if (st) toast.success(`Créditos sumados: ahora tienes ${fmtNum(st.credits)}.`);
+      } else if (Date.now() - started > 3 * 60_000) {
+        vivo = false;
+      }
+    };
+    void mirar();
+    const t = setInterval(() => { if (vivo) void mirar(); }, 2500);
+    return () => { vivo = false; clearInterval(t); };
+  }, [open, esperando, sumados, refresh]);
+
   const buy = (p: PackCreditos) => {
     base.current = status?.credits ?? 0;
+    try { localStorage.setItem("fl:credit-buy", JSON.stringify({ at: Date.now(), credits: p.credits })); } catch { /* */ }
     setSel(p.id);
     window.open(creditPackUrl(p, user), "_blank", "noopener");
-    setStage("esperando");
+    setStage("esperando"); setSumados(false);
     setEsperando(p);
   };
   const going = !!esperando && stage === "esperando";
@@ -182,9 +205,11 @@ export function CreditStore({ open, onOpenChange, status, refresh, waitingFromRe
                 waitingText={esperando === "vuelta"
                   ? "En cuanto Stripe nos lo confirme, los créditos aparecen en tu saldo (suele ser al momento)."
                   : `Completa el pago de ${fmtNum(esperando.credits)} créditos (${fmtUsd(esperando.cents / 100)}) en la pestaña de Stripe. Se suman solos en cuanto se confirme.`}
-                doneTitle="¡Listo! Créditos añadidos"
-                doneText={status ? (status.free ? "Tienes créditos ilimitados." : `Ahora tienes ${fmtNum(status.credits)} créditos.`) : undefined}
-                doneAction={<button type="button" onClick={() => onOpenChange(false)} className="mt-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-[14px] font-semibold text-white">Seguir</button>}
+                doneTitle="¡Pago recibido! Disfruta de tus créditos"
+                doneText={sumados && status
+                  ? (status.free ? "Tienes créditos ilimitados." : `Ahora tienes ${fmtNum(status.credits)} créditos.`)
+                  : "Los estamos sumando a tu saldo: aparecen en unos segundos, no tienes que hacer nada."}
+                doneAction={<button type="button" onClick={() => onOpenChange(false)} className="mt-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-[14px] font-semibold text-white">Empezar a usarlos</button>}
               />
               {stage === "esperando" && (
                 <p className="mt-3 text-center text-[12.5px] text-muted-foreground">Tu saldo: {status?.free ? "ilimitados" : fmtNum(status?.credits ?? 0)} créditos · <button type="button" className="font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={() => setEsperando(null)}>Ver los packs</button></p>

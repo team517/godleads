@@ -152,7 +152,7 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
       const all: { email: string; custom_fields: Record<string, unknown> | null }[] = [];
       for (let from = 0; ; from += 1000) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await (supabase as any).from("leads").select("email, custom_fields").eq("list_id", j.result_list_id).order("created_at").range(from, from + 999);
+        const { data, error } = await (supabase as any).from("leads").select("email, custom_fields").eq("list_id", j.result_list_id).order("created_at").order("id").range(from, from + 999);
         if (error) throw new Error(error.message);
         all.push(...(data || []));
         if (!data || data.length < 1000) break;

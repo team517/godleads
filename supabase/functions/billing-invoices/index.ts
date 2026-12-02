@@ -25,8 +25,17 @@ Deno.serve(async (req) => {
     const ids = new Set<string>();
     const { data: ent } = await db.from("user_entitlements").select("stripe_customer_id").eq("user_id", user.id).maybeSingle();
     if (ent?.stripe_customer_id) ids.add(String(ent.stripe_customer_id));
-    const byEmail = await stripe.customers.list({ email: user.email, limit: 10 });
-    for (const c of byEmail.data) ids.add(c.id);
+    // Solo con el correo confirmado (si no, alguien podría registrarse con el correo de otro comprador).
+    if (user.email_confirmed_at) {
+      const email = user.email.toLowerCase();
+      const byEmail = await stripe.customers.list({ email: user.email, limit: 10 });
+      for (const c of byEmail.data) ids.add(c.id);
+      // El filtro de Stripe distingue mayúsculas: se busca también sin distinguirlas y se compara aquí.
+      try {
+        const found = await stripe.customers.search({ query: `email~"${email.replace(/["\\]/g, "")}"`, limit: 20 });
+        for (const c of found.data) if (String(c.email || "").toLowerCase() === email) ids.add(c.id);
+      } catch { /* la búsqueda de Stripe puede no estar disponible: vale con lo anterior */ }
+    }
 
     const all: Stripe.Invoice[] = [];
     for (const id of ids) {

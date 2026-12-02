@@ -158,6 +158,8 @@ Deno.serve(async (req) => {
         await registrar({ user_id: r?.userId ?? null, email: r?.email ?? null, tier: r?.row.tier ?? null, status: "canceled" });
         break;
       }
+      // Pagos que se confirman después (transferencia, débito): cuando llegan, se tratan igual.
+      case "checkout.session.async_payment_succeeded":
       case "checkout.session.completed": {
         const ses = event.data.object as Stripe.Checkout.Session;
         const email = (ses.customer_details?.email || ses.customer_email || "").toLowerCase() || null;
