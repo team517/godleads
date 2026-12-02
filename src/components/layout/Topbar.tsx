@@ -265,7 +265,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
           </>
         )}
         {!isMobile && <span className="mx-1 hidden h-7 w-px shrink-0 bg-[#e6e3f3] dark:bg-border lg:block" aria-hidden="true" />}
-        {!isMobile && <div className="hidden min-w-0 max-w-[400px] flex-1 lg:block"><GlobalSearch /></div>}
+        {!isMobile && <div className="hidden min-w-0 max-w-[400px] flex-1 lg:mr-2 lg:block"><GlobalSearch /></div>}
       </div>
 
       <div className="relative flex shrink-0 items-center gap-1 md:gap-1.5">
@@ -288,7 +288,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
             type="button"
             onClick={() => openChatbot()}
             onMouseEnter={() => { void import("@/components/ColdEmailChatbot").catch(() => {}); }}
-            className="topbar-ai mr-1 hidden h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold text-white shadow-[0_10px_22px_-10px_rgba(110,88,241,.8)] transition-all hover:-translate-y-px hover:brightness-110 active:translate-y-0 sm:inline-flex"
+            className="topbar-ai ml-2 mr-1 hidden h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold text-white shadow-[0_10px_22px_-10px_rgba(110,88,241,.8)] transition-all hover:-translate-y-px hover:brightness-110 active:translate-y-0 sm:inline-flex"
           >
             <Sparkles className="h-4 w-4" /> Pregunta a la IA
           </button>

@@ -145,7 +145,7 @@ export function GlobalSearch() {
   };
 
   return (
-    <div ref={boxRef} className="group relative w-full min-w-[180px]">
+    <div ref={boxRef} className="group relative w-full min-w-[150px]">
       <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-[18px] w-[18px] -translate-y-1/2 text-[#3b3f6b] transition-colors group-focus-within:text-primary dark:text-white/60" />
       {/* El propio Input ya trae la superficie de campo del diseño (clara y oscura);
           aquí solo se ajusta el espacio para la lupa y el spinner. */}
