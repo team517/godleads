@@ -240,6 +240,22 @@ Deno.serve(async (req) => {
         }
         break;
       }
+      // Reembolso de un pack (02-12-2026): se quitan los créditos o las monedas de esa compra, en
+      // proporción a lo devuelto y sin bajar de 0 (revert_purchase_refund no quita dos veces lo mismo).
+      case "charge.refunded": {
+        const ch = event.data.object as Stripe.Charge;
+        const pi = typeof ch.payment_intent === "string" ? ch.payment_intent : (ch.payment_intent as any)?.id;
+        if (!pi) break;
+        const sesiones = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 });
+        const ses = sesiones.data[0];
+        if (!ses) break;
+        const { data: quitado, error } = await db.rpc("revert_purchase_refund", {
+          p_session: ses.id, p_refunded: ch.amount_refunded ?? 0, p_total: ch.amount ?? 0,
+        });
+        if (error) throw new Error(`revert_purchase_refund: ${error.message}`);
+        console.log(`reembolso ${ses.id}: ${JSON.stringify(quitado)}`);
+        break;
+      }
       case "invoice.payment_failed":
       case "invoice.paid": {
         // Se relee la suscripción: el estado que importa es el suyo, no el de la factura.
