@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readContactsFile, SPREADSHEET_ACCEPT } from "@/lib/spreadsheet";
 import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, PencilLine, Users } from "lucide-react";
 import { emptyRows, RowsEditor, type Row, type RowCheck } from "@/components/channels/RowsEditor";
 import { toast } from "sonner";
@@ -66,8 +67,8 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
   const readFile = async (f: File | undefined) => {
     if (!f) return;
     if (f.size > 20 * 1024 * 1024) { toast.error("El archivo pasa de 20 MB. Divídelo en varios."); return; }
-    setText(await f.text());
-    setTab("paste");
+    try { setText(await readContactsFile(f)); setTab("paste"); }
+    catch (e) { toast.error((e as Error).message); }
   };
 
   const submit = async () => {
@@ -106,7 +107,7 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
         <Tabs value={tab} onValueChange={(v) => setTab(v as "rows" | "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="rows" className="gap-1.5"><PencilLine className="h-3.5 w-3.5" /> Escribir</TabsTrigger>
-            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> CSV</TabsTrigger>
+            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> Excel / CSV</TabsTrigger>
             <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> Lista de leads</TabsTrigger>
           </TabsList>
           <TabsContent value="rows" className="mt-3 space-y-2">
@@ -120,7 +121,7 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
               <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
             ) : lists.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                Ninguna de tus listas de leads trae móvil. Sube un CSV con una columna <b className="text-foreground">phone</b> o <b className="text-foreground">mobile</b> en la otra pestaña.
+                Ninguna de tus listas de leads trae móvil. Sube un Excel o CSV con una columna <b className="text-foreground">phone</b> o <b className="text-foreground">mobile</b> en la otra pestaña.
               </div>
             ) : (
               <div className="max-h-[45dvh] space-y-1.5 overflow-y-auto pr-1">
@@ -137,11 +138,11 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
           </TabsContent>
           <TabsContent value="paste" className="mt-3 space-y-2">
             <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} spellCheck={false}
-              placeholder={"Un número por línea (y, si quieres, el nombre al lado):\n+34 600 11 22 33, Laura Martín\n611223344\n\n…o un CSV con columnas phone, first_name, last_name, company_name, title, email"}
+              placeholder={"Un número por línea (y, si quieres, el nombre al lado):\n+34 600 11 22 33, Laura Martín\n611223344\n\n…o sube un Excel o CSV con columnas phone, first_name, last_name, company_name, title, email"}
               className="max-h-48 font-mono text-xs" />
             <div className="flex flex-wrap items-center gap-2">
-              <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ""; }} />
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => fileRef.current?.click()}><FileUp className="h-3.5 w-3.5" /> Subir CSV</Button>
+              <input ref={fileRef} type="file" accept={SPREADSHEET_ACCEPT} className="hidden" onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ""; }} />
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => fileRef.current?.click()}><FileUp className="h-3.5 w-3.5" /> Subir Excel o CSV</Button>
               {text.trim() && !noPhoneColumn && (
                 <span className="text-xs text-muted-foreground">
                   <b className="text-foreground">{counts.valid.toLocaleString("es-ES")}</b> móviles válidos
@@ -151,7 +152,7 @@ export function WaLeadsImportDialog({ open, onOpenChange, campaignId, onAdded }:
             </div>
             {noPhoneColumn && (
               <p className="flex items-start gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" /> No encuentro la columna del móvil. Llámala <b>phone</b> o <b>mobile</b> o comprueba que el CSV trae números.
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" /> No encuentro la columna del móvil. Llámala <b>phone</b> o <b>mobile</b> o comprueba que el archivo trae números.
               </p>
             )}
             {Object.keys(parsedAll.columns).length > 0 && !noPhoneColumn && (
