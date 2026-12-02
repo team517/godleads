@@ -95,10 +95,11 @@ serve(async (req) => {
 
     // ── Conexión propia (02-12-2026): QR o código por número en pantallas de Funnyleads ──────────
     if (action === "auth_start") {
-      // Freno: como mucho 15 intentos en 10 min por usuario (el QR se renueva solo y gasta alguno).
+      // Freno: como mucho 40 intentos en 10 min por usuario. Cada QR renovado (cada ~42 s) cuenta como uno:
+      // con 15 se bloqueaba a quien dejaba la ventana abierta unos minutos y la volvía a abrir.
       const { count } = await admin.from("whatsapp_link_requests").select("state", { count: "exact", head: true })
         .eq("user_id", user.id).not("intent_id", "is", null).gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
-      if ((count || 0) >= 15) return json({ step: "error", code: "rate", message: "Demasiados intentos seguidos. Espera unos minutos.", retryable: true });
+      if ((count || 0) >= 40) return json({ step: "error", code: "rate", message: "Demasiados intentos seguidos. Espera unos minutos.", retryable: true });
       const phone = String(body?.phone || "").replace(/\D/g, "");
       if (body?.mode === "phone" && (phone.length < 8 || phone.length > 15)) return json({ step: "error", code: "bad_phone", message: "Escribe el número completo con el prefijo del país (por ejemplo 34612345678).", retryable: true });
       const st = await startIntent(cfg, "whatsapp", body?.mode === "phone" ? { phone_number: phone } : { qrcode: true });
