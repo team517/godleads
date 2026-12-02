@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bookmark, Loader2, Mail, Rocket, Tag, Target, UserRound } from "lucide-react";
+import { Loader2, Mail, Rocket, Tag, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FLOW_TEMPLATES, type FlowTemplate, type LiAccount } from "@/lib/linkedin";
+import { FlowChooser } from "@/components/channels/FlowChooser";
 import { listSavedFlows, removeSavedFlow, SAVED_PREFIX, SCRATCH_ID, savedToTemplate, type SavedFlow } from "@/lib/saved-flows";
 
 const CHANNEL = "linkedin" as const;
@@ -20,7 +21,6 @@ const SCRATCH: FlowTemplate = {
   steps: [],
 };
 import { AccountAvatar } from "./LinkedInAccountCard";
-import { FlowTemplatePicker } from "./FlowTemplatePicker";
 import { MailboxSelect, type Mailbox } from "./MailboxSelect";
 import { useWaAccounts, WaAccountSelect } from "@/components/whatsapp/WaAccountSelect";
 import { WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
@@ -153,23 +153,8 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
             </div>
           </div>
 
-          {saved && saved.length > 0 && (
-            <>
-              <h3 className="relative mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
-                <Bookmark className="h-6 w-6 text-violet-600" /> Tus flujos guardados
-              </h3>
-              <div className="relative mt-4">
-                <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={saved.map(savedToTemplate)} wide={[]} onRemove={(id) => void removeSaved(id)} />
-              </div>
-            </>
-          )}
-
-          <h3 className="relative mt-8 flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
-            <Target className="h-6 w-6 text-violet-600" /> Elige un flujo de campaña
-          </h3>
-          <div className="relative mt-4">
-            <FlowTemplatePicker value={flowId} onChange={setFlowId} templates={[...BUILTIN, SCRATCH]} wide={["omnicanal", SCRATCH_ID]} />
-          </div>
+          <FlowChooser value={flowId} onChange={setFlowId} templates={BUILTIN} scratch={SCRATCH} saved={saved}
+            onRemove={(id) => void removeSaved(id)} wide={["omnicanal"]} />
 
           {hasEmail && (
             <div className="relative mt-5 flex flex-col gap-3 rounded-2xl border-2 border-violet-100/90 bg-white/75 p-4 dark:border-border dark:bg-card/70 sm:flex-row sm:items-center sm:p-5">
