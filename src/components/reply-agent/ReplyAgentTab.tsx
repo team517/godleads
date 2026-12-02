@@ -1,4 +1,4 @@
-import { FunnyBotMark } from "./FunnyBotMark";
+import { FunnyBotMark, FunnyBotTile } from "./FunnyBotMark";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -133,9 +133,7 @@ export function ReplyAgentTab() {
       {agents.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-              <FunnyBotMark size={60} />
-            </div>
+            <FunnyBotTile size={80} radius={22} className="mb-4" />
             <h3 className="font-display tracking-[-0.03em] mb-2 text-lg font-semibold">Sin agentes de respuesta</h3>
             <p className="mb-4 max-w-sm text-center text-sm text-muted-foreground">
               Crea tu primer agente para que responda a los leads interesados sin que tengas que estar encima.

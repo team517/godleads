@@ -1,4 +1,4 @@
-import { FunnyBotMark } from "./FunnyBotMark";
+import { FunnyBotTile } from "./FunnyBotMark";
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -523,9 +523,7 @@ export function ReplyAgentEditor({
 
       {/* Nombre */}
       <div className="flex items-center gap-4">
-        <span className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f4f1ff] to-[#e4ddff] text-primary shadow-[inset_0_0_0_1px_rgba(110,88,241,.18),0_10px_24px_-14px_rgba(91,69,232,.55)] dark:from-primary/25 dark:to-primary/10">
-          <FunnyBotMark size={64} />
-        </span>
+        <FunnyBotTile size={72} radius={18} />
         <div className="min-w-0 flex-1">
           <label htmlFor="ra-name" className="mb-1.5 block text-[13px] font-medium text-[#6470a8] dark:text-muted-foreground">Nombre del agente</label>
           <Input
@@ -950,9 +948,7 @@ export function ReplyAgentEditor({
         <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <div className="mb-1 flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#f4f1ff] to-[#e4ddff] text-primary dark:from-primary/25 dark:to-primary/10">
-                <FunnyBotMark size={40} />
-              </span>
+              <FunnyBotTile size={44} radius={12} />
               <div className="min-w-0 text-left">
                 <DialogTitle className="truncate font-display tracking-[-0.03em]">{draft.name.trim() || "Agente sin nombre"}</DialogTitle>
                 <DialogDescription>Así trabajará con lo que has elegido.</DialogDescription>
