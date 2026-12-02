@@ -31,12 +31,30 @@ serve(async (req) => {
     if (!user?.email) throw new Error("User not authenticated");
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2025-08-27.basil" });
-    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
-    if (customers.data.length === 0) throw new Error("No Stripe customer found");
+    // 02-12-2026: el cliente de Stripe se busca por la cuenta (igual que créditos y facturas), no solo por
+    // el correo: quien pagó poniendo otro correo también llega a su portal. Primero el de la suscripción,
+    // luego el último con el que pagó, y por último su correo (solo si está confirmado).
+    let customerId: string | null = null;
+    const { data: ent } = await supabaseClient.from("user_entitlements").select("stripe_customer_id").eq("user_id", user.id).maybeSingle();
+    customerId = (ent as { stripe_customer_id?: string } | null)?.stripe_customer_id || null;
+    if (!customerId) {
+      const { data: own } = await supabaseClient.from("user_stripe_customers").select("customer_id")
+        .eq("user_id", user.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      customerId = (own as { customer_id?: string } | null)?.customer_id || null;
+    }
+    if (!customerId && user.email_confirmed_at) {
+      const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+      customerId = customers.data[0]?.id || null;
+    }
+    if (!customerId) {
+      return new Response(JSON.stringify({ error: "Aún no tienes pagos en Stripe." }), {
+        status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const origin = req.headers.get("origin") || "http://localhost:3000";
     const portalSession = await stripe.billingPortal.sessions.create({
-      customer: customers.data[0].id,
+      customer: customerId,
       return_url: `${origin}/settings`,
     });
 
