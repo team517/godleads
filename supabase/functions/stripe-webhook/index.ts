@@ -68,6 +68,27 @@ Deno.serve(async (req) => {
       return ((cust as Stripe.Customer).email || "").trim().toLowerCase() || null;
     } catch { return null; }
   };
+  const guardarFactura = async (inv: Stripe.Invoice) => {
+    const customer = typeof inv.customer === "string" ? inv.customer : (inv.customer as any)?.id || null;
+    let userId: string | null = null;
+    if (customer) {
+      const { data } = await db.from("user_stripe_customers").select("user_id").eq("customer_id", customer).limit(1).maybeSingle();
+      userId = (data as any)?.user_id ?? null;
+      if (!userId) {
+        const { data: ent } = await db.from("user_entitlements").select("user_id").eq("stripe_customer_id", customer).maybeSingle();
+        userId = (ent as any)?.user_id ?? null;
+      }
+    }
+    const { error } = await db.from("user_invoices").upsert({
+      invoice_id: inv.id, customer_id: customer, user_id: userId, number: inv.number ?? null,
+      created: new Date((inv.created || Math.floor(Date.now() / 1000)) * 1000).toISOString(),
+      total: inv.total ?? 0, currency: inv.currency ?? null, status: inv.status ?? "paid",
+      description: (inv.lines?.data?.[0]?.description as string | undefined) || inv.description || null,
+      pdf: inv.invoice_pdf ?? null, url: inv.hosted_invoice_url ?? null, updated_at: new Date().toISOString(),
+    }, { onConflict: "invoice_id" });
+    if (error) console.error("user_invoices:", error.message); else console.log(`factura guardada ${inv.number || inv.id} → ${userId || "sin cuenta aún"}`);
+  };
+
   const findUserId = async (customerId: string, email: string | null, clientRef?: string | null): Promise<string | null> => {
     if (clientRef && /^[0-9a-f-]{36}$/i.test(clientRef)) {
       // Sólo si el usuario existe (un id inventado en el enlace no crea filas huérfanas).
@@ -236,6 +257,11 @@ Deno.serve(async (req) => {
             if (error) throw new Error(`credit_lead_credit_purchase: ${error.message}`);
             console.log(`créditos: +${creditos} → ${userId || email || "sin usuario"}${sumados ? "" : " (ya estaban)"}`);
           }
+          // El pago de la compra (para encontrarla si luego se reembolsa, sin preguntar a Stripe).
+          const pi = typeof ses.payment_intent === "string" ? ses.payment_intent : (ses.payment_intent as any)?.id;
+          if (pi && (creditos > 0 || monedas > 0)) {
+            await db.from(creditos > 0 ? "credit_purchases" : "coin_purchases").update({ payment_intent: pi }).eq("stripe_session_id", ses.id);
+          }
           await registrar({ user_id: userId, email, tier: null, status: ses.payment_status ?? null, amount_cents: ses.amount_total ?? null, currency: ses.currency ?? null });
         }
         break;
@@ -246,20 +272,29 @@ Deno.serve(async (req) => {
         const ch = event.data.object as Stripe.Charge;
         const pi = typeof ch.payment_intent === "string" ? ch.payment_intent : (ch.payment_intent as any)?.id;
         if (!pi) break;
-        const sesiones = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 });
-        const ses = sesiones.data[0];
-        if (!ses) break;
+        let sessionId: string | null = null;
+        const { data: c1 } = await db.from("credit_purchases").select("stripe_session_id").eq("payment_intent", pi).maybeSingle();
+        const { data: c2 } = c1 ? { data: null } : await db.from("coin_purchases").select("stripe_session_id").eq("payment_intent", pi).maybeSingle();
+        sessionId = (c1 as any)?.stripe_session_id || (c2 as any)?.stripe_session_id || null;
+        if (!sessionId) {
+          try { const sesiones = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 }); sessionId = sesiones.data[0]?.id || null; }
+          catch (e) { console.warn("reembolso: no se pudo preguntar a Stripe:", (e as any)?.type || "error"); }
+        }
+        if (!sessionId) break;
         const { data: quitado, error } = await db.rpc("revert_purchase_refund", {
-          p_session: ses.id, p_refunded: ch.amount_refunded ?? 0, p_total: ch.amount ?? 0,
+          p_session: sessionId, p_refunded: ch.amount_refunded ?? 0, p_total: ch.amount ?? 0,
         });
         if (error) throw new Error(`revert_purchase_refund: ${error.message}`);
-        console.log(`reembolso ${ses.id}: ${JSON.stringify(quitado)}`);
+        console.log(`reembolso ${sessionId}: ${JSON.stringify(quitado)}`);
         break;
       }
       case "invoice.payment_failed":
       case "invoice.paid": {
         // Se relee la suscripción: el estado que importa es el suyo, no el de la factura.
         const inv = event.data.object as Stripe.Invoice;
+        // Factura pagada (02-12-2026): se guarda con su PDF para Ajustes › Plan › Facturación, enlazada con
+        // la cuenta por su cliente de Stripe (sin tener que preguntar a Stripe después).
+        if (event.type === "invoice.paid") await guardarFactura(inv);
         const subId = (inv as any).subscription || (inv as any).parent?.subscription_details?.subscription || null;
         const fallo = event.type === "invoice.payment_failed";
         let paymentError: string | null | undefined = undefined;
