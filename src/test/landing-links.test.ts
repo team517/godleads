@@ -82,7 +82,7 @@ describe("la landing de Funnyleads (landing-src/funnyleads)", () => {
     : readFileSync(`${base}/${f.path}`);
 
   it("todos los archivos del manifiesto existen y coinciden en tamaño y huella", () => {
-    expect(manifest.files.length).toBe(58); // 01-12-2026: página + 56 imágenes + vídeo
+    expect(manifest.files.length).toBe(65); // 01-12-2026: página + 56 imágenes + vídeo; 03-12-2026: +7 respuestas reales
     for (const f of manifest.files) {
       const buf = fileOf(f);
       expect(buf.length, f.path).toBe(f.size);

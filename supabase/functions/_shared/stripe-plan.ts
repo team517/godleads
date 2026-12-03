@@ -174,6 +174,8 @@ export function publicStripeError(e: unknown): { message: string; status: number
 /** Enlaces de pago de Funnyleads (14 días de prueba, tarjeta obligatoria). 11-11-2026: son el plan B
  *  del alta cuando no se puede crear un checkout con la clave de Stripe. */
 export const ENLACES_PAGO_FUNNYLEADS: Record<string, { tier: Plan; interval: "month" | "year" }> = {
+  plink_1UhnHR2ObXNkJIexQCPXJwna: { tier: "starter", interval: "month" }, // Starter 26 € (03-12-2026: faltaban)
+  plink_1UhnHX2ObXNkJIexCUHDbXQo: { tier: "starter", interval: "year" },
   plink_1UaCM62ObXNkJIexIHPrhQKl: { tier: "starter", interval: "month" },
   plink_1UaCMC2ObXNkJIexdfaNHg6Q: { tier: "starter", interval: "year" },
   plink_1UaCMF2ObXNkJIexyE0w92Jw: { tier: "growth", interval: "month" },
@@ -217,7 +219,8 @@ export function filaDesdeSesionDeEnlace(ses: {
   const porEnlace = ses.payment_link ? ENLACES_PAGO_FUNNYLEADS[ses.payment_link] : undefined;
   const tierMd = tierDeMetadata(md);
   const tier = porEnlace?.tier || (tierMd && esPlan(tierMd) ? (tierMd.toLowerCase() as Plan) : null);
-  if (!tier || (!porEnlace && md.app !== "warmlead")) return null;
+  // Los enlaces nuevos llevan app "funnyleads" (los de antes, "warmlead"): valen los dos.
+  if (!tier || (!porEnlace && md.app !== "warmlead" && md.app !== "funnyleads")) return null;
   const interval = porEnlace?.interval || (md.billing === "yearly" ? "year" : "month");
   const inicio = ses.created || ahoraSeg;
   // Los enlaces dan 14 días gratis; si la sesión cobró algo, ya no es prueba.

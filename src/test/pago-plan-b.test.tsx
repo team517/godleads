@@ -45,6 +45,17 @@ describe("webhook sin clave: la prueba sale del aviso del enlace de pago", () =>
     expect(filaDesdeSesionDeEnlace({ mode: "subscription", metadata: { app: "warmlead", plan: "scale", billing: "monthly" }, customer: "cus_2", amount_total: 17000 }))
       .toMatchObject({ tier: "scale", status: "active", billing_interval: "month", trial_end: null });
   });
+  it("los enlaces actuales de Starter (26 €) y Business (420 €) dan su plan al momento", () => {
+    expect(filaDesdeSesionDeEnlace({ mode: "subscription", payment_link: "plink_1UhnHR2ObXNkJIexQCPXJwna", metadata: { app: "funnyleads", plan: "starter", billing: "monthly" }, customer: "cus_5", amount_total: 0 }))
+      .toMatchObject({ tier: "starter", status: "trialing", billing_interval: "month" });
+    expect(filaDesdeSesionDeEnlace({ mode: "subscription", payment_link: "plink_1UhnHX2ObXNkJIexCUHDbXQo", customer: "cus_6", amount_total: 0 }))
+      .toMatchObject({ tier: "starter", billing_interval: "year" });
+    expect(filaDesdeSesionDeEnlace({ mode: "subscription", payment_link: "plink_1Uid6x2ObXNkJIexNL4OXw3A", customer: "cus_7", amount_total: 0 }))
+      .toMatchObject({ tier: "scale", billing_interval: "year" });
+    // sin id de enlace, la metadata nueva ("funnyleads") también vale
+    expect(filaDesdeSesionDeEnlace({ mode: "subscription", metadata: { app: "funnyleads", plan: "scale", billing: "yearly" }, customer: "cus_8", amount_total: 0 }))
+      .toMatchObject({ tier: "scale", billing_interval: "year" });
+  });
   it("pagos que no son nuestros (otro negocio, pago único, sin cliente) → nada", () => {
     expect(filaDesdeSesionDeEnlace({ mode: "subscription", metadata: { plan: "basic" }, customer: "cus_3" })).toBeNull();
     expect(filaDesdeSesionDeEnlace({ mode: "payment", payment_link: "plink_1UaCM62ObXNkJIexIHPrhQKl", customer: "cus_4" })).toBeNull();
