@@ -2,24 +2,29 @@
 // funciones (Deno) y las pruebas (Vitest). La misma regla está en src/lib/channel-seats.ts.
 //   Growth → 1 número de WhatsApp y 1 cuenta de LinkedIn incluidos.
 //   Scale (el plan más alto; el plan a medida se guarda como "scale") → 2 y 2.
-//   Cada cuenta más: 15 $/mes (13 € en las suscripciones en euros), una línea de la suscripción.
+//   Cada cuenta más: se muestra como 15 $/mes y se cobra 15 en la moneda de la suscripción (hoy euros).
 
 export type Canal = "whatsapp" | "linkedin";
 
 export const CUENTA_EXTRA_USD = 15;
-export const CUENTA_EXTRA_EUR = 13;
+export const CUENTA_EXTRA_EUR = 15;
 
-/** Precios de Stripe de la cuenta extra (en euros, con opción en dólares). */
-export const PRECIOS_CUENTA_EXTRA: Record<string, { canal: Canal; interval: "month" | "year" }> = {
-  price_1UiW5l2ObXNkJIexu6cIhG63: { canal: "whatsapp", interval: "month" },
-  price_1UiW5m2ObXNkJIexTK4Wf65r: { canal: "whatsapp", interval: "year" },
-  price_1UiW5n2ObXNkJIexzYj3VA5B: { canal: "linkedin", interval: "month" },
-  price_1UiW5q2ObXNkJIexkmD8zgp6: { canal: "linkedin", interval: "year" },
+/** Precios de Stripe de la cuenta extra: 15 €/mes (180 €/año), con opción de 15 $ en dólares.
+ *  Los antiguos (13 €, desactivados el 03-12-2026 sin ventas) se siguen reconociendo por si acaso. */
+export const PRECIOS_CUENTA_EXTRA: Record<string, { canal: Canal; interval: "month" | "year"; antiguo?: true }> = {
+  price_1UiWOS2ObXNkJIex7LDDKnZ6: { canal: "whatsapp", interval: "month" },
+  price_1UiWOT2ObXNkJIex8UqtYRId: { canal: "whatsapp", interval: "year" },
+  price_1UiWOU2ObXNkJIexwoFoPavc: { canal: "linkedin", interval: "month" },
+  price_1UiWOV2ObXNkJIexhaw81nxx: { canal: "linkedin", interval: "year" },
+  price_1UiW5l2ObXNkJIexu6cIhG63: { canal: "whatsapp", interval: "month", antiguo: true },
+  price_1UiW5m2ObXNkJIexTK4Wf65r: { canal: "whatsapp", interval: "year", antiguo: true },
+  price_1UiW5n2ObXNkJIexzYj3VA5B: { canal: "linkedin", interval: "month", antiguo: true },
+  price_1UiW5q2ObXNkJIexkmD8zgp6: { canal: "linkedin", interval: "year", antiguo: true },
 };
 
 export function precioCuentaExtra(canal: Canal, interval: string | null | undefined): string {
   const iv = interval === "year" ? "year" : "month";
-  return Object.entries(PRECIOS_CUENTA_EXTRA).find(([, v]) => v.canal === canal && v.interval === iv)![0];
+  return Object.entries(PRECIOS_CUENTA_EXTRA).find(([, v]) => v.canal === canal && v.interval === iv && !v.antiguo)![0];
 }
 
 const ACTIVOS = ["active", "trialing"];

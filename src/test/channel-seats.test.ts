@@ -54,6 +54,7 @@ describe("cuentas de WhatsApp y LinkedIn por plan", () => {
   it("precios: mensual y anual por canal; la suscripción cuenta las extra sin cambiar el plan", () => {
     expect(PRECIOS_CUENTA_EXTRA[precioCuentaExtra("whatsapp", "year")]).toEqual({ canal: "whatsapp", interval: "year" });
     expect(PRECIOS_CUENTA_EXTRA[precioCuentaExtra("linkedin", null)]).toEqual({ canal: "linkedin", interval: "month" });
+    expect(precioCuentaExtra("whatsapp", "month")).toBe("price_1UiWOS2ObXNkJIex7LDDKnZ6"); // 15 €, no el antiguo de 13 €
     const r = leerSuscripcion([
       { productId: "prod_VbP8T2qoDDeJOO", priceId: "price_1UaCK42ObXNkJIexveYDJQRh", quantity: 1 },
       { productId: "prod_x", priceId: precioCuentaExtra("whatsapp", "month"), quantity: 2 },
