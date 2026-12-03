@@ -115,7 +115,18 @@ export default function Campaigns() {
 
   const load = async () => {
     if (!user) return;
-    const { data, error: listError } = await (supabase as any).from("campaigns").select(CAMPAIGN_LIST_COLS).eq("user_id", user.id).order("created_at", { ascending: false });
+    // Fallos de paso (sesión caducada al volver de suspensión, red que se corta, base ocupada): se
+    // reintenta solo (renovando la sesión si hace falta) antes de enseñar el aviso (03-12-2026).
+    const query = () => (supabase as any).from("campaigns").select(CAMPAIGN_LIST_COLS).eq("user_id", user.id).order("created_at", { ascending: false });
+    let { data, error: listError } = await query();
+    for (const wait of [800, 2500]) {
+      if (!listError) break;
+      if (/jwt|token|auth|401/i.test(`${listError.message || ""} ${listError.code || ""}`)) {
+        await supabase.auth.refreshSession().catch(() => undefined);
+      }
+      await new Promise((r) => setTimeout(r, wait));
+      ({ data, error: listError } = await query());
+    }
     // Un fallo de la consulta (token caducado, red, base ocupada) NO es "no tienes campañas":
     // se conserva lo que hubiera en pantalla, se dice lo que pasa y se ofrece reintentar. Antes
     // se guardaba la lista VACÍA en el caché de disco, así que la pantalla seguía mintiendo en
