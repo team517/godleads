@@ -37,6 +37,9 @@ export const PRECIOS_FUNNYLEADS: Record<string, { tier: Plan; interval: "month" 
   price_1UaCK82ObXNkJIex9sAU4ko7: { tier: "starter", interval: "year" },
   price_1UaCK42ObXNkJIexveYDJQRh: { tier: "growth", interval: "month" },
   price_1UaCKB2ObXNkJIexITFdvpKA: { tier: "growth", interval: "year" },
+  // Business desde el 03-12-2026 (antes Scale 170 €): 420 €/mes o 4.188 €/año, con formación 1:1.
+  price_1Uid6D2ObXNkJIexee5eRyMn: { tier: "scale", interval: "month" },
+  price_1Uid6E2ObXNkJIex652vLp7i: { tier: "scale", interval: "year" },
   price_1UaCK62ObXNkJIexngKtK5Br: { tier: "scale", interval: "month" },
   price_1UaCKD2ObXNkJIexO8o0rU1L: { tier: "scale", interval: "year" },
 };
@@ -175,6 +178,8 @@ export const ENLACES_PAGO_FUNNYLEADS: Record<string, { tier: Plan; interval: "mo
   plink_1UaCMC2ObXNkJIexdfaNHg6Q: { tier: "starter", interval: "year" },
   plink_1UaCMF2ObXNkJIexyE0w92Jw: { tier: "growth", interval: "month" },
   plink_1UaCMJ2ObXNkJIexE46HfZkS: { tier: "growth", interval: "year" },
+  plink_1Uid6w2ObXNkJIex6o6ZRk8W: { tier: "scale", interval: "month" }, // Business (03-12-2026)
+  plink_1Uid6x2ObXNkJIexNL4OXw3A: { tier: "scale", interval: "year" },
   plink_1UaCMM2ObXNkJIexsjSz4Re3: { tier: "scale", interval: "month" },
   plink_1UaCMP2ObXNkJIexBbShBoqs: { tier: "scale", interval: "year" },
 };

@@ -94,6 +94,7 @@
   @media (min-width: 961px) { [data-hmenu] { display: none !important; } }
   [data-navbar] { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   [data-navbar]::-webkit-scrollbar { display: none; }
+  .nv-s { display: none; }
 
   @media (max-width: 960px) {
     header > div:first-child { gap: 12px !important; }
@@ -106,12 +107,17 @@
     footer > div:first-child > div:first-child { grid-column: 1 / -1; }
   }
 
+  @media (max-width: 360px) {
+    [data-navbar] > a { padding: 7px 10px !important; font-size: 13px !important; }
+  }
   @media (max-width: 720px) {
     [style*="max-width: 1230px"], [style*="max-width: 860px"] { padding-left: 16px !important; padding-right: 16px !important; }
     header > div:first-child { height: 60px !important; }
     [style*="top: 68px"] { top: 60px !important; padding: 10px 0 14px !important; margin-top: 20px !important; }
-    [data-navbar] { justify-content: flex-start !important; }
-    [data-navbar] > a { padding: 8px 14px !important; font-size: 13.5px !important; }
+    [data-navbar] { justify-content: flex-start !important; gap: 2px !important; padding: 4px !important; scroll-behavior: smooth; }
+    [data-navbar] > a { padding: 8px 13px !important; font-size: 13.5px !important; flex: none; }
+    [data-navbar] .nv-l { display: none; }
+    [data-navbar] .nv-s { display: inline; }
     section[style*="padding: 96px 0"] { padding-top: 64px !important; padding-bottom: 64px !important; }
     #flow, #engine, #faq, #faq + section, #pricing, #infra { padding-bottom: 64px !important; }
     #scale { padding-top: 48px !important; padding-bottom: 64px !important; }
@@ -145,7 +151,7 @@
     [style*="width: 392px"] { width: 300px !important; padding: 18px !important; }
 
     /* Pricing: swipeable table with sticky feature column */
-    [style*="min-width: 900px"] { min-width: 620px !important; }
+    [style*="min-width: 760px"] { min-width: 500px !important; }
     [style*="flex: 1.15 1 230px"] { flex: 0 0 132px !important; min-width: 132px !important; position: sticky; left: 0; z-index: 3; background: #fff; box-shadow: 6px 0 12px -8px rgba(21,17,60,.18); }
     [style*="flex: 1.15 1 230px"] > span { font-size: 13.5px !important; padding: 0 12px !important; line-height: 1.25; }
     [style*="flex: 1.15 1 230px"] > div:first-child { padding: 16px 12px !important; }
@@ -163,6 +169,8 @@
     [data-trainbuy] { flex: 1 1 100% !important; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.14); }
     [data-trainbuy] > span:first-of-type { font-size: 42px !important; }
     [data-trainbuy] a { padding: 15px 20px !important; }
+    [data-sales] { padding: 22px 18px !important; gap: 18px !important; border-radius: 14px !important; }
+    [data-sales] > a { flex: 1 1 100% !important; padding: 14px 20px !important; }
 
     /* FAQ */
     #faq summary { padding: 18px 16px !important; font-size: 16px !important; gap: 14px !important; }
@@ -301,9 +309,9 @@
   <div style="max-width: 1230px; margin: 0 auto; padding: 0 24px; display: flex; justify-content: center;">
     <div data-navbar="1" style="display: flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #EAE7F4; border-radius: 999px; padding: 6px; box-shadow: 0 2px 8px rgba(21,17,60,.06); max-width: 100%; overflow-x: auto;">
     <a href="#scale" data-nav="scale" data-act="goScale" data-bind-style="navScale">Scale</a>
-    <a href="#infra" data-nav="infra" data-act="goInfra" data-bind-style="navInfra">Infrastructure</a>
-    <a href="#deliverability" data-nav="deliverability" data-act="goDeliverability" data-bind-style="navDeliverability">AI replies</a>
-    <a href="#inbox" data-nav="inbox" data-act="goInbox" data-bind-style="navInbox">Master Inbox</a>
+    <a href="#infra" data-nav="infra" data-act="goInfra" data-bind-style="navInfra"><span class="nv-l">Infrastructure</span><span class="nv-s">Infra</span></a>
+    <a href="#deliverability" data-nav="deliverability" data-act="goDeliverability" data-bind-style="navDeliverability"><span class="nv-l">AI replies</span><span class="nv-s">AI</span></a>
+    <a href="#inbox" data-nav="inbox" data-act="goInbox" data-bind-style="navInbox"><span class="nv-l">Master Inbox</span><span class="nv-s">Inbox</span></a>
     <a href="#pricing" data-nav="pricing" data-act="goPricing" data-bind-style="navPricing">Pricing</a>
     </div>
   </div>
@@ -1335,7 +1343,7 @@
       </div>
     </div>
     <div style="overflow-x: auto; border: 1px solid #E6E3F0; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px rgba(21,17,60,.04);">
-      <div style="min-width: 900px; display: flex; align-items: stretch;">
+      <div style="min-width: 760px; display: flex; align-items: stretch;">
         <div style="flex: 1.15 1 230px; min-width: 210px; display: flex; flex-direction: column;">
           <div style="height: 224px; padding: 24px 20px; display: flex; flex-direction: column; justify-content: flex-end;">
             <span style="display: block; font-family: 'Schibsted Grotesk', sans-serif; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B;">Features</span>
@@ -1405,8 +1413,8 @@
         </div>
         <div data-plan="1" style="flex: 1 1 0; min-width: 168px; display: flex; flex-direction: column; position: relative; border-left: 1px solid #EAE7F4; background: transparent; transition: background .18s ease, box-shadow .22s ease;" class="hv13">
           <div style="height: 224px; padding: 0 16px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; text-align: center; align-items: stretch;">
-            <span style="display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 600; color: transparent; padding: 4px 10px;">&nbsp;</span>
-            <span style="font-size: 16px; font-weight: 600; color: #6E58F1;">Scale</span>
+            <span style="display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 600; color: #5B40FB; background: #F1EEF8; border: 1px solid #DCD4FB; padding: 3px 9px; border-radius: 999px; white-space: nowrap;">+ 1:1 training</span>
+            <span style="font-size: 16px; font-weight: 600; color: #6E58F1;">Business</span>
             <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B; line-height: 1; white-space: nowrap;"><span data-bind-text="pScale"></span><span style="font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #5A5670;">/mo</span></span>
             <a href="#pricing" data-bind-href="linkScale" style="display: block; text-align: center; font-size: 15px; font-weight: 600; color: #6E58F1; background: #fff; border: 1px solid #BFE0D2; padding: 10px 14px; border-radius: 8px; white-space: nowrap;" class="hv14">Choose</a>
           </div>
@@ -1426,32 +1434,26 @@
           <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#05A063" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"></path></svg></span>
           <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">1:1 support · 4h</span></span>
         </div>
-        <div data-plan="1" style="flex: 1 1 0; min-width: 168px; display: flex; flex-direction: column; position: relative; border-left: 1px solid #EAE7F4; background: transparent; transition: background .18s ease, box-shadow .22s ease;" class="hv15">
-          <div style="height: 224px; padding: 0 16px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; text-align: center; align-items: stretch;">
-            <span style="display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 600; color: transparent; padding: 4px 10px;">&nbsp;</span>
-            <span style="font-size: 16px; font-weight: 600; color: #6E58F1;">Enterprise</span>
-            <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B; line-height: 1.43; white-space: nowrap;">Custom</span>
-            <a href="#demo" style="display: block; text-align: center; font-size: 15px; font-weight: 600; color: #0F172B; background: #fff; border: 1px solid #D4D0E2; padding: 10px 14px; border-radius: 8px; white-space: nowrap;" class="hv16">Talk to sales</a>
-          </div>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Dedicated pool</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom AI prompts</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unibox Pro</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom-trained agent</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Revenue attribution</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom pacing</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">11 clients</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#05A063" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"></path></svg></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Named engineer · 1h</span></span>
-        </div>
       </div>
     </div>
     <p style="margin: 16px 0 0; font-size: 14px; color: #5A5670; text-align: center;">Every plan includes unlimited mailboxes, automated warmup and the AI Agent. 14 days free, cancel anytime.</p>
+
+    <div data-sales="1" style="margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; background: #fff; border: 1px solid #EAE7F4; border-radius: 16px; padding: 28px 32px; box-shadow: 0 2px 8px rgba(21,17,60,.05);">
+      <div style="flex: 1 1 440px; min-width: 0;">
+        <span style="display: block; font-size: 15px; font-weight: 600; color: #6E58F1; margin-bottom: 6px;">Enterprise · Custom</span>
+        <h3 style="font-family: 'Schibsted Grotesk', sans-serif; font-size: clamp(22px, 2.6vw, 28px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 8px; color: #0F172B;">Need something custom? Talk with sales</h3>
+        <p style="font-size: 15.5px; line-height: 1.55; color: #5A5670; margin: 0 0 16px; max-width: 620px;">More volume than Business, a dedicated sending pool or white label for your agency. We build the plan around your team.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">Custom volume</span>
+          <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">Dedicated pool</span>
+          <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">White label</span>
+          <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">11+ client workspaces</span>
+          <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">Custom-trained agent</span>
+          <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">Named engineer · 1h</span>
+        </div>
+      </div>
+      <a href="#demo" style="flex: none; display: block; text-align: center; font-size: 16px; font-weight: 600; color: #0F172B; background: #fff; border: 1px solid #D4D0E2; padding: 14px 24px; border-radius: 8px; white-space: nowrap;" class="hv16">Talk with sales</a>
+    </div>
 
     <div data-training="1" style="margin-top: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px 40px; background: #312A63; background-image: radial-gradient(120% 120% at 0% 0%, rgba(160,138,255,.45) 0%, rgba(49,42,99,0) 60%); border: 1px solid #463C85; border-radius: 16px; padding: 36px 36px; color: #FFFFFF; box-shadow: 0 14px 36px rgba(21,17,60,.14);">
       <div style="flex: 1 1 420px; min-width: 0;">
@@ -1476,6 +1478,7 @@
         </div>
         <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 48px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: #FFFFFF;">350€</span>
         <span style="font-size: 13.5px; color: #CCC7EF;">One-time payment · VAT included</span>
+        <span style="font-size: 12.5px; font-weight: 600; color: #B9ACFF;">Included free with the Business plan</span>
         <a href="https://buy.stripe.com/14AeV64rQgBSbWN03K2ZO0m" style="display: block; font-size: 16px; font-weight: 600; color: #FFFFFF; background: #6E58F1; padding: 14px 20px; border-radius: 8px; box-shadow: 0 6px 18px rgba(110,88,241,.38);" class="hv17">Book your training</a>
       </div>
     </div>
@@ -1557,8 +1560,8 @@
 (function(){
   var S = { tab: 0, tp: 0, yearly: false, active: null, menu: false };
   var LINKS = {
-    m: { linkStarter: 'https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N', linkGrowth: 'https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i', linkScale: 'https://buy.stripe.com/8x200c0bA2L2e4V17O2ZO0k' },
-    y: { linkStarter: 'https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O', linkGrowth: 'https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j', linkScale: 'https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l' }
+    m: { linkStarter: 'https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N', linkGrowth: 'https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i', linkScale: 'https://buy.stripe.com/4gM00c8I6clC9OFeYE2ZO0Y' },
+    y: { linkStarter: 'https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O', linkGrowth: 'https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j', linkScale: 'https://buy.stripe.com/6oU4gs0bAfxObWNg2I2ZO0Z' }
   };
   var AUTOPLAY = 6000;
   function css(o){ var s=''; for (var k in o) s += k.replace(/[A-Z]/g, function(c){return '-'+c.toLowerCase();}) + ':' + o[k] + ';'; return s; }
@@ -1571,7 +1574,7 @@
     boxShadow: on?'0 2px 4px rgba(0,0,0,.06)':'none', transition:'all .2s ease' }; }
   function vals(){
     var y = S.yearly, v = {
-      pStarter: y?'22€':'26€', pGrowth: y?'54€':'65€', pScale: y?'141€':'170€',
+      pStarter: y?'22€':'26€', pGrowth: y?'54€':'65€', pScale: y?'349€':'420€',
       billingNote: y?'Billed yearly, up to 17% off':'Billed monthly',
       monthlyPill: pill(!y), yearlyPill: pill(y),
       navScale: navPill(S.active==='scale'), navInfra: navPill(S.active==='infra'), navDeliverability: navPill(S.active==='deliverability'),
@@ -1612,12 +1615,18 @@
     var line=navOffset()+40, cur=null;
     document.querySelectorAll('[data-sec]').forEach(function(el){ var r=el.getBoundingClientRect(); if (r.top<=line && r.bottom>line) cur=el.getAttribute('data-sec'); });
     if (window.innerHeight+window.scrollY >= document.documentElement.scrollHeight-4){ var last=document.querySelector('[data-sec="pricing"]'); if (last && last.getBoundingClientRect().top<window.innerHeight) cur='pricing'; }
-    if (cur!==S.active){ S.active=cur; render(); }
+    if (cur!==S.active){ S.active=cur; render(); showPill(); }
+  }
+  function showPill(){
+    var bar=document.querySelector('[data-navbar]'); if(!bar || bar.scrollWidth<=bar.clientWidth+1) return;
+    var a=S.active && bar.querySelector('[data-nav="'+S.active+'"]');
+    var left=a ? a.offsetLeft-(bar.clientWidth-a.offsetWidth)/2 : 0;
+    bar.scrollTo({ left: Math.max(0,left), behavior:'smooth' });
   }
   function go(e,id){
     e.preventDefault(); var el=document.getElementById(id); if(!el) return;
     var y=el.getBoundingClientRect().top+window.scrollY-navOffset()+8;
-    S.active=id; render(); lockUntil=Date.now()+950;
+    S.active=id; render(); showPill(); lockUntil=Date.now()+950;
     window.scrollTo({ top: Math.max(0,y), behavior:'smooth' });
     try{ history.replaceState(null,'','#'+id);}catch(err){}
     setTimeout(function(){ lockUntil=0; spy(); }, 950);

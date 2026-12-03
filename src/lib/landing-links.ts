@@ -47,6 +47,8 @@ export const ENLACES_PLAN_DISENO: Record<string, { plan: PlanLanding; periodo: P
   "https://buy.stripe.com/5kQbIUcYm4Ta0e5bMs2ZO0h": { plan: "starter", periodo: "year" },
   "https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i": { plan: "growth", periodo: "month" },
   "https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j": { plan: "growth", periodo: "year" },
+  "https://buy.stripe.com/4gM00c8I6clC9OFeYE2ZO0Y": { plan: "scale", periodo: "month" }, // Business (03-12-2026)
+  "https://buy.stripe.com/6oU4gs0bAfxObWNg2I2ZO0Z": { plan: "scale", periodo: "year" },
   "https://buy.stripe.com/8x200c0bA2L2e4V17O2ZO0k": { plan: "scale", periodo: "month" },
   "https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l": { plan: "scale", periodo: "year" },
 };
@@ -92,7 +94,7 @@ export type Periodo = "month" | "year";
 export const PRECIOS_LANDING: Record<PlanLanding, Record<Periodo, number>> = {
   starter: { month: 26, year: 22 },
   growth: { month: 65, year: 54 },
-  scale: { month: 170, year: 141 },
+  scale: { month: 420, year: 349 }, // Business (03-12-2026)
 };
 
 /** Enlaces de pago de Stripe (base + IVA 21 % − IRPF 7 %). Vacío = aún no creado: el botón lleva

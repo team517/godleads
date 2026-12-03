@@ -35,12 +35,12 @@ describe("alta — precios y prueba", () => {
     expect(priceIdFor({ plan: "starter", period: "month" })).toBe("price_1UhnH12ObXNkJIexPEOubqrR");
     expect(priceIdFor({ plan: "starter", period: "year" })).toBe("price_1UhnHJ2ObXNkJIexMdsaVP0v");
     expect(priceIdFor({ plan: "growth", period: "month" })).toBe("price_1UaCK42ObXNkJIexveYDJQRh");
-    expect(priceIdFor({ plan: "scale", period: "year" })).toBe("price_1UaCKD2ObXNkJIexO8o0rU1L");
+    expect(priceIdFor({ plan: "scale", period: "year" })).toBe("price_1Uid6E2ObXNkJIex652vLp7i");
   });
   it("lo que se cobrará al acabar la prueba", () => {
     expect(priceInfo({ plan: "starter", period: "month" })).toMatchObject({ perMonth: 26, charge: 26 });
     expect(priceInfo({ plan: "growth", period: "year" })).toMatchObject({ perMonth: 54, charge: 648 });
-    expect(priceInfo({ plan: "scale", period: "month" }).chargeLabel).toBe("170 € al mes");
+    expect(priceInfo({ plan: "scale", period: "month" }).chargeLabel).toBe("420 € al mes");
   });
   it("la prueba acaba 14 días después", () => {
     const hoy = Date.parse("2026-11-11T10:00:00Z");

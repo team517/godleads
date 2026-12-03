@@ -80,7 +80,7 @@ export function priceIdFor(c: SignupChoice): string {
 export const SIGNUP_PAYMENT_LINKS: Record<SignupPlan, Record<SignupPeriod, string>> = {
   starter: { month: "https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N", year: "https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O" },
   growth: { month: "https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i", year: "https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j" },
-  scale: { month: "https://buy.stripe.com/8x200c0bA2L2e4V17O2ZO0k", year: "https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l" },
+  scale: { month: "https://buy.stripe.com/4gM00c8I6clC9OFeYE2ZO0Y", year: "https://buy.stripe.com/6oU4gs0bAfxObWNg2I2ZO0Z" }, // Business (03-12-2026)
 };
 
 /** Enlace de pago del plan para ESTE usuario: su id (para asignarle la suscripción aunque cambie el

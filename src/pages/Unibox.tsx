@@ -11,6 +11,7 @@ import { isPrimaryRow, PRIMARY_FEED } from "@/lib/mobile-inbox";
 import DOMPurify from "dompurify";
 import MailHtml from "@/components/unibox/MailHtml";
 import { readSavedUniboxTab, saveUniboxTab } from "@/lib/unibox-tab";
+import { findOpenMessage } from "@/lib/unibox-open";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SavedSignatures } from "@/components/SavedSignatures";
@@ -1334,7 +1335,9 @@ export default function Unibox() {
   useEffect(() => {
     setAiSuggestion("");
     setAiPromptName("");
-    const msg = messages.find(m => m.id === selectedId) || searchResults?.find(m => m.id === selectedId) || importantItems.find(m => m.id === selectedId) || sentItems.find(m => m.id === selectedId);
+    // Las MISMAS listas que `selected` (03-12-2026): sin las de la pestaña Campañas, una respuesta
+    // de campaña fuera de la ventana de 500 se abría pero su conversación no se cargaba nunca.
+    const msg = findOpenMessage(selectedId, [messages, searchResults, importantItems, sentItems, campaignItems, campaignFeed?.rows]);
     if (msg) {
       // Proactively flag the language (cheap local detector) so the reply box can
       // offer auto-translate without the user first pressing "Traducir". Only the
@@ -1346,7 +1349,7 @@ export default function Unibox() {
       setDetectedLang(null);
       setThreadMessages([]);
     }
-  }, [selectedId, messages, sentItems, searchResults, importantItems, loadThread]);
+  }, [selectedId, messages, sentItems, searchResults, importantItems, campaignItems, campaignFeed, loadThread]);
 
 
 
@@ -1429,7 +1432,7 @@ export default function Unibox() {
   // Las filas de la pestaña Campañas (campaignItems / campaignFeed) también se abren: antes, una
   // respuesta de campaña fuera de la ventana de 500 del resto de pestañas salía en la lista pero al
   // pulsarla no se abría nada.
-  const selected = useMemo(() => messages.find(m => m.id === selectedId) || (searchResults || []).find(m => m.id === selectedId) || importantItems.find(m => m.id === selectedId) || sentItems.find(m => m.id === selectedId) || campaignItems.find(m => m.id === selectedId) || (campaignFeed?.rows || []).find(m => m.id === selectedId) || null, [messages, sentItems, searchResults, importantItems, campaignItems, campaignFeed, selectedId]);
+  const selected = useMemo(() => findOpenMessage(selectedId, [messages, searchResults, importantItems, sentItems, campaignItems, campaignFeed?.rows]), [messages, sentItems, searchResults, importantItems, campaignItems, campaignFeed, selectedId]);
 
   // ── Respuestas programadas (27-11-2026) ────────────────────────────────────────────────────
   // Las del hilo abierto (pendientes, enviándose o fallidas) y, para la lista, qué conversaciones
@@ -2505,7 +2508,8 @@ export default function Unibox() {
       if (repliedEmail) setRepliedToSet(prev => (prev.has(repliedEmail) ? prev : new Set(prev).add(repliedEmail)));
       loadSent(); // keep the "Enviados" list fresh
       // Refresh thread to show the sent message
-      const msg = messages.find(m => m.id === selectedId);
+      // (03-12-2026) También si la respuesta es de la pestaña Campañas y no de la ventana de 500.
+      const msg = findOpenMessage(selectedId, [messages, searchResults, importantItems, sentItems, campaignItems, campaignFeed?.rows]);
       if (msg) setTimeout(() => loadThread(msg), 500);
       return true;
     } catch (e: any) {

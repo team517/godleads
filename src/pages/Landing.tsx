@@ -101,7 +101,7 @@ export default function Landing() {
         <h2>A sending engine built for cold outreach</h2>
         <p>Unlimited mailboxes and warmup, slow ramp handled for you, AI replies drafted the moment they land, one Master Inbox for every reply, and every email sent at 9am in each contact's own timezone. Send from Gmail, Outlook or your own servers.</p>
         <h2>Pricing</h2>
-        <p>Starter 26 € per month, Growth 65 € per month, Scale 170 € per month, Enterprise on request, or a custom plan from 250,000 to 5,000,000 emails per month (99 € to 1,229 € per month). Up to 17% off with yearly billing (22 €, 54 € and 141 € per month).</p>
+        <p>Starter 26 € per month, Growth 65 € per month, Business 420 € per month with 1:1 training included, Enterprise on request (talk with sales), or a custom plan from 250,000 to 5,000,000 emails per month (99 € to 1,229 € per month). Up to 17% off with yearly billing (22 €, 54 € and 349 € per month).</p>
         <p><a href="/auth">Log in</a> · <a href="/auth?mode=signup">Start free trial</a></p>
       </section>
       {/* Espera (01-12-2026): la misma pantalla de carga con el logo que se ve al abrir la web y dentro de

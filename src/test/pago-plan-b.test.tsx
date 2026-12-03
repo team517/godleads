@@ -59,7 +59,7 @@ describe("enlace de pago del usuario", () => {
     expect(u.searchParams.get("client_reference_id")).toBe(USER.id);
     expect(u.searchParams.get("prefilled_email")).toBe(USER.email);
     expect(u.searchParams.get("locale")).toBe("es");
-    expect(paymentLinkFor({ plan: "scale", period: "year" }, USER)).toContain("https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l?");
+    expect(paymentLinkFor({ plan: "scale", period: "year" }, USER)).toContain("https://buy.stripe.com/6oU4gs0bAfxObWNg2I2ZO0Z?");
   });
   it("sólo trialing/active dan acceso", () => {
     expect(entitlementGivesAccess("trialing")).toBe(true);

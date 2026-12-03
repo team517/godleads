@@ -6,6 +6,7 @@ import { Check, Zap, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PLAN_CONFIG, PlanTier, clientsFeature, emailsFeature } from "@/contexts/SubscriptionContext";
 import { toast } from "sonner";
+import { TalkToSales } from "@/components/pricing/TalkToSales";
 
 /* Las tres tarjetas de plan de Funnyleads con el pago por Stripe (create-checkout). Las usan la
    pantalla de prueba terminada y la de suscripción terminada; Ajustes → Plan tiene las suyas. */
@@ -65,6 +66,7 @@ export function PlanCards({ currentTier, highlight = "growth" }: { currentTier?:
                   <span className="text-3xl font-bold text-foreground">{perMonth} €</span>
                   <span className="text-muted-foreground">/mes</span>
                   {billingPeriod === "annual" && <span className="block text-xs text-muted-foreground">Facturado {config.annual.price} € al año</span>}
+                  {"bonus" in config && <span className="mt-1 block text-[12px] font-medium text-primary">{config.bonus}</span>}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -85,6 +87,7 @@ export function PlanCards({ currentTier, highlight = "growth" }: { currentTier?:
           );
         })}
       </div>
+      <TalkToSales />
     </div>
   );
 }

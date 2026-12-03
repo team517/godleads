@@ -41,7 +41,7 @@ const esLineaDeCanal = (canal: Canal) => (it: Any) => PRECIOS_CUENTA_EXTRA[it?.p
 export async function comprarPlaza(db: Db, userId: string, email: string | null | undefined, canal: Canal): Promise<{ ok: true; plazas: Plazas } | { ok: false; error: string; status: number }> {
   const antes = await leerPlazas(db, userId, email, canal);
   if (antes.unlimited) return { ok: true, plazas: antes };
-  if (!antes.can_buy) return { ok: false, status: 409, error: "Para añadir cuentas necesitas una suscripción activa de Funnyleads (Growth o Scale)." };
+  if (!antes.can_buy) return { ok: false, status: 409, error: "Para añadir cuentas necesitas una suscripción activa de Funnyleads (Growth o Business)." };
   const ent = await leerDerechos(db, userId);
   const stripe = stripeCli();
   try {

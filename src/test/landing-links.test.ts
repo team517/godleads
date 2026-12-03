@@ -24,7 +24,7 @@ describe("botones de la landing → aplicación real", () => {
     expect(landingTarget("https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=starter&periodo=month" });
     expect(landingTarget("https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=starter&periodo=year" });
     expect(landingTarget("https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j", "Choose")).toEqual({ kind: "route", to: "/empezar?plan=growth&periodo=year" });
-    expect(landingTarget("https://buy.stripe.com/5kQcMYe2q85m2mddUA2ZO0l")).toEqual({ kind: "route", to: "/empezar?plan=scale&periodo=year" });
+    expect(landingTarget("https://buy.stripe.com/6oU4gs0bAfxObWNg2I2ZO0Z")).toEqual({ kind: "route", to: "/empezar?plan=scale&periodo=year" });
     // La formación de 350 € (pago único) sigue yendo a Stripe.
     expect(landingTarget("https://buy.stripe.com/14AeV64rQgBSbWN03K2ZO0m", "Book your training")).toEqual({ kind: "external", to: "https://buy.stripe.com/14AeV64rQgBSbWN03K2ZO0m" });
   });

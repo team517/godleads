@@ -33,13 +33,15 @@ export const PLAN_CONFIG = {
     productIds: ["prod_VbP8T2qoDDeJOO", "prod_U29mEi2w9ltRwG", "prod_U29nlSXrrxJsWI"],
   },
   scale: {
-    label: "Scale",
+    // Business (03-12-2026, antes Scale 170 €): mismo tier "scale" por dentro; 420 €/mes con formación 1:1.
+    label: "Business",
+    bonus: "+ Formación 1:1 incluida",
     maxLeads: Infinity,
     emailsPerMonth: 500000,
     maxAccounts: Infinity,
     maxClients: 10,
-    monthly: { priceId: "price_1UaCK62ObXNkJIexngKtK5Br", price: 170 },
-    annual: { priceId: "price_1UaCKD2ObXNkJIexO8o0rU1L", price: 1692, perMonth: 141 },
+    monthly: { priceId: "price_1Uid6D2ObXNkJIexee5eRyMn", price: 420 },
+    annual: { priceId: "price_1Uid6E2ObXNkJIex652vLp7i", price: 4188, perMonth: 349 },
     productIds: ["prod_VbP8hN9R1brqFJ", "prod_U29nsLzCYygn4u", "prod_U29n2lYSL63LWg"],
   },
 } as const;

@@ -6,7 +6,7 @@ export const CHANNEL_ADMINS = ["hello@onepulso.blog"];
 export const CHANNEL_PLANS = ["growth", "scale"];
 const ACTIVE = ["active", "trialing"];
 
-export const CHANNELS_PLAN_ERROR = "LinkedIn y WhatsApp están incluidos en los planes Growth y Scale. Puedes subir de plan en Ajustes → Plan.";
+export const CHANNELS_PLAN_ERROR = "LinkedIn y WhatsApp están incluidos en los planes Growth y Business. Puedes subir de plan en Ajustes → Plan.";
 
 /** ¿Este plan (tier + estado de user_entitlements) incluye LinkedIn y WhatsApp? */
 export function planIncludesChannels(tier: string | null | undefined, status: string | null | undefined): boolean {

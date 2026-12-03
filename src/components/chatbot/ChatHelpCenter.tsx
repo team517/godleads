@@ -32,7 +32,7 @@ export const HELP_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Cuánto cuesta Funnyleads?",
-    a: "Starter 26 €/mes, Growth 65 €/mes y Scale 170 €/mes, con un 17 % de descuento si pagas al año. Enterprise, a medida.",
+    a: "Starter 26 €/mes, Growth 65 €/mes y Business 420 €/mes (con formación 1:1 incluida), con un 17 % de descuento si pagas al año. Enterprise, a medida: habla con ventas.",
   },
   {
     q: "¿Cómo cancelo mi suscripción?",

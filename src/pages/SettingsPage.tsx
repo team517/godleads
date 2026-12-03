@@ -1,3 +1,4 @@
+import { TalkToSales } from "@/components/pricing/TalkToSales";
 import { useState, useEffect } from "react";
 import { BillingInvoices } from "@/components/settings/BillingInvoices";
 import { Button } from "@/components/ui/button";
@@ -452,6 +453,7 @@ export default function SettingsPage() {
                       <span className="text-3xl font-bold text-foreground">{billingPeriod === "monthly" ? price : config.annual.perMonth} €</span>
                       <span className="text-muted-foreground">/mes</span>
                       {billingPeriod === "annual" && <span className="block text-xs text-muted-foreground">Facturado {price} € al año</span>}
+                      {"bonus" in config && <span className="mt-1 block text-[12px] font-medium text-primary">{config.bonus}</span>}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -479,6 +481,9 @@ export default function SettingsPage() {
 
           {/* Plan a medida: la barra con envíos, contactos y clientes (11-11-2026). */}
           <CustomPlanBuilder />
+
+          {/* Enterprise (03-12-2026): a medida, con ventas. */}
+          <TalkToSales />
 
           {/* Facturación (02-12-2026): facturas de Stripe con su PDF. */}
           <div id="facturacion"><BillingInvoices /></div>
