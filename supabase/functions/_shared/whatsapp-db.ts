@@ -1,6 +1,7 @@
 // WhatsApp (30-11-2026): lo que comparten whatsapp-api, whatsapp-engine, linkedin-engine (paso
 // "WhatsApp" de LinkedIn) y el webhook: cuentas, Unibox, envíos con topes y respuestas.
 import { unipile, UnipileError, type UnipileConfig } from "./unipile.ts";
+import { hayHueco, leerPlazas, mensajeLimite } from "./channel-seats.ts";
 import { inWindow, jitterMs, startOfLocalDay } from "./linkedin.ts";
 import { classifyWaError, newChatsLeftToday, normalizePhone, phoneFromWaId, waUserId, waWarmupUntil, WA_GAP_MAX, WA_GAP_MIN, WA_LOW_REPLY } from "./whatsapp.ts";
 
@@ -43,11 +44,14 @@ export async function saveWaAccount(admin: Admin, cfg: UnipileConfig, userId: st
 }
 
 /** Liga una cuenta de Unipile a un usuario, salvo que ya sea de otro. */
-export async function claimWaAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: Obj): Promise<{ id: string | null; error?: string }> {
+export async function claimWaAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: Obj): Promise<{ id: string | null; error?: string; code?: string }> {
   if (String(a?.provider || "").toLowerCase() !== "whatsapp") return { id: null, error: "Esa cuenta no es de WhatsApp." };
   const { data: other } = await admin.from("whatsapp_accounts").select("id")
     .eq("unipile_account_id", a.id).neq("user_id", userId).neq("status", "deleted").limit(1);
   if (other?.length) return { id: null, error: "Ese WhatsApp ya está conectado en otro usuario." };
+  const { data: mine } = await admin.from("whatsapp_accounts").select("id")
+    .eq("unipile_account_id", a.id).eq("user_id", userId).neq("status", "deleted").limit(1);
+  let nueva = !mine?.length;
   // ¿El mismo número que ya tenía conectado (otra sesión)? Se aprovecha la ficha de siempre y se quita
   // la conexión vieja de Unipile: dos dispositivos vinculados del mismo número no hacen falta.
   try {
@@ -57,11 +61,20 @@ export async function claimWaAccount(admin: Admin, cfg: UnipileConfig, userId: s
       const { data: old } = await admin.from("whatsapp_accounts").select("id, unipile_account_id")
         .eq("user_id", userId).eq("phone", phone).neq("unipile_account_id", a.id).neq("status", "deleted").limit(1).maybeSingle();
       if (old) {
+        nueva = false;
         await admin.from("whatsapp_accounts").update({ unipile_account_id: a.id, status: "error", updated_at: new Date().toISOString() }).eq("id", (old as Obj).id);
         try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent((old as Obj).unipile_account_id)}`); } catch { /* ya no estaba */ }
       }
     }
   } catch { /* sin datos: no se fusiona */ }
+  // Número nuevo (03-12-2026): solo si cabe en su plan + cuentas extra. Si no, se quita de Unipile.
+  if (nueva) {
+    const p = await leerPlazas(admin, userId, null, "whatsapp");
+    if (!hayHueco(p)) {
+      try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(a.id)}`); } catch { /* ya no estaba */ }
+      return { id: null, code: "limite_cuentas", error: mensajeLimite(p) };
+    }
+  }
   return { id: await saveWaAccount(admin, cfg, userId, a) };
 }
 

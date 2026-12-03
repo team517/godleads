@@ -12,6 +12,7 @@ import { LinkedInSetup } from "@/components/linkedin/LinkedInSetup";
 import { LinkedInHeader } from "@/components/linkedin/LinkedInHeader";
 import { LinkedInGlyph, LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
 import { ConnectLinkedInDialog } from "@/components/channels/ConnectLinkedInDialog";
+import { necesitaPlazaExtra, textoUso, CUENTA_EXTRA_USD, type Plazas } from "@/lib/channel-seats";
 import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelSkeleton, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
 
 const LI_HERO = <ChannelHero tile={<LogoTile from="#1d9be6" to="#0266a8" glow="rgba(2,102,168,0.55)"><LinkedInGlyph className="h-[80px] w-[80px]" /></LogoTile>} icons={[UserPlus, Users, MessageSquareText]} />;
@@ -27,7 +28,7 @@ import { CAMPAIGN_STATUS, canUseLinkedIn, liCall, type LiAccount, type LiCampaig
    plataforma (la pone el administrador una vez); cada usuario sólo pulsa "Conectar LinkedIn" e inicia
    sesión desde una ventana propia. Abierto a los planes Growth y Scale (la función aplica lo mismo). */
 
-type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service_key: boolean; unclaimed: number; accounts: LiAccount[] };
+type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service_key: boolean; unclaimed: number; accounts: LiAccount[]; seats?: Plazas };
 type Usage = Record<string, { invite: number; message: number; visit: number; inviteWeek: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
@@ -126,7 +127,8 @@ export default function LinkedIn() {
   const connectHosted = async (reconnect?: string, another = false) => {
     setConnecting(true);
     try {
-      const r = await liCall<{ url: string }>("connect_link", { origin: window.location.origin, reconnect, another });
+      const r = await liCall<{ url?: string; code?: string; message?: string }>("connect_link", { origin: window.location.origin, reconnect, another });
+      if (!r.url) { toast.error(r.message || "No se ha podido preparar la conexión."); setConnecting(false); return; }
       window.location.href = r.url;
     } catch (e) {
       toast.error((e as Error).message);
@@ -273,6 +275,12 @@ export default function LinkedIn() {
           </TabsContent>
 
           <TabsContent value="cuentas" className="mt-5 space-y-4">
+            {status.seats && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
+                <span><b className="text-foreground">Cuentas:</b> {textoUso(status.seats)}</span>
+                {!status.seats.unlimited && <span>Cada cuenta extra: {CUENTA_EXTRA_USD} $/mes</span>}
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               {accounts.map((a) => (
                 <LinkedInAccountCard key={a.id} account={a} usage={usage[a.id] || { invite: 0, message: 0, visit: 0, inviteWeek: 0 }}
@@ -280,7 +288,7 @@ export default function LinkedIn() {
               ))}
               <button type="button" onClick={() => void connect(undefined, true)} disabled={connecting}
                 className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
-                {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Conectar otra cuenta
+                {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} {necesitaPlazaExtra(status.seats, accounts) && status.seats?.can_buy ? `Conectar otra cuenta · ${CUENTA_EXTRA_USD} $/mes` : "Conectar otra cuenta"}
               </button>
             </div>
             <div className="flex justify-end">
@@ -341,6 +349,7 @@ export default function LinkedIn() {
         </AlertDialogContent>
       </AlertDialog>
       <ConnectLinkedInDialog open={!!connectFor} onOpenChange={(o) => { if (!o) setConnectFor(null); }}
+        limit={necesitaPlazaExtra(status?.seats, accounts, connectFor?.reconnect) ? status?.seats : null}
         onConnected={(accs: LiAccount[]) => { if (accs.length) setStatus((s) => (s ? { ...s, accounts: accs } : s)); void load(); }}
         onFallback={() => { const f = connectFor; setConnectFor(null); void connectHosted(f?.reconnect, !!f?.another); }} />
     </div>

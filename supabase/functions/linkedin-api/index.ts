@@ -17,6 +17,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser, CHANNELS_PLAN_ERROR } from "../_shared/channel-plans.ts";
+import { comprarPlaza, hayHueco, leerPlazas, mensajeLimite, soltarPlazasSobrantes } from "../_shared/channel-seats.ts";
 import { cleanCompanyName, cleanEmail, cleanFirstName, publicIdFromUrl, profileUrl, sequenceProblem } from "../_shared/linkedin.ts";
 import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
@@ -94,7 +95,14 @@ serve(async (req) => {
           unclaimed = all.filter((a) => !ownedSet.has(a.id)).length;
         } catch { /* sólo es el aviso */ }
       }
-      return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, has_service_key: !!platform?.service_key, unclaimed, accounts: await myAccounts() });
+      return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, has_service_key: !!platform?.service_key, unclaimed, accounts: await myAccounts(), seats: await leerPlazas(admin, user.id, email, "linkedin") });
+    }
+
+    // ── Cuentas extra (03-12-2026): +1 en su suscripción (15 $/mes), cobrando ya la parte del periodo ──
+    if (action === "buy_seat") {
+      const r = await comprarPlaza(admin, user.id, email, "linkedin");
+      if (!r.ok) return json({ error: r.error }, r.status);
+      return json({ ok: true, seats: r.plazas });
     }
 
     if (action === "save_key") {
@@ -189,13 +197,22 @@ serve(async (req) => {
       if (acc) {
         const r = await claimAccount(admin, cfg, user.id, acc);
         if (state) await admin.from("linkedin_link_requests").update({ used_at: new Date().toISOString() }).eq("state", state);
-        if (!r.id) return json({ step: "error", code: "claim", message: r.error || "No se ha podido conectar la cuenta.", retryable: false });
+        if (!r.id) return json({ step: "error", code: r.code || "claim", message: r.error || "No se ha podido conectar la cuenta.", retryable: false });
         return json({ step: "connected", accounts: await myAccounts() });
       }
       return json(publicStep(st));
     };
 
     if (action === "auth_start") {
+      // Límite de cuentas del plan (03-12-2026). Si tiene alguna caída puede ser una reconexión: se deja
+      // pasar y lo decide el reclamo (que sabe si es la misma cuenta).
+      if (!body?.reconnect) {
+        const p = await leerPlazas(admin, user.id, email, "linkedin");
+        if (!hayHueco(p)) {
+          const { count: caidas } = await admin.from("linkedin_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).in("status", ["credentials", "error"]);
+          if (!caidas) return json({ step: "error", code: "limite_cuentas", message: mensajeLimite(p), seats: p, retryable: false }, 200);
+        }
+      }
       const username = String(body?.username || "").trim();
       const password = String(body?.password || "");
       if (!username || !password) return json({ step: "error", code: "missing", message: "Escribe el email (o teléfono) y la contraseña de LinkedIn.", retryable: true });
@@ -228,6 +245,15 @@ serve(async (req) => {
 
     if (action === "connect_link") {
       let reconnectId: string | null = null, reconnectUnipile: string | null = null;
+      // Límite de cuentas del plan (03-12-2026). Si tiene alguna caída puede ser una reconexión: se deja
+      // pasar y lo decide el reclamo (que sabe si es la misma cuenta).
+      if (!body?.reconnect) {
+        const p = await leerPlazas(admin, user.id, email, "linkedin");
+        if (!hayHueco(p)) {
+          const { count: caidas } = await admin.from("linkedin_accounts").select("id", { count: "exact", head: true }).eq("user_id", user.id).in("status", ["credentials", "error"]);
+          if (!caidas) return json({ step: "error", code: "limite_cuentas", message: mensajeLimite(p), seats: p, retryable: false }, 200);
+        }
+      }
       // Una sola cuenta caída y se pulsa "Conectar": se reconecta ésa (Unipile: misma account_id) en vez de
       // crear otra conexión del mismo LinkedIn.
       if (!body?.reconnect && !body?.another) {
@@ -260,7 +286,7 @@ serve(async (req) => {
       if (!reqRow || reqRow.user_id !== user.id || !/^acc_[\w-]+$/.test(accountId)) return json({ error: "El enlace de conexión ha caducado. Vuelve a pulsar Conectar." }, 400);
       const a = await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(accountId)}`);
       const r = await claimAccount(admin, cfg, user.id, a);
-      if (!r.id) return json({ error: r.error || "No se ha podido conectar la cuenta." }, 409);
+      if (!r.id) return json({ error: r.error || "No se ha podido conectar la cuenta.", code: r.code }, 409);
       return json({ ok: true, accounts: await myAccounts() });
     }
 
@@ -282,7 +308,8 @@ serve(async (req) => {
       }
       await admin.from("linkedin_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("account_id", (acc as any).id).eq("status", "active");
       await admin.from("linkedin_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", (acc as any).id);
-      return json({ ok: true });
+      await soltarPlazasSobrantes(admin, user.id, email, "linkedin");
+      return json({ ok: true, seats: await leerPlazas(admin, user.id, email, "linkedin") });
     }
 
     // ── Unibox de LinkedIn ────────────────────────────────────────────────────────────────────

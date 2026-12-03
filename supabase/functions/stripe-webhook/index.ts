@@ -148,6 +148,9 @@ Deno.serve(async (req) => {
     else if ((["active", "trialing"] as string[]).includes(status)) row.last_payment_error = null;
     // Baja o impago: el plan deja de dar plazas, pero NO se borran los clientes creados.
     if (slotPriceId) row.extra_client_slots = (sinPlan || (ESTADOS_IMPAGO as readonly string[]).includes(status)) ? 0 : lectura.extraSlots;
+    // Cuentas extra de WhatsApp / LinkedIn: lo que diga la suscripción (con baja, ninguna).
+    row.extra_whatsapp_seats = sinPlan ? 0 : lectura.extraWhatsapp;
+    row.extra_linkedin_seats = sinPlan ? 0 : lectura.extraLinkedin;
 
     if (!userId) {
       // Pagó desde la landing y aún no tiene cuenta: se guarda por correo y se le asigna al

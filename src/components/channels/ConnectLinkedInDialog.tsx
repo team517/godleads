@@ -8,11 +8,13 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { liCall, type LiAccount } from "@/lib/linkedin";
+import type { Plazas } from "@/lib/channel-seats";
+import { ExtraSeatOffer } from "./ExtraSeatOffer";
 
 type Opt = { id?: string; type?: string; label?: string; name?: string; title?: string; value?: string } | string;
 type Step = {
   step: string; intent_id?: string; type?: string; channel?: string | null; platform?: string | null; code?: string | null;
-  image?: string | null; options?: Opt[] | null; message?: string; retryable?: boolean; accounts?: LiAccount[];
+  image?: string | null; options?: Opt[] | null; message?: string; retryable?: boolean; accounts?: LiAccount[]; seats?: Plazas;
 };
 type View = "form" | "busy" | "code" | "app" | "captcha" | "choose" | "web" | "connected";
 const LI_BLUE = "#0A66C2";
@@ -39,9 +41,12 @@ const where = (s: Step) => {
   return "LinkedIn te ha enviado un código.";
 };
 
-export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallback }: {
+export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallback, limit }: {
   open: boolean; onOpenChange: (v: boolean) => void; onConnected: (accounts: LiAccount[]) => void; onFallback?: () => void;
+  /** Plan sin hueco (03-12-2026): primero se ofrece añadir una cuenta extra. */
+  limit?: Plazas | null;
 }) {
+  const [offer, setOffer] = useState<Plazas | null>(null);
   const [view, setView] = useState<View>("form");
   const [busyText, setBusyText] = useState("Conectando con LinkedIn…");
   const [username, setUsername] = useState("");
@@ -55,7 +60,7 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
   const intent = useRef("");
 
   useEffect(() => {
-    if (open) { setView("form"); setError(null); setCode(""); setStep(null); setPassword(""); setShowPw(false); }
+    if (open) { setView("form"); setError(null); setCode(""); setStep(null); setPassword(""); setShowPw(false); setOffer(limit || null); }
     else { run.current++; setPassword(""); }
   }, [open]);
 
@@ -83,6 +88,7 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
     }
     if (r.step === "resent") { toast.success("Código reenviado"); return; }
     if (r.step === "error") {
+      if (r.code === "limite_cuentas" && r.seats) { setOffer(r.seats); setView("form"); return; }
       if (r.code === "needs_web") { setView("web"); return; }
       if (r.code === "invalid_code") { setError(r.message || "El código no es correcto."); return; }
       setError(r.message || "No se ha podido conectar."); setView("form"); return;
@@ -137,7 +143,8 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
         </div>
 
         <div className="px-6 py-5">
-          {view === "form" && (
+          {offer && <ExtraSeatOffer seats={offer} buy={() => liCall<{ seats: Plazas }>("buy_seat")} onBought={() => setOffer(null)} />}
+          {!offer && view === "form" && (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (canStart) void start(); }}>
               <label className="block space-y-1.5">
                 <span className="text-[13px] font-semibold text-foreground">Email o teléfono de LinkedIn</span>

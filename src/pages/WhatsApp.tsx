@@ -15,6 +15,7 @@ import { useMailboxes } from "@/components/linkedin/MailboxSelect";
 import { WhatsAppHeader } from "@/components/whatsapp/WhatsAppHeader";
 import { WhatsAppGlyph, WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
 import { ConnectWhatsAppDialog } from "@/components/channels/ConnectWhatsAppDialog";
+import { necesitaPlazaExtra, textoUso, CUENTA_EXTRA_USD, type Plazas } from "@/lib/channel-seats";
 import { CHANNEL_TAB, CHANNEL_TAB_LIST, ChannelEmpty, ChannelSkeleton, ChannelHero, ChannelStat, LogoTile, PRIMARY_BTN, TabCount } from "@/components/channels/ChannelUI";
 
 const WA_HERO = <ChannelHero tile={<LogoTile from="#3ee07f" to="#16a34a" glow="rgba(22,163,74,0.55)"><WhatsAppGlyph className="h-[84px] w-[84px]" /></LogoTile>} icons={[Send, Users, MessageSquareText]} />;
@@ -26,7 +27,7 @@ import { NewWaCampaignDialog } from "@/components/whatsapp/NewWaCampaignDialog";
    LinkedIn). Cada usuario conecta su WhatsApp escaneando un QR propio. Abierto a los planes Growth y
    Scale (la función whatsapp-api aplica lo mismo). */
 
-type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: WaAccount[] };
+type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: WaAccount[]; seats?: Plazas };
 type Usage = Record<string, { newChats: number; messages: number; firstNewChatAt: string | null }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
@@ -124,7 +125,8 @@ export default function WhatsApp() {
   const connectHosted = async (reconnect?: string, another = false) => {
     setConnecting(true);
     try {
-      const r = await waCall<{ url: string }>("connect_link", { origin: window.location.origin, reconnect, another });
+      const r = await waCall<{ url?: string; code?: string; message?: string }>("connect_link", { origin: window.location.origin, reconnect, another });
+      if (!r.url) { toast.error(r.message || "No se ha podido preparar la conexión."); setConnecting(false); return; }
       window.location.href = r.url;
     } catch (e) {
       toast.error((e as Error).message);
@@ -268,6 +270,12 @@ export default function WhatsApp() {
           </TabsContent>
 
           <TabsContent value="cuentas" className="mt-5 space-y-4">
+            {status.seats && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
+                <span><b className="text-foreground">Números:</b> {textoUso(status.seats)}</span>
+                {!status.seats.unlimited && <span>Cada número extra: {CUENTA_EXTRA_USD} $/mes</span>}
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               {accounts.map((a) => (
                 <WhatsAppAccountCard key={a.id} account={a} usage={usage[a.id] || { newChats: 0, messages: 0 }} firstNewChatAt={usage[a.id]?.firstNewChatAt || null}
@@ -275,7 +283,7 @@ export default function WhatsApp() {
               ))}
               <button type="button" onClick={() => void connect(undefined, true)} disabled={connecting}
                 className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
-                {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Conectar otro WhatsApp
+                {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} {necesitaPlazaExtra(status.seats, accounts) && status.seats?.can_buy ? `Conectar otro WhatsApp · ${CUENTA_EXTRA_USD} $/mes` : "Conectar otro WhatsApp"}
               </button>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -309,6 +317,7 @@ export default function WhatsApp() {
         </AlertDialogContent>
       </AlertDialog>
       <ConnectWhatsAppDialog open={!!connectFor} onOpenChange={(o) => { if (!o) setConnectFor(null); }}
+        limit={necesitaPlazaExtra(status?.seats, accounts, connectFor?.reconnect) ? status?.seats : null}
         onConnected={(accs: WaAccount[]) => { if (accs.length) setStatus((s) => (s ? { ...s, accounts: accs } : s)); void load(); }}
         onFallback={() => { const f = connectFor; setConnectFor(null); void connectHosted(f?.reconnect, !!f?.another); }} />
     </div>

@@ -7,14 +7,19 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { waCall, type WaAccount } from "@/lib/whatsapp";
+import type { Plazas } from "@/lib/channel-seats";
+import { ExtraSeatOffer } from "./ExtraSeatOffer";
 
-type Step = { step: string; intent_id?: string; qrcode?: string; type?: string; code?: string | null; message?: string; retryable?: boolean; accounts?: WaAccount[] };
+type Step = { seats?: Plazas; step: string; intent_id?: string; qrcode?: string; type?: string; code?: string | null; message?: string; retryable?: boolean; accounts?: WaAccount[] };
 type Phase = "starting" | "qr" | "pairing" | "loading" | "connected" | "error" | "phone_form";
 const MAX_AUTO_REFRESH = 5; // ~4 min de QR renovándose solo; luego se pide pulsar "Generar otro"
 
-export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallback }: {
+export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallback, limit }: {
   open: boolean; onOpenChange: (v: boolean) => void; onConnected: (accounts: WaAccount[]) => void; onFallback?: () => void;
+  /** Plan sin hueco (03-12-2026): primero se ofrece añadir un número extra. */
+  limit?: Plazas | null;
 }) {
+  const [offer, setOffer] = useState<Plazas | null>(null);
   const [mode, setMode] = useState<"qr" | "phone">("qr");
   const [phase, setPhase] = useState<Phase>("starting");
   const [qrImg, setQrImg] = useState<string | null>(null);
@@ -71,6 +76,7 @@ export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallb
     try { r = await waCall<Step>("auth_start", m === "phone" ? { mode: "phone", phone } : { mode: "qr" }); }
     catch (e) { if (run.current === myRun) { setError((e as Error).message); setPhase("error"); } return; }
     if (run.current !== myRun) return;
+    if (r.step === "error" && r.code === "limite_cuentas" && r.seats) { setOffer(r.seats); return; }
     if (r.step === "error") { setError(r.message || "No se ha podido empezar."); setPhase(m === "phone" ? "phone_form" : "error"); return; }
     if (r.step === "qr" && r.qrcode && r.intent_id) { await draw(r.qrcode); setPhase("qr"); void waitLoop(r.intent_id, myRun, m); return; }
     if (r.step === "checkpoint" && r.intent_id) {
@@ -84,7 +90,7 @@ export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallb
 
   // Al abrir: QR directamente. Al cerrar: se corta lo que estuviera esperando.
   useEffect(() => {
-    if (open) { refreshes.current = 0; setMode("qr"); void start("qr"); }
+    if (open) { refreshes.current = 0; setMode("qr"); if (limit) setOffer(limit); else { setOffer(null); void start("qr"); } }
     else run.current++;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -108,7 +114,7 @@ export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallb
           <button onClick={() => onOpenChange(false)} aria-label="Cerrar" className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/60 hover:bg-muted"><X className="h-4 w-4" /></button>
         </div>
 
-        {phase !== "connected" && (
+        {phase !== "connected" && !offer && (
           <div className="flex gap-1.5 px-6 pt-4">
             {([["qr", "Escanear QR", QrCode], ["phone", "Con mi número", Smartphone]] as const).map(([k, label, Icon]) => (
               <button key={k} type="button" onClick={() => switchMode(k)}
@@ -120,7 +126,10 @@ export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallb
         )}
 
         <div className="px-6 py-5">
-          {phase === "connected" ? (
+          {offer ? (
+            <ExtraSeatOffer seats={offer} buy={() => waCall<{ seats: Plazas }>("buy_seat")}
+              onBought={() => { setOffer(null); refreshes.current = 0; setMode("qr"); void start("qr"); }} />
+          ) : phase === "connected" ? (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <CheckCircle2 className="h-14 w-14 text-[#25D366]" />
               <h3 className="text-[19px] font-extrabold text-foreground">¡WhatsApp conectado!</h3>
@@ -181,7 +190,7 @@ export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallb
           )}
         </div>
 
-        {phase !== "connected" && onFallback && (
+        {phase !== "connected" && !offer && onFallback && (
           <div className="border-t border-border/60 px-6 py-3 text-center">
             <button type="button" onClick={onFallback} className="text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:underline">¿Problemas? Conectar desde la página segura</button>
           </div>

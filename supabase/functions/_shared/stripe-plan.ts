@@ -4,6 +4,7 @@
 // Una suscripción que no lleva NINGÚN producto nuestro se ignora: antes se trataba como "free" y
 // habría bajado de plan a quien pagase otra cosa con el mismo correo.
 
+import { PRECIOS_CUENTA_EXTRA } from "./channel-seats-core.ts";
 import {
   CUSTOM_FIELDS_CLEARED, CUSTOM_PRODUCT_ID, customByMetadata, customByPaymentLink, customByPriceId, customEntitlementFields,
   customLevel, parseCustomLevel, type CustomLevel,
@@ -71,6 +72,9 @@ export interface LecturaSuscripcion {
   esNuestra: boolean;
   tier: Plan | null;
   extraSlots: number;
+  /** Cuentas extra de WhatsApp / LinkedIn pagadas en la suscripción (03-12-2026). */
+  extraWhatsapp: number;
+  extraLinkedin: number;
   /** Plan a medida (11-11-2026): su nivel con los topes. null = plan normal. */
   custom: CustomLevel | null;
 }
@@ -80,10 +84,16 @@ export function leerSuscripcion(lineas: LineaSuscripcion[], subTier: string | nu
   let tier: Plan | null = null;
   let extraSlots = 0;
   let slots = false;
+  let extraWhatsapp = 0, extraLinkedin = 0;
   let custom: CustomLevel | null = null;
   const subir = (t: Plan) => { if (!tier || RANGO[t] > RANGO[tier]) tier = t; };
   for (const l of lineas) {
     if (slotPriceId && l.priceId === slotPriceId) { extraSlots += l.quantity || 0; slots = true; continue; }
+    const cuentaExtra = PRECIOS_CUENTA_EXTRA[l.priceId];
+    if (cuentaExtra) {
+      if (cuentaExtra.canal === "whatsapp") extraWhatsapp += l.quantity || 0; else extraLinkedin += l.quantity || 0;
+      slots = true; continue;
+    }
     // Plan a medida: por su precio o, si es un precio nuevo del mismo producto, por su metadata.
     const aMedida = customByPriceId(l.priceId)?.level
       ?? (l.productId === CUSTOM_PRODUCT_ID || String(l.priceTier || "").toLowerCase() === "custom"
@@ -106,7 +116,7 @@ export function leerSuscripcion(lineas: LineaSuscripcion[], subTier: string | nu
     tier = "scale";
   }
   if (!tier && esPlan(subTier)) tier = subTier.toLowerCase() as Plan;
-  return { esNuestra: !!tier || slots, tier, extraSlots, custom };
+  return { esNuestra: !!tier || slots, tier, extraSlots, extraWhatsapp, extraLinkedin, custom };
 }
 
 /** Columnas del plan a medida para user_entitlements: los topes del nivel, o vacías si no lo es

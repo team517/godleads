@@ -102,6 +102,8 @@ serve(async (req) => {
     };
     if ((ESTADOS_CON_ACCESO as readonly string[]).includes(sub.status)) row.last_payment_error = null;
     if (slotPriceId) row.extra_client_slots = sinPlan ? 0 : lectura.extraSlots;
+    row.extra_whatsapp_seats = sinPlan ? 0 : lectura.extraWhatsapp;
+    row.extra_linkedin_seats = sinPlan ? 0 : lectura.extraLinkedin;
     await guardar(row);
 
     return json({
