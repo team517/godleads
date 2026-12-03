@@ -143,6 +143,36 @@ describe("ConnectLinkedInDialog", () => {
     expect(liCall).toHaveBeenCalledWith("auth_solve", { intent_id: "li_2", code: "" });
   });
 
+  it("código o app: mientras se escribe el código no hay otra petición abierta (LinkedIn cortaría el intento)", async () => {
+    liCall.mockImplementation(async (action: string, body: Record<string, unknown>) => {
+      if (action === "auth_start") return { step: "checkpoint", intent_id: "li_9", type: "OTP_OR_IN_APP_VALIDATION", channel: "EMAIL" };
+      if (action === "auth_solve" && body.code === "333333") return { step: "connected", accounts: [] };
+      if (action === "auth_solve" && body.code === "") return { step: "connected", accounts: [] };
+      return null;
+    });
+    render(<ConnectLinkedInDialog open onOpenChange={() => {}} onConnected={() => {}} />);
+    fill();
+    await screen.findByPlaceholderText("Código");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(liCall).toHaveBeenCalledTimes(1); // solo auth_start: ninguna espera en segundo plano
+    fireEvent.change(screen.getByPlaceholderText("Código"), { target: { value: "333333" } });
+    fireEvent.click(screen.getByText("Verificar"));
+    expect(await screen.findByText("¡LinkedIn conectado!")).toBeTruthy();
+    expect(liCall).not.toHaveBeenCalledWith("auth_solve", { intent_id: "li_9", code: "" });
+  });
+
+  it("código o app: si lo aprueba en la app, pulsa «Ya lo he aprobado» y conecta", async () => {
+    liCall.mockImplementation(async (action: string) => {
+      if (action === "auth_start") return { step: "checkpoint", intent_id: "li_8", type: "OTP_OR_IN_APP_VALIDATION", channel: "EMAIL" };
+      return { step: "connected", accounts: [] };
+    });
+    render(<ConnectLinkedInDialog open onOpenChange={() => {}} onConnected={() => {}} />);
+    fill();
+    fireEvent.click(await screen.findByText("Ya lo he aprobado"));
+    expect(await screen.findByText("¡LinkedIn conectado!")).toBeTruthy();
+    expect(liCall).toHaveBeenCalledWith("auth_solve", { intent_id: "li_8", code: "" });
+  });
+
   it("elegir método: manda el elegido", async () => {
     liCall.mockImplementation(async (action: string) => {
       if (action === "auth_start") return { step: "checkpoint", intent_id: "li_3", type: "CHALLENGE_SELECTION", options: [{ id: "c_sms", type: "SMS" }, { id: "c_mail", type: "EMAIL" }] };

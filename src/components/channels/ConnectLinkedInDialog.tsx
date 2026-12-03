@@ -97,12 +97,15 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
       setStep(r); setError(null); setCode("");
       const t = String(r.type || "");
       if (t === "OTP" || t === "2FA") { setView("code"); return; }
-      if (t === "OTP_OR_IN_APP_VALIDATION") { setView("code"); void poll(myRun); return; }
+      // (03-12-2026) Sin espera en segundo plano: si el usuario mete el código mientras hay otra petición
+      // abierta sobre el mismo intento, LinkedIn corta el inicio de sesión (PROCESS_STOPPED). La espera de
+      // "aprobado en la app" solo empieza si lo pide con el botón.
+      if (t === "OTP_OR_IN_APP_VALIDATION") { setView("code"); return; }
       if (t === "IN_APP_VALIDATION") { setView("app"); void poll(myRun); return; }
       if (t === "LOADING") { setBusyText("LinkedIn está comprobando el acceso…"); setView("busy"); void poll(myRun); return; }
       if (t === "CAPTCHA") { setView("captcha"); return; }
       if (t === "CHALLENGE_SELECTION" || t === "CONTRACT_SELECTION") { setView("choose"); return; }
-      if (t === "PROCESS_STOPPED") { setError("LinkedIn ha cortado el intento. Vuelve a probar en unos minutos."); setView("form"); return; }
+      if (t === "PROCESS_STOPPED") { setError("LinkedIn ha parado este inicio de sesión por seguridad. Espera 5 minutos y vuelve a conectar; si te llega un código nuevo, usa solo el último."); setView("form"); return; }
       if (UNSUPPORTED.has(t)) { setView("web"); return; }
       setView("web"); return;
     }
@@ -180,7 +183,7 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" style={{ color: LI_BLUE }} />
                 <p className="text-[14px] text-foreground">
                   {where(step)}
-                  {step.type === "OTP_OR_IN_APP_VALIDATION" && <span className="mt-1 block text-[13px] text-muted-foreground">También puedes aprobarlo en la app de LinkedIn del móvil: se conectará solo.</span>}
+                  {step.type === "OTP_OR_IN_APP_VALIDATION" && <span className="mt-1 block text-[13px] text-muted-foreground">¿Prefieres aprobarlo en la app de LinkedIn del móvil? Apruébalo allí y pulsa «Ya lo he aprobado».</span>}
                 </p>
               </div>
               <Input value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))} inputMode="numeric" autoComplete="one-time-code" placeholder="Código" autoFocus className="h-12 text-center font-mono text-[22px] tracking-[0.3em]" />
@@ -190,7 +193,9 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
               </button>
               <div className="flex justify-between text-[13px]">
                 {step.type !== "2FA" ? <button type="button" disabled={sending} onClick={() => void send("auth_resend")} className="font-medium text-muted-foreground hover:text-foreground hover:underline">Reenviar código</button> : <span />}
-                <button type="button" disabled={sending} onClick={() => void send("auth_request")} className="font-medium text-muted-foreground hover:text-foreground hover:underline">Probar otro método</button>
+                {step.type === "OTP_OR_IN_APP_VALIDATION"
+                  ? <button type="button" disabled={sending} onClick={() => { const myRun = ++run.current; setBusyText("Comprobando que lo has aprobado…"); setView("busy"); void poll(myRun); }} className="font-medium text-muted-foreground hover:text-foreground hover:underline">Ya lo he aprobado</button>
+                  : <button type="button" disabled={sending} onClick={() => void send("auth_request")} className="font-medium text-muted-foreground hover:text-foreground hover:underline">Probar otro método</button>}
               </div>
             </form>
           )}
