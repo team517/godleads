@@ -227,6 +227,16 @@ serve(async (req) => {
       });
     }
 
+    // Plan regalado. Si la columna granted_free aún no existe (migración sin aplicar), se guarda sin ella.
+    const regalarPlan = async (row: Record<string, unknown>) => {
+      let { error } = await supabase.from("user_entitlements").upsert(row, { onConflict: "user_id" });
+      if (error && /granted_free/i.test(error.message)) {
+        const { granted_free: _g, ...sin } = row;
+        ({ error } = await supabase.from("user_entitlements").upsert(sin, { onConflict: "user_id" }));
+      }
+      return error;
+    };
+
     // Cuenta de prueba GRATIS (04-12-2026), solo admin: usuario ya confirmado (puede entrar con su
     // contraseña al momento) y el plan elegido regalado unos días. Sin cliente de Stripe: nunca se cobra.
     // La contraseña NO se guarda en ningún sitio (solo la tiene Supabase Auth, cifrada).
@@ -251,10 +261,10 @@ serve(async (req) => {
       const uid = created!.user!.id;
       if (body.full_name) await supabase.from("profiles").update({ full_name: String(body.full_name).trim() }).eq("user_id", uid);
       const until = new Date(Date.now() + days * 86400_000).toISOString();
-      const { error: entErr } = await supabase.from("user_entitlements").upsert({
+      const entErr = await regalarPlan({
         user_id: uid, tier, status: "active", granted_free: true, current_period_end: until,
         stripe_customer_id: null, stripe_subscription_id: null, updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" });
+      });
       if (entErr) throw new Error(`Cuenta creada, pero no se pudo dar el plan: ${entErr.message}`);
       return new Response(JSON.stringify({ success: true, user_id: uid, tier, until }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -271,7 +281,7 @@ serve(async (req) => {
         throw new Error("Esta cuenta paga por Stripe: cambia su plan desde Stripe, no aquí.");
       }
       if (tier === "free") {
-        const { error } = await supabase.from("user_entitlements").upsert({ user_id: uid, tier: "free", status: "inactive", granted_free: false, current_period_end: null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+        const error = await regalarPlan({ user_id: uid, tier: "free", status: "inactive", granted_free: false, current_period_end: null, updated_at: new Date().toISOString() });
         if (error) throw new Error(error.message);
         return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
@@ -279,10 +289,10 @@ serve(async (req) => {
       if (!["starter", "growth", "scale"].includes(tier)) throw new Error("Plan no válido");
       if (days < 1 || days > 365) throw new Error("Duración entre 1 y 365 días");
       const until = new Date(Date.now() + days * 86400_000).toISOString();
-      const { error } = await supabase.from("user_entitlements").upsert({
+      const error = await regalarPlan({
         user_id: uid, tier, status: "active", granted_free: true, current_period_end: until,
         stripe_customer_id: null, stripe_subscription_id: null, updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" });
+      });
       if (error) throw new Error(error.message);
       return new Response(JSON.stringify({ success: true, until }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
