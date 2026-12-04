@@ -138,7 +138,7 @@ export function CalendlyCard() {
               </div>
               <Switch id="calendly-auto" checked={!!st.auto_book} onCheckedChange={(v) => save({ auto_book: v })} disabled={busy === "save" || !st.event_type_uri} />
             </div>
-            <p className="text-xs text-muted-foreground">Aunque esté apagado, en cada conversación del Unibox tienes el botón «Agendar con Calendly».</p>
+            <p className="text-xs text-muted-foreground">Aunque esté apagado, en cada conversación del Unibox tienes el botón «Reservar Calendly»: con un clic reserva la reunión y le envía el correo para que acepte.</p>
           </div>
         )}
       </CardContent>

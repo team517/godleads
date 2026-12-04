@@ -3623,8 +3623,8 @@ export default function Unibox() {
                     )}
                   </div>
 
-                  {/* Calendly: agendar la reunión directamente con quien la pide */}
-                  <CalendlyBookPanel messageId={selected.id} onBooked={() => setDraftReload((n) => n + 1)} />
+                  {/* Calendly: un clic reserva la reunión y le envía el correo para que acepte */}
+                  <CalendlyBookPanel messageId={selected.id} onBooked={() => setDraftReload((n) => n + 1)} onSend={(body) => handleReply(body)} />
 
                   {/* Borrador dejado por el agente de respuestas (si lo hay) */}
                   <ReplyDraftPanel

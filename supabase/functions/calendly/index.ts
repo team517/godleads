@@ -213,11 +213,13 @@ async function book2(admin: any, conn: Conn, msg: any, input: Parameters<typeof 
     status: "booked", start_time: start, event_uri: inv.event || null, invitee_uri: inv.uri || null,
     reschedule_url: inv.reschedule_url || null, cancel_url: inv.cancel_url || null, error: null,
   }).eq("id", rowId);
-  await admin.from("auto_reply_log").insert({
+  // El correo queda como borrador: con el botón del Unibox se envía al momento desde el navegador (mismo
+  // camino que una respuesta normal) y se marca enviado; en el modo automático espera a que lo envíen.
+  const { data: log } = await admin.from("auto_reply_log").insert({
     user_id: conn.user_id, rule_id: null, inbox_message_id: msg.id, to_email: msg.from_email,
     subject: msg.subject || "", draft_subject: replySubject(msg.subject), ai_response: draft, status: "draft", mode: "draft",
-  });
-  return { start_time: start, moved, draft };
+  }).select("id").single();
+  return { start_time: start, moved, draft, draft_id: log?.id || null };
 }
 
 async function loadMessage(admin: any, userId: string, id: string) {
