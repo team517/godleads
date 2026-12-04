@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import calendlyLogo from "@/assets/calendly-logo.png";
 
 /* Logo de Calendly para la tarjeta de Conexiones (04-12-2026): el símbolo (dos «C» azules con los
    remates celestes) dibujado en SVG, nítido a cualquier tamaño, y la palabra en su azul. */
@@ -22,11 +23,7 @@ export function CalendlyMark({ className, size = 28 }: { className?: string; siz
   );
 }
 
+/** El logo de Calendly tal cual (la imagen que nos pasaron, recortada y con fondo transparente). */
 export function CalendlyLogo({ className, size = 28 }: { className?: string; size?: number }) {
-  return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
-      <CalendlyMark size={size} />
-      <span className="font-medium tracking-[-0.01em]" style={{ color: BLUE, fontSize: size * 0.82, lineHeight: 1 }}>Calendly</span>
-    </span>
-  );
+  return <img src={calendlyLogo} alt="Calendly" draggable={false} className={cn("block w-auto select-none", className)} style={{ height: size }} />;
 }
