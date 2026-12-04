@@ -27,7 +27,7 @@ const MAX_ATTACH = 18 * 1024 * 1024;
 const EMOJIS = ["😀", "😊", "🙂", "😉", "😄", "😁", "🤝", "👍", "👏", "🙌", "🙏", "💪", "🎉", "🚀", "🔥", "✅", "📅", "📞", "📩", "📈", "💡", "⭐", "❤️", "😅", "🤔", "👀", "👌", "✌️", "☕", "📌", "⏰", "💬"];
 
 /** Alto real visible (teclado incluido): la barra de formato se queda siempre encima del teclado. */
-function useVisualViewport() {
+export function useVisualViewport() {
   const [vv, setVv] = useState<{ h: number; top: number } | null>(null);
   useEffect(() => {
     const v = window.visualViewport;

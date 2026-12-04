@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, Copy, FileText, Forward, Info, MoreHorizontal, Paperclip, Reply, Trash2 } from "lucide-react";
 import { cleanBodyText, decodeSubject, renderableHtml } from "@/lib/unibox-text";
 import { sentBodyHtml } from "@/lib/sent-body";
@@ -24,6 +24,8 @@ interface Props {
   onReply: () => void;
   onForward: () => void;
   onCopied: (what: string) => void;
+  /** «Reservar Calendly» (sólo con Calendly conectado), encima de Reply / Forward. */
+  calendly?: ReactNode;
 }
 
 export function ThreadView(p: Props) {
@@ -134,6 +136,7 @@ export function ThreadView(p: Props) {
 
       {/* Reply / Forward */}
       <div className="grid grid-cols-2 gap-3 border-t border-[#EEF0F6] bg-[#FBFBFE] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+        {p.calendly}
         <button type="button" onClick={p.onReply}
           className="m-press m-gradient flex h-[52px] items-center justify-center gap-2.5 rounded-[14px] text-[17px] font-semibold text-white">
           <Reply className="h-[21px] w-[21px]" strokeWidth={2} />

@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Ban, Copy as CopyIcon, Folder, FolderMinus, FolderPlus, Loader2, Mail, MailOpen, Star, User } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSubscription } from "@/contexts/SubscriptionContext";
+import { canUseLinkedIn } from "@/lib/linkedin";
+import { useLinkedInUnread } from "@/lib/linkedin-unread";
+import { useWhatsAppUnread } from "@/lib/whatsapp-unread";
+import { sourceToHtml } from "@/components/unibox/RichReplyEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { looksLikeSessionError, SESSION_EXPIRED_EVENT } from "@/lib/auth-retry";
 import { ensurePushSubscription, registerServiceWorker } from "@/lib/push-notifications";
@@ -20,16 +25,22 @@ import { AccountView } from "./AccountView";
 import { PushBanner } from "./PushBanner";
 import { useIosStandaloneShim } from "./useIosStandaloneShim";
 import { Bolt, ConfirmSheet, Sheet, SheetRow, useToast } from "./ui";
+import { CHANNELS, useChatChannel, type Channel } from "./useChatChannel";
+import { ChannelLogo, ChatList, ChatThread, NewWhatsAppSheet } from "./ChatViews";
+import { MobileCalendly } from "./MobileCalendly";
 import "./mobile.css";
 
-/* La app del móvil: sólo la Unibox (las respuestas) y la cuenta, con el diseño de Instantly.
+/* La app del móvil: la Unibox (las respuestas), LinkedIn y WhatsApp (04-12-2026, con Growth/Scale) y la
+   cuenta, con el diseño de Instantly.
    Cada pantalla que se abre (conversación, responder, filtros, hojas) entra en el historial,
    así el botón "atrás" del móvil la cierra en vez de salir de la app. */
 
 type SheetKind = null | "status" | "move" | "more" | "info" | "delete" | "block";
-type Layer = "drawer" | "thread" | "compose" | "sheet";
+type Layer = "drawer" | "thread" | "compose" | "sheet" | "chat";
+type Nav = "unibox" | "linkedin" | "whatsapp" | "account";
 
 const TAB_KEY = "m-tab";
+const NAV_KEY = "m-nav";
 
 export default function MobileApp() {
   const { user, signOut } = useAuth();
@@ -39,7 +50,11 @@ export default function MobileApp() {
   const toast = useToast();
   useIosStandaloneShim();
 
-  const [nav, setNav] = useState<"unibox" | "account">("unibox");
+  const [nav, setNavState] = useState<Nav>(() => {
+    try { const v = sessionStorage.getItem(NAV_KEY); if (v === "linkedin" || v === "whatsapp" || v === "account") return v; } catch { /* nada */ }
+    return "unibox";
+  });
+  const setNav = useCallback((v: Nav) => { setNavState(v); try { sessionStorage.setItem(NAV_KEY, v); } catch { /* nada */ } }, []);
   const [filters, setFilters] = useState<MobileFilters>(() => {
     let tab: "primary" | "others" = "primary";
     try { if (sessionStorage.getItem(TAB_KEY) === "others") tab = "others"; } catch { /* nada */ }
@@ -55,9 +70,40 @@ export default function MobileApp() {
   const [compose, setCompose] = useState<"reply" | "forward" | null>(null);
   const [leavingCompose, setLeavingCompose] = useState<"reply" | "forward" | null>(null);
   const [sheet, setSheet] = useState<SheetKind>(null);
+  // Conversación de LinkedIn / WhatsApp abierta (y la que se está cerrando, para la animación).
+  const [chatOpen, setChatOpen] = useState<Channel | null>(null);
+  const [chatLeaving, setChatLeaving] = useState<Channel | null>(null);
+  const chatOpenRef = useRef<Channel | null>(null);
+  chatOpenRef.current = chatOpen;
+
+  /* ── LinkedIn y WhatsApp: los mismos planes que en el ordenador (Growth / Scale y el equipo) ── */
+  const { tier } = useSubscription();
+  const showChannels = canUseLinkedIn(user?.email, tier);
+  const li = useChatChannel("linkedin", showChannels, showChannels && (nav === "linkedin" || chatOpen === "linkedin"));
+  const wa = useChatChannel("whatsapp", showChannels, showChannels && (nav === "whatsapp" || chatOpen === "whatsapp"));
+  const liUnread = useLinkedInUnread(showChannels);
+  const waUnread = useWhatsAppUnread(showChannels);
+  const chatsRef = useRef({ linkedin: li, whatsapp: wa });
+  chatsRef.current = { linkedin: li, whatsapp: wa };
+  // Sin el plan (o mientras carga) se ve la Unibox de correo, sin perder la pestaña elegida.
+  const view: Nav = (nav === "linkedin" || nav === "whatsapp") && !showChannels ? "unibox" : nav;
+  const [newWa, setNewWa] = useState(false);
 
   const closeTop = useCallback((top: Layer | undefined) => {
     if (top === "sheet") setSheet(null);
+    else if (top === "chat") {
+      setChatOpen((c) => {
+        if (c) {
+          setChatLeaving(c);
+          window.setTimeout(() => {
+            setChatLeaving(null);
+            // Deja de mirar esa conversación (salvo que se haya vuelto a abrir una del mismo canal).
+            if (chatOpenRef.current !== c) chatsRef.current[c].closeChat();
+          }, 240);
+        }
+        return null;
+      });
+    }
     else if (top === "compose") {
       setCompose((c) => { if (c) { setLeavingCompose(c); window.setTimeout(() => setLeavingCompose(null), 240); } return null; });
     } else if (top === "thread") {
@@ -180,6 +226,26 @@ export default function MobileApp() {
     push("thread");
   }, [push]);
 
+  const openChat = useCallback((ch: Channel, id: string) => {
+    setChatOpen(ch);
+    chatOpenRef.current = ch;
+    push("chat");
+    void chatsRef.current[ch].openChat(id).then((w) => { if (w) toast.show(w, "error"); });
+  }, [push, toast]);
+
+  /* ── Calendly: el último correo que nos llegó; tras reservar, «Responder» se abre con el correo ── */
+  const calendlyMessageId = useMemo(() => {
+    if (!shownConv) return null;
+    const got = (thread || []).filter((m) => m._type === "received");
+    return got.length ? got[got.length - 1].id : shownConv.latest.id;
+  }, [thread, shownConv]);
+  const openReplyWithDraft = useCallback((c: Conversation, body: string) => {
+    try { localStorage.setItem(`m-draft:reply:${c.key}`, sourceToHtml(body)); } catch { /* sin almacenamiento */ }
+    if (layersRef.current.includes("compose")) return;
+    setCompose("reply");
+    push("compose");
+  }, [push]);
+
   /* ── Abrir desde una notificación: /m?c=<id del mensaje> ── */
   const deepLinkDone = useRef<string | null>(null);
   useEffect(() => {
@@ -246,7 +312,15 @@ export default function MobileApp() {
         {/* Pestañas principales */}
         <div className="absolute inset-0 flex flex-col">
           <div className="relative min-h-0 flex-1">
-            {nav === "unibox" ? (
+            {view === "linkedin" || view === "whatsapp" ? (
+              <ChatList
+                key={view}
+                st={view === "linkedin" ? li : wa}
+                onOpen={(id) => openChat(view, id)}
+                onNew={view === "whatsapp" ? () => setNewWa(true) : undefined}
+                notify={toast.show}
+              />
+            ) : view === "unibox" ? (
               <ConversationList
                 items={visible}
                 statusOf={statusOf}
@@ -275,7 +349,7 @@ export default function MobileApp() {
                 notify={toast.show}
               />
             )}
-            {inbox.error && !sessionGone && inbox.conversations.length === 0 && nav === "unibox" && (
+            {inbox.error && !sessionGone && inbox.conversations.length === 0 && view === "unibox" && (
               <div className="absolute inset-x-4 top-[calc(150px+env(safe-area-inset-top))] rounded-[16px] border border-[#FAD3DB] bg-white p-4 text-center shadow-sm">
                 <p className="text-[14.5px] text-[#B4233C]">No se pudo cargar la Unibox: {inbox.error}</p>
                 <button type="button" onClick={() => inbox.reload()} className="m-press m-gradient mt-3 h-10 rounded-[11px] px-5 text-[14.5px] font-semibold text-white">Reintentar</button>
@@ -285,10 +359,19 @@ export default function MobileApp() {
 
           {/* Barra inferior */}
           {/* Medidas del diseño: pastilla de 124×50 y su borde inferior a ~32 pt del final de la pantalla. */}
-          <nav className="m-nav relative z-10 grid grid-cols-2 justify-items-center rounded-t-[22px] px-3 pt-[7px]"
+          {/* Con LinkedIn y WhatsApp: cuatro pestañas, cada canal con su logo y su color. */}
+          <nav className={`m-nav relative z-10 grid justify-items-center rounded-t-[22px] pt-[7px] ${showChannels ? "grid-cols-4 gap-1 px-2" : "grid-cols-2 px-3"}`}
             style={{ paddingBottom: "max(10px, calc(env(safe-area-inset-bottom) - 2px))" }}>
-            <NavItem active={nav === "unibox"} label="Unibox" onClick={() => setNav("unibox")} icon={<UniboxIcon />} />
-            <NavItem active={nav === "account"} label="Account" onClick={() => setNav("account")} icon={<User className="h-[24px] w-[24px]" strokeWidth={1.8} />} />
+            <NavItem active={view === "unibox"} label="Unibox" onClick={() => setNav("unibox")} icon={<UniboxIcon />} badge={showChannels ? unreadTotal : 0} />
+            {showChannels && (
+              <>
+                <NavItem active={view === "linkedin"} label="LinkedIn" onClick={() => setNav("linkedin")} badge={liUnread}
+                  color={CHANNELS.linkedin.dark} bg={CHANNELS.linkedin.tint} icon={<ChannelLogo channel="linkedin" size={23} className="rounded-[5px]" />} />
+                <NavItem active={view === "whatsapp"} label="WhatsApp" onClick={() => setNav("whatsapp")} badge={waUnread}
+                  color={CHANNELS.whatsapp.dark} bg={CHANNELS.whatsapp.tint} icon={<ChannelLogo channel="whatsapp" size={23} className="rounded-[6px]" />} />
+              </>
+            )}
+            <NavItem active={view === "account"} label="Account" onClick={() => setNav("account")} icon={<User className="h-[24px] w-[24px]" strokeWidth={1.8} />} />
           </nav>
         </div>
 
@@ -310,7 +393,22 @@ export default function MobileApp() {
               onReply={() => { setCompose("reply"); push("compose"); }}
               onForward={() => { setCompose("forward"); push("compose"); }}
               onCopied={(v) => toast.show(v ? "Copiado" : "No se pudo copiar", v ? "ok" : "error")}
+              calendly={
+                <MobileCalendly
+                  messageId={calendlyMessageId}
+                  messageIds={shownConv.messageIds}
+                  notify={toast.show}
+                  onDraft={(body) => openReplyWithDraft(shownConv, body)}
+                />
+              }
             />
+          </div>
+        )}
+
+        {/* Conversación de LinkedIn / WhatsApp */}
+        {(chatOpen || chatLeaving) && (
+          <div className={`m-screen z-20 ${chatOpen ? "m-enter-right" : "m-leave-right"}`}>
+            <ChatThread st={(chatOpen || chatLeaving) === "linkedin" ? li : wa} onBack={() => back()} notify={toast.show} />
           </div>
         )}
 
@@ -337,6 +435,20 @@ export default function MobileApp() {
           </div>
         )}
       </div>
+
+      <NewWhatsAppSheet open={newWa} onClose={() => setNewWa(false)}
+        onStart={async (phone, text) => {
+          try {
+            const ref = await wa.startChat(phone, text);
+            setNewWa(false);
+            toast.show("WhatsApp enviado");
+            if (ref) openChat("whatsapp", ref);
+            return true;
+          } catch (e) {
+            toast.show(e instanceof Error ? e.message : String(e), "error");
+            return false;
+          }
+        }} />
 
       <FilterDrawer
         open={drawerOpen}
@@ -488,18 +600,31 @@ export default function MobileApp() {
   );
 }
 
-function NavItem({ active, label, icon, onClick }: { active: boolean; label: string; icon: React.ReactNode; onClick: () => void }) {
+export function NavItem({ active, label, icon, onClick, badge = 0, color = "#2F6BEA", bg = "#EAF1FE" }: {
+  active: boolean; label: string; icon: React.ReactNode; onClick: () => void;
+  /** Conversaciones sin leer (punto con el número encima del icono). */
+  badge?: number; color?: string; bg?: string;
+}) {
   return (
     <button type="button" onClick={onClick} aria-current={active ? "page" : undefined}
-      className={`m-press flex h-[50px] w-[124px] flex-col items-center justify-center gap-[3px] rounded-[14px] ${active ? "bg-[#EAF1FE] text-[#2F6BEA]" : "text-[#6B7192]"}`}>
-      {icon}
-      <span className="text-[13px] font-medium leading-none">{label}</span>
+      aria-label={badge > 0 ? `${label} (${badge} sin leer)` : label}
+      className="m-press flex h-[50px] w-full max-w-[124px] flex-col items-center justify-center gap-[3px] rounded-[14px]"
+      style={active ? { background: bg, color } : { color: "#6B7192" }}>
+      <span className="relative flex h-[24px] items-center justify-center">
+        {icon}
+        {badge > 0 && (
+          <span className="absolute -right-[11px] -top-[6px] flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F0364F] px-[4px] text-[10.5px] font-bold leading-none text-white ring-2 ring-white">
+            {badge > 99 ? "99+" : badge}
+          </span>
+        )}
+      </span>
+      <span className={`text-[13px] leading-none ${active ? "font-semibold" : "font-medium"}`}>{label}</span>
     </button>
   );
 }
 
 /** El icono de Unibox del diseño: dos cuadrados redondeados superpuestos. */
-function UniboxIcon() {
+export function UniboxIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
       <rect x="3" y="3" width="13" height="13" rx="3" stroke="currentColor" strokeWidth="1.9" />

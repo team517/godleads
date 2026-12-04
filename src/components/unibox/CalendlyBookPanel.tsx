@@ -12,7 +12,7 @@ import { calendlyCall } from "@/components/settings/CalendlyCard";
    la invitación) y el correo para que la acepte queda escrito en el cuadro de respuesta: lo envía el
    usuario con «Responder». «Elegir hora…» abre el mismo flujo para revisarlo antes de reservar. */
 
-interface Plan {
+export interface CalendlyPlan {
   event_type: { uri: string; name: string; duration: number };
   timezone: string;
   wants_meeting: boolean;
@@ -27,10 +27,10 @@ interface Plan {
   missing: string[];
   sender_name: string;
 }
-interface Booking { status: string; start_time: string | null; source: string; error: string | null }
+export interface CalendlyBooking { status: string; start_time: string | null; source: string; error: string | null }
 
 let connectedOnce: Promise<boolean> | null = null;
-function isConnected(): Promise<boolean> {
+export function isCalendlyConnected(): Promise<boolean> {
   if (!connectedOnce) connectedOnce = (async () => {
     const { data, error } = await (supabase as any).rpc("my_calendly");
     return !error && !!data?.connected;
@@ -40,9 +40,9 @@ function isConnected(): Promise<boolean> {
 /** Para tests y para cuando se conecta/desconecta en la misma sesión. */
 export function resetCalendlyCache() { connectedOnce = null; }
 
-const fmtSlot = (iso: string, tz: string) =>
+export const fmtSlot = (iso: string, tz: string) =>
   new Intl.DateTimeFormat("es-ES", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)).replace(/\./g, "");
-const fmtReq = (p: Plan["requested"], tz: string) => (p.start ? fmtSlot(p.start, tz) : p.day ? new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${p.day}T12:00:00Z`)) : "");
+const fmtReq = (p: CalendlyPlan["requested"], tz: string) => (p.start ? fmtSlot(p.start, tz) : p.day ? new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${p.day}T12:00:00Z`)) : "");
 
 export function CalendlyBookPanel({ messageId, onDraft }: {
   messageId: string | null;
@@ -50,34 +50,34 @@ export function CalendlyBookPanel({ messageId, onDraft }: {
   onDraft: (body: string) => void;
 }) {
   const [on, setOn] = useState(false);
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [booking, setBooking] = useState<CalendlyBooking | null>(null);
+  const [plan, setPlan] = useState<CalendlyPlan | null>(null);
   const [slot, setSlot] = useState("");
   const [guests, setGuests] = useState<string[]>([]);
   const [guestInput, setGuestInput] = useState("");
-  const [answers, setAnswers] = useState<Plan["answers"]>([]);
+  const [answers, setAnswers] = useState<CalendlyPlan["answers"]>([]);
   const [busy, setBusy] = useState<null | "plan" | "book">(null);
 
-  useEffect(() => { void isConnected().then(setOn); }, []);
+  useEffect(() => { void isCalendlyConnected().then(setOn); }, []);
   useEffect(() => {
     setPlan(null); setBooking(null);
     if (!on || !messageId) return;
     void (async () => {
       const { data } = await (supabase as any).from("calendly_bookings").select("status, start_time, source, error").eq("inbox_message_id", messageId).maybeSingle();
-      setBooking((data as Booking) || null);
+      setBooking((data as CalendlyBooking) || null);
     })();
   }, [on, messageId]);
 
   if (!on || !messageId) return null;
 
-  const openPanel = (p: Plan) => {
+  const openPanel = (p: CalendlyPlan) => {
     setPlan(p); setSlot(p.slot || p.slots[0] || ""); setGuests(p.guests);
     setAnswers([...p.answers, ...p.missing.map((q, i) => ({ question: q, answer: "", position: 100 + i }))]);
   };
-  const getPlan = async (): Promise<Plan | null> => {
+  const getPlan = async (): Promise<CalendlyPlan | null> => {
     setBusy("plan");
     try {
-      const p = await calendlyCall<Plan>({ action: "plan", message_id: messageId });
+      const p = await calendlyCall<CalendlyPlan>({ action: "plan", message_id: messageId });
       if (!p.slots.length || !p.slot) { toast.error("No hay huecos libres en tu Calendly en las próximas semanas."); return null; }
       return p;
     } catch (e: any) { toast.error(e.message); return null; }
@@ -98,7 +98,7 @@ export function CalendlyBookPanel({ messageId, onDraft }: {
     if (e !== plan?.invitee.email && !guests.includes(e)) setGuests((g) => [...g, e].slice(0, 10));
     setGuestInput("");
   };
-  const doBook = async (p: Plan, start: string, gs: string[], ans: Plan["answers"]) => {
+  const doBook = async (p: CalendlyPlan, start: string, gs: string[], ans: CalendlyPlan["answers"]) => {
     setBusy("book");
     let r: { start_time: string; moved: boolean; draft: string };
     try {
