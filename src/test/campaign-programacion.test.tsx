@@ -49,13 +49,21 @@ import CampaignProgramacion from "@/components/campaigns/CampaignProgramacion";
 beforeEach(() => { db.items = []; db.inserted = []; db.rpcs = []; });
 
 describe("pestaña Programación", () => {
-  it("enseña la previsión: progreso de hoy, capacidad, cuándo llega al 80 % y cuándo se acaban los leads", async () => {
+  it("rueda con el % de hoy que sube al avanzar los días; capacidad, objetivo y fin de leads", async () => {
     render(<CampaignProgramacion campaignId="c1" />);
     expect(await screen.findByText("Previsión de envío")).toBeInTheDocument();
-    expect(screen.getByText("40 %")).toBeInTheDocument();            // 400 de 1.000 contactados
-    expect(screen.getByText("100")).toBeInTheDocument();             // 2 buzones × 50
+    expect(screen.getByRole("img", { name: /^40 % contactado/ })).toBeInTheDocument();   // 400 de 1.000
+    expect(screen.getByText("Capacidad al día").parentElement!.textContent).toContain("100"); // 2 buzones × 50
     expect(screen.getByText("Llega al 80 %")).toBeInTheDocument();
     expect(screen.getByText("Sin leads nuevos")).toBeInTheDocument();
+    // avanzar días con el deslizador: la rueda sube
+    const slider = screen.getByRole("slider", { name: "Día de la previsión" });
+    fireEvent.change(slider, { target: { value: "10" } });
+    const label = screen.getByRole("img").getAttribute("aria-label")!;
+    expect(parseInt(label)).toBeGreaterThan(40);
+    // saltar al día en que llega al objetivo
+    fireEvent.click(screen.getByRole("button", { name: /Llega al 80 %/ }));
+    expect(parseInt(screen.getByRole("img").getAttribute("aria-label")!)).toBeGreaterThanOrEqual(80);
     // cambiar el objetivo
     fireEvent.click(screen.getByRole("button", { name: "90 %" }));
     expect(screen.getByText("Llega al 90 %")).toBeInTheDocument();
@@ -74,14 +82,27 @@ describe("pestaña Programación", () => {
     await waitFor(() => expect(db.rpcs.some((r) => r.fn === "apply_my_schedule_item" && r.args.p_item === "i1")).toBe(true));
   });
 
-  it("programa un mensaje nuevo para una fecha", async () => {
+  it("programa dos follow-ups a la vez para una fecha", async () => {
     render(<CampaignProgramacion campaignId="c1" />);
-    fireEvent.click(await screen.findByRole("button", { name: /Programar cambio/ }));
-    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Último toque" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Programar follow-ups/ }));
     fireEvent.change(screen.getByLabelText("Mensaje"), { target: { value: "Hola {{first_name}}, ¿lo vemos?" } });
+    fireEvent.click(screen.getByRole("button", { name: /Añadir otro follow-up/ }));
+    fireEvent.change(screen.getAllByLabelText("Mensaje")[1], { target: { value: "Último toque" } });
+    fireEvent.change(screen.getAllByLabelText("Espera")[1], { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: /^Programar$/ }));
     await waitFor(() => expect(db.inserted.length).toBe(1));
-    expect(db.inserted[0].row).toMatchObject({ campaign_id: "c1", kind: "copy", trigger: "date", status: "scheduled", payload: { action: "add", subject: "Último toque", delay_days: 3 } });
+    expect(db.inserted[0].row).toMatchObject({
+      campaign_id: "c1", kind: "copy", trigger: "date", status: "scheduled",
+      payload: { action: "add", steps: [{ body: "Hola {{first_name}}, ¿lo vemos?", delay_days: 3 }, { body: "Último toque", delay_days: 5 }] },
+    });
     expect(new Date(db.inserted[0].row.run_at).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("cambiar un mensaje: se elige el paso y se carga su texto", async () => {
+    render(<CampaignProgramacion campaignId="c1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Cambiar un mensaje/ }));
+    expect(screen.getByRole("heading", { name: "Cambiar un mensaje" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Programar$/ }));
+    expect(db.inserted.length).toBe(0); // sin paso elegido no se programa nada
   });
 });

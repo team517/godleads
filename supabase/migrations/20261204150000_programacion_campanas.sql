@@ -3,7 +3,8 @@
 -- Dentro de cada campaña, la pestaña «Programación» deja dejar preparado:
 --   · LOTES DE LEADS: un CSV que entra en la campaña solo, en una fecha y hora o cuando la campaña llegue a un %
 --     de progreso (leads ya contactados / total). Así se renuevan los leads sin estar pendiente.
---   · CAMBIOS DE COPY: añadir un paso nuevo a la secuencia o cambiar el asunto/cuerpo/espera de uno que ya existe,
+--   · FOLLOW-UPS Y COPY: añadir uno o varios follow-ups al final de la secuencia o cambiar el asunto/cuerpo/espera
+--     de un mensaje que ya existe,
 --     también en una fecha o al llegar a un %.
 -- El vigilante (pg_cron cada 5 min) aplica lo que toca. El motor de envío NO cambia: los leads entran igual que
 -- con «Importar CSV» (import_campaign_leads) y los pasos se guardan en campaign_steps como desde el editor.
@@ -29,7 +30,7 @@ create table if not exists public.campaign_schedule_items (
   run_at      timestamptz,
   at_pct      smallint check (at_pct between 1 and 100),
   label       text,
-  -- copy: {action:'add'|'edit', step_id?, subject?, body?, delay_days?}
+  -- copy: {action:'add', steps:[{subject, body, delay_days}]} | {action:'edit', step_id, subject?, body?, delay_days?}
   payload     jsonb not null default '{}'::jsonb,
   lead_count  integer not null default 0,
   -- 'draft' mientras se suben los leads del CSV (el vigilante no lo toca hasta que está entero)
@@ -103,7 +104,7 @@ grant execute on function public.schedule_add_leads(uuid, jsonb) to authenticate
 create or replace function public._apply_campaign_schedule_item(p_item uuid)
 returns json language plpgsql security definer set search_path = public as $$
 declare
-  it record; v_uid uuid; v_added int := 0; v_updated int := 0; v_res json; v_step uuid; v_order int; v_n int;
+  it record; v_uid uuid; v_added int := 0; v_updated int := 0; v_res json; v_order int; v_first int; v_n int; v_el jsonb;
 begin
   select * into it from campaign_schedule_items where id = p_item for update skip locked;
   if not found or it.status <> 'scheduled' then return json_build_object('skipped', true); end if;
@@ -146,12 +147,20 @@ begin
 
     else -- copy
       if it.payload->>'action' = 'add' then
-        select coalesce(max(step_order), 0) + 1 into v_order from campaign_steps where campaign_id = it.campaign_id;
-        insert into campaign_steps (campaign_id, step_order, subject, body, delay_days)
-        values (it.campaign_id, v_order, coalesce(it.payload->>'subject', ''), coalesce(it.payload->>'body', ''),
-                greatest(0, coalesce((it.payload->>'delay_days')::int, 3)))
-        returning id into v_step;
-        v_res := json_build_object('step_id', v_step, 'step_order', v_order);
+        -- Uno o varios follow-ups, al final de la secuencia y en el orden en que se escribieron.
+        select coalesce(max(step_order), 0) into v_order from campaign_steps where campaign_id = it.campaign_id;
+        v_first := v_order + 1; v_n := 0;
+        for v_el in select value from jsonb_array_elements(
+              case when jsonb_typeof(it.payload->'steps') = 'array' then it.payload->'steps' else jsonb_build_array(it.payload) end)
+        loop
+          if coalesce(btrim(v_el->>'body'), '') = '' then continue; end if;
+          v_order := v_order + 1; v_n := v_n + 1;
+          insert into campaign_steps (campaign_id, step_order, subject, body, delay_days)
+          values (it.campaign_id, v_order, coalesce(v_el->>'subject', ''), v_el->>'body',
+                  greatest(0, coalesce((v_el->>'delay_days')::int, 3)));
+        end loop;
+        if v_n = 0 then raise exception 'No hay ningún follow-up con mensaje'; end if;
+        v_res := json_build_object('added_steps', v_n, 'from_order', v_first);
       elsif it.payload->>'action' = 'edit' then
         update campaign_steps set
           subject    = case when it.payload ? 'subject' then coalesce(it.payload->>'subject', '') else subject end,

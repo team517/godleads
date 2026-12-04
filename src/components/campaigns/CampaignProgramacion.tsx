@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, FileSpreadsheet, Loader2, PenLine, Play, Plus, Trash2, Upload, Users, X } from "lucide-react";
+import { CalendarClock, FileSpreadsheet, Loader2, PenLine, Play, Plus, Send, Trash2, Upload, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,8 @@ import { parseCSVToObjects } from "@/lib/csv-parser";
 import { findEmailStatusColumn } from "@/lib/email-status";
 import { dedupeImportRows, importInChunks, leadFieldsFromRow, type ImportRow } from "@/lib/lead-import-rows";
 import { sendDaysMap } from "@/lib/warmup";
-import { fmtDay, forecastCampaign, reachDate, todayIn, type ForecastAccount, type ForecastBatch } from "@/lib/campaign-schedule";
+import { fmtDay, forecastCampaign, reachDate, todayIn, type ForecastAccount, type ForecastBatch, type ForecastStepAdd } from "@/lib/campaign-schedule";
+import CampaignForecastRing, { type ForecastEventLabel } from "./CampaignForecastRing";
 
 /* Programación de la campaña (04-12-2026), solo hello@ y support@:
    · Previsión: con los leads y los buzones de la campaña, qué día llega a un % y cuándo se queda sin leads nuevos.
@@ -35,7 +36,6 @@ interface Inputs {
   accounts: ForecastAccount[];
 }
 
-const THRESHOLDS = [50, 70, 80, 90, 100];
 const STATUS: Record<string, { label: string; cls: string }> = {
   draft: { label: "Subiendo…", cls: "bg-muted text-muted-foreground" },
   scheduled: { label: "Programado", cls: "bg-primary/10 text-primary" },
@@ -44,6 +44,12 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: "Cancelado", cls: "bg-muted text-muted-foreground line-through" },
 };
 const fmtN = (n: number) => Math.round(n).toLocaleString("es-ES");
+/** Follow-ups de un cambio programado (varios en `steps`; los antiguos, uno suelto). */
+type FollowUp = { subject: string; body: string; delay_days: number };
+function addSteps(payload: any): FollowUp[] {
+  if (Array.isArray(payload?.steps)) return payload.steps as FollowUp[];
+  return payload?.body != null ? [{ subject: payload.subject || "", body: payload.body || "", delay_days: Number(payload.delay_days) || 0 }] : [];
+}
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString("es-ES", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
 /** Mañana a las 8:00 (hora local) en formato de <input type="datetime-local">. */
 function defaultWhen(): string {
@@ -96,6 +102,7 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
   const [withScheduled, setWithScheduled] = useState(true);
   const [leadsOpen, setLeadsOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [copyMode, setCopyMode] = useState<"add" | "edit">("add");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -121,6 +128,20 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
     atPct: i.trigger === "progress" ? i.at_pct : null,
   })), [scheduled, inputs?.campaign.timezone]);
 
+  const stepAdds: ForecastStepAdd[] = useMemo(() => scheduled.filter((i) => i.kind === "copy" && i.payload?.action === "add").map((i) => ({
+    id: i.id, delays: addSteps(i.payload).map((x) => Number(x.delay_days) || 0),
+    date: i.trigger === "date" && i.run_at ? todayIn(inputs?.campaign.timezone, new Date(i.run_at)) : null,
+    atPct: i.trigger === "progress" ? i.at_pct : null,
+  })), [scheduled, inputs?.campaign.timezone]);
+  const events = useMemo(() => {
+    const out: Record<string, ForecastEventLabel> = {};
+    for (const i of scheduled) {
+      if (i.kind === "leads") out[i.id] = { id: i.id, kind: "leads", text: `Entran ${fmtN(i.lead_count)} leads${i.label ? ` · ${i.label}` : ""}` };
+      else if (i.payload?.action === "add") { const n = addSteps(i.payload).length; out[i.id] = { id: i.id, kind: "followups", text: `Se ${n === 1 ? "añade 1 follow-up" : `añaden ${n} follow-ups`} a la secuencia` }; }
+    }
+    return out;
+  }, [scheduled]);
+
   const forecast = useMemo(() => {
     if (!inputs) return null;
     return forecastCampaign({
@@ -137,17 +158,10 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
       accounts: inputs.accounts,
       realSendDays: realDays,
       batches: withScheduled ? leadBatches : [],
+      stepAdds: withScheduled ? stepAdds : [],
     });
-  }, [inputs, realDays, leadBatches, withScheduled]);
+  }, [inputs, realDays, leadBatches, stepAdds, withScheduled]);
 
-  const reach = forecast ? reachDate(forecast, threshold) : null;
-  // Días que se enseñan: hasta 7 después de llegar al 100 % (mín. 21, máx. 60).
-  const shownDays = useMemo(() => {
-    if (!forecast) return [];
-    const full = forecast.days.findIndex((d) => d.pct >= 100);
-    const n = Math.max(21, Math.min(60, full >= 0 ? full + 8 : 60));
-    return forecast.days.slice(0, n);
-  }, [forecast]);
 
   const applyNow = async (it: Item) => {
     if (!window.confirm(it.kind === "leads" ? `¿Meter ya los ${fmtN(it.lead_count)} leads de este lote en la campaña?` : "¿Aplicar ya este cambio de copy?")) return;
@@ -178,7 +192,8 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
   const etaFor = (it: Item) => {
     if (it.trigger !== "progress" || !forecast) return null;
     const hitIdx = forecast.days.findIndex((d) => d.batches.includes(it.id));
-    if (it.kind === "leads" && hitIdx >= 0) return forecast.days[hitIdx].date;
+    const hit2 = hitIdx >= 0 ? hitIdx : forecast.days.findIndex((d) => d.stepAdds.includes(it.id));
+    if (hit2 >= 0) return forecast.days[hit2].date;
     return reachDate(forecast, it.at_pct ?? 100);
   };
 
@@ -194,77 +209,12 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
 
   return (
     <div className="space-y-5">
-      {/* ── Previsión ── */}
-      <section className={card} aria-labelledby="prev-title">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="prev-title" className="font-display text-lg font-semibold text-foreground">Previsión de envío</h2>
-            <p className="text-sm text-muted-foreground">Con {fmtN(inputs?.counts.total ?? 0)} leads y {connected} buzón(es) conectado(s). Para saber cuándo renovar leads.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Porcentaje objetivo">
-            {THRESHOLDS.map((t) => (
-              <button key={t} type="button" onClick={() => setThreshold(t)} aria-pressed={threshold === t}
-                className={cn("rounded-full px-3 py-1 text-[13px] font-semibold transition-colors",
-                  threshold === t ? "bg-[#111633] text-white dark:bg-foreground dark:text-background" : "bg-muted/60 text-muted-foreground hover:text-foreground")}>
-                {t} %
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          {[
-            { k: "Progreso hoy", v: `${forecast?.pctNow ?? 0} %`, s: `${fmtN((inputs?.counts.total ?? 0) - (inputs?.counts.pending ?? 0))} de ${fmtN(inputs?.counts.total ?? 0)} contactados` },
-            { k: "Capacidad al día", v: fmtN(forecast?.capToday ?? 0), s: "correos (nuevos + seguimientos)" },
-            { k: `Llega al ${threshold} %`, v: reach ? fmtDay(reach) : "—", s: reach ? "aprox." : "no en los próximos 4 meses", accent: true },
-            { k: "Sin leads nuevos", v: forecast?.outOfLeads ? fmtDay(forecast.outOfLeads) : "—", s: forecast?.outOfLeads ? "a partir de ese día" : (inputs?.counts.pending ? "no en los próximos 4 meses" : "ya no quedan") },
-          ].map((t) => (
-            <div key={t.k} className={cn("rounded-2xl border p-3", t.accent ? "border-primary/30 bg-primary/5" : "border-border bg-muted/20")}>
-              <p className="text-xs text-muted-foreground">{t.k}</p>
-              <p className={cn("mt-0.5 text-xl font-bold tabular-nums", t.accent ? "text-primary" : "text-foreground")}>{t.v}</p>
-              <p className="text-[11.5px] text-muted-foreground">{t.s}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Barra por día: % de la campaña contactado al final de cada día */}
-        <div className="mt-5">
-          <div className="relative h-44 overflow-x-auto overflow-y-hidden [scrollbar-width:thin]">
-            <div className="relative flex h-full min-w-[560px] items-end gap-[3px] pb-6 pt-3">
-              <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-primary/50" style={{ bottom: `calc(24px + (100% - 36px) * ${threshold / 100})` }}>
-                <span className="absolute -top-5 right-0 rounded bg-card px-1 text-[11px] font-semibold text-primary">{threshold} %</span>
-              </div>
-              {shownDays.map((d, i) => {
-                const over = d.pct >= threshold;
-                const hasBatch = d.batches.length > 0;
-                const tip = `${fmtDay(d.date)} · ${d.pct} % contactado` + (d.sendDay ? ` · ${fmtN(d.newSent)} nuevos + ${fmtN(d.fuSent)} seguimientos` : " · no se envía") + (hasBatch ? " · entra un lote de leads" : "");
-                return (
-                  <div key={d.date} className="group relative flex h-full min-w-[8px] flex-1 flex-col items-center justify-end" title={tip}>
-                    {hasBatch && <span aria-hidden className="absolute -top-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-card" />}
-                    <div className={cn("w-full rounded-t-md transition-[height] duration-500",
-                      !d.sendDay ? "bg-muted" : over ? "bg-gradient-to-t from-[#6a4cff] to-[#2fc6ee]" : "bg-gradient-to-t from-[#6a4cff]/70 to-[#a08aff]/70")}
-                      style={{ height: `${Math.min(100, Math.max(1, d.pct))}%` }} />
-                    {(i % 7 === 0 || i === shownDays.length - 1) && (
-                      <span className="absolute -bottom-5 whitespace-nowrap text-[10.5px] text-muted-foreground">{fmtDay(d.date)}</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
-            <span className="inline-flex items-center gap-3">
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> entra un lote</span>
-              <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-sm bg-muted" /> día sin envío</span>
-            </span>
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
-              <input type="checkbox" checked={withScheduled} onChange={(e) => setWithScheduled(e.target.checked)} className="accent-[#6a4cff]" />
-              Contar los lotes programados
-            </label>
-          </div>
-          <p className="mt-1 text-[11.5px] text-muted-foreground">Estimación con los topes de los buzones, sus días de envío y el reparto entre nuevos y seguimientos. No cuenta respuestas, rebotes ni bajas, que la adelantan.</p>
-        </div>
-      </section>
+      {/* ── Previsión: rueda que sube al avanzar los días ── */}
+      {forecast && (
+        <CampaignForecastRing forecast={forecast} total={Number(inputs?.counts.total) || 0} pending={Number(inputs?.counts.pending) || 0}
+          connected={connected} threshold={threshold} onThreshold={setThreshold}
+          withScheduled={withScheduled} onWithScheduled={setWithScheduled} events={events} />
+      )}
 
       {/* ── Lotes de leads ── */}
       <section className={card} aria-labelledby="lotes-title">
@@ -283,18 +233,21 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
       <section className={card} aria-labelledby="copy-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id="copy-title" className="font-display text-lg font-semibold text-foreground">Copy programado</h2>
-            <p className="text-sm text-muted-foreground">Añade un mensaje nuevo a la secuencia o cambia uno que ya existe, en una fecha o al llegar a un %.</p>
+            <h2 id="copy-title" className="font-display text-lg font-semibold text-foreground">Follow-ups y copy programados</h2>
+            <p className="text-sm text-muted-foreground">Añade follow-ups al final de la secuencia o cambia un mensaje que ya existe, en una fecha o al llegar a un %.</p>
           </div>
-          <Button variant="outline" onClick={() => setCopyOpen(true)} className="gap-2"><PenLine className="h-4 w-4" /> Programar cambio</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => { setCopyMode("add"); setCopyOpen(true); }} className="gap-2"><Send className="h-4 w-4" /> Programar follow-ups</Button>
+            <Button variant="outline" onClick={() => { setCopyMode("edit"); setCopyOpen(true); }} disabled={!steps.length} className="gap-2"><PenLine className="h-4 w-4" /> Cambiar un mensaje</Button>
+          </div>
         </div>
-        <ItemList items={items.filter((i) => i.kind === "copy")} empty="Aún no hay cambios de copy programados." busyId={busyId}
+        <ItemList items={items.filter((i) => i.kind === "copy")} empty="Aún no hay follow-ups ni cambios de copy programados." busyId={busyId}
           etaFor={etaFor} onApply={applyNow} onCancel={cancel} onRemove={remove} steps={steps} />
       </section>
 
       <LeadsDialog open={leadsOpen} onOpenChange={setLeadsOpen} campaignId={campaignId} onSaved={load}
         pctHint={(p) => { const d = forecast ? reachDate(forecast, p) : null; return d ? `Según la previsión, hacia el ${fmtDay(d)}.` : null; }} />
-      <CopyDialog open={copyOpen} onOpenChange={setCopyOpen} campaignId={campaignId} steps={steps} onSaved={load}
+      <CopyDialog open={copyOpen} onOpenChange={setCopyOpen} mode={copyMode} campaignId={campaignId} steps={steps} onSaved={load}
         pctHint={(p) => { const d = forecast ? reachDate(forecast, p) : null; return d ? `Según la previsión, hacia el ${fmtDay(d)}.` : null; }} />
     </div>
   );
@@ -319,12 +272,14 @@ function ItemList({ items, empty, busyId, etaFor, onApply, onCancel, onRemove, s
         const stepN = it.kind === "copy" && it.payload?.action === "edit" ? steps?.find((s) => s.id === it.payload?.step_id)?.step_order : null;
         const what = it.kind === "leads"
           ? `${fmtN(it.lead_count)} leads`
-          : it.payload?.action === "add" ? `Paso nuevo: «${it.payload?.subject || "sin asunto"}»` : `Cambiar paso ${stepN ?? "?"}: «${it.payload?.subject || "sin asunto"}»`;
+          : it.payload?.action === "add"
+            ? (() => { const n = addSteps(it.payload).length; return n === 1 ? `1 follow-up: «${addSteps(it.payload)[0]?.subject || "en el mismo hilo"}»` : `${n} follow-ups`; })()
+            : `Cambiar paso ${stepN ?? "?"}: «${it.payload?.subject || "sin asunto"}»`;
         const when = it.trigger === "date" && it.run_at ? fmtWhen(it.run_at) : `Al llegar al ${it.at_pct} %${eta && it.status === "scheduled" ? ` (≈ ${fmtDay(eta)})` : ""}`;
         return (
           <li key={it.id} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
             <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", it.kind === "leads" ? "bg-primary/10 text-primary" : "bg-sky-500/10 text-sky-600")}>
-              {it.kind === "leads" ? <Users className="h-4 w-4" /> : <PenLine className="h-4 w-4" />}
+              {it.kind === "leads" ? <Users className="h-4 w-4" /> : it.payload?.action === "add" ? <Send className="h-4 w-4" /> : <PenLine className="h-4 w-4" />}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-foreground">{it.label || what}</p>
@@ -459,15 +414,14 @@ function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint }: {
   );
 }
 
-/* ── Programar un cambio de copy ────────────────────────────────────────────────────────────────────────── */
-function CopyDialog({ open, onOpenChange, campaignId, steps, onSaved, pctHint }: {
-  open: boolean; onOpenChange: (v: boolean) => void; campaignId: string; steps: Step[]; onSaved: () => void; pctHint: (p: number) => string | null;
+/* ── Programar follow-ups o cambiar un mensaje ───────────────────────────────────────────────────────────── */
+function CopyDialog({ open, onOpenChange, mode, campaignId, steps, onSaved, pctHint }: {
+  open: boolean; onOpenChange: (v: boolean) => void; mode: "add" | "edit"; campaignId: string; steps: Step[]; onSaved: () => void; pctHint: (p: number) => string | null;
 }) {
-  const [action, setAction] = useState<"add" | "edit">("add");
+  const blank = (): FollowUp => ({ subject: "", body: "", delay_days: 3 });
+  const [fus, setFus] = useState<FollowUp[]>([blank()]);
   const [stepId, setStepId] = useState<string>("");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [delay, setDelay] = useState(3);
+  const [edit, setEdit] = useState<FollowUp>(blank());
   const [trigger, setTrigger] = useState<"date" | "progress">("date");
   const [when, setWhen] = useState(defaultWhen());
   const [pct, setPct] = useState(80);
@@ -475,77 +429,116 @@ function CopyDialog({ open, onOpenChange, campaignId, steps, onSaved, pctHint }:
 
   useEffect(() => {
     if (!open) return;
-    setAction("add"); setStepId(""); setSubject(""); setBody(""); setDelay(3); setTrigger("date"); setWhen(defaultWhen()); setPct(80);
+    setFus([blank()]); setStepId(""); setEdit(blank()); setTrigger("date"); setWhen(defaultWhen()); setPct(80);
   }, [open]);
 
   const pickStep = (id: string) => {
     setStepId(id);
     const s = steps.find((x) => x.id === id);
-    if (s) { setSubject(s.subject || ""); setBody(s.body || ""); setDelay(s.delay_days ?? 0); }
+    if (s) setEdit({ subject: s.subject || "", body: s.body || "", delay_days: s.delay_days ?? 0 });
   };
+  const setFu = (i: number, patch: Partial<FollowUp>) => setFus((list) => list.map((f, k) => (k === i ? { ...f, ...patch } : f)));
 
   const save = async () => {
-    if (action === "edit" && !stepId) { toast.error("Elige el paso que quieres cambiar"); return; }
-    if (!body.trim()) { toast.error("El mensaje no puede ir vacío"); return; }
     if (trigger === "date" && (!when || new Date(when).getTime() < Date.now() - 60_000)) { toast.error("Elige una fecha y hora futura"); return; }
+    let payload: any;
+    if (mode === "add") {
+      const list = fus.filter((f) => f.body.trim());
+      if (!list.length) { toast.error("Escribe el mensaje del follow-up"); return; }
+      if (list.length < fus.length) { toast.error("Hay un follow-up sin mensaje: escríbelo o quítalo"); return; }
+      payload = { action: "add", steps: list.map((f) => ({ subject: f.subject, body: f.body, delay_days: f.delay_days })) };
+    } else {
+      if (!stepId) { toast.error("Elige el mensaje que quieres cambiar"); return; }
+      if (!edit.body.trim()) { toast.error("El mensaje no puede ir vacío"); return; }
+      payload = { action: "edit", step_id: stepId, subject: edit.subject, body: edit.body, delay_days: edit.delay_days };
+    }
     setSaving(true);
-    const payload = action === "add"
-      ? { action, subject, body, delay_days: delay }
-      : { action, step_id: stepId, subject, body, delay_days: delay };
     const { error } = await (supabase as any).from("campaign_schedule_items").insert({
       campaign_id: campaignId, kind: "copy", trigger, status: "scheduled", payload,
       run_at: trigger === "date" ? new Date(when).toISOString() : null, at_pct: trigger === "progress" ? pct : null,
     });
     setSaving(false);
     if (error) return toast.error(error.message);
-    toast.success("Cambio de copy programado");
+    toast.success(mode === "add" ? (payload.steps.length === 1 ? "Follow-up programado" : `${payload.steps.length} follow-ups programados`) : "Cambio programado");
     onOpenChange(false);
     onSaved();
   };
+
+  const delayRow = (value: number, onChange: (n: number) => void, id: string) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Label htmlFor={id} className="shrink-0">Espera</Label>
+      <Input id={id} type="number" min={0} max={60} value={value} onChange={(e) => onChange(Math.max(0, Math.min(60, parseInt(e.target.value) || 0)))} className="w-20" />
+      <span className="text-sm text-muted-foreground">días después del mensaje anterior</span>
+    </div>
+  );
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!saving) onOpenChange(v); }}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Programar cambio de copy</DialogTitle>
-          <DialogDescription>Se aplica solo en la secuencia de esta campaña. Puedes usar las mismas variables que en el editor, como {"{{first_name}}"}.</DialogDescription>
+          <DialogTitle>{mode === "add" ? "Programar follow-ups" : "Cambiar un mensaje"}</DialogTitle>
+          <DialogDescription>
+            {mode === "add"
+              ? `Se añaden al final de la secuencia (desde el paso ${steps.length + 1}). Los reciben los leads que siguen en secuencia y los nuevos; los que ya terminaron, no.`
+              : "Se cambia el mensaje en la secuencia de esta campaña cuando toque. Las variantes A/B, si las tiene, no se tocan."}
+            {" "}Puedes usar variables como {"{{first_name}}"}.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Qué cambio">
-            {([["add", "Añadir mensaje nuevo", Plus], ["edit", "Cambiar un mensaje", PenLine]] as const).map(([id, label, Icon]) => (
-              <button key={id} type="button" role="radio" aria-checked={action === id} disabled={id === "edit" && !steps.length}
-                onClick={() => { setAction(id); if (id === "add") { setStepId(""); setSubject(""); setBody(""); setDelay(3); } }}
-                className={cn("inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50",
-                  action === id ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground hover:text-foreground")}>
-                <Icon className="h-4 w-4" /> {label}
-              </button>
-            ))}
-          </div>
-          {action === "edit" && (
-            <div className="space-y-1.5">
-              <Label>Mensaje que se cambia</Label>
-              <Select value={stepId} onValueChange={pickStep}>
-                <SelectTrigger><SelectValue placeholder="Elige un paso" /></SelectTrigger>
-                <SelectContent>
-                  {steps.map((s) => <SelectItem key={s.id} value={s.id}>Paso {s.step_order}: {s.subject || "(sin asunto, va en el mismo hilo)"}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+          {mode === "add" ? (
+            <ol className="space-y-3">
+              {fus.map((f, i) => (
+                <li key={i} className="space-y-2.5 rounded-2xl border border-border p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <span className="grid h-6 w-6 place-items-center rounded-full bg-sky-500/10 text-xs text-sky-700 dark:text-sky-300">{steps.length + 1 + i}</span>
+                      Follow-up {i + 1}
+                    </span>
+                    {fus.length > 1 && (
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setFus((l) => l.filter((_, k) => k !== i))} aria-label={`Quitar follow-up ${i + 1}`}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                  {delayRow(f.delay_days, (n) => setFu(i, { delay_days: n }), `fu-espera-${i}`)}
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`fu-asunto-${i}`}>Asunto</Label>
+                    <Input id={`fu-asunto-${i}`} value={f.subject} onChange={(e) => setFu(i, { subject: e.target.value })} placeholder="Vacío = va en el mismo hilo" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`fu-cuerpo-${i}`}>Mensaje</Label>
+                    <Textarea id={`fu-cuerpo-${i}`} value={f.body} onChange={(e) => setFu(i, { body: e.target.value })} rows={5} placeholder="Hola {{first_name}}, …" />
+                  </div>
+                </li>
+              ))}
+              <li>
+                <Button type="button" variant="outline" className="w-full gap-2 border-dashed" onClick={() => setFus((l) => [...l, blank()])} disabled={fus.length >= 8}>
+                  <Plus className="h-4 w-4" /> Añadir otro follow-up
+                </Button>
+              </li>
+            </ol>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label>Mensaje que se cambia</Label>
+                <Select value={stepId} onValueChange={pickStep}>
+                  <SelectTrigger><SelectValue placeholder="Elige un paso" /></SelectTrigger>
+                  <SelectContent>
+                    {steps.map((s) => <SelectItem key={s.id} value={s.id}>Paso {s.step_order}: {s.subject || "(mismo hilo)"}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="copy-asunto">Asunto</Label>
+                <Input id="copy-asunto" value={edit.subject} onChange={(e) => setEdit((x) => ({ ...x, subject: e.target.value }))} placeholder="Vacío = va en el mismo hilo" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="copy-cuerpo">Mensaje</Label>
+                <Textarea id="copy-cuerpo" value={edit.body} onChange={(e) => setEdit((x) => ({ ...x, body: e.target.value }))} rows={8} placeholder="Hola {{first_name}}, …" />
+              </div>
+              {delayRow(edit.delay_days, (n) => setEdit((x) => ({ ...x, delay_days: n })), "copy-espera")}
+            </>
           )}
-          {action === "add" && <p className="text-xs text-muted-foreground">Se añade al final, como paso {steps.length + 1}.</p>}
-          <div className="space-y-1.5">
-            <Label htmlFor="copy-asunto">Asunto</Label>
-            <Input id="copy-asunto" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={action === "add" && steps.length ? "Vacío = va en el mismo hilo" : "Asunto"} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="copy-cuerpo">Mensaje</Label>
-            <Textarea id="copy-cuerpo" value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder="Hola {{first_name}}, …" />
-          </div>
-          <div className="flex items-center gap-2">
-            <Label htmlFor="copy-espera" className="shrink-0">Espera</Label>
-            <Input id="copy-espera" type="number" min={0} max={60} value={delay} onChange={(e) => setDelay(Math.max(0, Math.min(60, parseInt(e.target.value) || 0)))} className="w-20" />
-            <span className="text-sm text-muted-foreground">días después del mensaje anterior</span>
-          </div>
           <WhenPicker trigger={trigger} setTrigger={setTrigger} when={when} setWhen={setWhen} pct={pct} setPct={setPct} pctHint={pctHint(pct)} />
         </div>
         <DialogFooter>

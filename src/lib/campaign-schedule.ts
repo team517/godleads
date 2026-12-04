@@ -36,6 +36,14 @@ export interface ForecastBatch {
   atPct?: number | null;
 }
 
+/** Follow-ups programados: pasos que se añaden al final de la secuencia (sus esperas, en días). */
+export interface ForecastStepAdd {
+  id: string;
+  delays: number[];
+  date?: string | null;
+  atPct?: number | null;
+}
+
 export interface ForecastInput {
   /** Hoy, YYYY-MM-DD (en la zona de la campaña). */
   today: string;
@@ -54,6 +62,7 @@ export interface ForecastInput {
   /** Días de envío reales que lleva cada buzón (my_account_sending_days), para su rampa. */
   realSendDays?: Record<string, number>;
   batches?: ForecastBatch[];
+  stepAdds?: ForecastStepAdd[];
 }
 
 export interface ForecastDay {
@@ -67,6 +76,10 @@ export interface ForecastDay {
   pending: number;
   pct: number;
   batches: string[];
+  /** Follow-ups programados que entran ese día. */
+  stepAdds: string[];
+  /** Pasos que tiene la secuencia ese día. */
+  steps: number;
 }
 
 export interface Forecast {
@@ -105,7 +118,7 @@ export function campaignCapacity(accounts: ForecastAccount[], realSendDays: Reco
 
 export function forecastCampaign(input: ForecastInput): Forecast {
   const horizon = Math.max(1, Math.min(365, input.horizonDays ?? 60));
-  const steps = input.steps.length ? input.steps : [0];
+  const steps = input.steps.length ? [...input.steps] : [0];
   const sendDays = new Set((input.sendDays && input.sendDays.length ? input.sendDays : ["mon", "tue", "wed", "thu", "fri"]).map((d) => d.toLowerCase()));
   const realSendDays = input.realSendDays || {};
 
@@ -133,6 +146,16 @@ export function forecastCampaign(input: ForecastInput): Forecast {
     else if (b.atPct != null) byPct.push(b);
   }
   byPct.sort((a, b) => (a.atPct ?? 0) - (b.atPct ?? 0));
+  const addByDate = new Map<string, ForecastStepAdd[]>();
+  const addByPct: ForecastStepAdd[] = [];
+  for (const a of input.stepAdds || []) {
+    if (a.date) { const k = a.date < input.today ? input.today : a.date; addByDate.set(k, [...(addByDate.get(k) || []), a]); }
+    else if (a.atPct != null) addByPct.push(a);
+  }
+  addByPct.sort((a, b) => (a.atPct ?? 0) - (b.atPct ?? 0));
+  // Al añadir pasos, los leads que esperaban el siguiente paso inexistente ya terminaron (el motor los da por
+  // completados): solo los reciben los que siguen en secuencia y los nuevos.
+  const extend = (a: ForecastStepAdd) => { for (const d of a.delays) steps.push(Math.max(0, Number(d) || 0)); };
 
   let backlog: { next: number; n: number }[] = [];
   let sendIdx = 0;
@@ -147,6 +170,9 @@ export function forecastCampaign(input: ForecastInput): Forecast {
     // Lotes que entran hoy: los de fecha y el de % que se cumplió ayer.
     for (const b of byDate.get(date) || []) { total += b.count; pending += b.count; applied.push(b.id); }
     if (pctPendingBatch) { total += pctPendingBatch.count; pending += pctPendingBatch.count; applied.push(pctPendingBatch.id); pctPendingBatch = null; }
+    const added: string[] = [];
+    for (const a of addByDate.get(date) || []) { extend(a); added.push(a.id); }
+    while (addByPct.length && pctNowSim(contacted, total) >= (addByPct[0].atPct ?? 101)) { const a = addByPct.shift()!; extend(a); added.push(a.id); }
 
     backlog = [...backlog, ...(due.get(i) || [])];
     const isSend = sendDays.has(weekday(date));
@@ -179,7 +205,7 @@ export function forecastCampaign(input: ForecastInput): Forecast {
       sendIdx++;
     }
     const pct = total > 0 ? Math.round((contacted / total) * 1000) / 10 : 0;
-    days.push({ date, sendDay: isSend, cap, newSent, fuSent, contacted, total, pending, pct, batches: applied });
+    days.push({ date, sendDay: isSend, cap, newSent, fuSent, contacted, total, pending, pct, batches: applied, stepAdds: added, steps: steps.length });
     if (outOfLeads == null && pending === 0 && total > 0) outOfLeads = date;
     if (outOfLeads && pending > 0) outOfLeads = null; // un lote nuevo lo rellenó
     // Lote por %: si hoy se llega, entra mañana (el vigilante pasa cada 5 min).
@@ -188,6 +214,10 @@ export function forecastCampaign(input: ForecastInput): Forecast {
 
   const pctNow = input.total > 0 ? Math.round(((input.total - input.pending) / input.total) * 1000) / 10 : 0;
   return { days, capToday, pctNow, outOfLeads };
+}
+
+function pctNowSim(contacted: number, total: number): number {
+  return total > 0 ? Math.round((contacted / total) * 1000) / 10 : 0;
 }
 
 /** Primer día de la previsión en que se llega a `pct` (null si no se llega en el horizonte). */

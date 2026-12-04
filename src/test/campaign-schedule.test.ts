@@ -84,4 +84,15 @@ describe("previsión", () => {
     expect(reachDate(f, 1)).toBeNull();
     expect(f.outOfLeads).toBeNull();
   });
+
+  it("follow-ups programados: la secuencia crece ese día y los nuevos leads van más despacio", () => {
+    const base = { today: MON, total: 300, pending: 300, steps: [0], accounts: [acc("a", 20)], horizonDays: 60 };
+    const sin = forecastCampaign(base);
+    const con = forecastCampaign({ ...base, stepAdds: [{ id: "fu", delays: [3, 4], date: addDays(MON, 1) }] });
+    expect(con.days[0].steps).toBe(1);
+    expect(con.days[1]).toMatchObject({ steps: 3, stepAdds: ["fu"] });
+    expect(reachDate(con, 80)! > reachDate(sin, 80)!).toBe(true);
+    // los que ya terminaron el lunes (1 paso) no reciben los follow-ups nuevos; los del martes sí
+    expect(con.days[4].fuSent).toBe(20);
+  });
 });
