@@ -279,12 +279,23 @@ export default function SettingsPage() {
         <p className="text-[15px] text-muted-foreground">{clientLogin ? "Gestiona tu perfil y tus preferencias" : "Gestiona tu perfil, plan y preferencias"}</p>
       </div>
 
-      <Tabs defaultValue={searchParams.get("tab") === "plan" && !clientLogin ? "plan" : "profile"}>
+      <Tabs defaultValue={!clientLogin && searchParams.get("tab") === "plan" ? "plan" : !clientLogin && searchParams.get("tab") === "conexiones" ? "connections" : "profile"}>
         <TabsList>
           <TabsTrigger value="profile">Perfil</TabsTrigger>
           {!clientLogin && <TabsTrigger value="plan">Plan</TabsTrigger>}
           <TabsTrigger value="sending">Envío</TabsTrigger>
+          {!clientLogin && <TabsTrigger value="connections">Conexiones</TabsTrigger>}
         </TabsList>
+
+        {!clientLogin && (
+          <TabsContent value="connections" className="space-y-4 mt-4">
+            <div className="px-1">
+              <h2 className="font-display text-[17px] font-semibold tracking-[-0.02em] text-foreground">Conexiones</h2>
+              <p className="text-sm text-muted-foreground">Conecta otras herramientas con Funnyleads.</p>
+            </div>
+            <CalendlyCard />
+          </TabsContent>
+        )}
 
         <TabsContent value="profile" className="space-y-4 mt-4">
           <Card>
@@ -379,7 +390,6 @@ export default function SettingsPage() {
               <Button onClick={handleSave}>Guardar cambios</Button>
             </CardContent>
           </Card>
-          {!clientLogin && <CalendlyCard />}
         </TabsContent>
 
         {!clientLogin && <TabsContent value="plan" className="space-y-6 mt-4">
