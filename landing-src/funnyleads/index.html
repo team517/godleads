@@ -139,7 +139,9 @@
     #top > div:nth-child(2) { margin-top: 40px !important; }
     #top [data-marquee] > div > span { height: 60px !important; padding: 0 20px !important; }
     #top [data-marquee] img { height: 22px !important; }
-    [data-herovideo] { border-radius: 12px !important; }
+    [data-hvframe] { padding: 6px !important; border-radius: 16px !important; }
+    [data-hvscreen] { border-radius: 11px !important; }
+    [data-hvglow] { inset: -28px -24px -40px !important; }
     #top > div:last-child { padding-top: 32px !important; padding-bottom: 16px !important; padding-left: 12px !important; padding-right: 12px !important; }
 
     /* Cards & panels */
@@ -323,9 +325,35 @@
   </div>
 
   <div style="max-width: 1100px; margin: 0 auto; padding: 48px 24px 56px;">
-    <div data-herovideo="1" style="position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #1E1846; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 24px 70px rgba(10,6,40,.45), 0 0 0 6px rgba(255,255,255,.05);">
-      <video src="assets/media/4a9f19a10bb08c8b.mp4" poster="assets/media/72279d76b4cd4d34.jpg" controls playsinline preload="metadata" aria-label="Contacta con tu cliente ideal — vídeo de presentación" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; background: #1E1846;"></video>
+    <!-- Vídeo de la portada (04-12-2026): se reproduce solo, sin sonido y en bucle; marco con degradado de Funnyleads. -->
+    <div data-herovideo="1" style="position: relative; isolation: isolate;">
+      <div aria-hidden="true" data-hvglow="1" style="position: absolute; inset: -48px -72px -64px; z-index: -1; pointer-events: none; background: radial-gradient(55% 55% at 50% 45%, rgba(124,99,255,.55) 0%, rgba(110,88,241,.22) 45%, rgba(110,88,241,0) 72%); filter: blur(6px);"></div>
+      <div data-hvframe="1" style="position: relative; padding: 9px; border-radius: 22px; background: linear-gradient(180deg, rgba(226,218,255,.62) 0%, rgba(170,150,255,.34) 42%, rgba(124,99,255,.16) 78%, rgba(110,88,241,.04) 100%); box-shadow: 0 34px 90px rgba(10,6,40,.5), inset 0 1px 0 rgba(255,255,255,.55);">
+        <div data-hvscreen="1" style="position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #6E58F1; background-image: linear-gradient(135deg, #7C63FF 0%, #5B40FB 55%, #3D2FA3 100%); border: 1px solid rgba(255,255,255,.35); box-shadow: 0 10px 30px rgba(21,17,60,.35);">
+          <video data-hv="1" src="assets/media/a69307264ffcd06a.mp4" poster="assets/media/47f08019eb9246d4.jpg" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Funnyleads en acción: buscar leads, crear la campaña y responder desde el Unibox" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; background: transparent;"></video>
+          <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); background: linear-gradient(180deg, rgba(255,255,255,0) 86%, rgba(49,42,99,.18) 100%);"></div>
+        </div>
+      </div>
     </div>
+<script>
+/* Vídeo de la portada: se reproduce solo cuando se ve (ahorra batería) y, si el navegador no deja
+   reproducir solo (ahorro de energía) o se prefiere menos movimiento, enseña los controles. */
+(function(){
+  var v=document.querySelector('[data-hv]'); if(!v) return;
+  v.muted=true;
+  var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function controls(){ v.controls=true; }
+  if(reduce){ v.removeAttribute('autoplay'); v.pause(); controls(); return; }
+  var inView=true;
+  function play(){ if(document.hidden||!inView) return; var p=v.play(); if(p&&p.catch) p.catch(function(e){ if(e&&e.name==='NotAllowedError') controls(); }); }
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(es){ es.forEach(function(e){ inView=e.isIntersecting; if(inView) play(); else v.pause(); }); }, { threshold: 0.15 }).observe(v);
+  } else play();
+  // al volver a la pestaña sigue solo (antes se quedaba en pausa)
+  document.addEventListener('visibilitychange', function(){ if(document.hidden) v.pause(); else play(); });
+  window.addEventListener('pageshow', play);
+})();
+</script>
   </div>
 </section>
 
