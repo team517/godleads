@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, FileSpreadsheet, Loader2, PenLine, Play, Plus, Send, Trash2, Upload, Users, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Bold, Braces, CalendarClock, CalendarDays, ChevronDown, Clock, Copy, FileSpreadsheet, Italic, Layers, Link2, List, Loader2, Mail,
+  MessageSquare, Minus, MoreHorizontal, PenLine, Play, Plus, Send, Smile, Target, Trash2, Underline, Upload, Users, X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -14,7 +21,7 @@ import { findEmailStatusColumn } from "@/lib/email-status";
 import { dedupeImportRows, importInChunks, leadFieldsFromRow, type ImportRow } from "@/lib/lead-import-rows";
 import { sendDaysMap } from "@/lib/warmup";
 import { fmtDay, forecastCampaign, reachDate, todayIn, type ForecastAccount, type ForecastBatch, type ForecastStepAdd } from "@/lib/campaign-schedule";
-import CampaignForecastRing, { type ForecastEventLabel } from "./CampaignForecastRing";
+import CampaignForecastRing, { IconTile, fmtN, type ForecastEventLabel } from "./CampaignForecastRing";
 
 /* Programación de la campaña (04-12-2026), solo hello@ y support@:
    · Previsión: con los leads y los buzones de la campaña, qué día llega a un % y cuándo se queda sin leads nuevos.
@@ -43,7 +50,6 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   failed: { label: "Falló", cls: "bg-destructive/10 text-destructive" },
   cancelled: { label: "Cancelado", cls: "bg-muted text-muted-foreground line-through" },
 };
-const fmtN = (n: number) => Math.round(n).toLocaleString("es-ES");
 /** Follow-ups de un cambio programado (varios en `steps`; los antiguos, uno suelto). */
 type FollowUp = { subject: string; body: string; delay_days: number };
 function addSteps(payload: any): FollowUp[] {
@@ -63,25 +69,32 @@ function WhenPicker({ trigger, setTrigger, when, setWhen, pct, setPct, pctHint }
   trigger: "date" | "progress"; setTrigger: (t: "date" | "progress") => void;
   when: string; setWhen: (v: string) => void; pct: number; setPct: (n: number) => void; pctHint?: string | null;
 }) {
+  const opts = [["date", "En una fecha", CalendarDays], ["progress", "Al llegar a un %", Target]] as const;
   return (
-    <div className="space-y-2">
-      <Label>Cuándo</Label>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cuándo se aplica">
-        {([["date", "En una fecha"], ["progress", "Al llegar a un %"]] as const).map(([id, label]) => (
+    <div className="space-y-3 rounded-[20px] border border-[#ecebfa] bg-[#fbfbff] p-4 dark:border-border dark:bg-muted/30 sm:p-5">
+      <p className="inline-flex items-center gap-2.5 text-[17px] font-bold text-foreground">
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:bg-primary/15"><CalendarClock className="h-4 w-4" /></span>
+        Cuándo
+      </p>
+      <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2" role="radiogroup" aria-label="Cuándo se aplica">
+        {opts.map(([id, label, Icon]) => (
           <button key={id} type="button" role="radio" aria-checked={trigger === id} onClick={() => setTrigger(id)}
-            className={cn("rounded-xl border px-3 py-2 text-sm font-medium transition-colors",
-              trigger === id ? "border-primary bg-primary/5 text-primary" : "border-border text-muted-foreground hover:text-foreground")}>
-            {label}
+            className={cn("flex h-12 items-center justify-center gap-2 rounded-2xl border text-[15px] font-semibold transition-colors",
+              trigger === id ? "border-[#6a4cff] bg-[#f4f1ff] text-[#6a4cff] shadow-[0_0_0_1px_#6a4cff_inset] dark:bg-primary/10" : "border-[#e4e4f0] bg-card text-[#4b5275] hover:text-foreground dark:border-border dark:text-muted-foreground")}>
+            <Icon className="h-4 w-4" /> {label}
           </button>
         ))}
       </div>
       {trigger === "date" ? (
-        <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Fecha y hora" />
+        <div className="relative">
+          <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6a4cff]" aria-hidden />
+          <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Fecha y hora" className="h-12 rounded-2xl pl-10 text-[15px]" />
+        </div>
       ) : (
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">Cuando la campaña llegue al</span>
-            <Input type="number" min={1} max={100} value={pct} onChange={(e) => setPct(Math.max(1, Math.min(100, parseInt(e.target.value) || 1)))} className="w-20" aria-label="Porcentaje" />
+            <Input type="number" min={1} max={100} value={pct} onChange={(e) => setPct(Math.max(1, Math.min(100, parseInt(e.target.value) || 1)))} className="h-11 w-20 rounded-xl text-center" aria-label="Porcentaje" />
             <span className="text-sm text-muted-foreground">%</span>
           </div>
           {pctHint && <p className="text-xs text-muted-foreground">{pctHint}</p>}
@@ -90,6 +103,24 @@ function WhenPicker({ trigger, setTrigger, when, setWhen, pct, setPct, pctHint }
     </div>
   );
 }
+
+/** Cabecera de tarjeta: icono, título y explicación. */
+function CardHead({ id, icon, title, sub, children }: { id: string; icon: ReactNode; title: string; sub: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <IconTile>{icon}</IconTile>
+        <div className="min-w-0">
+          <h2 id={id} className="font-display text-xl font-bold text-foreground">{title}</h2>
+          <p className="text-sm text-muted-foreground">{sub}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+const purpleBtn = "h-11 gap-2 rounded-xl bg-[#6a4cff] px-5 text-white shadow-[0_8px_20px_rgba(106,76,255,.3)] hover:bg-[#5b3df5]";
+const outlineBtn = "h-11 gap-2 rounded-xl border-[#e4e4f0] px-5 font-semibold dark:border-border";
 
 export default function CampaignProgramacion({ campaignId }: { campaignId: string }) {
   const [inputs, setInputs] = useState<Inputs | null>(null);
@@ -104,6 +135,8 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyMode, setCopyMode] = useState<"add" | "edit">("add");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -205,7 +238,7 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
   );
 
   const connected = (inputs?.accounts || []).filter((a) => !a.status || a.status === "connected").length;
-  const card = "rounded-[20px] border border-[#e8eaf5] bg-card p-4 shadow-[0_8px_24px_rgba(82,94,170,.05)] dark:border-border sm:p-5";
+  const card = "rounded-[24px] border border-[#ecebfa] bg-card p-4 shadow-[0_10px_30px_rgba(82,94,170,.07)] dark:border-border sm:p-6";
 
   return (
     <div className="space-y-5">
@@ -218,34 +251,27 @@ export default function CampaignProgramacion({ campaignId }: { campaignId: strin
 
       {/* ── Lotes de leads ── */}
       <section className={card} aria-labelledby="lotes-title">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 id="lotes-title" className="font-display text-lg font-semibold text-foreground">Leads programados</h2>
-            <p className="text-sm text-muted-foreground">Sube un CSV y elige cuándo entra en la campaña: en una fecha o al llegar a un %.</p>
-          </div>
-          <Button onClick={() => setLeadsOpen(true)} className="gap-2"><Upload className="h-4 w-4" /> Programar leads</Button>
-        </div>
+        <CardHead id="lotes-title" icon={<Users className="h-5 w-5" />} title="Leads programados" sub="Sube un CSV y elige cuándo entra en la campaña: en una fecha o al llegar a un %.">
+          <Button variant="outline" className={outlineBtn} onClick={() => csvRef.current?.click()}><Upload className="h-4 w-4" /> Subir CSV</Button>
+          <Button className={purpleBtn} onClick={() => { setCsvFile(null); setLeadsOpen(true); }}><CalendarDays className="h-4 w-4" /> Programar leads</Button>
+          <input ref={csvRef} type="file" accept=".csv,text/csv" className="hidden" aria-label="Subir CSV de leads"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setCsvFile(f); setLeadsOpen(true); } }} />
+        </CardHead>
         <ItemList items={items.filter((i) => i.kind === "leads")} empty="Aún no hay lotes de leads programados." busyId={busyId}
           etaFor={etaFor} onApply={applyNow} onCancel={cancel} onRemove={remove} />
       </section>
 
       {/* ── Copy ── */}
       <section className={card} aria-labelledby="copy-title">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 id="copy-title" className="font-display text-lg font-semibold text-foreground">Follow-ups y copy programados</h2>
-            <p className="text-sm text-muted-foreground">Añade follow-ups al final de la secuencia o cambia un mensaje que ya existe, en una fecha o al llegar a un %.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => { setCopyMode("add"); setCopyOpen(true); }} className="gap-2"><Send className="h-4 w-4" /> Programar follow-ups</Button>
-            <Button variant="outline" onClick={() => { setCopyMode("edit"); setCopyOpen(true); }} disabled={!steps.length} className="gap-2"><PenLine className="h-4 w-4" /> Cambiar un mensaje</Button>
-          </div>
-        </div>
+        <CardHead id="copy-title" icon={<Send className="h-5 w-5" />} title="Follow-ups y copy programados" sub="Añade follow-ups al final de la secuencia o cambia un mensaje que ya existe, en una fecha o al llegar a un %.">
+          <Button variant="outline" className={outlineBtn} onClick={() => { setCopyMode("edit"); setCopyOpen(true); }} disabled={!steps.length}><PenLine className="h-4 w-4" /> Cambiar un mensaje</Button>
+          <Button className={purpleBtn} onClick={() => { setCopyMode("add"); setCopyOpen(true); }}><CalendarDays className="h-4 w-4" /> Programar follow-ups</Button>
+        </CardHead>
         <ItemList items={items.filter((i) => i.kind === "copy")} empty="Aún no hay follow-ups ni cambios de copy programados." busyId={busyId}
           etaFor={etaFor} onApply={applyNow} onCancel={cancel} onRemove={remove} steps={steps} />
       </section>
 
-      <LeadsDialog open={leadsOpen} onOpenChange={setLeadsOpen} campaignId={campaignId} onSaved={load}
+      <LeadsDialog open={leadsOpen} onOpenChange={setLeadsOpen} campaignId={campaignId} onSaved={load} initialFile={csvFile}
         pctHint={(p) => { const d = forecast ? reachDate(forecast, p) : null; return d ? `Según la previsión, hacia el ${fmtDay(d)}.` : null; }} />
       <CopyDialog open={copyOpen} onOpenChange={setCopyOpen} mode={copyMode} campaignId={campaignId} steps={steps} onSaved={load}
         pctHint={(p) => { const d = forecast ? reachDate(forecast, p) : null; return d ? `Según la previsión, hacia el ${fmtDay(d)}.` : null; }} />
@@ -316,8 +342,8 @@ function ItemList({ items, empty, busyId, etaFor, onApply, onCancel, onRemove, s
 }
 
 /* ── Programar un lote de leads ─────────────────────────────────────────────────────────────────────────── */
-function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint }: {
-  open: boolean; onOpenChange: (v: boolean) => void; campaignId: string; onSaved: () => void; pctHint: (p: number) => string | null;
+function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint, initialFile }: {
+  open: boolean; onOpenChange: (v: boolean) => void; campaignId: string; onSaved: () => void; pctHint: (p: number) => string | null; initialFile?: File | null;
 }) {
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [cols, setCols] = useState<string[]>([]);
@@ -330,7 +356,12 @@ function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint }: {
   const [progress, setProgress] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (open) { setRows(null); setCols([]); setFileName(""); setLabel(""); setTrigger("date"); setWhen(defaultWhen()); setPct(80); setProgress(0); } }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    setRows(null); setCols([]); setFileName(""); setLabel(""); setTrigger("date"); setWhen(defaultWhen()); setPct(80); setProgress(0);
+    if (initialFile) onFile(initialFile); // «Subir CSV»: el diálogo se abre con el archivo ya leído
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFile]);
 
   const onFile = (file: File | undefined) => {
     if (!file) return;
@@ -379,10 +410,14 @@ function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint }: {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!saving) onOpenChange(v); }}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Programar leads</DialogTitle>
-          <DialogDescription>Los leads del CSV entran solos en esta campaña cuando toque, igual que con «Importar CSV».</DialogDescription>
+      <DialogContent className="max-h-[94vh] overflow-y-auto overflow-x-hidden rounded-[28px] sm:max-w-xl sm:p-8">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(143,123,255,.28),rgba(47,198,238,.12)_60%,transparent)] blur-2xl" />
+        <DialogHeader className="relative flex-row items-start gap-4 space-y-0 pr-8 text-left">
+          <IconTile className="h-12 w-12 sm:h-14 sm:w-14"><Users className="h-6 w-6" /></IconTile>
+          <div className="min-w-0 space-y-1.5">
+            <DialogTitle className="font-display text-xl font-bold sm:text-2xl">Programar leads</DialogTitle>
+            <DialogDescription className="text-[14.5px] leading-relaxed">Los leads del CSV entran solos en esta campaña cuando toque, igual que con «Importar CSV».</DialogDescription>
+          </div>
         </DialogHeader>
         <div className="space-y-4">
           <button type="button" onClick={() => fileRef.current?.click()}
@@ -404,9 +439,9 @@ function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint }: {
           {saving && rows && <p className="text-xs text-muted-foreground">Subiendo… {fmtN(progress)} / {fmtN(rows.length)}</p>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
-          <Button onClick={save} disabled={!rows?.length || saving} className="gap-2">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Programar
+          <Button variant="outline" className="h-11 rounded-xl px-6" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
+          <Button onClick={save} disabled={!rows?.length || saving} className={purpleBtn}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />} Programar leads
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -415,42 +450,184 @@ function LeadsDialog({ open, onOpenChange, campaignId, onSaved, pctHint }: {
 }
 
 /* ── Programar follow-ups o cambiar un mensaje ───────────────────────────────────────────────────────────── */
+const EMOJIS = ["👋", "🙂", "🙌", "🚀", "✅", "📈", "💡", "🔧", "📩", "📞", "⏱️", "🎯", "🤝", "👀", "🔥", "⭐"];
+const SENDER_VARS = [
+  { label: "Nombre de quien envía", tag: "{{SenderFirstName}}" },
+  { label: "Apellido de quien envía", tag: "{{SenderLastName}}" },
+  { label: "Email de quien envía", tag: "{{SenderEmail}}" },
+];
+type Unit = "days" | "weeks";
+interface FuDraft { key: number; on: boolean; subject: string; body: string; amount: number; unit: Unit }
+let fuSeq = 0;
+const blankFu = (): FuDraft => ({ key: ++fuSeq, on: true, subject: "", body: "", amount: 3, unit: "days" });
+const toDays = (amount: number, unit: Unit) => (unit === "weeks" ? amount * 7 : amount);
+const fromDays = (d: number): { amount: number; unit: Unit } => (d > 0 && d % 7 === 0 ? { amount: d / 7, unit: "weeks" } : { amount: d, unit: "days" });
+
+/** Etiqueta en pastilla con icono (Espera / Asunto / Mensaje). */
+function Pill({ htmlFor, icon, children }: { htmlFor?: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <label htmlFor={htmlFor} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl bg-[#f3f2fb] px-3 text-sm font-semibold text-[#1f2547] dark:bg-muted dark:text-foreground">
+      <span className="text-[#6a4cff]" aria-hidden>{icon}</span>{children}
+    </label>
+  );
+}
+
+/** Espera: − número + · días/semanas · después del mensaje anterior. */
+function DelayRow({ id, amount, unit, onChange }: { id: string; amount: number; unit: Unit; onChange: (amount: number, unit: Unit) => void }) {
+  const maxFor = (u: Unit) => (u === "weeks" ? 8 : 60);
+  const set = (n: number, u: Unit = unit) => onChange(Math.max(0, Math.min(maxFor(u), Number.isFinite(n) ? n : 0)), u);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Pill htmlFor={id} icon={<Clock className="h-4 w-4" />}>Espera</Pill>
+      <div className="flex h-10 items-center overflow-hidden rounded-xl border border-[#e4e4f0] bg-card dark:border-border">
+        <button type="button" onClick={() => set(amount - 1)} disabled={amount <= 0} aria-label="Menos" className="grid h-full w-8 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
+        <input id={id} type="number" inputMode="numeric" min={0} max={maxFor(unit)} value={amount}
+          onChange={(e) => set(parseInt(e.target.value))}
+          className="h-full w-10 border-x border-[#e4e4f0] bg-transparent text-center text-[15px] font-semibold tabular-nums text-foreground outline-none [appearance:textfield] dark:border-border [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+        <button type="button" onClick={() => set(amount + 1)} disabled={amount >= maxFor(unit)} aria-label="Más" className="grid h-full w-8 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+      </div>
+      <Select value={unit} onValueChange={(u) => set(unit === u ? amount : u === "weeks" ? Math.max(1, Math.round(amount / 7)) : amount * 7, u as Unit)}>
+        <SelectTrigger className="h-10 w-[112px] rounded-xl" aria-label="Unidad de la espera"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="days">{amount === 1 ? "día" : "días"}</SelectItem>
+          <SelectItem value="weeks">{amount === 1 ? "semana" : "semanas"}</SelectItem>
+        </SelectContent>
+      </Select>
+      <span className="text-sm text-muted-foreground">después del mensaje anterior</span>
+    </div>
+  );
+}
+
+/** Mensaje con barra: negrita, cursiva, subrayado, lista, enlace, emoji y variables, siempre en el cursor. */
+function MessageEditor({ id, value, onChange, vars, rows = 6 }: { id: string; value: string; onChange: (v: string) => void; vars: { label: string; tag: string }[]; rows?: number }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkText, setLinkText] = useState("");
+  const sel = () => { const t = ref.current; return t ? [t.selectionStart ?? value.length, t.selectionEnd ?? value.length] : [value.length, value.length]; };
+  const commit = (next: string, a: number, b = a) => {
+    onChange(next);
+    requestAnimationFrame(() => { const t = ref.current; if (t) { t.focus(); t.setSelectionRange(a, b); } });
+  };
+  const insert = (text: string) => { const [a, b] = sel(); commit(value.slice(0, a) + text + value.slice(b), a + text.length); };
+  const wrap = (tag: string) => {
+    const [a, b] = sel(); const open = `<${tag}>`, close = `</${tag}>`;
+    commit(value.slice(0, a) + open + value.slice(a, b) + close + value.slice(b), a + open.length, b + open.length);
+  };
+  const list = () => {
+    const [a, b] = sel();
+    const start = value.lastIndexOf("\n", a - 1) + 1;
+    const endNl = value.indexOf("\n", b); const end = endNl < 0 ? value.length : endNl;
+    const block = value.slice(start, end).split("\n").map((l) => (l.startsWith("• ") ? l : `• ${l}`)).join("\n");
+    commit(value.slice(0, start) + block + value.slice(end), start + block.length);
+  };
+  const openLink = (o: boolean) => {
+    if (o) { const [a, b] = sel(); setLinkText(value.slice(a, b)); setLinkUrl(""); }
+    setLinkOpen(o);
+  };
+  const addLink = () => {
+    let url = linkUrl.trim(); if (!url) return;
+    if (!/^(https?:|mailto:)/i.test(url)) url = `https://${url}`;
+    const [a, b] = sel(); const html = `<a href="${url.replace(/"/g, "%22")}">${linkText.trim() || url}</a>`;
+    commit(value.slice(0, a) + html + value.slice(b), a + html.length);
+    setLinkOpen(false);
+  };
+  const tool = "grid h-8 w-8 place-items-center rounded-lg text-[#4b5275] transition-colors hover:bg-[#f1edff] hover:text-[#6a4cff] dark:text-muted-foreground";
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Pill htmlFor={id} icon={<MessageSquare className="h-4 w-4" />}>Mensaje</Pill>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#e4e4f0] bg-card px-3 text-sm font-semibold text-[#6a4cff] hover:bg-[#f1edff] dark:border-border">
+              <Braces className="h-4 w-4" /> Insertar variable <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-[50vh] w-60 overflow-y-auto">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Del lead</DropdownMenuLabel>
+            {vars.map((v) => <DropdownMenuItem key={v.tag} onSelect={() => insert(v.tag)}><span className="truncate">{v.label}</span><code className="ml-auto pl-2 text-[11px] text-muted-foreground">{v.tag}</code></DropdownMenuItem>)}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">De quien envía</DropdownMenuLabel>
+            {SENDER_VARS.map((v) => <DropdownMenuItem key={v.tag} onSelect={() => insert(v.tag)}>{v.label}</DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-[#e4e4f0] bg-card focus-within:border-[#6a4cff]/60 focus-within:ring-2 focus-within:ring-[#6a4cff]/15 dark:border-border">
+        <textarea ref={ref} id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder="Hola {{first_name}}, …"
+          className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/70" />
+        <div className="flex flex-wrap items-center gap-0.5 border-t border-[#efeff6] px-2 py-1.5 dark:border-border" role="toolbar" aria-label="Formato del mensaje">
+          <button type="button" className={tool} onClick={() => wrap("b")} aria-label="Negrita" title="Negrita"><Bold className="h-4 w-4" /></button>
+          <button type="button" className={tool} onClick={() => wrap("i")} aria-label="Cursiva" title="Cursiva"><Italic className="h-4 w-4" /></button>
+          <button type="button" className={tool} onClick={() => wrap("u")} aria-label="Subrayado" title="Subrayado"><Underline className="h-4 w-4" /></button>
+          <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+          <button type="button" className={tool} onClick={list} aria-label="Lista" title="Lista"><List className="h-4 w-4" /></button>
+          <Popover open={linkOpen} onOpenChange={openLink}>
+            <PopoverTrigger asChild><button type="button" className={tool} aria-label="Insertar enlace" title="Insertar enlace"><Link2 className="h-4 w-4" /></button></PopoverTrigger>
+            <PopoverContent align="start" className="w-72 space-y-2.5 p-3">
+              <Input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://…" aria-label="Dirección del enlace" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLink(); } }} />
+              <Input value={linkText} onChange={(e) => setLinkText(e.target.value)} placeholder="Texto (opcional)" aria-label="Texto del enlace" />
+              <Button size="sm" className="w-full bg-[#6a4cff] hover:bg-[#5b3df5]" onClick={addLink} disabled={!linkUrl.trim()}>Insertar enlace</Button>
+            </PopoverContent>
+          </Popover>
+          <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+            <PopoverTrigger asChild><button type="button" className={tool} aria-label="Insertar emoji" title="Emoji"><Smile className="h-4 w-4" /></button></PopoverTrigger>
+            <PopoverContent align="start" className="w-auto p-2">
+              <div className="grid grid-cols-8 gap-1">
+                {EMOJIS.map((em) => <button key={em} type="button" className="grid h-8 w-8 place-items-center rounded-lg text-lg hover:bg-muted" onClick={() => { insert(em); setEmojiOpen(false); }}>{em}</button>)}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CopyDialog({ open, onOpenChange, mode, campaignId, steps, onSaved, pctHint }: {
   open: boolean; onOpenChange: (v: boolean) => void; mode: "add" | "edit"; campaignId: string; steps: Step[]; onSaved: () => void; pctHint: (p: number) => string | null;
 }) {
-  const blank = (): FollowUp => ({ subject: "", body: "", delay_days: 3 });
-  const [fus, setFus] = useState<FollowUp[]>([blank()]);
+  const [fus, setFus] = useState<FuDraft[]>(() => [blankFu()]);
   const [stepId, setStepId] = useState<string>("");
-  const [edit, setEdit] = useState<FollowUp>(blank());
+  const [edit, setEdit] = useState<FuDraft>(blankFu());
   const [trigger, setTrigger] = useState<"date" | "progress">("date");
   const [when, setWhen] = useState(defaultWhen());
   const [pct, setPct] = useState(80);
   const [saving, setSaving] = useState(false);
+  const [vars, setVars] = useState<{ label: string; tag: string }[]>([{ label: "email", tag: "{{email}}" }]);
 
   useEffect(() => {
     if (!open) return;
-    setFus([blank()]); setStepId(""); setEdit(blank()); setTrigger("date"); setWhen(defaultWhen()); setPct(80);
-  }, [open]);
+    setFus([blankFu()]); setStepId(""); setEdit(blankFu()); setTrigger("date"); setWhen(defaultWhen()); setPct(80);
+    // Variables: las columnas de los leads de la campaña (una muestra basta para sacar las claves).
+    void (async () => {
+      const { data } = await supabase.from("campaign_leads").select("leads(custom_fields)").eq("campaign_id", campaignId).limit(300);
+      const keys = new Set<string>(["first_name", "last_name", "company", "email"]);
+      for (const r of (data || []) as any[]) { const cf = r?.leads?.custom_fields; if (cf && typeof cf === "object") Object.keys(cf).forEach((k) => k && keys.add(k)); }
+      setVars([...keys].map((k) => ({ label: k, tag: `{{${k}}}` })));
+    })();
+  }, [open, campaignId]);
 
   const pickStep = (id: string) => {
     setStepId(id);
     const s = steps.find((x) => x.id === id);
-    if (s) setEdit({ subject: s.subject || "", body: s.body || "", delay_days: s.delay_days ?? 0 });
+    if (s) setEdit({ ...blankFu(), subject: s.subject || "", body: s.body || "", ...fromDays(s.delay_days ?? 0) });
   };
-  const setFu = (i: number, patch: Partial<FollowUp>) => setFus((list) => list.map((f, k) => (k === i ? { ...f, ...patch } : f)));
+  const setFu = (key: number, patch: Partial<FuDraft>) => setFus((list) => list.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+  const included = fus.filter((f) => f.on);
 
   const save = async () => {
     if (trigger === "date" && (!when || new Date(when).getTime() < Date.now() - 60_000)) { toast.error("Elige una fecha y hora futura"); return; }
     let payload: any;
     if (mode === "add") {
-      const list = fus.filter((f) => f.body.trim());
-      if (!list.length) { toast.error("Escribe el mensaje del follow-up"); return; }
-      if (list.length < fus.length) { toast.error("Hay un follow-up sin mensaje: escríbelo o quítalo"); return; }
-      payload = { action: "add", steps: list.map((f) => ({ subject: f.subject, body: f.body, delay_days: f.delay_days })) };
+      if (!included.length) { toast.error("Activa al menos un follow-up"); return; }
+      if (included.some((f) => !f.body.trim())) { toast.error("Hay un follow-up activo sin mensaje: escríbelo o desactívalo"); return; }
+      payload = { action: "add", steps: included.map((f) => ({ subject: f.subject, body: f.body, delay_days: toDays(f.amount, f.unit) })) };
     } else {
       if (!stepId) { toast.error("Elige el mensaje que quieres cambiar"); return; }
       if (!edit.body.trim()) { toast.error("El mensaje no puede ir vacío"); return; }
-      payload = { action: "edit", step_id: stepId, subject: edit.subject, body: edit.body, delay_days: edit.delay_days };
+      payload = { action: "edit", step_id: stepId, subject: edit.subject, body: edit.body, delay_days: toDays(edit.amount, edit.unit) };
     }
     setSaving(true);
     const { error } = await (supabase as any).from("campaign_schedule_items").insert({
@@ -464,87 +641,96 @@ function CopyDialog({ open, onOpenChange, mode, campaignId, steps, onSaved, pctH
     onSaved();
   };
 
-  const delayRow = (value: number, onChange: (n: number) => void, id: string) => (
-    <div className="flex flex-wrap items-center gap-2">
-      <Label htmlFor={id} className="shrink-0">Espera</Label>
-      <Input id={id} type="number" min={0} max={60} value={value} onChange={(e) => onChange(Math.max(0, Math.min(60, parseInt(e.target.value) || 0)))} className="w-20" />
-      <span className="text-sm text-muted-foreground">días después del mensaje anterior</span>
+  const subjectRow = (id: string, value: string, onChange: (v: string) => void) => (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <Pill htmlFor={id} icon={<Mail className="h-4 w-4" />}>Asunto</Pill>
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Vacío = va en el mismo hilo" className="h-10 flex-1 rounded-xl" />
     </div>
   );
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!saving) onOpenChange(v); }}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{mode === "add" ? "Programar follow-ups" : "Cambiar un mensaje"}</DialogTitle>
-          <DialogDescription>
-            {mode === "add"
-              ? `Se añaden al final de la secuencia (desde el paso ${steps.length + 1}). Los reciben los leads que siguen en secuencia y los nuevos; los que ya terminaron, no.`
-              : "Se cambia el mensaje en la secuencia de esta campaña cuando toque. Las variantes A/B, si las tiene, no se tocan."}
-            {" "}Puedes usar variables como {"{{first_name}}"}.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
+      <DialogContent className="max-h-[94vh] gap-0 overflow-y-auto overflow-x-hidden rounded-[28px] p-0 sm:max-w-[720px]">
+        {/* Cabecera con mancha de color */}
+        <div className="relative overflow-hidden px-5 pb-4 pt-6 sm:px-8 sm:pt-7">
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(143,123,255,.28),rgba(47,198,238,.12)_60%,transparent)] blur-2xl" />
+          <DialogHeader className="relative flex-row items-start gap-4 space-y-0 pr-8 text-left">
+            <IconTile className="h-12 w-12 sm:h-14 sm:w-14">{mode === "add" ? <Send className="h-6 w-6" /> : <PenLine className="h-6 w-6" />}</IconTile>
+            <div className="min-w-0 space-y-1.5">
+              <DialogTitle className="font-display text-xl font-bold sm:text-2xl">{mode === "add" ? "Programar follow-ups" : "Cambiar un mensaje"}</DialogTitle>
+              <DialogDescription className="text-[14.5px] leading-relaxed">
+                {mode === "add"
+                  ? `Se añaden al final de la secuencia (desde el paso ${steps.length + 1}). Los reciben los leads que siguen en secuencia y los nuevos; los que ya terminaron, no.`
+                  : "Se cambia el mensaje en la secuencia de esta campaña cuando toque. Las variantes A/B, si las tiene, no se tocan."}
+                {" "}Puedes usar variables como <span className="font-semibold text-[#6a4cff]">{"{{first_name}}"}</span>.
+              </DialogDescription>
+            </div>
+          </DialogHeader>
+        </div>
+
+        <div className="space-y-4 px-5 pb-2 sm:px-8">
           {mode === "add" ? (
-            <ol className="space-y-3">
+            <ol className="space-y-4">
               {fus.map((f, i) => (
-                <li key={i} className="space-y-2.5 rounded-2xl border border-border p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-sky-500/10 text-xs text-sky-700 dark:text-sky-300">{steps.length + 1 + i}</span>
+                <li key={f.key} className={cn("space-y-3.5 rounded-[20px] border border-[#ecebfa] bg-card p-4 shadow-[0_6px_18px_rgba(82,94,170,.06)] transition-opacity dark:border-border sm:p-5", !f.on && "opacity-60")}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2.5 text-[17px] font-bold text-foreground">
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-[#6a4cff] text-sm font-bold text-white shadow-[0_4px_10px_rgba(106,76,255,.35)]">{steps.length + 1 + i}</span>
                       Follow-up {i + 1}
                     </span>
-                    {fus.length > 1 && (
-                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setFus((l) => l.filter((_, k) => k !== i))} aria-label={`Quitar follow-up ${i + 1}`}>
-                        <X className="h-4 w-4" />
-                      </Button>
-                    )}
+                    <span className="flex items-center gap-1.5">
+                      <Switch checked={f.on} onCheckedChange={(v) => setFu(f.key, { on: v })} aria-label={`Incluir follow-up ${i + 1}`} className="data-[state=checked]:bg-[#6a4cff]" />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Opciones del follow-up ${i + 1}`}><MoreHorizontal className="h-5 w-5" /></button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem disabled={fus.length >= 8} onSelect={() => setFus((l) => { const k = l.findIndex((x) => x.key === f.key); const c = { ...f, key: ++fuSeq }; return [...l.slice(0, k + 1), c, ...l.slice(k + 1)]; })}>
+                            <Copy className="mr-2 h-4 w-4" /> Duplicar
+                          </DropdownMenuItem>
+                          <DropdownMenuItem disabled={fus.length <= 1} className="text-destructive focus:text-destructive" onSelect={() => setFus((l) => l.filter((x) => x.key !== f.key))}>
+                            <Trash2 className="mr-2 h-4 w-4" /> Quitar
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </span>
                   </div>
-                  {delayRow(f.delay_days, (n) => setFu(i, { delay_days: n }), `fu-espera-${i}`)}
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`fu-asunto-${i}`}>Asunto</Label>
-                    <Input id={`fu-asunto-${i}`} value={f.subject} onChange={(e) => setFu(i, { subject: e.target.value })} placeholder="Vacío = va en el mismo hilo" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`fu-cuerpo-${i}`}>Mensaje</Label>
-                    <Textarea id={`fu-cuerpo-${i}`} value={f.body} onChange={(e) => setFu(i, { body: e.target.value })} rows={5} placeholder="Hola {{first_name}}, …" />
-                  </div>
+                  <DelayRow id={`fu-espera-${f.key}`} amount={f.amount} unit={f.unit} onChange={(amount, unit) => setFu(f.key, { amount, unit })} />
+                  {subjectRow(`fu-asunto-${f.key}`, f.subject, (v) => setFu(f.key, { subject: v }))}
+                  <MessageEditor id={`fu-cuerpo-${f.key}`} value={f.body} onChange={(v) => setFu(f.key, { body: v })} vars={vars} />
                 </li>
               ))}
               <li>
-                <Button type="button" variant="outline" className="w-full gap-2 border-dashed" onClick={() => setFus((l) => [...l, blank()])} disabled={fus.length >= 8}>
+                <button type="button" onClick={() => setFus((l) => [...l, blankFu()])} disabled={fus.length >= 8}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#c9bfff] text-[15px] font-semibold text-[#6a4cff] transition-colors hover:bg-[#f6f4ff] disabled:opacity-50 dark:border-primary/40 dark:hover:bg-primary/10">
                   <Plus className="h-4 w-4" /> Añadir otro follow-up
-                </Button>
+                </button>
               </li>
             </ol>
           ) : (
-            <>
-              <div className="space-y-1.5">
-                <Label>Mensaje que se cambia</Label>
+            <div className="space-y-3.5 rounded-[20px] border border-[#ecebfa] bg-card p-4 shadow-[0_6px_18px_rgba(82,94,170,.06)] dark:border-border sm:p-5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Pill icon={<Layers className="h-4 w-4" />}>Paso</Pill>
                 <Select value={stepId} onValueChange={pickStep}>
-                  <SelectTrigger><SelectValue placeholder="Elige un paso" /></SelectTrigger>
+                  <SelectTrigger className="h-10 flex-1 rounded-xl" aria-label="Mensaje que se cambia"><SelectValue placeholder="Elige el mensaje que quieres cambiar" /></SelectTrigger>
                   <SelectContent>
                     {steps.map((s) => <SelectItem key={s.id} value={s.id}>Paso {s.step_order}: {s.subject || "(mismo hilo)"}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="copy-asunto">Asunto</Label>
-                <Input id="copy-asunto" value={edit.subject} onChange={(e) => setEdit((x) => ({ ...x, subject: e.target.value }))} placeholder="Vacío = va en el mismo hilo" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="copy-cuerpo">Mensaje</Label>
-                <Textarea id="copy-cuerpo" value={edit.body} onChange={(e) => setEdit((x) => ({ ...x, body: e.target.value }))} rows={8} placeholder="Hola {{first_name}}, …" />
-              </div>
-              {delayRow(edit.delay_days, (n) => setEdit((x) => ({ ...x, delay_days: n })), "copy-espera")}
-            </>
+              <DelayRow id="copy-espera" amount={edit.amount} unit={edit.unit} onChange={(amount, unit) => setEdit((x) => ({ ...x, amount, unit }))} />
+              {subjectRow("copy-asunto", edit.subject, (v) => setEdit((x) => ({ ...x, subject: v })))}
+              <MessageEditor id="copy-cuerpo" value={edit.body} onChange={(v) => setEdit((x) => ({ ...x, body: v }))} vars={vars} rows={8} />
+            </div>
           )}
           <WhenPicker trigger={trigger} setTrigger={setTrigger} when={when} setWhen={setWhen} pct={pct} setPct={setPct} pctHint={pctHint(pct)} />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
-          <Button onClick={save} disabled={saving} className="gap-2">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />} Programar
+
+        <DialogFooter className="sticky bottom-0 mt-4 gap-2 border-t border-[#efeff6] bg-card/95 px-5 py-4 backdrop-blur dark:border-border sm:px-8">
+          <Button variant="outline" className="h-11 rounded-xl px-6" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
+          <Button onClick={save} disabled={saving} className="h-11 gap-2 rounded-xl bg-[#6a4cff] px-6 text-white shadow-[0_8px_20px_rgba(106,76,255,.35)] hover:bg-[#5b3df5]">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />}
+            {mode === "add" ? "Programar follow-ups" : "Programar cambio"}
           </Button>
         </DialogFooter>
       </DialogContent>
