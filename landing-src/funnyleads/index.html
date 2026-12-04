@@ -142,7 +142,9 @@
     [data-hvframe] { padding: 6px !important; border-radius: 16px !important; }
     [data-hvscreen] { border-radius: 11px !important; }
     [data-hvglow] { inset: -28px -24px -40px !important; }
-    #top > div:last-child { padding-top: 32px !important; padding-bottom: 16px !important; padding-left: 12px !important; padding-right: 12px !important; }
+    #top { padding-bottom: 28px !important; }
+    [data-videosec] { padding-top: 36px !important; padding-bottom: 0 !important; }
+    [data-vwrap] { padding-left: 12px !important; padding-right: 12px !important; }
 
     /* Cards & panels */
     [style*="padding: 32px 32px 0"] { padding: 24px 20px 0 !important; }
@@ -297,7 +299,7 @@
   
 </header>
 
-<section id="top" style="position: relative; margin: 12px 12px 0; border-radius: 20px; overflow: hidden; background: #312A63; background-image: radial-gradient(120% 90% at 50% 0%, rgba(160,138,255,.52) 0%, rgba(12,21,18,0) 62%), linear-gradient(180deg, rgba(167,139,250,.09) 0%, rgba(12,21,18,0) 40%); padding: 92px 0 0;">
+<section id="top" style="position: relative; margin: 12px 12px 0; border-radius: 20px; overflow: hidden; background: #312A63; background-image: radial-gradient(120% 90% at 50% 0%, rgba(160,138,255,.52) 0%, rgba(12,21,18,0) 62%), linear-gradient(180deg, rgba(167,139,250,.09) 0%, rgba(12,21,18,0) 40%); padding: 92px 0 44px;">
   <div style="max-width: 1230px; margin: 0 auto; padding: 0 24px; text-align: center;">
     <h1 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(40px, 6vw, 76px); line-height: 1.05; letter-spacing: -0.035em; color: #FFFFFF; margin: 0 0 24px; text-wrap: balance;">
       <span style="display: block;"><span style="display: inline-block; animation: blurFadeIn .7s .05s both;">Turn&nbsp;</span><span style="display: inline-block; animation: blurFadeIn .7s .14s both;">cold&nbsp;</span><span style="display: inline-block; animation: blurFadeIn .7s .23s both;">email&nbsp;</span><span style="display: inline-block; animation: blurFadeIn .7s .32s both;">into</span></span>
@@ -324,14 +326,18 @@
     </div>
   </div>
 
-  <div style="max-width: 1100px; margin: 0 auto; padding: 48px 24px 56px;">
+</section>
+<section data-videosec="1" aria-label="Funnyleads en acción" style="position: relative; overflow: hidden; padding: 64px 0 8px; background: transparent;">
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; background: radial-gradient(42% 58% at 12% 40%, rgba(110,88,241,.34) 0%, rgba(110,88,241,0) 70%), radial-gradient(40% 55% at 88% 32%, rgba(47,198,238,.30) 0%, rgba(47,198,238,0) 70%), radial-gradient(50% 50% at 52% 78%, rgba(255,111,197,.20) 0%, rgba(255,111,197,0) 72%), radial-gradient(60% 40% at 50% 0%, rgba(160,138,255,.22) 0%, rgba(160,138,255,0) 70%); -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 72%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 72%, transparent 100%);"></div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(110,88,241,.14) 1px, transparent 1.3px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(70% 70% at 50% 45%, #000 0%, transparent 75%); mask-image: radial-gradient(70% 70% at 50% 45%, #000 0%, transparent 75%);"></div>
+  <div data-vwrap="1" style="position: relative; max-width: 1100px; margin: 0 auto; padding: 0 24px;">
     <!-- Vídeo de la portada (04-12-2026): se reproduce solo, sin sonido y en bucle; marco con degradado de Funnyleads. -->
     <div data-herovideo="1" style="position: relative; isolation: isolate;">
-      <div aria-hidden="true" data-hvglow="1" style="position: absolute; inset: -48px -72px -64px; z-index: -1; pointer-events: none; background: radial-gradient(55% 55% at 50% 45%, rgba(124,99,255,.55) 0%, rgba(110,88,241,.22) 45%, rgba(110,88,241,0) 72%); filter: blur(6px);"></div>
-      <div data-hvframe="1" style="position: relative; padding: 9px; border-radius: 22px; -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0,0,0,.6) 80%, rgba(0,0,0,.18) 93%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0,0,0,.6) 80%, rgba(0,0,0,.18) 93%, transparent 100%); background: linear-gradient(180deg, rgba(226,218,255,.62) 0%, rgba(170,150,255,.34) 42%, rgba(124,99,255,.16) 78%, rgba(110,88,241,.04) 100%); box-shadow: 0 34px 90px rgba(10,6,40,.5), inset 0 1px 0 rgba(255,255,255,.55);">
-        <div data-hvscreen="1" style="position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #6E58F1; background-image: linear-gradient(135deg, #7C63FF 0%, #5B40FB 55%, #3D2FA3 100%); border: 1px solid rgba(255,255,255,.35); box-shadow: 0 10px 30px rgba(21,17,60,.35);">
+      <div aria-hidden="true" data-hvglow="1" style="position: absolute; inset: -48px -72px -64px; z-index: -1; pointer-events: none; background: radial-gradient(45% 55% at 30% 45%, rgba(110,88,241,.30) 0%, rgba(110,88,241,0) 70%), radial-gradient(45% 55% at 72% 45%, rgba(47,198,238,.24) 0%, rgba(47,198,238,0) 70%); filter: blur(10px);"></div>
+      <div data-hvframe="1" style="position: relative; padding: 9px; border-radius: 22px; -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0,0,0,.6) 80%, rgba(0,0,0,.18) 93%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 62%, rgba(0,0,0,.6) 80%, rgba(0,0,0,.18) 93%, transparent 100%); background: linear-gradient(135deg, rgba(110,88,241,.42) 0%, rgba(160,138,255,.30) 35%, rgba(47,198,238,.30) 70%, rgba(255,111,197,.24) 100%); box-shadow: 0 30px 70px rgba(21,17,60,.16), 0 8px 24px rgba(110,88,241,.14), inset 0 1px 0 rgba(255,255,255,.8);">
+        <div data-hvscreen="1" style="position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #6E58F1; background-image: linear-gradient(135deg, #7C63FF 0%, #5B40FB 55%, #3D2FA3 100%); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 10px 30px rgba(21,17,60,.18);">
           <video data-hv="1" src="assets/media/a69307264ffcd06a.mp4" poster="assets/media/47f08019eb9246d4.jpg" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Funnyleads en acción: buscar leads, crear la campaña y responder desde el Unibox" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; background: transparent;"></video>
-          <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); background: linear-gradient(180deg, rgba(255,255,255,0) 86%, rgba(49,42,99,.18) 100%);"></div>
+          <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); background: none;"></div>
         </div>
       </div>
     </div>
@@ -356,6 +362,7 @@
 </script>
   </div>
 </section>
+
 
 
 <div style="position: sticky; top: 68px; z-index: 20; background: linear-gradient(180deg, rgba(251,250,254,.88) 0%, rgba(251,250,254,.88) 82%, rgba(251,250,254,0) 100%); backdrop-filter: blur(2px); padding: 22px 0 30px; margin-top: 40px;">
