@@ -61,3 +61,17 @@ describe("campanasActivas", () => {
     expect(campanasActivas({})).toEqual([]);
   });
 });
+
+describe("cuentas de prueba gratis (plan regalado desde el panel)", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const regalo = (fin: string) => ({ ...base, plan: { tier: "scale", status: "active", current_period_end: fin, stripe_customer_id: null, granted_free: true } });
+  it("cuenta como prueba con los días que quedan, no como «Pagando»", () => {
+    expect(estadoPanel(regalo("2027-01-03T12:00:00Z"), now)).toEqual({ estado: "prueba", etiqueta: "Plan gratis: quedan 30 días" });
+  });
+  it("pasada la fecha, acabada", () => {
+    expect(estadoPanel(regalo("2026-12-01T00:00:00Z"), now).estado).toBe("caducada");
+  });
+  it("un plan pagado por Stripe sigue siendo «Pagando»", () => {
+    expect(estadoPanel({ ...base, plan: { tier: "scale", status: "active", current_period_end: null, stripe_customer_id: "cus_x" } }, now).estado).toBe("pago");
+  });
+});

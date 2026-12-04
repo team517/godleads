@@ -35,7 +35,7 @@ export interface AdminUserRaw {
   clients_count: number;
   /** Activas primero. sent_today sólo viene en las activas (correos mandados hoy, hora de Madrid). */
   campaigns?: AdminCampaign[];
-  plan: { tier: string; status: string; current_period_end: string | null; stripe_customer_id: string | null };
+  plan: { tier: string; status: string; current_period_end: string | null; stripe_customer_id: string | null; granted_free?: boolean };
 }
 
 export interface AdminCampaign {
@@ -84,6 +84,14 @@ export type EstadoPanel = "pago" | "gratis" | "prueba" | "caducada";
 /** Lo que se pinta en la lista: pagando / gratis (equipo, clientes, cuentas antiguas) / en prueba /
  *  prueba acabada sin pagar (esa persona ya no puede entrar al panel). */
 export function estadoPanel(u: AdminUserRaw, nowMs?: number): { estado: EstadoPanel; etiqueta: string } {
+  // Plan regalado desde el panel (cuenta de prueba): no paga, cuenta como prueba hasta su fecha.
+  if (u.plan?.granted_free && estaPagando(u.plan)) {
+    const fin = u.plan.current_period_end ? Date.parse(u.plan.current_period_end) : NaN;
+    const now = nowMs ?? Date.now();
+    if (Number.isFinite(fin) && fin < now) return { estado: "caducada", etiqueta: "Plan gratis acabado" };
+    const dias = Number.isFinite(fin) ? Math.max(1, Math.ceil((fin - now) / 86400_000)) : null;
+    return { estado: "prueba", etiqueta: dias ? `Plan gratis: ${dias === 1 ? "queda 1 día" : `quedan ${dias} días`}` : "Plan gratis" };
+  }
   if (estaPagando(u.plan)) {
     return { estado: "pago", etiqueta: u.plan.status === "past_due" ? "Pago pendiente" : "Pagando" };
   }

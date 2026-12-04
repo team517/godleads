@@ -35,7 +35,12 @@ serve(async (req) => {
     const slotPriceId = Deno.env.get("STRIPE_CLIENT_SLOT_PRICE_ID") || "";
 
     // Clientes de Stripe con ese correo (puede haber más de uno si pagó dos veces desde la landing).
-    const { data: known } = await db.from("user_entitlements").select("stripe_customer_id, status, tier, current_period_end").eq("user_id", user.id).maybeSingle();
+    const { data: known } = await db.from("user_entitlements").select("*").eq("user_id", user.id).maybeSingle();
+    // Plan gratis del panel admin ya caducado → vuelve a «free» (nunca se cobra: no hay cliente de Stripe).
+    if (known?.granted_free && !known.stripe_customer_id && known.current_period_end && Date.parse(known.current_period_end) < Date.now()) {
+      await db.from("user_entitlements").update({ tier: "free", status: "inactive", granted_free: false, updated_at: new Date().toISOString() }).eq("user_id", user.id);
+      return json({ subscribed: false, status: "inactive", tier: "free" });
+    }
     // Plan concedido a mano por el equipo (cuenta de prueba, cortesía): activo y SIN cliente de Stripe.
     // Stripe no sabe nada de él, así que no se toca (si no, se bajaría a "free" al no encontrar pagos).
     if (known && !known.stripe_customer_id && (known.status === "active" || known.status === "trialing")) {

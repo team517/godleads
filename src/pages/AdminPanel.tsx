@@ -13,6 +13,7 @@ import {
 import { Search, Users, Trash2, RefreshCw, Mail, Building2, Calendar, CreditCard, Shield, Loader2, KeyRound, Eye, EyeOff, Copy, Send } from "lucide-react";
 import { toast } from "sonner";
 import { PLAN_CONFIG } from "@/contexts/SubscriptionContext";
+import { CreateTrialAccountButton, FreePlanControl } from "@/components/admin/TrialAccounts";
 import {
   type AdminUserRaw, type TipoUsuario, type EstadoPanel, TIPO_LABEL,
   tipoDeUsuario, estadoPanel, coincideBusqueda, accesoDe, campanasActivas, ESTADO_CAMPANA,
@@ -195,10 +196,13 @@ export default function AdminPanel() {
             {stats.total} usuarios · {porTipo("registro")} con registro propio · {porTipo("cliente")} clientes creados por ti · {stats.paid} pagando
           </p>
         </div>
-        <Button variant="outline" size="sm" className="gap-2" onClick={loadUsers} disabled={loading}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Actualizar
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <CreateTrialAccountButton onCreated={loadUsers} />
+          <Button variant="outline" size="sm" className="gap-2" onClick={loadUsers} disabled={loading}>
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Actualizar
+          </Button>
+        </div>
       </div>
 
       {/* Stats cards */}
@@ -299,7 +303,7 @@ export default function AdminPanel() {
           {/* Detail pane */}
           <div className="flex-1 flex flex-col min-w-0 bg-card">
             {selectedUser ? (
-              <UserDetail key={selectedUser.id} user={selectedUser} onDelete={handleDelete} deleting={deleting} onToggleRole={handleToggleRole} togglingRole={togglingRole} isSelf={selectedUser.id === user?.id} />
+              <UserDetail key={selectedUser.id} user={selectedUser} onDelete={handleDelete} deleting={deleting} onToggleRole={handleToggleRole} togglingRole={togglingRole} isSelf={selectedUser.id === user?.id} onReload={loadUsers} />
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center text-muted-foreground gap-3">
                 <div className="h-16 w-16 rounded-full bg-muted/40 flex items-center justify-center">
@@ -442,7 +446,7 @@ function UsersAndClients() {
   );
 }
 
-function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSelf }: { user: AdminUser; onDelete: (id: string) => void; deleting: boolean; onToggleRole: (userId: string, newRole: string) => void; togglingRole: boolean; isSelf: boolean }) {
+function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSelf, onReload }: { user: AdminUser; onDelete: (id: string) => void; deleting: boolean; onToggleRole: (userId: string, newRole: string) => void; togglingRole: boolean; isSelf: boolean; onReload: () => void }) {
   const [verPass, setVerPass] = useState(false);
   const tipo = tipoDeUsuario(user);
   const est = estadoPanel(user);
@@ -595,11 +599,14 @@ function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSe
                   <p className="text-[13px] text-muted-foreground">Renueva el {fecha(user.plan.current_period_end)}</p>
                 )}
               </div>
+            ) : user.plan.granted_free && user.plan.tier !== "free" ? (
+              <p className="text-[15px] font-semibold text-warning">{planLabel(user.plan.tier)} · {est.etiqueta} (sin cobro)</p>
             ) : (
               <p className="text-[15px] text-muted-foreground">
                 {est.estado === "gratis" ? "Sin plan de pago (acceso gratuito)" : "Sin plan de pago"}
               </p>
             )}
+            <FreePlanControl key={`${user.plan.tier}-${user.plan.current_period_end}`} userId={user.id} plan={user.plan} onChanged={onReload} />
           </div>
 
           <div className="rounded-lg border p-4 space-y-2 col-span-2">

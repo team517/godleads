@@ -82,7 +82,7 @@ serve(async (req) => {
       const [{ data: profiles }, { data: roles }, { data: ents }, { data: clientRows }, { data: campRows }] = await Promise.all([
         supabase.from("profiles").select("user_id, full_name, company_name, contact_email, allowed_routes, is_client_manager, client_password"),
         supabase.from("user_roles").select("user_id, role"),
-        supabase.from("user_entitlements").select("user_id, tier, status, current_period_end, stripe_customer_id"),
+        supabase.from("user_entitlements").select("*"), // «*»: granted_free puede no existir aún
         supabase.from("clients").select("owner_user_id").is("archived_at", null),
         supabase.from("campaigns").select("id, user_id, name, status, created_at"),
       ]);
@@ -145,6 +145,7 @@ serve(async (req) => {
             status: e?.status || "inactive",
             current_period_end: e?.current_period_end || null,
             stripe_customer_id: e?.stripe_customer_id || null,
+            granted_free: !!e?.granted_free,
           },
         };
       }).sort((a: any, b: any) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -224,6 +225,66 @@ serve(async (req) => {
       return new Response(JSON.stringify({ success: true, user_id: newUser?.user?.id }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Cuenta de prueba GRATIS (04-12-2026), solo admin: usuario ya confirmado (puede entrar con su
+    // contraseña al momento) y el plan elegido regalado unos días. Sin cliente de Stripe: nunca se cobra.
+    // La contraseña NO se guarda en ningún sitio (solo la tiene Supabase Auth, cifrada).
+    if (action === "create_trial_account") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const tier = String(body.tier || "");
+      const days = Math.round(Number(body.days) || 0);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Correo no válido");
+      if (password.length < 6) throw new Error("La contraseña necesita al menos 6 caracteres");
+      if (!["starter", "growth", "scale"].includes(tier)) throw new Error("Plan no válido");
+      if (days < 1 || days > 365) throw new Error("Duración entre 1 y 365 días");
+
+      const { data: created, error: createErr } = await supabase.auth.admin.createUser({
+        email, password, email_confirm: true,
+        user_metadata: { full_name: String(body.full_name || "").trim(), cuenta_prueba: true },
+      });
+      if (createErr) {
+        if (/already|registered|exists/i.test(createErr.message)) throw new Error("Ya existe una cuenta con ese correo: búscala en la lista y usa «Plan gratis» en su ficha.");
+        throw new Error(`No se pudo crear la cuenta: ${createErr.message}`);
+      }
+      const uid = created!.user!.id;
+      if (body.full_name) await supabase.from("profiles").update({ full_name: String(body.full_name).trim() }).eq("user_id", uid);
+      const until = new Date(Date.now() + days * 86400_000).toISOString();
+      const { error: entErr } = await supabase.from("user_entitlements").upsert({
+        user_id: uid, tier, status: "active", granted_free: true, current_period_end: until,
+        stripe_customer_id: null, stripe_subscription_id: null, updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+      if (entErr) throw new Error(`Cuenta creada, pero no se pudo dar el plan: ${entErr.message}`);
+      return new Response(JSON.stringify({ success: true, user_id: uid, tier, until }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Dar o quitar un plan gratis a una cuenta que ya existe. Nunca toca a quien paga por Stripe.
+    if (action === "grant_plan") {
+      const uid = String(body.user_id || "");
+      const tier = String(body.tier || "");
+      if (!uid) throw new Error("user_id required");
+      const { data: ent } = await supabase.from("user_entitlements").select("*").eq("user_id", uid).maybeSingle();
+      if (ent?.stripe_customer_id && ["active", "trialing", "past_due"].includes(String(ent.status))) {
+        throw new Error("Esta cuenta paga por Stripe: cambia su plan desde Stripe, no aquí.");
+      }
+      if (tier === "free") {
+        const { error } = await supabase.from("user_entitlements").upsert({ user_id: uid, tier: "free", status: "inactive", granted_free: false, current_period_end: null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+        if (error) throw new Error(error.message);
+        return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      const days = Math.round(Number(body.days) || 0);
+      if (!["starter", "growth", "scale"].includes(tier)) throw new Error("Plan no válido");
+      if (days < 1 || days > 365) throw new Error("Duración entre 1 y 365 días");
+      const until = new Date(Date.now() + days * 86400_000).toISOString();
+      const { error } = await supabase.from("user_entitlements").upsert({
+        user_id: uid, tier, status: "active", granted_free: true, current_period_end: until,
+        stripe_customer_id: null, stripe_subscription_id: null, updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+      if (error) throw new Error(error.message);
+      return new Response(JSON.stringify({ success: true, until }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Create a full campaign (steps + variants + leads) INSIDE a client's account, as a draft.
