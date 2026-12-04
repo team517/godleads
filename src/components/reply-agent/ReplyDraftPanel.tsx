@@ -22,11 +22,14 @@ export function ReplyDraftPanel({
   messageId,
   onSendDraft,
   onEditDraft,
+  reloadKey = 0,
 }: {
   messageId: string | null;
   /** Devuelve true solo si el correo ha salido de verdad. */
   onSendDraft: (body: string) => Promise<boolean>;
   onEditDraft: (body: string) => void;
+  /** Cambia para volver a mirar si hay borrador (p. ej. tras agendar con Calendly). */
+  reloadKey?: number;
 }) {
   const [draft, setDraft] = useState<DraftRow | null>(null);
   const [agentName, setAgentName] = useState<string>("");
@@ -57,7 +60,7 @@ export function ReplyDraftPanel({
     }
   }, [messageId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, reloadKey]);
 
   if (!draft) return null;
 

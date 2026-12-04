@@ -34,6 +34,7 @@ import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMo
 import { es } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { ReplyDraftPanel } from "@/components/reply-agent/ReplyDraftPanel";
+import { CalendlyBookPanel } from "@/components/unibox/CalendlyBookPanel";
 import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
 import { ScheduledReplyCard, type ScheduledReply } from "@/components/unibox/ScheduledReplyCard";
 import { scheduleError, whenLabel } from "@/lib/schedule-send";
@@ -632,6 +633,7 @@ export default function Unibox() {
   }, []);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [aiSuggestion, setAiSuggestion] = useState("");
+  const [draftReload, setDraftReload] = useState(0);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiPromptName, setAiPromptName] = useState("");
   const [aiPrompts, setAiPrompts] = useState<any[]>([]);
@@ -3621,9 +3623,13 @@ export default function Unibox() {
                     )}
                   </div>
 
+                  {/* Calendly: agendar la reunión directamente con quien la pide */}
+                  <CalendlyBookPanel messageId={selected.id} onBooked={() => setDraftReload((n) => n + 1)} />
+
                   {/* Borrador dejado por el agente de respuestas (si lo hay) */}
                   <ReplyDraftPanel
                     messageId={selected.id}
+                    reloadKey={draftReload}
                     onSendDraft={(body) => handleReply(body)}
                     onEditDraft={(body) => {
                       setReplySource(body);

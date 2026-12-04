@@ -28,6 +28,7 @@ import {
 } from "@/components/KeepSessionBanner";
 import { useSearchParams } from "react-router-dom";
 import { EmailDomainHealthCard } from "@/components/settings/EmailDomainHealthCard";
+import { CalendlyCard } from "@/components/settings/CalendlyCard";
 import { BlocklistCard } from "@/components/settings/BlocklistCard";
 import { AiKeyCard } from "@/components/settings/AiKeyCard";
 import { PushDeviceCard } from "@/components/settings/PushDeviceCard";
@@ -378,6 +379,7 @@ export default function SettingsPage() {
               <Button onClick={handleSave}>Guardar cambios</Button>
             </CardContent>
           </Card>
+          {!clientLogin && <CalendlyCard />}
         </TabsContent>
 
         {!clientLogin && <TabsContent value="plan" className="space-y-6 mt-4">
