@@ -10,6 +10,8 @@ import { useWidget } from "@/hooks/useWidget";
 import type { DailyRpcRow } from "@/lib/daily-rows";
 import { campaignHealthReason, type CampaignHealthRow } from "@/lib/campaign-health";
 import { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
+import { useAuth } from "@/contexts/AuthContext";
+import { canUseSchedule } from "@/lib/campaign-schedule";
 
 /* Ficha de una campaña con el diseño del propietario (30-09-2026): barra de arriba con la chispa,
    volver, nombre, pestañas en el centro (Analítica · Editor · Leads · Ajustes) y, a la derecha,
@@ -28,14 +30,16 @@ const CampaignCRM = lazy(() => import("./CampaignCRM"));
 const CampaignUnsubscribes = lazy(() => import("./CampaignUnsubscribes"));
 const CampaignReportBar = lazy(() => import("./CampaignReportBar"));
 const CampaignSendsChart = lazy(() => import("./CampaignSendsChart"));
+const CampaignProgramacion = lazy(() => import("./CampaignProgramacion"));
 
-type Tab = "analytics" | "editor" | "leads" | "settings";
+type Tab = "analytics" | "editor" | "leads" | "programacion" | "settings";
 type Command = { type: "undo" | "redo" | "fix" | "generate" | "test"; n: number };
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "analytics", label: "Analítica" },
   { id: "editor", label: "Editor" },
   { id: "leads", label: "Leads" },
+  { id: "programacion", label: "Programación" }, // solo hello@ y support@ (canUseSchedule)
   { id: "settings", label: "Ajustes" },
 ];
 
@@ -88,6 +92,9 @@ const Loading = () => <div className="py-12 text-center text-sm text-muted-foreg
 
 export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, metricsError, onRetryMetrics, onBack, onToggleStatus, onMetricsStale }: Props) {
   const campaignId: string = campaign.id;
+  const { user } = useAuth();
+  const scheduleOn = canUseSchedule(user?.email);
+  const tabs = scheduleOn ? TABS : TABS.filter((t) => t.id !== "programacion");
   const [tab, setTab] = useState<Tab>("editor");
   // Envíos/respuestas por día: UNA llamada de 14 días al abrir Analítica, que alimenta la gráfica
   // de barras (últimos 7) y la de área (14). Antes cada gráfica llamaba al RPC por su cuenta.
@@ -139,7 +146,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
 
         {/* Pestañas */}
         <nav className="order-last flex w-full justify-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] lg:order-none lg:w-auto lg:flex-1 lg:overflow-visible [&::-webkit-scrollbar]:hidden" aria-label="Secciones de la campaña">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -238,6 +245,12 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
             {leadsView === "crm" && crmEnabled ? <CampaignCRM campaignId={campaignId} /> : <CampaignLeads campaignId={campaignId} />}
           </Suspense>
         </div>
+      )}
+
+      {tab === "programacion" && scheduleOn && (
+        <Suspense fallback={<Loading />}>
+          <CampaignProgramacion campaignId={campaignId} />
+        </Suspense>
       )}
 
       {tab === "settings" && (

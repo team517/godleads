@@ -23,6 +23,10 @@ vi.mock("@/integrations/supabase/client", () => {
   return { supabase: { from: () => q, rpc: () => Promise.resolve({ data: [], error: null }) } };
 });
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// Quién mira la campaña: la pestaña «Programación» solo la ven hello@ y support@.
+const who = vi.hoisted(() => ({ email: "cliente@empresa.com" }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", email: who.email } }) }));
+vi.mock("@/components/campaigns/CampaignProgramacion", () => ({ default: () => <div>PROGRAMACION</div> }));
 
 const renderDetail = (status = "draft", onToggleStatus = vi.fn()) =>
   render(<CampaignDetail campaign={{ id: "c1", name: "Mi campaña", status }} nameSlot={<h1>Mi campaña</h1>} onBack={vi.fn()} onToggleStatus={onToggleStatus} />);
@@ -67,5 +71,20 @@ describe("barra de la campaña", () => {
     await screen.findByText("EDITOR");
     fireEvent.click(screen.getByRole("button", { name: /Vista previa/ }));
     await waitFor(() => expect(seqProps[seqProps.length - 1].preview).toBe(true));
+  });
+
+  it("la pestaña Programación solo sale a hello@ y support@", async () => {
+    who.email = "cliente@empresa.com";
+    const { unmount } = renderDetail();
+    expect(screen.queryByRole("button", { name: "Programación" })).toBeNull();
+    unmount();
+    for (const email of ["support@onepulso.online", "hello@onepulso.blog"]) {
+      who.email = email;
+      const r = renderDetail();
+      fireEvent.click(screen.getByRole("button", { name: "Programación" }));
+      expect(await screen.findByText("PROGRAMACION")).toBeInTheDocument();
+      r.unmount();
+    }
+    who.email = "cliente@empresa.com";
   });
 });

@@ -1,0 +1,87 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+/* Pestaña «Programación» (04-12-2026): previsión, lotes de leads y cambios de copy, con datos simulados. */
+
+const db = vi.hoisted(() => ({
+  items: [] as any[],
+  inserted: [] as any[],
+  rpcs: [] as { fn: string; args: any }[],
+}));
+
+vi.mock("@/integrations/supabase/client", () => {
+  const table = (name: string) => {
+    const q: any = {
+      _rows: name === "campaign_schedule_items" ? db.items
+        : name === "campaign_steps" ? [{ id: "s1", step_order: 1, subject: "Hola", body: "Cuerpo 1", delay_days: 0 }, { id: "s2", step_order: 2, subject: "", body: "Cuerpo 2", delay_days: 3 }]
+        : [],
+      select: () => q, eq: () => q, order: () => q, limit: () => q,
+      insert: (row: any) => { db.inserted.push({ table: name, row }); return { select: () => ({ single: async () => ({ data: { id: "new1" }, error: null }) }), then: (r: any) => r({ error: null }) }; },
+      update: () => ({ eq: async () => ({ error: null }) }),
+      delete: () => ({ eq: async () => ({ error: null }) }),
+      then: (r: any) => r({ data: q._rows, error: null }),
+    };
+    return q;
+  };
+  return {
+    supabase: {
+      from: table,
+      rpc: async (fn: string, args: any) => {
+        db.rpcs.push({ fn, args });
+        if (fn === "campaign_forecast_inputs") return { data: {
+          campaign: { status: "active", daily_limit: 0, send_days: ["mon", "tue", "wed", "thu", "fri"], timezone: "Europe/Madrid", mix_mode: "off", new_lead_pct: 35 },
+          counts: { total: 1000, pending: 600, in_progress: 300 },
+          steps: [0, 3],
+          followups: [],
+          accounts: [{ id: "a1", status: "connected", daily_limit: 50, share: 1 }, { id: "a2", status: "connected", daily_limit: 50, share: 1 }],
+        }, error: null };
+        if (fn === "my_account_sending_days") return { data: [], error: null };
+        if (fn === "apply_my_schedule_item") return { data: { added: 120 }, error: null };
+        return { data: null, error: null };
+      },
+    },
+  };
+});
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
+
+import CampaignProgramacion from "@/components/campaigns/CampaignProgramacion";
+
+beforeEach(() => { db.items = []; db.inserted = []; db.rpcs = []; });
+
+describe("pestaña Programación", () => {
+  it("enseña la previsión: progreso de hoy, capacidad, cuándo llega al 80 % y cuándo se acaban los leads", async () => {
+    render(<CampaignProgramacion campaignId="c1" />);
+    expect(await screen.findByText("Previsión de envío")).toBeInTheDocument();
+    expect(screen.getByText("40 %")).toBeInTheDocument();            // 400 de 1.000 contactados
+    expect(screen.getByText("100")).toBeInTheDocument();             // 2 buzones × 50
+    expect(screen.getByText("Llega al 80 %")).toBeInTheDocument();
+    expect(screen.getByText("Sin leads nuevos")).toBeInTheDocument();
+    // cambiar el objetivo
+    fireEvent.click(screen.getByRole("button", { name: "90 %" }));
+    expect(screen.getByText("Llega al 90 %")).toBeInTheDocument();
+  });
+
+  it("lista lo programado y deja aplicarlo ya", async () => {
+    db.items = [
+      { id: "i1", kind: "leads", trigger: "progress", run_at: null, at_pct: 80, label: "Lote diciembre", payload: {}, lead_count: 120, status: "scheduled", result: null, error: null, created_at: "2026-12-04T10:00:00Z", applied_at: null },
+      { id: "i2", kind: "copy", trigger: "date", run_at: "2026-12-10T08:00:00Z", at_pct: null, label: null, payload: { action: "edit", step_id: "s2", subject: "Nuevo seguimiento", body: "x" }, lead_count: 0, status: "scheduled", result: null, error: null, created_at: "2026-12-04T10:00:00Z", applied_at: null },
+    ];
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<CampaignProgramacion campaignId="c1" />);
+    expect(await screen.findByText("Lote diciembre")).toBeInTheDocument();
+    expect(screen.getByText(/Cambiar paso 2: «Nuevo seguimiento»/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /Aplicar ya/ })[0]);
+    await waitFor(() => expect(db.rpcs.some((r) => r.fn === "apply_my_schedule_item" && r.args.p_item === "i1")).toBe(true));
+  });
+
+  it("programa un mensaje nuevo para una fecha", async () => {
+    render(<CampaignProgramacion campaignId="c1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Programar cambio/ }));
+    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Último toque" } });
+    fireEvent.change(screen.getByLabelText("Mensaje"), { target: { value: "Hola {{first_name}}, ¿lo vemos?" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Programar$/ }));
+    await waitFor(() => expect(db.inserted.length).toBe(1));
+    expect(db.inserted[0].row).toMatchObject({ campaign_id: "c1", kind: "copy", trigger: "date", status: "scheduled", payload: { action: "add", subject: "Último toque", delay_days: 3 } });
+    expect(new Date(db.inserted[0].row.run_at).getTime()).toBeGreaterThan(Date.now());
+  });
+});
