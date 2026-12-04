@@ -3,8 +3,8 @@
 // Connect / CSV) y le enciende el warm-up, esperando a que Instantly lo confirme: "activado" = calentando de
 // verdad. Dueño o cliente, cada uno solo sobre SUS buzones. Nada de esto se ve como "Instantly".
 import {
-  createClient, createInInstantly, enableWarmupAndWait, markAltaFailed, reconcileFromInstantly, recoverAccountInstantly,
-  syncAccountToInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow,
+  createClient, createInInstantly, enableWarmupAndWait, isConnBroken, isWarmupBanned, markAltaFailed, reconcileFromInstantly,
+  recoverAccountInstantly, resumeAccount, syncAccountToInstantly, INSTANTLY_ACCOUNT_COLS, type InstantlyAccountRow,
 } from "../_shared/instantly.ts";
 import { userFromRequest } from "../_shared/cron-auth.ts";
 
@@ -37,10 +37,15 @@ Deno.serve(async (req) => {
   const rows = (mine || []) as (InstantlyAccountRow & { instantly_synced_at: string | null; warmup_status_instantly: number | null; instantly_account_status: number | null; status: string })[];
   if (!rows.length) return json({ error: "Cuenta no encontrada" }, 404);
 
+  // Importación por CSV: solo se apunta el "quiero calentamiento". Cada buzón se da de alta en cuanto su
+  // login se verifica (verify-email-connection) y, si se corta, lo remata el vigilante.
+  if (body?.mark_only) return json({ ok: true, marked: rows.length });
+
   // ── Uno solo (el fueguito): se hace entero al momento y se devuelve el estado REAL. ──
   if (rows.length === 1) {
     const acc = rows[0];
-    const r = body?.recover ? await recoverAccountInstantly(admin, acc) : await syncAccountToInstantly(admin, acc);
+    // Si ya estaba en Instantly con error de conexión y aquí conecta → se desconecta y se vuelve a conectar.
+    const r = body?.recover ? await recoverAccountInstantly(admin, acc) : await syncAccountToInstantly(admin, acc, { reconnect: acc.status === "connected" });
     return json({ ok: r.ok, active: r.warming, inInstantly: r.ok, pending: r.ok && !r.warming && !r.banned, banned: !!r.banned, noSlots: r.noSlots, error: r.warming ? null : r.error });
   }
 
@@ -54,20 +59,25 @@ Deno.serve(async (req) => {
   const conectadas = rows.filter((a) => a.status === "connected");
   const crear = conectadas.filter((a) => !a.instantly_synced_at);
   const vetados = conectadas.filter((a) => vetado(a));
-  const reconectar = conectadas.filter((a) => a.instantly_synced_at && !vetado(a) && (a.instantly_account_status ?? 1) < 0);
+  const reconectar: typeof rows = conectadas.filter((a) => a.instantly_synced_at && !vetado(a) && (a.instantly_account_status ?? 1) < 0);
   const encender = conectadas.filter((a) => a.instantly_synced_at && !vetado(a) && !calienta(a) && (a.instantly_account_status ?? 1) >= 0);
   const yaCalientan = conectadas.filter((a) => calienta(a)).length;
 
   const work = (async () => {
     const deadline = Date.now() + 120_000;
     const created: string[] = [];
+    const resumir: string[] = encender.filter((a) => a.instantly_account_status === 2).map((a) => a.email);
     for (const acc of crear.slice(0, 12)) {
       if (Date.now() > deadline) break;
-      const r = await createInInstantly(acc).catch((e) => ({ ok: false, created: false, exists: false, noSlots: false, error: String(e) }));
-      if (r.ok) created.push(acc.email);
-      else { await markAltaFailed(admin, acc, r.error || "error", r.noSlots); if (r.noSlots) break; }
+      const r: { ok: boolean; exists: boolean; noSlots: boolean; error: string | null; ws?: number | null; st?: number | null } =
+        await createInInstantly(acc).catch((e) => ({ ok: false, created: false, exists: false, noSlots: false, error: String(e) }));
+      if (!r.ok) { await markAltaFailed(admin, acc, r.error || "error", r.noSlots); if (r.noSlots) break; }
+      else if (r.exists && isWarmupBanned(r.ws)) { /* vetado por Instantly: no se toca */ }
+      else if (r.exists && isConnBroken(r.st)) reconectar.push(acc); // ya estaba, pero Instantly no entra → reconectar
+      else { if (r.exists && r.st === 2) resumir.push(acc.email); created.push(acc.email); }
       await sleep(1500);
     }
+    for (const e of resumir) { await resumeAccount(e).catch(() => false); await sleep(300); } // cuentas en pausa
     const toEnable = [...created, ...encender.map((a) => a.email)];
     if (toEnable.length) {
       if (created.length) await sleep(3000);

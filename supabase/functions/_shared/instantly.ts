@@ -177,6 +177,16 @@ export async function disableWarmup(emails: string[]): Promise<boolean> {
   return status >= 200 && status < 300;
 }
 
+/** Reanuda un buzón que está en pausa en Instantly (estado de cuenta 2). */
+export async function resumeAccount(email: string): Promise<boolean> {
+  const { status } = await call(`/accounts/${encodeURIComponent(email)}/resume`, "POST");
+  return status >= 200 && status < 300;
+}
+
+/** Estado de cuenta de Instantly: 1 activa · 2 en pausa · 3 mantenimiento · -1 error de conexión ·
+ *  -2 error de rebote · -3 error de envío. Los negativos = Instantly no consigue entrar con sus credenciales. */
+export const isConnBroken = (st: number | null | undefined) => typeof st === "number" && st < 0;
+
 /** Quita el buzón de Instantly del todo (libera la plaza). */
 export async function deleteInstantlyAccount(email: string): Promise<boolean> {
   const { status, text } = await call(`/accounts/${encodeURIComponent(email)}`, "DELETE");
@@ -186,9 +196,9 @@ export async function deleteInstantlyAccount(email: string): Promise<boolean> {
 /* ── Alta ─────────────────────────────────────────────────────────────────────────────────── */
 
 /** Da de alta el buzón en Instantly con sus mismas credenciales. Si YA está, no se toca (exists=true). */
-export async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null }> {
+export async function createInInstantly(acc: InstantlyAccountRow): Promise<{ ok: boolean; created: boolean; exists: boolean; noSlots: boolean; error: string | null; ws?: number | null; st?: number | null }> {
   const cur = await readInstantlyState(acc.email);
-  if (cur.exists) return { ok: true, created: false, exists: true, noSlots: false, error: null };
+  if (cur.exists) return { ok: true, created: false, exists: true, noSlots: false, error: null, ws: cur.ws, st: cur.st };
   const local = String(acc.email || "").split("@")[0] || "";
   const body = {
     email: acc.email,
@@ -246,7 +256,13 @@ async function saveState(admin: Any, id: string, s: { ws: number | null; st: num
 /** Activar de verdad: alta (si no está) + encender warm-up + esperar + COMPROBAR. Si no queda calentando,
  *  se reintenta el encendido una vez (Instantly a veces necesita unos segundos tras crear la cuenta).
  *  Nunca lanza: lo que falle queda anotado y el vigilante lo retoma. */
-export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRow): Promise<SyncResult> {
+export interface SyncOpts {
+  /** El buzón conecta aquí (login verificado): si en Instantly da error de conexión se desconecta y se
+   *  vuelve a conectar limpio con estas credenciales. Nunca con un warm-up vetado. */
+  reconnect?: boolean;
+}
+
+export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRow, opts: SyncOpts = {}): Promise<SyncResult> {
   const base = { email: acc.email, ok: false, warming: false, created: false, exists: false, noSlots: false };
   if (!KEY()) return { ...base, error: "INSTANTLY_API_KEY sin configurar" };
   if (!acc.imap_host || !acc.smtp_host || !acc.imap_password || !acc.smtp_password) return { ...base, error: "faltan credenciales IMAP/SMTP" };
@@ -273,6 +289,17 @@ export async function syncAccountToInstantly(admin: Any, acc: InstantlyAccountRo
     if (s.exists && isWarmupBanned(s.ws)) {
       await saveState(admin, acc.id, s);
       return { ...base, ok: true, warming: false, exists: true, banned: true, error: BANNED_MSG };
+    }
+    // Ya estaba pero Instantly no consigue entrar (credenciales viejas, bloqueo pasado…): se desconecta y se
+    // vuelve a conectar con las de aquí, que sí funcionan. Solo si el buzón conecta aquí y una sola vez.
+    if (s.exists && !r.created && isConnBroken(s.st) && opts.reconnect) {
+      return await recoverAccountInstantly(admin, acc);
+    }
+    // En pausa como cuenta (no el warm-up): se reanuda antes de encender.
+    if (s.exists && s.st === 2) {
+      await resumeAccount(acc.email).catch(() => false);
+      await sleep(1500);
+      s = await readInstantlyState(acc.email);
     }
     if (!(s.ws === 1 && (s.st == null || s.st === 1))) {
       if (r.created) await sleep(3000); // recién creada: Instantly necesita un momento antes de encender
@@ -302,9 +329,13 @@ export async function recoverAccountInstantly(admin: Any, acc: InstantlyAccountR
     await saveState(admin, acc.id, cur);
     return { email: acc.email, ok: true, warming: false, created: false, exists: true, noSlots: false, banned: true, error: BANNED_MSG };
   }
-  try { await deleteInstantlyAccount(acc.email); } catch { /* se intenta recrear igual */ }
-  await admin.from("email_accounts").update({ instantly_synced_at: null, warmup_status_instantly: null, instantly_account_status: null }).eq("id", acc.id);
-  return await syncAccountToInstantly(admin, acc);
+  let gone = false;
+  try { gone = await deleteInstantlyAccount(acc.email); } catch { /* se intenta recrear igual */ }
+  if (gone) {
+    await admin.from("email_accounts").update({ instantly_synced_at: null, warmup_status_instantly: null, instantly_account_status: null }).eq("id", acc.id);
+    await sleep(2000); // Instantly tarda un momento en liberar el correo antes de poder darlo de alta otra vez
+  }
+  return await syncAccountToInstantly(admin, acc, { reconnect: false });
 }
 
 /** Desconectar: apaga el warm-up, saca el buzón de Instantly y limpia las marcas (fueguito apagado). */

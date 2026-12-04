@@ -960,8 +960,55 @@ export default function EmailAccounts() {
         );
       }
       loadAccounts();
+      // Calentamiento (04-12-2026): todo lo del CSV entra solo en el calentamiento.
+      void startWarmupForImported(inserts.map((r) => r.email));
     };
     reader.readAsText(file);
+  };
+
+  /** Tras un CSV: (1) se apuntan las cuentas al calentamiento, (2) se comprueba el login de cada una (al
+   *  conectar, el servidor la da de alta en el calentamiento con esas mismas credenciales; si ya estaba con
+   *  error de conexión, la desconecta y la vuelve a conectar) y (3) las que ya estaban dentro pero paradas
+   *  se reactivan. Las vetadas por la red de calentamiento nunca se tocan. Lo que se corte lo remata el vigilante. */
+  const startWarmupForImported = async (emails: string[]) => {
+    try {
+      const { toUpdate: found } = await splitNewAndExisting(emails.map((email) => ({ email })));
+      const ids = found.map((f) => f.id);
+      if (!ids.length) return;
+      for (const part of chunk(ids, 2000)) {
+        await supabase.functions.invoke("instantly-warmup-activate", { body: { account_ids: part, mark_only: true } });
+      }
+      await runVerify(ids, "Cuentas del CSV comprobadas");
+      const rows: any[] = [];
+      for (const part of chunk(ids, 200)) {
+        const { data } = await supabase.from("email_accounts_safe" as any)
+          .select("id, status, instantly_synced_at, warmup_status_instantly, instantly_account_status").in("id", part);
+        rows.push(...((data as any[]) || []));
+      }
+      const calienta = (a: any) => a.warmup_status_instantly === 1 && (a.instantly_account_status == null || a.instantly_account_status === 1);
+      const vetado = (a: any) => a.warmup_status_instantly === -1 || a.warmup_status_instantly === -3;
+      // Solo las que YA estaban dentro y no calientan: las nuevas las está dando de alta la comprobación.
+      const parar = rows.filter((a) => a.status === "connected" && a.instantly_synced_at && !calienta(a) && !vetado(a)).map((a) => a.id);
+      for (const part of chunk(parar, 300)) {
+        await supabase.functions.invoke("instantly-warmup-activate", { body: { account_ids: part } });
+      }
+      const conectadas = rows.filter((a) => a.status === "connected").length;
+      if (conectadas > 0) {
+        toast.success(`Calentamiento: ${conectadas} buzón(es) del CSV entrando en el calentamiento. Los fueguitos se encienden en unos minutos.`, { duration: 9000 });
+      }
+      const nVetados = rows.filter((a) => a.status === "connected" && vetado(a)).length;
+      if (nVetados > 0) {
+        toast.message(`${nVetados} buzón(es) no pueden entrar en la red de calentamiento`, {
+          description: "Tienen el calentamiento desactivado por baja reputación. Ábrelos con el fueguito y pulsa «Recuperar con Slow ramp».",
+          duration: 12000,
+        });
+      }
+      void loadAccounts();
+      setTimeout(() => { void loadAccounts(); }, 20000);
+      setTimeout(() => { void loadAccounts(); }, 60000);
+    } catch (e: any) {
+      toast.error(`No se pudo activar el calentamiento de las cuentas del CSV: ${e?.message || e}`);
+    }
   };
 
   /** Pull a single mailbox into the Unibox right away (IMAP fetch for one account). */
