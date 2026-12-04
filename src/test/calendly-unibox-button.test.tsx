@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-/* «Reservar Calendly» en el Unibox (04-12-2026): un clic reserva y envía el correo para que acepte. */
+/* «Reservar Calendly» en el Unibox (04-12-2026): un clic reserva y deja el correo para que acepte en la respuesta. */
 
 const db = vi.hoisted(() => ({ calls: [] as any[], updates: [] as any[], plan: null as any }));
 vi.mock("@/integrations/supabase/client", () => {
@@ -38,34 +38,24 @@ const basePlan = {
 beforeEach(() => { db.calls = []; db.updates = []; db.plan = { ...basePlan }; resetCalendlyCache(); });
 
 describe("botón Reservar Calendly", () => {
-  it("un clic: propone, reserva, envía el correo y lo marca enviado", async () => {
-    const onSend = vi.fn().mockResolvedValue(true);
-    const onBooked = vi.fn();
-    render(<CalendlyBookPanel messageId="m1" onBooked={onBooked} onSend={onSend} />);
+  it("un clic: propone, reserva y deja el correo en el cuadro de respuesta (no lo envía)", async () => {
+    const onDraft = vi.fn();
+    render(<CalendlyBookPanel messageId="m1" onDraft={onDraft} />);
     fireEvent.click(await screen.findByRole("button", { name: /Reservar Calendly/ }));
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("Hola Laura, acéptala…"));
+    await waitFor(() => expect(onDraft).toHaveBeenCalledWith("Hola Laura, acéptala…"));
     expect(db.calls.map((c) => c.action)).toEqual(["plan", "book"]);
     expect(db.calls[1]).toMatchObject({ message_id: "m1", start_time: "2026-12-09T09:00:00Z", guests: ["pepe@cliente.com"] });
-    await waitFor(() => expect(db.updates[0]).toMatchObject({ id: "log1", row: { status: "sent" } }));
-    expect(onBooked).toHaveBeenCalled();
+    expect(db.updates).toEqual([]); // nada marcado como enviado: lo envía el usuario
     expect(await screen.findByText(/Reunión agendada en Calendly/)).toBeInTheDocument();
-  });
-
-  it("si el envío falla, no se marca enviado (queda el borrador)", async () => {
-    const onSend = vi.fn().mockResolvedValue(false);
-    render(<CalendlyBookPanel messageId="m1" onBooked={() => {}} onSend={onSend} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Reservar Calendly/ }));
-    await waitFor(() => expect(onSend).toHaveBeenCalled());
-    expect(db.updates).toEqual([]);
   });
 
   it("si falta una respuesta obligatoria, abre el panel en vez de reservar", async () => {
     db.plan = { ...basePlan, missing: ["Teléfono"] };
-    const onSend = vi.fn();
-    render(<CalendlyBookPanel messageId="m1" onBooked={() => {}} onSend={onSend} />);
+    const onDraft = vi.fn();
+    render(<CalendlyBookPanel messageId="m1" onDraft={onDraft} />);
     fireEvent.click(await screen.findByRole("button", { name: /Reservar Calendly/ }));
-    expect(await screen.findByRole("button", { name: /Reservar y enviar/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /^Reservar$/ })).toBeDisabled();
     expect(db.calls.map((c) => c.action)).toEqual(["plan"]);
-    expect(onSend).not.toHaveBeenCalled();
+    expect(onDraft).not.toHaveBeenCalled();
   });
 });

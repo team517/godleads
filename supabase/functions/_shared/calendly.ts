@@ -166,8 +166,8 @@ export function fmtWhen(iso: string, tz: string, lang = "es"): string {
   const d = new Date(iso);
   const day = new Intl.DateTimeFormat(en ? "en-GB" : "es-ES", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(d);
   const time = new Intl.DateTimeFormat("es-ES", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  const city = (tz.split("/").pop() || tz).replace(/_/g, " ");
-  return en ? `on ${day} at ${time} (${city} time)` : `el ${day} a las ${time} (hora de ${city})`;
+  // Sin «(hora de Berlin)»: la hora es la del calendario y el lead la ve en su zona en la invitación.
+  return en ? `on ${day} at ${time}` : `el ${day} a las ${time}`;
 }
 
 export function confirmationEmail(o: { firstName?: string | null; iso: string; tz: string; lang?: string | null; guests?: string[]; senderName?: string | null; moved?: boolean }): string {

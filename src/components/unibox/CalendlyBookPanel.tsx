@@ -9,9 +9,8 @@ import { calendlyCall } from "@/components/settings/CalendlyCard";
 
 /* «Reservar Calendly» en una conversación del Unibox (04-12-2026). Un clic hace todo el flujo: la IA lee
    el correo (hora o día pedidos, invitados, respuestas al formulario), se reserva en Calendly (que manda
-   la invitación) y se envía al momento la respuesta para que la acepte, por el mismo camino que una
-   respuesta normal. «Elegir hora…» abre el mismo flujo para revisarlo antes. Si el envío falla, el
-   correo queda como borrador en el Unibox. */
+   la invitación) y el correo para que la acepte queda escrito en el cuadro de respuesta: lo envía el
+   usuario con «Responder». «Elegir hora…» abre el mismo flujo para revisarlo antes de reservar. */
 
 interface Plan {
   event_type: { uri: string; name: string; duration: number };
@@ -45,12 +44,10 @@ const fmtSlot = (iso: string, tz: string) =>
   new Intl.DateTimeFormat("es-ES", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)).replace(/\./g, "");
 const fmtReq = (p: Plan["requested"], tz: string) => (p.start ? fmtSlot(p.start, tz) : p.day ? new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${p.day}T12:00:00Z`)) : "");
 
-export function CalendlyBookPanel({ messageId, onBooked, onSend }: {
+export function CalendlyBookPanel({ messageId, onDraft }: {
   messageId: string | null;
-  /** Vuelve a mirar el borrador (si el envío no salió, ahí queda). */
-  onBooked: () => void;
-  /** Envía la respuesta en este hilo; true solo si ha salido de verdad. */
-  onSend: (body: string) => Promise<boolean>;
+  /** Pone el correo para que acepte la invitación en el cuadro de respuesta (lo envía el usuario). */
+  onDraft: (body: string) => void;
 }) {
   const [on, setOn] = useState(false);
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -59,7 +56,7 @@ export function CalendlyBookPanel({ messageId, onBooked, onSend }: {
   const [guests, setGuests] = useState<string[]>([]);
   const [guestInput, setGuestInput] = useState("");
   const [answers, setAnswers] = useState<Plan["answers"]>([]);
-  const [busy, setBusy] = useState<null | "plan" | "book" | "send">(null);
+  const [busy, setBusy] = useState<null | "plan" | "book">(null);
 
   useEffect(() => { void isConnected().then(setOn); }, []);
   useEffect(() => {
@@ -103,7 +100,7 @@ export function CalendlyBookPanel({ messageId, onBooked, onSend }: {
   };
   const doBook = async (p: Plan, start: string, gs: string[], ans: Plan["answers"]) => {
     setBusy("book");
-    let r: { start_time: string; moved: boolean; draft: string; draft_id: string | null };
+    let r: { start_time: string; moved: boolean; draft: string };
     try {
       r = await calendlyCall({
         action: "book", message_id: messageId, event_type: p.event_type.uri, start_time: start,
@@ -114,18 +111,10 @@ export function CalendlyBookPanel({ messageId, onBooked, onSend }: {
     const when = fmtSlot(r.start_time, p.timezone);
     setBooking({ status: "booked", start_time: r.start_time, source: "manual", error: null });
     setPlan(null);
-    // Reservada: ahora sale la respuesta para que acepte la invitación.
-    setBusy("send");
-    let sent = false;
-    try { sent = await onSend(r.draft); } catch { sent = false; }
-    if (sent && r.draft_id) {
-      const now = new Date().toISOString();
-      await supabase.from("auto_reply_log").update({ status: "sent", reviewed_at: now, sent_at: now }).eq("id", r.draft_id);
-    }
+    // Reservada: el correo para que acepte va al cuadro de respuesta; lo envía el usuario con «Responder».
+    onDraft(r.draft);
     setBusy(null);
-    if (sent) toast.success(`Reunión reservada (${when}) y correo enviado para que acepte la invitación.`);
-    else toast.error(`Reunión reservada (${when}), pero el correo no salió: lo tienes como borrador aquí abajo.`);
-    onBooked();
+    toast.success(`Reunión reservada (${when}). El correo para que acepte está en la respuesta: revísalo y dale a Responder.`);
   };
   const book = () => { if (plan && slot) void doBook(plan, slot, guests, answers); };
 
@@ -139,11 +128,11 @@ export function CalendlyBookPanel({ messageId, onBooked, onSend }: {
   }
 
   if (!plan) {
-    const label = busy === "plan" ? "Buscando hueco…" : busy === "book" ? "Reservando…" : busy === "send" ? "Enviando correo…" : "Reservar Calendly";
+    const label = busy === "plan" ? "Buscando hueco…" : busy === "book" ? "Reservando…" : "Reservar Calendly";
     return (
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={reserveNow} disabled={!!busy} className="h-7 gap-1.5 px-2.5 text-[11px]"
-          title="Reserva la reunión en tu Calendly y le envía el correo para que acepte la invitación">
+          title="Reserva la reunión en tu Calendly y te deja escrito el correo para que acepte la invitación">
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <CalendarPlus className="h-3 w-3" />} {label}
         </Button>
         <button type="button" onClick={propose} disabled={!!busy} className="text-[11px] font-medium text-primary hover:underline disabled:opacity-50">Elegir hora…</button>
@@ -219,7 +208,7 @@ export function CalendlyBookPanel({ messageId, onBooked, onSend }: {
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setPlan(null)}>Cancelar</Button>
         <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={book} disabled={!slot || !!busy || answers.some((a) => !a.answer.trim() && plan.missing.includes(a.question))}>
-          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Reservar y enviar
+          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Reservar
         </Button>
       </div>
     </div>

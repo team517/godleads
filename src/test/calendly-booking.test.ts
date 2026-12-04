@@ -95,7 +95,8 @@ describe("ubicación y correo", () => {
   it("correo para que acepte la invitación, con la hora de Madrid y los invitados", () => {
     const t = confirmationEmail({ firstName: "Laura Gómez", iso: "2026-12-08T09:30:00Z", tz: TZ, guests: ["a@x.com"], senderName: "Xavi" });
     expect(t).toMatch(/^Hola Laura,/);
-    expect(t).toContain("el martes, 8 de diciembre a las 10:30 (hora de Madrid)");
+    expect(t).toContain("el martes, 8 de diciembre a las 10:30. Te acaba");
+    expect(t).not.toMatch(/hora de|Madrid|Berlin/);
     expect(t).toContain("acéptala");
     expect(t).toContain("persona que has puesto en copia");
     expect(t.trim().endsWith("Xavi")).toBe(true);
