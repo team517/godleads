@@ -11,7 +11,7 @@
 //   replied / finished / not_accepted / failed / skipped → nada más
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
-import { sweepUnlinked } from "../_shared/channel-cleanup.ts";
+import { healDown, sweepUnlinked } from "../_shared/channel-cleanup.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import {
@@ -86,6 +86,7 @@ serve(async (req) => {
 
   // Cuentas desvinculadas (05-12-2026): se quitan de Unipile aunque no llegara el aviso.
   const dropped = await sweepUnlinked(admin, platformCfg, "linkedin").catch(() => 0);
+  const healed = await healDown(admin, platformCfg, "linkedin").catch(() => 0);
   const summary: Record<string, string> = {};
   for (const acc of (accs || []) as Account[]) {
     if (Date.now() - started > BUDGET_MS) break;
@@ -96,7 +97,7 @@ serve(async (req) => {
       await admin.from("linkedin_accounts").update({ next_action_at: new Date(Date.now() + 10 * 60_000).toISOString() }).eq("id", acc.id);
     }
   }
-  return json({ accounts: (accs || []).length, dropped, summary });
+  return json({ accounts: (accs || []).length, dropped, healed, summary });
 });
 
 async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, opts: { leadId?: string } = {}): Promise<string> {
@@ -540,7 +541,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
           const k = e instanceof WaSendError ? e.kind : "retry";
           await log(lead, "whatsapp", false, { error: (e as Error).message.slice(0, 300) });
           if (k === "no_whatsapp") { await advance(lead, steps); await admin.from("linkedin_leads").update({ last_error: "Su número no tiene WhatsApp: se ha saltado" }).eq("id", lead.id); if (forced) return "sin_whatsapp"; }
-          else if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, wa.id, k, now); await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 3 * 3_600_000).toISOString() }); }
+          else if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, wa.id, k, now, { cfg, unipileId: wa.unipile_account_id }); await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 3 * 3_600_000).toISOString() }); }
           else await updLead(lead, { last_error: (e as Error).message.slice(0, 300), next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
         }
       } catch (e) {

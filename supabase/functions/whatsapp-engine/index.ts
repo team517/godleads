@@ -9,7 +9,7 @@
 //   replied / finished / no_whatsapp / failed / skipped → nada más
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
-import { sweepUnlinked } from "../_shared/channel-cleanup.ts";
+import { healDown, sweepUnlinked } from "../_shared/channel-cleanup.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import { inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay } from "../_shared/linkedin.ts";
@@ -72,6 +72,8 @@ serve(async (req) => {
 
   // Cuentas desvinculadas (05-12-2026): se quitan de Unipile aunque no llegara el aviso.
   const dropped = await sweepUnlinked(admin, cfg, "whatsapp").catch(() => 0);
+  // Marcadas como caídas pero que en Unipile funcionan: vuelven solas.
+  const healed = await healDown(admin, cfg, "whatsapp").catch(() => 0);
   const summary: Record<string, string> = {};
   for (const acc of (accs || []) as WaAccountRow[]) {
     if (Date.now() - started > BUDGET_MS) break;
@@ -82,7 +84,7 @@ serve(async (req) => {
       await admin.from("whatsapp_accounts").update({ next_action_at: new Date(Date.now() + 10 * 60_000).toISOString() }).eq("id", acc.id);
     }
   }
-  return json({ accounts: (accs || []).length, dropped, summary });
+  return json({ accounts: (accs || []).length, dropped, healed, summary });
 });
 
 async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | null, opts: { leadId?: string } = {}): Promise<string> {
@@ -281,7 +283,7 @@ async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | nu
       const why = (e as Error).message.slice(0, 300);
       await log(lead, "message", false, { error: why });
       if (k === "no_whatsapp") { await updLead(lead, { status: "no_whatsapp", last_error: "Ese número no tiene WhatsApp" }); if (forced) return "sin_whatsapp"; continue; }
-      if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, acc.id, k, now); await updLead(lead, { last_error: why }); return forced ? `pausada_${k}` : `cuenta pausada (${k})`; }
+      if (k === "rate" || k === "auth" || k === "banned") { await pauseWaAccount(admin, acc.id, k, now, { cfg, unipileId: acc.unipile_account_id }); await updLead(lead, { last_error: why }); return forced ? `pausada_${k}` : `cuenta pausada (${k})`; }
       await updLead(lead, { last_error: why, next_action_at: new Date(now.getTime() + 2 * 3_600_000).toISOString() });
       return forced ? `error: ${why}` : "reintento más tarde";
     }

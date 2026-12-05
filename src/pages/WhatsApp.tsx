@@ -27,7 +27,7 @@ import { NewWaCampaignDialog } from "@/components/whatsapp/NewWaCampaignDialog";
    LinkedIn). Cada usuario conecta su WhatsApp escaneando un QR propio. Abierto a los planes Growth y
    Scale (la función whatsapp-api aplica lo mismo). */
 
-type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: WaAccount[]; seats?: Plazas };
+type Status = { ready: boolean; is_admin: boolean; webhooks: number; unclaimed: number; accounts: WaAccount[]; seats?: Plazas; removed?: { reason: string; at: string } | null };
 type Usage = Record<string, { newChats: number; messages: number; firstNewChatAt: string | null }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
@@ -205,7 +205,8 @@ export default function WhatsApp() {
 
       {accounts.length === 0 ? (
         <ChannelEmpty hero={WA_HERO} icon={QrCode} title="Conecta tu WhatsApp"
-          text={<>Escanea un código QR desde aquí mismo (o pide un código con tu número) y en menos de un minuto lo tienes. Mejor con un número de trabajo.
+          text={<>{status.removed && <span className="mb-3 block rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{status.removed.reason}</span>}
+            Escanea un código QR desde aquí mismo (o pide un código con tu número) y en menos de un minuto lo tienes. Mejor con un número de trabajo.
             {status.is_admin && status.unclaimed > 0 && <span className="mt-2 block text-sm">Ya hay {status.unclaimed} WhatsApp conectado{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar: impórtalo{status.unclaimed === 1 ? "" : "s"} y no tendrás que escanear otra vez.</span>}</>}>
           <Button className={PRIMARY_BTN} onClick={() => void connect()} disabled={connecting || syncing}>
             {connecting || syncing ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}

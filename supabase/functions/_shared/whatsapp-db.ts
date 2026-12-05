@@ -2,8 +2,9 @@
 // "WhatsApp" de LinkedIn) y el webhook: cuentas, Unibox, envíos con topes y respuestas.
 import { unipile, UnipileError, type UnipileConfig } from "./unipile.ts";
 import { hayHueco, leerPlazas, mensajeLimite } from "./channel-seats.ts";
+import { dropIfMovedWa, isUnlinkedStatus, runLater } from "./channel-cleanup.ts";
 import { inWindow, jitterMs, startOfLocalDay } from "./linkedin.ts";
-import { classifyWaError, newChatsLeftToday, normalizePhone, phoneFromWaId, waUserId, waWarmupUntil, WA_GAP_MAX, WA_GAP_MIN, WA_LOW_REPLY } from "./whatsapp.ts";
+import { classifyWaError, newChatsLeftToday, normalizePhone, phoneFromWaId, shouldRestartWarmup, waUserId, waWarmupUntil, WA_GAP_MAX, WA_GAP_MIN, WA_LOW_REPLY } from "./whatsapp.ts";
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -20,26 +21,49 @@ export interface WaAccountRow {
   paused_until: string | null; next_action_at: string; connected_at?: string | null;
 }
 
-export async function saveWaAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: Obj): Promise<string | null> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Perfil propio (con 3 intentos: justo tras escanear Unipile a veces aún no lo tiene). */
+async function waMe(cfg: UnipileConfig, accId: string): Promise<Obj | null> {
+  for (let i = 0; i < 3; i++) {
+    try { return await unipile<Obj>(cfg, "GET", `/${encodeURIComponent(accId)}/users/me`, { timeoutMs: 8_000 }); }
+    catch { if (i < 2) await sleep(2_000); }
+  }
+  return null;
+}
+const phoneOf = (me: Obj) => normalizePhone(me?.phone_numbers?.[0]) || normalizePhone(me?.public_identifier) || phoneFromWaId(me?.id);
+
+export async function saveWaAccount(admin: Admin, cfg: UnipileConfig, userId: string, a: Obj, knownMe?: Obj | null): Promise<string | null> {
   if (String(a?.provider || "").toLowerCase() !== "whatsapp" || !a?.id) return null;
+  const { data: prev } = await admin.from("whatsapp_accounts").select("status, connected_at, disconnected_at, updated_at")
+    .eq("user_id", userId).eq("unipile_account_id", a.id).maybeSingle();
+  // Estado de Unipile (05-12-2026): «disconnected» sale unos segundos justo al conectar y en cortes que
+  // se arreglan solos. Se pregunta otra vez antes de creérselo; un estado que no conocemos
+  // («connecting»…) no tumba la cuenta: se queda como estaba (nueva → conectada).
+  let raw = String(a.status || "").toLowerCase();
+  if (isUnlinkedStatus(raw)) {
+    await sleep(6_000);
+    try { raw = String((await unipile<Obj>(cfg, "GET", `/accounts/${encodeURIComponent(a.id)}`, { timeoutMs: 8_000 }))?.status || raw).toLowerCase(); } catch { /* se queda el primero */ }
+  }
+  const mapped = WA_ACCOUNT_STATUS[raw];
+  const status = a.is_locked ? "error" : mapped || (prev as { status?: string } | null)?.status || "ok";
   const row: Record<string, unknown> = {
     user_id: userId, unipile_account_id: a.id, name: a.name || null, own_provider_id: a.user_id || null,
-    status: a.is_locked ? "error" : (WA_ACCOUNT_STATUS[String(a.status || "").toLowerCase()] || "error"),
-    updated_at: new Date().toISOString(),
+    status, updated_at: new Date().toISOString(),
   };
-  try {
-    const me = await unipile<Obj>(cfg, "GET", `/${encodeURIComponent(a.id)}/users/me`);
-    if (me?.display_name) row.name = me.display_name;
-    if (me?.id) row.own_provider_id = me.id;
-    const ph = normalizePhone(me?.phone_numbers?.[0]) || normalizePhone(me?.public_identifier) || phoneFromWaId(me?.id);
+  const me = knownMe || await waMe(cfg, a.id);
+  if (me) {
+    if (me.display_name) row.name = me.display_name;
+    if (me.id) row.own_provider_id = me.id;
+    const ph = phoneOf(me);
     if (ph) row.phone = ph;
-    if (me?.public_picture_url) row.picture_url = me.public_picture_url;
-  } catch { /* sin datos de perfil */ }
+    if (me.public_picture_url) row.picture_url = me.public_picture_url;
+  }
   if (row.status === "ok") { row.pause_reason = null; }
-  // Recién conectado (o vuelve a estar conectado): empieza la espera de 24 h antes de escribir.
-  const { data: prev } = await admin.from("whatsapp_accounts").select("status").eq("user_id", userId).eq("unipile_account_id", a.id).maybeSingle();
-  if (row.status === "ok" && (!prev || (prev as { status: string }).status !== "ok")) row.connected_at = new Date().toISOString();
-  const { data } = await admin.from("whatsapp_accounts").upsert(row, { onConflict: "user_id,unipile_account_id" }).select("id").single();
+  else if (row.status === "credentials") { row.pause_reason = "El WhatsApp se ha desconectado. Vuelve a escanear el QR."; }
+  // Recién conectado (o vuelve tras más de una hora caído): empieza la espera de 24 h antes de escribir.
+  if (row.status === "ok" && shouldRestartWarmup(prev as Parameters<typeof shouldRestartWarmup>[0])) row.connected_at = new Date().toISOString();
+  const { data, error } = await admin.from("whatsapp_accounts").upsert(row, { onConflict: "user_id,unipile_account_id" }).select("id").single();
+  if (error) console.error("saveWaAccount:", error.message);
   return (data as { id: string } | null)?.id || null;
 }
 
@@ -56,16 +80,16 @@ export async function claimWaAccount(admin: Admin, cfg: UnipileConfig, userId: s
   // ficha de siempre, con sus conversaciones y campañas, y se quita la conexión vieja de Unipile: dos
   // dispositivos vinculados del mismo número no hacen falta.
   let old: { id: string; unipile_account_id: string; status: string } | null = null;
-  try {
-    const me = await unipile<Obj>(cfg, "GET", `/${encodeURIComponent(a.id)}/users/me`);
-    const phone = normalizePhone(me?.phone_numbers?.[0]) || normalizePhone(me?.public_identifier) || phoneFromWaId(me?.id);
+  const me = await waMe(cfg, a.id);
+  {
+    const phone = me ? phoneOf(me) : null;
     if (phone && nueva) {
       const { data: olds } = await admin.from("whatsapp_accounts").select("id, unipile_account_id, status")
         .eq("user_id", userId).eq("phone", phone).neq("unipile_account_id", a.id).order("updated_at", { ascending: false }).limit(10);
       const list = (olds || []) as { id: string; unipile_account_id: string; status: string }[];
       old = list.find((o) => o.status !== "deleted") || list[0] || null;
     }
-  } catch { /* sin datos: no se fusiona */ }
+  }
   const revive = !!old && old.status === "deleted";
   // Número nuevo (03-12-2026), o uno quitado que vuelve: solo si cabe en su plan + cuentas extra.
   if (nueva && (!old || revive)) {
@@ -79,7 +103,21 @@ export async function claimWaAccount(admin: Admin, cfg: UnipileConfig, userId: s
     await admin.from("whatsapp_accounts").update({ unipile_account_id: a.id, status: "error", pause_reason: null, updated_at: new Date().toISOString() }).eq("id", old.id);
     if (!revive) { try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(old.unipile_account_id)}`); } catch { /* ya no estaba */ } }
   }
-  return { id: await saveWaAccount(admin, cfg, userId, a) };
+  const id = await saveWaAccount(admin, cfg, userId, a, me);
+  // El mismo número en otra cuenta de Funnyleads: WhatsApp echa esa conexión. Se retira (si Unipile
+  // confirma que está caída) para que no se quede colgada; en segundo plano, sin hacer esperar al QR.
+  if (id) runLater(async () => {
+    await sleep(10_000);
+    const { data: mineRow } = await admin.from("whatsapp_accounts").select("phone").eq("id", id).maybeSingle();
+    const phone = (mineRow as { phone: string | null } | null)?.phone;
+    if (!phone) return;
+    const { data: others } = await admin.from("whatsapp_accounts").select("id, unipile_account_id, phone, connected_at")
+      .eq("phone", phone).neq("user_id", userId).neq("status", "deleted").limit(5);
+    for (const o of (others || []) as { id: string; unipile_account_id: string; phone: string; connected_at: string | null }[]) {
+      await dropIfMovedWa(admin, cfg, o).catch(() => "error");
+    }
+  });
+  return { id };
 }
 
 /** Vale de "Conectar WhatsApp" (state) de las últimas 2 h → quién lo pidió. */
@@ -266,7 +304,19 @@ export async function logWaSend(admin: Admin, acc: { id: string; user_id: string
 }
 
 /** Error grave de la cuenta al enviar: pausa (429), desconectada o restringida. */
-export async function pauseWaAccount(admin: Admin, accId: string, kind: "rate" | "auth" | "banned", now = new Date()) {
+export async function pauseWaAccount(admin: Admin, accId: string, kind: "rate" | "auth" | "banned", now = new Date(), check?: { cfg: UnipileConfig | null; unipileId: string }) {
+  // Un envío que falla «por sesión» no basta (05-12-2026): se pregunta a Unipile. Si sigue conectada,
+  // solo se espera 20 min; así un error suelto no deja un WhatsApp bueno como desconectado.
+  if (kind === "auth" && check?.cfg) {
+    let down = true;
+    try { down = isUnlinkedStatus((await unipile<Obj>(check.cfg, "GET", `/accounts/${encodeURIComponent(check.unipileId)}`, { timeoutMs: 8_000 }))?.status); }
+    catch (e) { down = e instanceof UnipileError && e.status === 404; }
+    if (!down) {
+      const until = new Date(now.getTime() + 20 * 60_000).toISOString();
+      await admin.from("whatsapp_accounts").update({ next_action_at: until }).eq("id", accId);
+      return;
+    }
+  }
   if (kind === "rate") {
     const until = new Date(now.getTime() + 60 * 60_000).toISOString();
     await admin.from("whatsapp_accounts").update({ paused_until: until, next_action_at: until, pause_reason: "WhatsApp pide ir más despacio. Se reanuda sola en una hora." }).eq("id", accId);

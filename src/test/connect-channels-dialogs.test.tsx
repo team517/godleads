@@ -44,7 +44,7 @@ describe("ConnectWhatsAppDialog", () => {
       return null;
     });
     render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={() => {}} />);
-    await waitFor(() => expect(starts).toBe(2));
+    await waitFor(() => expect(starts).toBe(2), { timeout: 4000 });
     const img = await screen.findByAltText("Código QR para vincular WhatsApp");
     await waitFor(() => expect(img.getAttribute("src")).toContain(btoa("QR-2")));
     expect(screen.queryByText("Generar otro")).toBeNull();
@@ -57,9 +57,9 @@ describe("ConnectWhatsAppDialog", () => {
       waits++; return waits < 3 ? { step: "error", code: "waiting" } : never();
     });
     render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={() => {}} />);
-    await waitFor(() => expect(waits).toBe(3));
+    await waitFor(() => expect(waits).toBe(3), { timeout: 7000 });
     expect(waCall.mock.calls.filter((c) => c[0] === "auth_start")).toHaveLength(1);
-  });
+  }, 12_000);
 
   it("con mi número: pide el código y lo enseña en grupos de 4", async () => {
     waCall.mockImplementation(async (action: string, body: Record<string, unknown>) => {

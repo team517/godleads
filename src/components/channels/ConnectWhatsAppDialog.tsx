@@ -35,12 +35,17 @@ export function ConnectWhatsAppDialog({ open, onOpenChange, onConnected, onFallb
   }, []);
 
   const waitLoop = useCallback(async (intentId: string, myRun: number, m: "qr" | "phone") => {
-    // Cada vuelta espera hasta ~60 s a que el usuario escanee / meta el código.
+    // Cada vuelta espera hasta ~60 s a que el usuario escanee / meta el código. Si el servidor contesta
+    // al momento, se espera un poco antes de volver a preguntar; y como mucho 6 minutos en total.
+    const t0 = Date.now();
     while (run.current === myRun) {
+      if (Date.now() - t0 > 6 * 60_000) { setError("Está tardando demasiado. Genera otro código."); setPhase("error"); return; }
       let r: Step;
+      const t = Date.now();
       try { r = await waCall<Step>("auth_wait", { intent_id: intentId }); }
       catch (e) { if (run.current !== myRun) return; setError((e as Error).message); setPhase("error"); return; }
       if (run.current !== myRun) return;
+      if (r.step !== "connected" && Date.now() - t < 2_000) { await new Promise((res) => setTimeout(res, 2_000)); if (run.current !== myRun) return; }
       if (r.step === "connected") {
         setPhase("connected");
         toast.success("WhatsApp conectado");

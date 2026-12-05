@@ -103,3 +103,12 @@ export function classifyWaError(status: number, type: string | null | undefined,
   if (/banned|restricted|blocked.*account|spam/.test(t)) return "banned";
   return "retry";
 }
+
+/** ¿Vuelve a empezar la espera de 24 h al pasar a «conectado»? (05-12-2026) Solo si es una conexión
+ *  nueva o estuvo caída más de una hora; un corte de minutos no congela las campañas un día. */
+export function shouldRestartWarmup(prev: { status?: string | null; connected_at?: string | null; disconnected_at?: string | null; updated_at?: string | null } | null, now = Date.now()): boolean {
+  if (!prev || !prev.connected_at) return true;
+  if (prev.status === "ok") return false;
+  const since = Date.parse(prev.disconnected_at || prev.updated_at || "");
+  return !Number.isFinite(since) || now - since > 3_600_000;
+}

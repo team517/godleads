@@ -23,6 +23,7 @@ import { looksMobile, normalizePhone, waSequenceProblem } from "../_shared/whats
 import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { claimWaAccount, findWaLinkRequest, saveWaAccount, sendWa, storeWaChat, storeWaMessage, WaSendError } from "../_shared/whatsapp-db.ts";
 import { publicStep, solveCheckpoint, startIntent } from "../_shared/unipile-auth.ts";
+import { MOVED_REASON, UNLINKED_REASON } from "../_shared/channel-cleanup.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,7 +77,16 @@ serve(async (req) => {
           unclaimed = all.filter((a) => !ownedSet.has(a.id)).length;
         } catch { /* sólo es el aviso */ }
       }
-      return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, unclaimed, accounts: await myAccounts(), seats: await leerPlazas(admin, user.id, email, "whatsapp") });
+      const [accounts, seats, gone] = await Promise.all([
+        myAccounts(),
+        leerPlazas(admin, user.id, email, "whatsapp"),
+        // Por qué se quitó su último WhatsApp (desvinculado o conectado en otra cuenta), para decírselo.
+        admin.from("whatsapp_accounts").select("pause_reason, updated_at").eq("user_id", user.id).eq("status", "deleted")
+          .in("pause_reason", [MOVED_REASON, UNLINKED_REASON.whatsapp]).gte("updated_at", new Date(Date.now() - 14 * 86_400_000).toISOString())
+          .order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      const removed = (gone as { data: { pause_reason: string; updated_at: string } | null }).data;
+      return json({ ready: !!platform, is_admin: isAdmin, webhooks: platform?.webhook_id ? 1 : 0, unclaimed, accounts, seats, removed: removed ? { reason: removed.pause_reason, at: removed.updated_at } : null });
     }
 
     // ── Cuentas extra (03-12-2026): +1 en su suscripción (15 $/mes), cobrando ya la parte del periodo ──
@@ -199,7 +209,13 @@ serve(async (req) => {
           await saveWaAccount(admin, cfg, user.id, a);
         }
         catch (e) {
-          if (e instanceof UnipileError && e.status === 404) await admin.from("whatsapp_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", m.id);
+          // Ya no existe en Unipile: fuera, con sus campañas en pausa. Solo si la ficha sigue en esa
+          // conexión (si se acaba de reconectar, apunta a otra y no se toca).
+          if (e instanceof UnipileError && e.status === 404) {
+            const { data: gone } = await admin.from("whatsapp_accounts").update({ status: "deleted", updated_at: new Date().toISOString() })
+              .eq("id", m.id).eq("unipile_account_id", m.unipile_account_id).select("id");
+            if (gone?.length) await admin.from("whatsapp_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("account_id", m.id).eq("status", "active");
+          }
         }
       }
       return json({ accounts: await myAccounts() });
@@ -224,20 +240,24 @@ serve(async (req) => {
       const accs = ((await myAccounts()) as { id: string; unipile_account_id: string; status: string; inbox_synced_at: string | null }[]).filter((a) => a.status === "ok");
       let synced = 0, chats = 0;
       const errors: string[] = [];
-      for (const a of accs) {
-        if (a.inbox_synced_at && Date.now() - Date.parse(a.inbox_synced_at) < minGap) continue;
+      // Cuentas a la vez y conversaciones por tandas de 15 (05-12-2026: antes de una en una).
+      await Promise.all(accs.map(async (a) => {
+        if (a.inbox_synced_at && Date.now() - Date.parse(a.inbox_synced_at) < minGap) return;
         try {
           // WhatsApp: una sola bandeja; Unipile da hasta 100 por página (comprobado en vivo).
           for (let page = 0; page < 2; page++) {
             const r = await unipile<{ data?: any[] }>(cfg, "GET", `/${encodeURIComponent(a.unipile_account_id)}/chats`, { query: { limit: "100", offset: String(page * 100) } });
             const list = (r?.data || []).filter((c: any) => !c?.is_channel);
-            for (const c of list) { if (await storeWaChat(admin, user.id, a.id, c)) chats++; }
+            for (let i = 0; i < list.length; i += 15) {
+              const ok = await Promise.all(list.slice(i, i + 15).map((c: any) => storeWaChat(admin, user.id, a.id, c).catch(() => null)));
+              chats += ok.filter(Boolean).length;
+            }
             if ((r?.data || []).length < 100) break;
           }
           await admin.from("whatsapp_accounts").update({ inbox_synced_at: new Date().toISOString() }).eq("id", a.id);
           synced++;
         } catch (e) { errors.push(unipileErrorText(e)); }
-      }
+      }));
       return json({ synced, chats, errors });
     }
 
