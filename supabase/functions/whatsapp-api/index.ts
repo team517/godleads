@@ -19,7 +19,7 @@ import { comprarPlaza, hayHueco, leerPlazas, mensajeLimite, soltarPlazasSobrante
 import { cleanCompanyName, cleanEmail, cleanFirstName } from "../_shared/linkedin.ts";
 import { loadPlatform } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
-import { looksMobile, normalizePhone, waSequenceProblem } from "../_shared/whatsapp.ts";
+import { looksMobile, normalizePhone, waSequenceProblem, WHATSAPP_ENABLED, WHATSAPP_OFF_MESSAGE } from "../_shared/whatsapp.ts";
 import { runEngineFor, sendNowMessage } from "../_shared/send-now.ts";
 import { claimWaAccount, findWaLinkRequest, saveWaAccount, sendWa, storeWaChat, storeWaMessage, WaSendError } from "../_shared/whatsapp-db.ts";
 import { publicStep, solveCheckpoint, startIntent } from "../_shared/unipile-auth.ts";
@@ -40,6 +40,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const user = await userFromRequest(req);
   if (!user) return json({ error: "Unauthorized" }, 401);
+  if (!WHATSAPP_ENABLED) return json({ error: WHATSAPP_OFF_MESSAGE, code: "whatsapp_off" }, 410);
   const email = user.email.toLowerCase();
   // Abierto a clientes (02-12-2026): ya no hay lista cerrada; decide el plan (Growth/Scale) y el equipo, abajo.
   const isAdmin = ADMINS.includes(email);

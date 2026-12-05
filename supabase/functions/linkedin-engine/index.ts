@@ -12,6 +12,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { healDown, sweepUnlinked } from "../_shared/channel-cleanup.ts";
+import { WHATSAPP_ENABLED } from "../_shared/whatsapp.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import {
@@ -506,6 +507,13 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
     // "Si no responde por LinkedIn ni al correo, un WhatsApp": sale por el WhatsApp de la campaña,
     // con SUS topes y su turno (compartidos con sus campañas de WhatsApp).
     if (step.kind === "whatsapp") {
+      // WhatsApp quitado de Funnyleads (05-12-2026): el paso se salta, sin enviar nada.
+      if (!WHATSAPP_ENABLED) {
+        await advance(lead, steps);
+        await admin.from("linkedin_leads").update({ last_error: "WhatsApp ya no está disponible: se ha saltado ese paso" }).eq("id", lead.id);
+        if (forced) return "whatsapp_off";
+        continue;
+      }
       try {
         if (await repliedElsewhere(lead)) { if (forced) return "ya_respondio"; continue; }
         const phone = String(lead.phone || "");

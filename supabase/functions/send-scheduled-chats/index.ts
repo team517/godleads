@@ -7,6 +7,7 @@ import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { loadPlatform, storeMessage } from "../_shared/linkedin-db.ts";
 import { unipile, unipileErrorText } from "../_shared/unipile.ts";
 import { sendWa, storeWaMessage } from "../_shared/whatsapp-db.ts";
+import { WHATSAPP_ENABLED, WHATSAPP_OFF_MESSAGE } from "../_shared/whatsapp.ts";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -37,6 +38,7 @@ serve(async (req) => {
     try {
       if (!cfg) { await fail("La conexión con Unipile no está configurada."); continue; }
       if (m.channel === "whatsapp") {
+        if (!WHATSAPP_ENABLED) { await fail(WHATSAPP_OFF_MESSAGE); continue; }
         const { data: chat } = await admin.from("whatsapp_chats").select("id, user_id, account_id, chat_id").eq("id", m.chat_ref).maybeSingle();
         if (!chat || (chat as Any).user_id !== m.user_id) { await fail("Conversación no encontrada."); continue; }
         const { data: acc } = await admin.from("whatsapp_accounts").select("unipile_account_id, status").eq("id", (chat as Any).account_id).maybeSingle();

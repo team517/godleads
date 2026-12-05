@@ -10,6 +10,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { healDown, sweepUnlinked } from "../_shared/channel-cleanup.ts";
+import { WHATSAPP_ENABLED } from "../_shared/whatsapp.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import { inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay } from "../_shared/linkedin.ts";
@@ -43,6 +44,8 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const reqBody = await req.json().catch(() => ({}));
   if (!cronOrServiceAuthorised(req, reqBody)) return unauthorized(corsHeaders);
+  // WhatsApp quitado de Funnyleads (05-12-2026): no se envía nada.
+  if (!WHATSAPP_ENABLED) return json({ result: "whatsapp_off" });
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const started = Date.now();

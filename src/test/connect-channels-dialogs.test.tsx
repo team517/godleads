@@ -3,93 +3,16 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const waCall = vi.fn();
 const liCall = vi.fn();
-vi.mock("@/lib/whatsapp", () => ({ waCall: (...a: unknown[]) => waCall(...a) }));
 vi.mock("@/lib/linkedin", () => ({ liCall: (...a: unknown[]) => liCall(...a) }));
 vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(async (t: string) => `data:image/png;base64,${btoa(t)}`) } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { ConnectWhatsAppDialog } from "@/components/channels/ConnectWhatsAppDialog";
 import { ConnectLinkedInDialog } from "@/components/channels/ConnectLinkedInDialog";
 
 const never = () => new Promise(() => { /* espera infinita */ });
 
-beforeEach(() => { waCall.mockReset(); liCall.mockReset(); });
-
-describe("ConnectWhatsAppDialog", () => {
-  it("al abrir enseña el QR y, cuando se escanea, avisa con las cuentas", async () => {
-    let release: (v: unknown) => void = () => {};
-    waCall.mockImplementation(async (action: string) => {
-      if (action === "auth_start") return { step: "qr", intent_id: "int_1", qrcode: "QR-1" };
-      if (action === "auth_wait") return new Promise((r) => { release = r; });
-      throw new Error("inesperado " + action);
-    });
-    const onConnected = vi.fn();
-    render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={onConnected} />);
-    const img = await screen.findByAltText("Código QR para vincular WhatsApp");
-    expect(img.getAttribute("src")).toContain(btoa("QR-1"));
-    expect(waCall).toHaveBeenCalledWith("auth_start", { mode: "qr" });
-    await waitFor(() => expect(waCall).toHaveBeenCalledWith("auth_wait", { intent_id: "int_1" }));
-    await act(async () => { release({ step: "connected", accounts: [{ id: "a1" }] }); });
-    expect(await screen.findByText("¡WhatsApp conectado!")).toBeTruthy();
-    expect(onConnected).toHaveBeenCalledWith([{ id: "a1" }]);
-  });
-
-  it("si el QR caduca pide otro solo, sin que el usuario haga nada", async () => {
-    let starts = 0; let waits = 0;
-    waCall.mockImplementation(async (action: string) => {
-      if (action === "auth_start") { starts++; return { step: "qr", intent_id: `int_${starts}`, qrcode: `QR-${starts}` }; }
-      if (action === "auth_wait") { waits++; return waits === 1 ? { step: "error", code: "expired", message: "x" } : never(); }
-      return null;
-    });
-    render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={() => {}} />);
-    await waitFor(() => expect(starts).toBe(2), { timeout: 4000 });
-    const img = await screen.findByAltText("Código QR para vincular WhatsApp");
-    await waitFor(() => expect(img.getAttribute("src")).toContain(btoa("QR-2")));
-    expect(screen.queryByText("Generar otro")).toBeNull();
-  });
-
-  it("la espera que se corta por tiempo (waiting) sigue esperando el mismo QR", async () => {
-    let waits = 0;
-    waCall.mockImplementation(async (action: string) => {
-      if (action === "auth_start") return { step: "qr", intent_id: "int_1", qrcode: "QR-1" };
-      waits++; return waits < 3 ? { step: "error", code: "waiting" } : never();
-    });
-    render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={() => {}} />);
-    await waitFor(() => expect(waits).toBe(3), { timeout: 7000 });
-    expect(waCall.mock.calls.filter((c) => c[0] === "auth_start")).toHaveLength(1);
-  }, 12_000);
-
-  it("con mi número: pide el código y lo enseña en grupos de 4", async () => {
-    waCall.mockImplementation(async (action: string, body: Record<string, unknown>) => {
-      if (action === "auth_start" && body.mode === "qr") return { step: "qr", intent_id: "int_q", qrcode: "QR" };
-      if (action === "auth_start" && body.mode === "phone") return { step: "checkpoint", intent_id: "int_p", type: "PAIRING_CODE", code: "ABCD1234" };
-      return never();
-    });
-    render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={() => {}} />);
-    fireEvent.click(await screen.findByText("Con mi número"));
-    fireEvent.change(screen.getByPlaceholderText("34 612 345 678"), { target: { value: "34 600 000 000" } });
-    fireEvent.click(screen.getByText("Recibir código"));
-    expect(await screen.findByText("ABCD-1234")).toBeTruthy();
-    expect(waCall).toHaveBeenCalledWith("auth_start", { mode: "phone", phone: "34 600 000 000" });
-    await waitFor(() => expect(waCall).toHaveBeenCalledWith("auth_wait", { intent_id: "int_p" }));
-  });
-
-  it("un número mal escrito vuelve al formulario con el motivo", async () => {
-    waCall.mockImplementation(async (action: string, body: Record<string, unknown>) => {
-      if (body.mode === "qr") return { step: "qr", intent_id: "int_q", qrcode: "QR" };
-      if (action === "auth_start") return { step: "error", code: "bad_phone", message: "Escribe el número completo" };
-      return never();
-    });
-    render(<ConnectWhatsAppDialog open onOpenChange={() => {}} onConnected={() => {}} />);
-    fireEvent.click(await screen.findByText("Con mi número"));
-    fireEvent.change(screen.getByPlaceholderText("34 612 345 678"), { target: { value: "123456789" } });
-    fireEvent.click(screen.getByText("Recibir código"));
-    expect(await screen.findByText("Escribe el número completo")).toBeTruthy();
-    expect(screen.getByPlaceholderText("34 612 345 678")).toBeTruthy();
-  });
-});
+beforeEach(() => { liCall.mockReset(); });
 
 describe("ConnectLinkedInDialog", () => {
   const fill = () => {

@@ -6,12 +6,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { delayLabel, INVITE_NOTE_MAX, renderText, SAMPLE_LEAD, STEP_META, VARIABLES, type LiStep, type StepKind } from "@/lib/linkedin";
 
 import { STEP_ICON as ICON, STEP_TONE as TONE } from "./step-style";
-import { WhatsAppLogo } from "@/components/whatsapp/WhatsAppLogo";
 import { LinkedInLogo } from "./LinkedInLogo";
 import { MailMark } from "./BrandMarks";
 
 type Meta = Record<string, { label: string; help: string }>;
-const ALL_KINDS: StepKind[] = ["visit", "invite", "message", "email", "whatsapp"];
+// WhatsApp quitado (05-12-2026): ya no se puede añadir como paso.
+const ALL_KINDS: StepKind[] = ["visit", "invite", "message", "email"];
 
 function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep; onBody: (v: string) => void; onSubject: (v: string) => void; threaded?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -74,7 +74,6 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
 
 // Botones de "Añadir paso" con el logo de cada canal (02-12-2026).
 const ADD_TILES: { kind: StepKind; label: string; tile: string; logo: ReactNode; badge?: ReactNode }[] = [
-  { kind: "whatsapp", label: "WhatsApp", tile: "bg-green-50 dark:bg-green-500/10", logo: <WhatsAppLogo size={26} className="rounded-md" /> },
   { kind: "email", label: "Correo", tile: "bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90", logo: <MailMark size={24} /> },
   { kind: "invite", label: "LinkedIn · Invitación", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <UserPlus className="h-3 w-3" /> },
   { kind: "message", label: "LinkedIn · Mensaje", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <MessageSquare className="h-3 w-3" /> },

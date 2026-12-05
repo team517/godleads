@@ -30,7 +30,7 @@ async function stillDisconnected(cfg: UnipileConfig, accId: string): Promise<boo
 }
 /** Trabajo que sigue después de contestar 200 (Unipile reintenta si tardamos). */
 const later = runLater;
-import { normalizePhone, phoneFromWaId } from "../_shared/whatsapp.ts";
+import { normalizePhone, phoneFromWaId, WHATSAPP_ENABLED } from "../_shared/whatsapp.ts";
 import { claimWaAccount, findWaLinkRequest, markWaReplied, saveWaAccount, storeWaChat, storeWaMessage, WA_ACCOUNT_STATUS } from "../_shared/whatsapp-db.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -133,13 +133,14 @@ serve(async (req) => {
     // Cuenta conectada desde "Conectar LinkedIn": el vale (state) dice de quién es.
     if (type === "account.add") {
       let reqRow = await findLinkRequest(admin, String(p?.state || ""));
-      let waReq = reqRow ? null : await findWaLinkRequest(admin, String(p?.state || ""));
+      // WhatsApp quitado (05-12-2026): ya no se ligan cuentas de WhatsApp.
+      let waReq = reqRow || !WHATSAPP_ENABLED ? null : await findWaLinkRequest(admin, String(p?.state || ""));
       // Conexión propia (02-12-2026): sin vale, pero el intento quedó apuntado con su id (intent_id).
       if (!reqRow && !waReq && accId) {
         const since = new Date(Date.now() - 30 * 60_000).toISOString();
         const { data: li } = await admin.from("linkedin_link_requests").select("user_id, reconnect_account_id").eq("intent_id", accId).gte("created_at", since).maybeSingle();
         if (li) reqRow = li as { user_id: string; reconnect_account_id: string | null };
-        else {
+        else if (WHATSAPP_ENABLED) {
           const { data: wr } = await admin.from("whatsapp_link_requests").select("user_id, reconnect_account_id").eq("intent_id", accId).gte("created_at", since).maybeSingle();
           if (wr) waReq = wr as { user_id: string; reconnect_account_id: string | null };
         }
@@ -156,6 +157,7 @@ serve(async (req) => {
       ? await admin.from("linkedin_accounts").select("id, user_id, own_provider_id").eq("unipile_account_id", accId).neq("status", "deleted").maybeSingle()
       : { data: null };
     if (!account) {
+      if (!WHATSAPP_ENABLED) return ok();   // WhatsApp quitado (05-12-2026): sus avisos no se guardan
       const { data: wa } = accId
         ? await admin.from("whatsapp_accounts").select("id, user_id, own_provider_id").eq("unipile_account_id", accId).neq("status", "deleted").maybeSingle()
         : { data: null };

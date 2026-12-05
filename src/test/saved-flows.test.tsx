@@ -37,11 +37,11 @@ describe("flujos guardados", () => {
 });
 
 describe("Añadir paso con logos", () => {
-  it("WhatsApp solo ofrece WhatsApp y correo; LinkedIn ofrece los cinco", () => {
-    const { unmount } = render(<SequenceEditor steps={[]} onChange={() => {}} locked={false} kinds={["whatsapp", "email"]} />);
+  it("LinkedIn ofrece sus pasos y correo, pero ya no WhatsApp (quitado el 05-12-2026)", () => {
+    const { unmount } = render(<SequenceEditor steps={[]} onChange={() => {}} locked={false} />);
     expect(screen.getByText("Añadir el primer paso")).toBeTruthy();
-    expect(screen.getByLabelText("Añadir WhatsApp")).toBeTruthy();
-    expect(screen.queryByLabelText("Añadir LinkedIn · Invitación")).toBeNull();
+    expect(screen.queryByLabelText("Añadir WhatsApp")).toBeNull();
+    expect(screen.getByLabelText("Añadir Correo")).toBeTruthy();
     unmount();
     const onChange = vi.fn();
     render(<SequenceEditor steps={[step("invite")]} onChange={onChange} locked={false} />);
@@ -49,5 +49,12 @@ describe("Añadir paso con logos", () => {
     expect((screen.getByLabelText("Añadir LinkedIn · Invitación") as HTMLButtonElement).disabled).toBe(true); // ya hay una
     fireEvent.click(screen.getByLabelText("Añadir LinkedIn · Mensaje"));
     expect(onChange.mock.calls[0][0].map((s: LiStep) => s.kind)).toEqual(["invite", "message"]);
+  });
+});
+
+describe("flujo guardado con WhatsApp (quitado el 05-12-2026)", () => {
+  it("se usa sin el paso de WhatsApp y con el orden rehecho", () => {
+    const t = savedToTemplate({ id: "f1", name: "Mío", channel: "linkedin", steps: [step("invite"), { ...step("whatsapp"), step_order: 1 }, { ...step("email"), step_order: 2 }] } as any);
+    expect(t.steps.map((s) => [s.kind, s.step_order])).toEqual([["invite", 0], ["email", 1]]);
   });
 });

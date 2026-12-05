@@ -80,13 +80,9 @@ describe("secuencias de WhatsApp", () => {
   });
 });
 
-describe("LinkedIn + correo + WhatsApp", () => {
-  it("el flujo omnicanal es válido y acaba en WhatsApp tras el correo", () => {
-    const t = FLOW_TEMPLATES.find((f) => f.id === "omnicanal")!;
-    expect(sequenceProblem(t.steps)).toBeNull();
-    const kinds = t.steps.map((s) => s.kind);
-    expect(kinds.indexOf("email")).toBeLessThan(kinds.indexOf("whatsapp"));
-    expect(kinds[kinds.length - 1]).toBe("whatsapp");
+describe("LinkedIn sin WhatsApp (05-12-2026)", () => {
+  it("ya no hay flujo omnicanal con WhatsApp", () => {
+    expect(FLOW_TEMPLATES.find((f) => f.id === "omnicanal")).toBeUndefined();
   });
   it("un WhatsApp vacío no vale", () => {
     expect(sequenceProblem([{ kind: "whatsapp", body: "", delay_days: 0 }])).toMatch(/WhatsApp vacío/);

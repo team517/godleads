@@ -5,7 +5,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { canUseLinkedIn } from "@/lib/linkedin";
 import { useLinkedInUnread } from "@/lib/linkedin-unread";
-import { useWhatsAppUnread } from "@/lib/whatsapp-unread";
 import { sourceToHtml } from "@/components/unibox/RichReplyEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { looksLikeSessionError, SESSION_EXPIRED_EVENT } from "@/lib/auth-retry";
@@ -25,8 +24,8 @@ import { AccountView } from "./AccountView";
 import { PushBanner } from "./PushBanner";
 import { useIosStandaloneShim } from "./useIosStandaloneShim";
 import { Bolt, ConfirmSheet, Sheet, SheetRow, useToast } from "./ui";
-import { CHANNELS, useChatChannel, type Channel } from "./useChatChannel";
-import { ChannelLogo, ChatList, ChatThread, NewWhatsAppSheet } from "./ChatViews";
+import { CHANNELS, useChatChannel, type Channel, type ChatChannelState } from "./useChatChannel";
+import { ChannelLogo, ChatList, ChatThread } from "./ChatViews";
 import { MobileCalendly } from "./MobileCalendly";
 import "./mobile.css";
 
@@ -37,7 +36,8 @@ import "./mobile.css";
 
 type SheetKind = null | "status" | "move" | "more" | "info" | "delete" | "block";
 type Layer = "drawer" | "thread" | "compose" | "sheet" | "chat";
-type Nav = "unibox" | "linkedin" | "whatsapp" | "account";
+// WhatsApp quitado de Funnyleads (05-12-2026, petición del dueño): solo Unibox, LinkedIn y cuenta.
+type Nav = "unibox" | "linkedin" | "account";
 
 const TAB_KEY = "m-tab";
 const NAV_KEY = "m-nav";
@@ -51,7 +51,7 @@ export default function MobileApp() {
   useIosStandaloneShim();
 
   const [nav, setNavState] = useState<Nav>(() => {
-    try { const v = sessionStorage.getItem(NAV_KEY); if (v === "linkedin" || v === "whatsapp" || v === "account") return v; } catch { /* nada */ }
+    try { const v = sessionStorage.getItem(NAV_KEY); if (v === "linkedin" || v === "account") return v; } catch { /* nada */ }
     return "unibox";
   });
   const setNav = useCallback((v: Nav) => { setNavState(v); try { sessionStorage.setItem(NAV_KEY, v); } catch { /* nada */ } }, []);
@@ -76,18 +76,15 @@ export default function MobileApp() {
   const chatOpenRef = useRef<Channel | null>(null);
   chatOpenRef.current = chatOpen;
 
-  /* ── LinkedIn y WhatsApp: los mismos planes que en el ordenador (Growth / Scale y el equipo) ── */
+  /* ── LinkedIn: los mismos planes que en el ordenador (Growth / Scale y el equipo) ── */
   const { tier } = useSubscription();
   const showChannels = canUseLinkedIn(user?.email, tier);
   const li = useChatChannel("linkedin", showChannels, showChannels && (nav === "linkedin" || chatOpen === "linkedin"));
-  const wa = useChatChannel("whatsapp", showChannels, showChannels && (nav === "whatsapp" || chatOpen === "whatsapp"));
   const liUnread = useLinkedInUnread(showChannels);
-  const waUnread = useWhatsAppUnread(showChannels);
-  const chatsRef = useRef({ linkedin: li, whatsapp: wa });
-  chatsRef.current = { linkedin: li, whatsapp: wa };
+  const chatsRef = useRef<Partial<Record<Channel, ChatChannelState>>>({ linkedin: li });
+  chatsRef.current = { linkedin: li };
   // Sin el plan (o mientras carga) se ve la Unibox de correo, sin perder la pestaña elegida.
-  const view: Nav = (nav === "linkedin" || nav === "whatsapp") && !showChannels ? "unibox" : nav;
-  const [newWa, setNewWa] = useState(false);
+  const view: Nav = nav === "linkedin" && !showChannels ? "unibox" : nav;
 
   const closeTop = useCallback((top: Layer | undefined) => {
     if (top === "sheet") setSheet(null);
@@ -98,7 +95,7 @@ export default function MobileApp() {
           window.setTimeout(() => {
             setChatLeaving(null);
             // Deja de mirar esa conversación (salvo que se haya vuelto a abrir una del mismo canal).
-            if (chatOpenRef.current !== c) chatsRef.current[c].closeChat();
+            if (chatOpenRef.current !== c) chatsRef.current[c]?.closeChat();
           }, 240);
         }
         return null;
@@ -230,7 +227,7 @@ export default function MobileApp() {
     setChatOpen(ch);
     chatOpenRef.current = ch;
     push("chat");
-    void chatsRef.current[ch].openChat(id).then((w) => { if (w) toast.show(w, "error"); });
+    void chatsRef.current[ch]?.openChat(id).then((w) => { if (w) toast.show(w, "error"); });
   }, [push, toast]);
 
   /* ── Calendly: el último correo que nos llegó; tras reservar, «Responder» se abre con el correo ── */
@@ -312,12 +309,11 @@ export default function MobileApp() {
         {/* Pestañas principales */}
         <div className="absolute inset-0 flex flex-col">
           <div className="relative min-h-0 flex-1">
-            {view === "linkedin" || view === "whatsapp" ? (
+            {view === "linkedin" ? (
               <ChatList
                 key={view}
-                st={view === "linkedin" ? li : wa}
+                st={li}
                 onOpen={(id) => openChat(view, id)}
-                onNew={view === "whatsapp" ? () => setNewWa(true) : undefined}
                 notify={toast.show}
               />
             ) : view === "unibox" ? (
@@ -359,17 +355,13 @@ export default function MobileApp() {
 
           {/* Barra inferior */}
           {/* Medidas del diseño: pastilla de 124×50 y su borde inferior a ~32 pt del final de la pantalla. */}
-          {/* Con LinkedIn y WhatsApp: cuatro pestañas, cada canal con su logo y su color. */}
-          <nav className={`m-nav relative z-10 grid justify-items-center rounded-t-[22px] pt-[7px] ${showChannels ? "grid-cols-4 gap-1 px-2" : "grid-cols-2 px-3"}`}
+          {/* Con LinkedIn: tres pestañas; LinkedIn con su logo y su color. */}
+          <nav className={`m-nav relative z-10 grid justify-items-center rounded-t-[22px] pt-[7px] ${showChannels ? "grid-cols-3 gap-1 px-2" : "grid-cols-2 px-3"}`}
             style={{ paddingBottom: "max(10px, calc(env(safe-area-inset-bottom) - 2px))" }}>
             <NavItem active={view === "unibox"} label="Unibox" onClick={() => setNav("unibox")} icon={<UniboxIcon />} badge={showChannels ? unreadTotal : 0} />
             {showChannels && (
-              <>
-                <NavItem active={view === "linkedin"} label="LinkedIn" onClick={() => setNav("linkedin")} badge={liUnread}
-                  color={CHANNELS.linkedin.dark} bg={CHANNELS.linkedin.tint} icon={<ChannelLogo channel="linkedin" size={23} className="rounded-[5px]" />} />
-                <NavItem active={view === "whatsapp"} label="WhatsApp" onClick={() => setNav("whatsapp")} badge={waUnread}
-                  color={CHANNELS.whatsapp.dark} bg={CHANNELS.whatsapp.tint} icon={<ChannelLogo channel="whatsapp" size={23} className="rounded-[6px]" />} />
-              </>
+              <NavItem active={view === "linkedin"} label="LinkedIn" onClick={() => setNav("linkedin")} badge={liUnread}
+                color={CHANNELS.linkedin.dark} bg={CHANNELS.linkedin.tint} icon={<ChannelLogo channel="linkedin" size={23} className="rounded-[5px]" />} />
             )}
             <NavItem active={view === "account"} label="Account" onClick={() => setNav("account")} icon={<User className="h-[24px] w-[24px]" strokeWidth={1.8} />} />
           </nav>
@@ -405,10 +397,10 @@ export default function MobileApp() {
           </div>
         )}
 
-        {/* Conversación de LinkedIn / WhatsApp */}
+        {/* Conversación de LinkedIn */}
         {(chatOpen || chatLeaving) && (
           <div className={`m-screen z-20 ${chatOpen ? "m-enter-right" : "m-leave-right"}`}>
-            <ChatThread st={(chatOpen || chatLeaving) === "linkedin" ? li : wa} onBack={() => back()} notify={toast.show} />
+            <ChatThread st={li} onBack={() => back()} notify={toast.show} />
           </div>
         )}
 
@@ -435,20 +427,6 @@ export default function MobileApp() {
           </div>
         )}
       </div>
-
-      <NewWhatsAppSheet open={newWa} onClose={() => setNewWa(false)}
-        onStart={async (phone, text) => {
-          try {
-            const ref = await wa.startChat(phone, text);
-            setNewWa(false);
-            toast.show("WhatsApp enviado");
-            if (ref) openChat("whatsapp", ref);
-            return true;
-          } catch (e) {
-            toast.show(e instanceof Error ? e.message : String(e), "error");
-            return false;
-          }
-        }} />
 
       <FilterDrawer
         open={drawerOpen}

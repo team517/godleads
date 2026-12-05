@@ -10,9 +10,10 @@ describe("Flujos predeterminados", () => {
     }
   });
 
-  it("siete flujos, sin ids repetidos y todos con pasos", () => {
+  it("seis flujos (sin WhatsApp desde el 05-12-2026), sin ids repetidos y todos con pasos", () => {
     const ids = FLOW_TEMPLATES.map((f) => f.id);
-    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "contactos", "solo-correo", "omnicanal"]);
+    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "contactos", "solo-correo"]);
+    for (const f of FLOW_TEMPLATES) expect(f.steps.some((s) => s.kind === "whatsapp")).toBe(false);
     for (const f of FLOW_TEMPLATES) expect(f.steps.length).toBeGreaterThan(0);
   });
 

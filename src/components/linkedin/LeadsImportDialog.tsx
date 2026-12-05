@@ -113,7 +113,7 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
           <TabsContent value="rows" className="mt-3 space-y-2">
             <RowsEditor columns={LI_COLUMNS} rows={rows} onChange={setRows} check={checkLiRow} />
             <p className="text-xs text-muted-foreground">
-              <b className="text-foreground">{rowsValid.length}</b> listo{rowsValid.length === 1 ? "" : "s"} para añadir. El correo y el móvil solo hacen falta si el flujo tiene pasos de correo o WhatsApp.
+              <b className="text-foreground">{rowsValid.length}</b> listo{rowsValid.length === 1 ? "" : "s"} para añadir. El correo solo hace falta si el flujo tiene pasos de correo.
             </p>
           </TabsContent>
           <TabsContent value="list" className="mt-3">

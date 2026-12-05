@@ -12,7 +12,7 @@ import { TalkToSales } from "@/components/pricing/TalkToSales";
    pantalla de prueba terminada y la de suscripción terminada; Ajustes → Plan tiene las suyas. */
 
 export const PLAN_FEATURES: { tier: Exclude<PlanTier, "free">; features: string[] }[] = [
-  { tier: "starter", features: ["5.000 contactos", "Solo email (sin LinkedIn ni WhatsApp)", "Buzones y warm-up ilimitados", "Campañas ilimitadas", "Follow-ups automáticos", "Soporte por email"] },
+  { tier: "starter", features: ["5.000 contactos", "Solo email (sin LinkedIn)", "Buzones y warm-up ilimitados", "Campañas ilimitadas", "Follow-ups automáticos", "Soporte por email"] },
   { tier: "growth", features: ["60.000 contactos", "Buzones y warm-up ilimitados", "A/B Testing", "Respuestas con IA", "Unibox centralizado"] },
   { tier: "scale", features: ["Contactos ilimitados", "Buzones y warm-up ilimitados", "Respuestas con IA", "Analíticas avanzadas", "Soporte 1:1"] },
 ];

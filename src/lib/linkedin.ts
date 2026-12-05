@@ -111,7 +111,6 @@ const EMAIL_SUBJECT = "{{first_name}}, te escribí por LinkedIn";
 const EMAIL_DIRECT_SUBJECT = "{{first_name}}, una idea para {{company_name}}";
 const EMAIL_DIRECT = "Hola {{first_name}},\n\nHe visto lo que hacéis en {{company_name}} y creo que te puede interesar: ayudamos a empresas como la vuestra a conseguir más reuniones con clientes sin aumentar el equipo comercial.\n\n¿Te encaja que lo hablemos 10 minutos esta semana?\n\nUn saludo,";
 const EMAIL_FOLLOW = "{{first_name}}, te escribo de nuevo por si se te pasó mi correo. ¿Tiene sentido que lo hablemos o prefieres que te escriba más adelante?\n\nUn saludo,";
-const WA_AFTER_LI = "Hola {{first_name}}, soy yo otra vez. Te escribí por LinkedIn y por correo y no sé si te llegó: ayudamos a empresas como {{company_name}} a conseguir más reuniones con clientes. ¿Te va bien que te llame 10 minutos esta semana?";
 const EMAIL_BODY = "Hola {{first_name}},\n\nTe escribí hace unos días por LinkedIn y no sé si te llegó, así que te lo dejo también por aquí.\n\nAyudamos a empresas como {{company_name}} a conseguir más reuniones con clientes sin aumentar el equipo comercial. ¿Te encaja que lo hablemos 10 minutos esta semana?\n\nUn saludo,";
 
 export interface FlowTemplate { id: string; name: string; description: string; badge?: string; steps: LiStep[] }
@@ -149,11 +148,6 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
     id: "solo-correo", name: "Solo correo",
     description: "Inicia la conversación directamente por email.",
     steps: withOrder([st("email", 0, EMAIL_DIRECT, EMAIL_DIRECT_SUBJECT), st("email", 4, EMAIL_FOLLOW, "")]),
-  },
-  {
-    id: "omnicanal", name: "LinkedIn + correo + WhatsApp", badge: "Omnicanal",
-    description: "Dos mensajes por LinkedIn; si no responde, un correo; y si tampoco, un WhatsApp. Si no acepta la invitación, pasa directo al correo y al WhatsApp.",
-    steps: withOrder([st("visit", 0), st("invite", 1, INVITE_NOTE), st("message", 1, MSG_1), st("message", 4, MSG_2), st("email", 3, EMAIL_BODY, EMAIL_SUBJECT), st("whatsapp", 3, WA_AFTER_LI)]),
   },
 ];
 

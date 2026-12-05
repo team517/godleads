@@ -1,10 +1,11 @@
 // Pestaña del Unibox que se abre al entrar (06-10-2026): Campaigns por defecto y, si el usuario
 // cambió de pestaña en este navegador, la última que usó. Se guarda en localStorage; si no está
 // disponible (modo privado, datos bloqueados) se abre Campaigns y no pasa nada.
-export type UniboxTab = "global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin" | "whatsapp";
+export type UniboxTab = "global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin";
 
 const KEY = "op_unibox_tab";
-const TABS: readonly UniboxTab[] = ["global", "all_mailboxes", "important", "campaigns", "reminders", "sent", "linkedin", "whatsapp"];
+// WhatsApp quitado (05-12-2026): si se guardó esa pestaña, se abre Campaigns.
+const TABS: readonly UniboxTab[] = ["global", "all_mailboxes", "important", "campaigns", "reminders", "sent", "linkedin"];
 
 export function isUniboxTab(v: unknown): v is UniboxTab {
   return typeof v === "string" && (TABS as readonly string[]).includes(v);

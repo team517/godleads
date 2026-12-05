@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Mail, MoreHorizontal, Plus, Search, Send, SkipForward, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ExternalLink, Loader2, Mail, MoreHorizontal, Phone, Plus, Search, Send, SkipForward, Trash2, UserRound } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
@@ -12,7 +12,6 @@ import { LEAD_STATUS, liCall, STEP_META, type LeadStatus, type LiLead, type LiSt
 
 const SENDABLE: string[] = ["pending", "active", "connected"];
 import { formatPhone } from "../../../supabase/functions/_shared/whatsapp";
-import { WhatsAppGlyph } from "@/components/whatsapp/WhatsAppLogo";
 
 const PAGE = 50;
 const FILTERS: { key: string; label: string; statuses: LeadStatus[] | null }[] = [
@@ -138,7 +137,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey,
                     {(l.email || l.phone) && (
                       <p className="flex min-w-0 items-center gap-2.5 text-[11px] text-muted-foreground/90">
                         {l.email && <span className="flex min-w-0 items-center gap-1"><Mail className="h-3 w-3 flex-shrink-0 text-amber-600" /><span className="truncate">{l.email}</span></span>}
-                        {l.phone && <span className="flex flex-shrink-0 items-center gap-1"><WhatsAppGlyph className="h-3 w-3 text-[#1DA851]" />{formatPhone(l.phone)}</span>}
+                        {l.phone && <span className="flex flex-shrink-0 items-center gap-1"><Phone className="h-3 w-3" />{formatPhone(l.phone)}</span>}
                       </p>
                     )}
                   </div>

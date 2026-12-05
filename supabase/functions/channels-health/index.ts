@@ -7,6 +7,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { ACCOUNT_STATUS, loadPlatform } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError } from "../_shared/unipile.ts";
+import { WHATSAPP_ENABLED } from "../_shared/whatsapp.ts";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -28,7 +29,9 @@ serve(async (req) => {
   const cfg = { apiKey: platform.api_key };
 
   const changes: string[] = [];
-  for (const [channel, table, campaigns] of [["linkedin", "linkedin_accounts", "linkedin_campaigns"], ["whatsapp", "whatsapp_accounts", "whatsapp_campaigns"]] as const) {
+  // WhatsApp quitado (05-12-2026): solo LinkedIn.
+  const canales = [["linkedin", "linkedin_accounts", "linkedin_campaigns"], ["whatsapp", "whatsapp_accounts", "whatsapp_campaigns"]] as const;
+  for (const [channel, table, campaigns] of canales.filter(([c]) => c !== "whatsapp" || WHATSAPP_ENABLED)) {
     const { data: rows } = await admin.from(table).select("id, unipile_account_id, status").neq("status", "deleted");
     for (const row of (rows || []) as Any[]) {
       let next: string;

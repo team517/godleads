@@ -1,3 +1,10 @@
+// WhatsApp QUITADO de Funnyleads (05-12-2026, petición del dueño tras una restricción por spam):
+// no se conecta, no se envía y no se guarda nada nuevo. Los datos viejos se conservan. Para volver a
+// activarlo: true aquí, recuperar de git la parte de la web (pages/WhatsApp, components/whatsapp…) y
+// reactivar el cron whatsapp-engine.
+export const WHATSAPP_ENABLED = false;
+export const WHATSAPP_OFF_MESSAGE = "WhatsApp ya no está disponible en Funnyleads.";
+
 // WhatsApp (30-11-2026): funciones puras que usan el motor, la API y la web (sin red ni base de datos).
 
 /** Número → formato internacional sólo dígitos (34600111222) o null. Sin prefijo se asume España

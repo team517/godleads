@@ -39,5 +39,7 @@ export async function removeSavedFlow(id: string): Promise<void> {
 
 /** Flujo guardado → tarjeta del selector de flujos. */
 export function savedToTemplate(f: SavedFlow): FlowTemplate {
-  return { id: SAVED_PREFIX + f.id, name: f.name, badge: "Guardado", description: "Tu flujo guardado, con sus textos y esperas.", steps: f.steps };
+  // WhatsApp quitado (05-12-2026): un flujo guardado con paso de WhatsApp se usa sin ese paso.
+  const steps = f.steps.filter((s) => s.kind !== "whatsapp").map((s, i) => ({ ...s, step_order: i }));
+  return { id: SAVED_PREFIX + f.id, name: f.name, badge: "Guardado", description: "Tu flujo guardado, con sus textos y esperas.", steps };
 }
