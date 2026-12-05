@@ -16,6 +16,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
+import { dropIfUnlinked, isUnlinkedStatus } from "../_shared/channel-cleanup.ts";
 import { channelsAllowedForUser, CHANNELS_PLAN_ERROR } from "../_shared/channel-plans.ts";
 import { comprarPlaza, hayHueco, leerPlazas, mensajeLimite, soltarPlazasSobrantes } from "../_shared/channel-seats.ts";
 import { cleanCompanyName, cleanEmail, cleanFirstName, publicIdFromUrl, profileUrl, sequenceProblem } from "../_shared/linkedin.ts";
@@ -292,7 +293,12 @@ serve(async (req) => {
 
     if (action === "sync_accounts") {
       for (const m of (await myAccounts()) as { id: string; unipile_account_id: string }[]) {
-        try { await saveAccount(admin, cfg, user.id, await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(m.unipile_account_id)}`)); }
+        try {
+          const a = await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(m.unipile_account_id)}`);
+          await saveAccount(admin, cfg, user.id, a);
+          // Sesión cerrada en LinkedIn (05-12-2026): se quita de Unipile; al conectarla vuelve su ficha.
+          if (isUnlinkedStatus(a?.status)) await dropIfUnlinked(admin, cfg, "linkedin", m);
+        }
         catch (e) {
           if (e instanceof UnipileError && e.status === 404) await admin.from("linkedin_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", m.id);
         }

@@ -69,35 +69,37 @@ export async function claimAccount(admin: Admin, cfg: UnipileConfig, userId: str
   if (other?.length) return { id: null, error: "Esa cuenta de LinkedIn ya está conectada en otro usuario." };
   const { data: mine } = await admin.from("linkedin_accounts").select("id")
     .eq("unipile_account_id", a.id).eq("user_id", userId).neq("status", "deleted").limit(1);
-  const fusionada = await mergeDuplicateLinkedIn(admin, cfg, userId, a);
-  // Cuenta nueva (03-12-2026): solo si cabe en su plan + cuentas extra. Si no, se quita de Unipile.
-  if (!mine?.length && !fusionada) {
+  const old = mine?.length ? null : await findSameLinkedIn(admin, cfg, userId, a);
+  const revive = !!old && old.status === "deleted";
+  // Cuenta nueva (03-12-2026), o una quitada que vuelve: solo si cabe en su plan + cuentas extra.
+  if (!mine?.length && (!old || revive)) {
     const p = await leerPlazas(admin, userId, null, "linkedin");
     if (!hayHueco(p)) {
       try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(a.id)}`); } catch { /* ya no estaba */ }
       return { id: null, code: "limite_cuentas", error: mensajeLimite(p) };
     }
   }
+  if (old) {
+    await admin.from("linkedin_accounts").update({ unipile_account_id: a.id, pause_reason: null, updated_at: new Date().toISOString() }).eq("id", old.id);
+    if (!revive) { try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(old.unipile_account_id)}`); } catch { /* ya no estaba */ } }
+  }
   return { id: await saveAccount(admin, cfg, userId, a) };
 }
 
-/** Si esta conexión nueva es la MISMA cuenta de LinkedIn que ya tenía el usuario (otra sesión), se
- *  aprovecha la ficha de siempre (con sus campañas) y se quita la conexión vieja de Unipile: dos
- *  sesiones del mismo LinkedIn compiten y LinkedIn acaba cerrando una ("se desconecta"). */
+/** ¿Esta conexión nueva es la MISMA cuenta de LinkedIn que ya tenía el usuario? Otra sesión (dos
+ *  sesiones del mismo LinkedIn compiten y LinkedIn acaba cerrando una) o una que se desvinculó y se
+ *  quitó (05-12-2026). Entonces se aprovecha la ficha de siempre, con sus campañas y conversaciones. */
 // deno-lint-ignore no-explicit-any
-async function mergeDuplicateLinkedIn(admin: Admin, cfg: UnipileConfig, userId: string, a: any): Promise<boolean> {
+async function findSameLinkedIn(admin: Admin, cfg: UnipileConfig, userId: string, a: any): Promise<{ id: string; unipile_account_id: string; status: string } | null> {
   let pid: string | null = a?.user_id || null;
   if (!pid) {
     try { pid = (await unipile<any>(cfg, "GET", `/${encodeURIComponent(a.id)}/users/me`))?.id || null; } catch { /* sin datos: no se fusiona */ }
   }
-  if (!pid) return false;
-  const { data: old } = await admin.from("linkedin_accounts").select("id, unipile_account_id")
-    .eq("user_id", userId).eq("own_provider_id", pid).neq("unipile_account_id", a.id).neq("status", "deleted").limit(1).maybeSingle();
-  if (!old) return false;
-  const oldUnipile = (old as { unipile_account_id: string }).unipile_account_id;
-  await admin.from("linkedin_accounts").update({ unipile_account_id: a.id, updated_at: new Date().toISOString() }).eq("id", (old as { id: string }).id);
-  try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(oldUnipile)}`); } catch { /* ya no estaba */ }
-  return true;
+  if (!pid) return null;
+  const { data: olds } = await admin.from("linkedin_accounts").select("id, unipile_account_id, status")
+    .eq("user_id", userId).eq("own_provider_id", pid).neq("unipile_account_id", a.id).order("updated_at", { ascending: false }).limit(10);
+  const list = (olds || []) as { id: string; unipile_account_id: string; status: string }[];
+  return list.find((o) => o.status !== "deleted") || list[0] || null;
 }
 
 interface LeadRow { id: string; user_id: string; campaign_id: string; current_step: number; status: string }

@@ -11,6 +11,7 @@
 //   replied / finished / not_accepted / failed / skipped → nada más
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { sweepUnlinked } from "../_shared/channel-cleanup.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import {
@@ -83,6 +84,8 @@ serve(async (req) => {
   const platformCfg: UnipileConfig | null = platform ? { apiKey: platform.api_key } : null;
   const cfgFor = async (_userId: string) => platformCfg;
 
+  // Cuentas desvinculadas (05-12-2026): se quitan de Unipile aunque no llegara el aviso.
+  const dropped = await sweepUnlinked(admin, platformCfg, "linkedin").catch(() => 0);
   const summary: Record<string, string> = {};
   for (const acc of (accs || []) as Account[]) {
     if (Date.now() - started > BUDGET_MS) break;
@@ -93,7 +96,7 @@ serve(async (req) => {
       await admin.from("linkedin_accounts").update({ next_action_at: new Date(Date.now() + 10 * 60_000).toISOString() }).eq("id", acc.id);
     }
   }
-  return json({ accounts: (accs || []).length, summary });
+  return json({ accounts: (accs || []).length, dropped, summary });
 });
 
 async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, opts: { leadId?: string } = {}): Promise<string> {

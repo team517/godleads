@@ -9,6 +9,7 @@
 //   replied / finished / no_whatsapp / failed / skipped → nada más
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { sweepUnlinked } from "../_shared/channel-cleanup.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import { inWindow, jitterMs, nextWindowStart, renderText, startOfLocalDay } from "../_shared/linkedin.ts";
@@ -69,6 +70,8 @@ serve(async (req) => {
   const platform = await loadPlatform(admin);
   const cfg: UnipileConfig | null = platform ? { apiKey: platform.api_key } : null;
 
+  // Cuentas desvinculadas (05-12-2026): se quitan de Unipile aunque no llegara el aviso.
+  const dropped = await sweepUnlinked(admin, cfg, "whatsapp").catch(() => 0);
   const summary: Record<string, string> = {};
   for (const acc of (accs || []) as WaAccountRow[]) {
     if (Date.now() - started > BUDGET_MS) break;
@@ -79,7 +82,7 @@ serve(async (req) => {
       await admin.from("whatsapp_accounts").update({ next_action_at: new Date(Date.now() + 10 * 60_000).toISOString() }).eq("id", acc.id);
     }
   }
-  return json({ accounts: (accs || []).length, summary });
+  return json({ accounts: (accs || []).length, dropped, summary });
 });
 
 async function runAccount(admin: Any, acc: WaAccountRow, cfg: UnipileConfig | null, opts: { leadId?: string } = {}): Promise<string> {

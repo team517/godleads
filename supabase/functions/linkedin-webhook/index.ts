@@ -16,6 +16,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { ACCOUNT_STATUS, attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
 import { unipile, verifyUnipileSignature, type UnipileConfig } from "../_shared/unipile.ts";
+import { dropIfUnlinked } from "../_shared/channel-cleanup.ts";
 import { normalizePhone, phoneFromWaId } from "../_shared/whatsapp.ts";
 import { claimWaAccount, findWaLinkRequest, markWaReplied, saveWaAccount, storeWaChat, storeWaMessage, WA_ACCOUNT_STATUS } from "../_shared/whatsapp-db.ts";
 
@@ -39,6 +40,9 @@ async function handleWhatsApp(admin: AnyObj, cfg: UnipileConfig, type: string, p
       status: st, updated_at: new Date().toISOString(),
       ...(st === "credentials" ? { pause_reason: "El WhatsApp se ha desconectado. Vuelve a escanear el QR." } : st === "ok" ? { pause_reason: null } : {}),
     }).eq("id", wa.id);
+    // Desvinculado desde el móvil (05-12-2026): se quita de Unipile ya. Si Unipile aún no lo da por
+    // desvinculado, lo repasa el motor en unos minutos.
+    if (st === "credentials") await dropIfUnlinked(admin, cfg, "whatsapp", { id: wa.id, unipile_account_id: accId });
     return;
   }
   if (type !== "message.new" || p?.is_event || !p?.chat_id) return;
@@ -149,6 +153,7 @@ serve(async (req) => {
         status: st, updated_at: new Date().toISOString(),
         ...(st === "credentials" ? { pause_reason: "La cuenta de LinkedIn se ha desconectado. Reconéctala." } : st === "ok" ? { pause_reason: null } : {}),
       }).eq("id", acc.id);
+      if (st === "credentials") await dropIfUnlinked(admin, cfg, "linkedin", { id: acc.id, unipile_account_id: accId });
       return ok();
     }
 
