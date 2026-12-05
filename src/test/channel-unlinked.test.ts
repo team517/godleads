@@ -84,4 +84,14 @@ describe("cuenta desvinculada → fuera de Unipile", () => {
     expect(await sweepUnlinked(admin, cfg, "whatsapp")).toBe(2);
     expect(await sweepUnlinked(admin, null, "whatsapp")).toBe(0);
   });
+
+  it("si en el repaso Unipile la da por viva, no la quita y el reloj de 3 días vuelve a empezar", async () => {
+    const calls = mockUnipile({ status: 200, body: { status: "running" } });
+    const { admin, updates } = fakeAdmin([{ id: "w1", unipile_account_id: "acc_1" }]);
+    expect(await sweepUnlinked(admin, cfg, "whatsapp", 5, Date.parse("2026-12-05T12:00:00Z"))).toBe(0);
+    expect(calls).toEqual(["GET /accounts/acc_1"]);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].patch).toEqual({ disconnected_at: "2026-12-05T12:00:00.000Z" });
+    expect(updates[0].patch.status).toBeUndefined();
+  });
 });

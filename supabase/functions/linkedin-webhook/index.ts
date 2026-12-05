@@ -16,7 +16,20 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { ACCOUNT_STATUS, attendeeFromSender, claimAccount, findLinkRequest, loadPlatform, markAccepted, markReplied, saveAccount, storeChat, storeMessage } from "../_shared/linkedin-db.ts";
 import { unipile, verifyUnipileSignature, type UnipileConfig } from "../_shared/unipile.ts";
-import { dropIfUnlinked } from "../_shared/channel-cleanup.ts";
+import { isUnlinkedStatus } from "../_shared/channel-cleanup.ts";
+
+/** Unipile da «disconnected» unos segundos al conectar y en cortes que se arreglan solos (05-12-2026):
+ *  antes de dar la cuenta por desconectada se espera un poco y se pregunta otra vez. */
+async function stillDisconnected(cfg: UnipileConfig, accId: string): Promise<boolean> {
+  await new Promise((r) => setTimeout(r, 8_000));
+  try { return isUnlinkedStatus((await unipile<AnyObj>(cfg, "GET", `/accounts/${encodeURIComponent(accId)}`))?.status); }
+  catch { return true; }
+}
+/** Trabajo que sigue después de contestar 200 (Unipile reintenta si tardamos). */
+function later(work: () => Promise<unknown>) {
+  const p = work().catch((e) => console.error("webhook (después):", (e as Error)?.message));
+  try { (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(p); } catch { /* fuera del runtime */ }
+}
 import { normalizePhone, phoneFromWaId } from "../_shared/whatsapp.ts";
 import { claimWaAccount, findWaLinkRequest, markWaReplied, saveWaAccount, storeWaChat, storeWaMessage, WA_ACCOUNT_STATUS } from "../_shared/whatsapp-db.ts";
 
@@ -35,14 +48,16 @@ async function handleWhatsApp(admin: AnyObj, cfg: UnipileConfig, type: string, p
   }
   if (type.startsWith("account.status.")) {
     const st = WA_ACCOUNT_STATUS[type.slice("account.status.".length)];
-    if (st === "ok") await admin.from("whatsapp_accounts").update({ connected_at: new Date().toISOString() }).eq("id", wa.id).neq("status", "ok");
-    if (st) await admin.from("whatsapp_accounts").update({
-      status: st, updated_at: new Date().toISOString(),
-      ...(st === "credentials" ? { pause_reason: "El WhatsApp se ha desconectado. Vuelve a escanear el QR." } : st === "ok" ? { pause_reason: null } : {}),
-    }).eq("id", wa.id);
-    // Desvinculado desde el móvil (05-12-2026): se quita de Unipile ya. Si Unipile aún no lo da por
-    // desvinculado, lo repasa el motor en unos minutos.
-    if (st === "credentials") await dropIfUnlinked(admin, cfg, "whatsapp", { id: wa.id, unipile_account_id: accId });
+    const apply = async () => {
+      if (st === "ok") await admin.from("whatsapp_accounts").update({ connected_at: new Date().toISOString() }).eq("id", wa.id).neq("status", "ok");
+      if (st) await admin.from("whatsapp_accounts").update({
+        status: st, updated_at: new Date().toISOString(),
+        ...(st === "credentials" ? { pause_reason: "El WhatsApp se ha desconectado. Vuelve a escanear el QR." } : st === "ok" ? { pause_reason: null } : {}),
+      }).eq("id", wa.id);
+    };
+    // «Desconectado»: se confirma unos segundos después (a menudo vuelve sola).
+    if (st === "credentials") later(async () => { if (await stillDisconnected(cfg, accId)) await apply(); });
+    else await apply();
     return;
   }
   if (type !== "message.new" || p?.is_event || !p?.chat_id) return;
@@ -149,11 +164,14 @@ serve(async (req) => {
     }
     if (type.startsWith("account.status.")) {
       const st = ACCOUNT_STATUS[type.slice("account.status.".length)];
-      if (st) await admin.from("linkedin_accounts").update({
-        status: st, updated_at: new Date().toISOString(),
-        ...(st === "credentials" ? { pause_reason: "La cuenta de LinkedIn se ha desconectado. Reconéctala." } : st === "ok" ? { pause_reason: null } : {}),
-      }).eq("id", acc.id);
-      if (st === "credentials") await dropIfUnlinked(admin, cfg, "linkedin", { id: acc.id, unipile_account_id: accId });
+      const apply = async () => {
+        if (st) await admin.from("linkedin_accounts").update({
+          status: st, updated_at: new Date().toISOString(),
+          ...(st === "credentials" ? { pause_reason: "La cuenta de LinkedIn se ha desconectado. Reconéctala." } : st === "ok" ? { pause_reason: null } : {}),
+        }).eq("id", acc.id);
+      };
+      if (st === "credentials") later(async () => { if (await stillDisconnected(cfg, accId)) await apply(); });
+      else await apply();
       return ok();
     }
 

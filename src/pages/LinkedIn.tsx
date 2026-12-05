@@ -88,10 +88,14 @@ export default function LinkedIn() {
   const load = useCallback(async () => {
     try {
       setLoadError("");
-      const s = await liCall<Status>("status", { with_unclaimed: true });
-      // Primero los datos y luego la página: así nunca se ve "crea tu primera campaña" un instante.
-      if (s.ready) await loadData();
+      // Estado y datos a la vez (05-12-2026: antes iban uno detrás de otro). Primero los datos y luego la
+      // página: así nunca se ve "crea tu primera campaña" un instante.
+      const data = loadData().then(() => true, () => false);
+      const s = await liCall<Status>("status");
+      if (s.ready) await data;
       setStatus(s);
+      // Aviso de cuentas sin reclamar (solo administrador): recorre Unipile y es lento, va detrás.
+      if (s.ready && s.is_admin) void liCall<Status>("status", { with_unclaimed: true }).then((x) => setStatus((cur) => (cur ? { ...cur, unclaimed: x.unclaimed } : cur)), () => undefined);
     } catch (e) {
       setLoadError((e as Error).message);
     }

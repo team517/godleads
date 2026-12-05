@@ -14,7 +14,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { userFromRequest } from "../_shared/cron-auth.ts";
-import { dropIfUnlinked, isUnlinkedStatus } from "../_shared/channel-cleanup.ts";
 import { channelsAllowedForUser, CHANNELS_PLAN_ERROR } from "../_shared/channel-plans.ts";
 import { comprarPlaza, hayHueco, leerPlazas, mensajeLimite, soltarPlazasSobrantes } from "../_shared/channel-seats.ts";
 import { cleanCompanyName, cleanEmail, cleanFirstName } from "../_shared/linkedin.ts";
@@ -69,7 +68,7 @@ serve(async (req) => {
 
     if (action === "status") {
       let unclaimed = 0;
-      if (platform && isAdmin) {
+      if (platform && isAdmin && body?.with_unclaimed) {
         try {
           const all = await listUnipileWa({ apiKey: platform.api_key });
           const { data: owned } = await admin.from("whatsapp_accounts").select("unipile_account_id").neq("status", "deleted");
@@ -198,8 +197,6 @@ serve(async (req) => {
         try {
           const a = await unipile<any>(cfg, "GET", `/accounts/${encodeURIComponent(m.unipile_account_id)}`);
           await saveWaAccount(admin, cfg, user.id, a);
-          // Desvinculado desde el móvil (05-12-2026): se quita de Unipile; al conectarlo vuelve su ficha.
-          if (isUnlinkedStatus(a?.status)) await dropIfUnlinked(admin, cfg, "whatsapp", m);
         }
         catch (e) {
           if (e instanceof UnipileError && e.status === 404) await admin.from("whatsapp_accounts").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", m.id);
