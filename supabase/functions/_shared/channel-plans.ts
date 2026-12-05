@@ -2,7 +2,8 @@
 // incluye; Growth, Scale y el plan a medida (que se guarda como "scale") sí. Las cuentas del equipo
 // (CHANNEL_ADMINS) los usan siempre, tengan o no plan. La misma regla está en src/lib/linkedin.ts.
 
-export const CHANNEL_ADMINS = ["hello@onepulso.blog"];
+// 05-12-2026: las tres cuentas de la agencia (como ADMIN_EMAILS en src/lib/access.ts), no solo hello@.
+export const CHANNEL_ADMINS = ["hello@onepulso.blog", "support@onepulso.online", "equipo@onepulso.online"];
 export const CHANNEL_PLANS = ["growth", "scale"];
 const ACTIVE = ["active", "trialing"];
 
@@ -28,5 +29,8 @@ export async function channelsAllowedForUser(db: Db, userId: string, email?: str
   }
   if (isChannelAdmin(mail)) return true;
   const { data: ent } = await db.from("user_entitlements").select("tier, status").eq("user_id", userId).maybeSingle();
-  return planIncludesChannels(ent?.tier, ent?.status);
+  if (planIncludesChannels(ent?.tier, ent?.status)) return true;
+  // Administradores por rol (user_roles = admin): acceso a todo, como en el resto del panel.
+  const { data: r } = await db.from("user_roles").select("role").eq("user_id", userId).maybeSingle();
+  return r?.role === "admin";
 }
