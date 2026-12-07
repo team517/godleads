@@ -63,18 +63,22 @@ const RETURN_REASONS: Record<string, string> = {
   config: "La conexión con Google aún no está configurada.",
 };
 
-/** Icono de calendario con los colores de Google (dibujado aquí, nítido a cualquier tamaño). */
+/** Icono oficial de Google Calendar (public/brand/google-calendar-icon.png, 210 px: nítido hasta ~100 px). */
 export function GoogleCalendarMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
-    <svg viewBox="0 0 40 40" width={size} height={size} className={cn("shrink-0", className)} role="img" aria-label="Google Calendar">
-      <rect x="4" y="6" width="32" height="30" rx="6" fill="#fff" stroke="#DADCE0" strokeWidth="1.5" />
-      <path d="M4 12a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v3H4z" fill="#4285F4" />
-      <rect x="11" y="2.5" width="3.2" height="7" rx="1.6" fill="#1967D2" />
-      <rect x="25.8" y="2.5" width="3.2" height="7" rx="1.6" fill="#1967D2" />
-      <text x="20" y="31" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontWeight="700" fontSize="13" fill="#1A73E8">31</text>
-      <path d="M30 36h0a6 6 0 0 0 6-6v0l-6 6z" fill="#EA4335" />
-      <path d="M4 30v0a6 6 0 0 0 6 6h0" fill="none" stroke="#34A853" strokeWidth="1.5" />
-    </svg>
+    <img src="/brand/google-calendar-icon.png" width={size} height={size} alt="Google Calendar" draggable={false}
+      className={cn("shrink-0 select-none object-contain", className)} />
+  );
+}
+
+/** Logo completo (icono + «Calendar»), con su versión clara para el modo oscuro. */
+export function GoogleCalendarLogo({ height = 30, className }: { height?: number; className?: string }) {
+  const width = Math.round((height * 932) / 210);
+  return (
+    <span className={cn("inline-flex shrink-0", className)} role="img" aria-label="Google Calendar">
+      <img src="/brand/google-calendar-logo.png" width={width} height={height} alt="" draggable={false} className="select-none object-contain dark:hidden" />
+      <img src="/brand/google-calendar-logo-dark.png" width={width} height={height} alt="" draggable={false} className="hidden select-none object-contain dark:block" />
+    </span>
   );
 }
 
@@ -142,8 +146,8 @@ export function GoogleCalendarCard() {
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="flex items-center gap-2.5 font-display text-[19px] font-semibold tracking-[-0.02em]">
-            <GoogleCalendarMark size={32} /> Google Calendar
+          <CardTitle className="flex items-center">
+            <GoogleCalendarLogo height={30} />
           </CardTitle>
           {st?.connected ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span>
