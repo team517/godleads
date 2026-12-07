@@ -29,6 +29,7 @@ import {
 import { useSearchParams } from "react-router-dom";
 import { EmailDomainHealthCard } from "@/components/settings/EmailDomainHealthCard";
 import { CalendlyCard } from "@/components/settings/CalendlyCard";
+import { GoogleCalendarCard } from "@/components/settings/GoogleCalendarCard";
 import { BlocklistCard } from "@/components/settings/BlocklistCard";
 import { AiKeyCard } from "@/components/settings/AiKeyCard";
 import { PushDeviceCard } from "@/components/settings/PushDeviceCard";
@@ -294,6 +295,7 @@ export default function SettingsPage() {
               <p className="text-sm text-muted-foreground">Conecta otras herramientas con Funnyleads.</p>
             </div>
             <CalendlyCard />
+            <GoogleCalendarCard />
           </TabsContent>
         )}
 

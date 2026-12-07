@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { CalendarClock, Search, Sparkles, Send, Loader2, Mail, User, X, Clock, RefreshCw, ArrowLeft, MessageSquare, History, CornerDownRight } from "lucide-react";
+import { ReunionesPanel } from "@/components/seguimiento/ReunionesPanel";
 import { PISTA_VARIACION, fechaReprogramacion, hiloTrasUltimo, ultimosEnvios, type EnvioReciente, type FollowUp } from "@/lib/seguimiento-log";
 
 // Seguimiento — busca EN VIVO (IMAP) los distintos hilos con una persona, importa SOLO el que
@@ -21,6 +22,9 @@ const dayISO = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); ret
 
 export default function Seguimiento() {
   const { user } = useAuth();
+  // Pestañas (07-12-2026): Follow-ups (lo de siempre) y Reuniones (Google Calendar). Se recuerda la última.
+  const [tab, setTabState] = useState<"followups" | "reuniones">(() => { try { return localStorage.getItem("seg-tab") === "reuniones" ? "reuniones" : "followups"; } catch { return "followups"; } });
+  const setTab = (t: "followups" | "reuniones") => { setTabState(t); try { localStorage.setItem("seg-tab", t); } catch { /* nada */ } };
   const [query, setQuery] = useState("");
   const [threads, setThreads] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
@@ -287,8 +291,21 @@ export default function Seguimiento() {
     <div className="mx-auto max-w-6xl space-y-5 p-4">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-light tracking-tight"><CalendarClock className="h-6 w-6 text-primary" /> Seguimiento</h1>
-        <p className="text-sm text-muted-foreground">Conectado a <b className="text-foreground">team@onepulso.online</b>. Busca a una persona, elige la conversación concreta, impórtala y programa follow-ups en el calendario (arrástralos por día). La IA te propone la respuesta.</p>
+        <p className="text-sm text-muted-foreground">{tab === "reuniones"
+          ? "Tus próximas reuniones de Google Calendar: quién ha aceptado la invitación y quién no. A quien no la acepta le pedimos que lo haga y a quien sí, le damos las gracias y le recordamos el día."
+          : <>Conectado a <b className="text-foreground">team@onepulso.online</b>. Busca a una persona, elige la conversación concreta, impórtala y programa follow-ups en el calendario (arrástralos por día). La IA te propone la respuesta.</>}</p>
       </div>
+
+      <div role="tablist" aria-label="Seguimiento" className="inline-flex rounded-xl border border-border bg-muted/40 p-1">
+        {([["followups", "Follow-ups"], ["reuniones", "Reuniones"]] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${tab === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "reuniones" ? <ReunionesPanel /> : <>
 
       {/* Buscar (arriba) */}
       <Card>
@@ -573,6 +590,7 @@ export default function Seguimiento() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </>}
     </div>
   );
 }
