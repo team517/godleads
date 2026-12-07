@@ -41,6 +41,7 @@ const RUN_BUDGET_MS = 50_000;
 const IMPORT_ROWS_PER_RUN = 10_000;      // un resultado de 50.000 entra en varias vueltas (no se corta a medias)
 const POLL_EVERY_MS = 45_000;            // Bomleads pide consultar cada 30–60 s
 const MAX_SUBMIT_TRIES = 8;
+const BOMLEADS_SINCE = Date.parse("2026-12-07T00:00:00Z");
 
 /** Mete filas (con `email`) en la carpeta del cliente, sin repetidos. Devuelve cuántas entraron y el pedido. */
 async function importRows(admin: Admin, j: Any, rows: Record<string, unknown>[], who: string): Promise<{ added: number; job: Any }> {
@@ -167,9 +168,15 @@ async function runProvider(admin: Admin) {
     if (Date.now() > deadline) break;
     const p = byJob.get(j.id);
     try {
-      // Sin ficha = pedido de antes de conectar Bomleads (o que el equipo lleva a mano): no se manda solo;
-      // en el panel tiene el botón «Mandar a Bomleads».
-      if (!p) continue;
+      // Sin ficha: los pedidos desde que existe la conexión (07-12-2026) se mandan solos aunque se hicieran
+      // antes de pegar la clave; los anteriores, o los que el equipo ya lleva a mano, no (botón «Mandar a
+      // Bomleads» en el panel).
+      if (!p) {
+        if (Date.parse(j.created_at) < BOMLEADS_SINCE || j.result_list_id || j.status !== "queued") continue;
+        await setProv(admin, j.id, { status: "pending" });
+        await submitJob(admin, key, j, 0); out.sent++;
+        continue;
+      }
       if (!p.external_id && p.status === "pending") {
         if (p?.next_try_at && Date.parse(p.next_try_at) > Date.now()) continue;
         await submitJob(admin, key, j, p?.tries || 0); out.sent++;
