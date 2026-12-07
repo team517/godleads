@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ExternalLink, Link2, Loader2, RefreshCw, Unplug } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
-/* Google Calendar en Configuración › Conexiones (07-12-2026). Se pega la «Dirección secreta en formato
-   iCal» (solo lectura): va directa a la función `google-calendar` y nunca vuelve al navegador. Con ella,
-   a quien agenda una reunión contigo y no ha aceptado la invitación le llega un correo pidiéndoselo, y a
-   quien ya la aceptó, uno de gracias recordándole el día. */
+/* Google Calendar en Configuración › Conexiones (07-12-2026). Se conecta con «Conectar con Google»
+   (se abre Google, eliges la cuenta, aceptas el permiso de solo lectura y vuelves conectado). Los tokens
+   se quedan en el servidor. Con ello, a quien agenda una reunión contigo y no ha aceptado la invitación le
+   llega un correo pidiéndoselo, y a quien ya la aceptó, uno de gracias recordándole el día. */
 
 export interface GcalTemplates { ask_subject: string; ask_body: string; thanks_subject: string; thanks_body: string }
 export interface GcalStatus {
@@ -28,6 +28,8 @@ export interface GcalStatus {
   last_sync_at?: string | null;
   last_error?: string | null;
   mailboxes?: { id: string; email: string }[];
+  auth_type?: string;
+  oauth_ready?: boolean;
   error?: string;
 }
 
@@ -41,6 +43,25 @@ export async function gcalCall<T = GcalStatus>(body: Record<string, unknown>): P
   if ((data as any)?.error) throw new Error((data as any).error);
   return data as T;
 }
+
+/** La «G» de Google, para el botón de iniciar sesión. */
+function GoogleG({ size = 18 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+const RETURN_REASONS: Record<string, string> = {
+  cancelado: "Has cancelado el permiso en Google. Vuelve a intentarlo cuando quieras.",
+  permiso: "Falta el permiso para ver tus eventos: al conectar, deja marcada la casilla del calendario.",
+  caducado: "El enlace de conexión ha caducado. Pulsa «Conectar con Google» otra vez.",
+  config: "La conexión con Google aún no está configurada.",
+};
 
 /** Icono de calendario con los colores de Google (dibujado aquí, nítido a cualquier tamaño). */
 export function GoogleCalendarMark({ size = 28, className }: { size?: number; className?: string }) {
@@ -64,7 +85,6 @@ export function GoogleCalendarCard() {
   // Seguimiento › Reuniones solo existe para el dueño (como el resto de Seguimiento).
   const hasPanel = (user?.email || "").toLowerCase() === "hello@onepulso.blog";
   const [st, setSt] = useState<GcalStatus | null>(null);
-  const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<null | "connect" | "save" | "off" | "sync">(null);
   const [showTpl, setShowTpl] = useState(false);
   const [tpl, setTpl] = useState<GcalTemplates | null>(null);
@@ -75,12 +95,24 @@ export function GoogleCalendarCard() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  // Vuelta de Google (?gcal=ok|error): aviso y se limpia la dirección para que no salga otra vez.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const res = q.get("gcal");
+    if (!res) return;
+    if (res === "ok") toast.success("Google Calendar conectado");
+    else toast.error(RETURN_REASONS[q.get("gcal_reason") || ""] || "No se ha podido conectar con Google. Inténtalo otra vez.");
+    q.delete("gcal"); q.delete("gcal_reason");
+    const rest = q.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+  }, []);
+
   const connect = async () => {
-    if (!url.trim()) return;
     setBusy("connect");
-    try { const s = await gcalCall({ action: "connect", url: url.trim() }); setSt(s); setTpl(s.templates || null); setUrl(""); toast.success("Google Calendar conectado"); }
-    catch (e: any) { toast.error(e.message); }
-    finally { setBusy(null); }
+    try {
+      const { url } = await gcalCall<{ url: string }>({ action: "oauth_url" });
+      window.location.assign(url);
+    } catch (e: any) { toast.error(e.message); setBusy(null); }
   };
   const save = async (patch: Record<string, unknown>, ok?: string) => {
     setBusy("save");
@@ -99,7 +131,7 @@ export function GoogleCalendarCard() {
     finally { setBusy(null); }
   };
   const disconnect = async () => {
-    if (!window.confirm("¿Desconectar Google Calendar? Se borra la dirección guardada y deja de enviar los correos de confirmación.")) return;
+    if (!window.confirm("¿Desconectar Google Calendar? Se le quita el permiso a Funnyleads y dejan de enviarse los correos de confirmación.")) return;
     setBusy("off");
     try { setSt(await gcalCall({ action: "disconnect" })); toast.success("Google Calendar desconectado"); }
     catch (e: any) { toast.error(e.message); }
@@ -128,27 +160,28 @@ export function GoogleCalendarCard() {
         {!st ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p>
         ) : !st.connected ? (
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <Label htmlFor="gcal-url">Dirección secreta en formato iCal</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input id="gcal-url" type="password" autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" className="flex-1" />
-                <Button onClick={connect} disabled={!url.trim() || busy === "connect"} className="gap-2">
-                  {busy === "connect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />} Conectar
-                </Button>
-              </div>
-            </div>
-            <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
-              <li>Abre Google Calendar en el ordenador y entra en <b>Configuración</b> (la rueda de arriba a la derecha).</li>
-              <li>A la izquierda, en <b>Configuración de mis calendarios</b>, pulsa tu calendario.</li>
-              <li>Baja hasta <b>Integrar el calendario</b> y copia la <b>Dirección secreta en formato iCal</b>.</li>
-            </ol>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Es solo de lectura: no puede cambiar nada de tu calendario. Se guarda solo en el servidor y no se vuelve a mostrar.
-              Los correos salen desde tu buzón conectado en Funnyleads (el mismo correo con el que organizas la reunión).{" "}
-              <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
-                Abrir Google Calendar <ExternalLink className="h-3 w-3" />
-              </a>
+          <div className="space-y-4">
+            {st.oauth_ready === false ? (
+              <p className="rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+                {hasPanel
+                  ? "Falta un paso en el servidor: crear el acceso de Google (GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en Supabase). En cuanto esté, aquí aparece el botón «Conectar con Google»."
+                  : "Muy pronto podrás conectar tu Google Calendar desde aquí."}
+              </p>
+            ) : (
+              <button
+                type="button" onClick={connect} disabled={busy === "connect"}
+                className="inline-flex h-11 items-center gap-3 rounded-full border border-[#DADCE0] bg-white px-5 text-sm font-medium text-[#1F1F1F] shadow-sm transition hover:bg-[#F8FAFF] hover:shadow disabled:opacity-60 dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1f1f20]"
+              >
+                {busy === "connect" ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <GoogleG />}
+                Conectar con Google
+              </button>
+            )}
+            <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+              <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
+              <span>
+                Se abre Google, eliges tu cuenta y aceptas. Solo pedimos <b>ver</b> tus eventos: no podemos crear, cambiar ni borrar nada de tu calendario.
+                Los correos salen desde tu buzón conectado en Funnyleads (el mismo correo con el que organizas la reunión).
+              </span>
             </p>
           </div>
         ) : (
@@ -168,7 +201,18 @@ export function GoogleCalendarCard() {
               </div>
             </div>
             {st.last_error && (
-              <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {st.last_error}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {st.last_error}</p>
+                {/Conectar con Google|vuelve a conectar/i.test(st.last_error) && st.oauth_ready !== false && (
+                  <Button size="sm" variant="outline" onClick={connect} disabled={busy === "connect"} className="gap-2 bg-white dark:bg-transparent"><GoogleG size={14} /> Volver a conectar</Button>
+                )}
+              </div>
+            )}
+            {st.auth_type !== "oauth" && !st.last_error && st.oauth_ready !== false && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-sm text-muted-foreground">
+                <span>Está conectado con la dirección iCal. Cámbialo a la conexión de Google, que es más segura.</span>
+                <Button size="sm" variant="outline" onClick={connect} disabled={busy === "connect"} className="gap-2"><GoogleG size={14} /> Conectar con Google</Button>
+              </div>
             )}
 
             <div className="flex items-start justify-between gap-4 rounded-xl border border-border px-4 py-3">

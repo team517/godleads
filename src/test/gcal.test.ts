@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bodyHtml, fillTemplate, isExternalAttendee, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, parseLine, whenParts, DEFAULT_TEMPLATES,
+  apiEventToIcs, bodyHtml, calendarFromApi, emailFromIdToken, fillTemplate, isExternalAttendee, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, parseLine, whenParts, DEFAULT_TEMPLATES,
 } from "../../supabase/functions/_shared/gcal";
 
 /* Google Calendar → confirmación de reuniones (07-12-2026). Calendario inventado, al estilo de la
@@ -178,5 +178,62 @@ describe("la dirección secreta", () => {
     expect(normalizeIcsUrl("https://calendar.google.com/calendar/ical/yo%40miempresa.test/public/basic.ics")).toBeNull();
     expect(normalizeIcsUrl("https://evil.test/calendar/ical/x/private-1/basic.ics")).toBeNull();
     expect(normalizeIcsUrl("http://calendar.google.com/calendar/ical/x/private-1/basic.ics")).toBeNull();
+  });
+});
+
+describe("eventos de la API de Google (Conectar con Google)", () => {
+  const NOW = Date.parse("2026-12-07T10:00:00Z");
+  const page = {
+    summary: "yo@miempresa.test", timeZone: "Europe/Madrid",
+    items: [
+      { id: "abc", iCalUID: "abc@google.com", status: "confirmed", summary: "Demo con Laura", created: "2026-12-01T10:00:00.000Z",
+        start: { dateTime: "2026-12-10T10:00:00+01:00", timeZone: "Europe/Madrid" }, end: { dateTime: "2026-12-10T10:30:00+01:00" },
+        organizer: { email: "yo@miempresa.test", self: true },
+        attendees: [
+          { email: "yo@miempresa.test", self: true, responseStatus: "accepted" },
+          { email: "laura@cliente.test", displayName: "Laura Martín", responseStatus: "needsAction" },
+          { email: "pepe@cliente.test", responseStatus: "accepted" },
+          { email: "c_1@resource.calendar.google.com", resource: true, responseStatus: "accepted" },
+          { email: "ana@otra.test", responseStatus: "declined" },
+        ] },
+      { id: "rec_1", iCalUID: "rec@google.com", recurringEventId: "rec", status: "confirmed", start: { dateTime: "2026-12-11T10:00:00Z" },
+        organizer: { email: "yo@miempresa.test" }, attendees: [{ email: "x@cliente.test", responseStatus: "needsAction" }] },
+      { id: "allday", status: "confirmed", start: { date: "2026-12-12" }, end: { date: "2026-12-13" }, organizer: { email: "yo@miempresa.test" }, attendees: [{ email: "y@cliente.test" }] },
+      { status: "confirmed" },
+    ],
+  };
+
+  it("pasa los eventos a la misma forma que el .ics (UID de iCal, estados, hora en UTC)", () => {
+    const cal = calendarFromApi([page]);
+    expect(cal.timezone).toBe("Europe/Madrid");
+    expect(cal.events).toHaveLength(3);                       // el que no tiene id se descarta
+    const e = cal.events[0];
+    expect(e.uid).toBe("abc@google.com");
+    expect(e.start).toBe("2026-12-10T09:00:00.000Z");
+    expect(e.attendees.find((a) => a.email === "laura@cliente.test")).toMatchObject({ partstat: "NEEDS-ACTION", name: "Laura Martín" });
+    expect(e.attendees.find((a) => a.email.includes("resource"))?.cutype).toBe("RESOURCE");
+    expect(cal.events[1].recurring).toBe(true);
+    expect(cal.events[2].allDay).toBe(true);
+  });
+
+  it("y de ahí salen las mismas reuniones que con el .ics", () => {
+    const rows = meetingsFrom(calendarFromApi([page]), new Set(["yo@miempresa.test"]), NOW);
+    expect(rows.map((r) => [r.attendee_email, r.partstat])).toEqual([
+      ["laura@cliente.test", "NEEDS-ACTION"], ["pepe@cliente.test", "ACCEPTED"], ["ana@otra.test", "DECLINED"],
+    ]);
+    expect(nextMail({ ...rows[0], ask_sent_at: null, thanks_sent_at: null }, NOW)).toBe("ask");
+    expect(nextMail({ ...rows[1], ask_sent_at: null, thanks_sent_at: null }, NOW)).toBe("thanks");
+    expect(nextMail({ ...rows[2], ask_sent_at: null, thanks_sent_at: null }, NOW)).toBeNull();
+  });
+
+  it("un evento cancelado queda como cancelado", () => {
+    expect(apiEventToIcs({ id: "z", status: "cancelled", start: { dateTime: "2026-12-10T10:00:00Z" } })?.status).toBe("CANCELLED");
+  });
+
+  it("saca el correo de la cuenta del id_token", () => {
+    const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    expect(emailFromIdToken(`h.${b64({ email: "Yo@MiEmpresa.test" })}.s`)).toBe("yo@miempresa.test");
+    expect(emailFromIdToken("roto")).toBeNull();
+    expect(emailFromIdToken(null)).toBeNull();
   });
 });

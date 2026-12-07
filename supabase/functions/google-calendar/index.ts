@@ -1,16 +1,19 @@
-// Google Calendar (07-12-2026). Conecta el calendario con su «Dirección secreta en formato iCal» (solo
-// lectura) y, en las reuniones que organiza el usuario con gente de fuera:
+// Google Calendar (07-12-2026). Se conecta con «Conectar con Google» (OAuth, permiso de solo lectura de
+// eventos; antes era pegando la dirección secreta iCal, que sigue leyéndose si alguien la tenía) y, en
+// las reuniones que organiza el usuario con gente de fuera:
 //   · si el invitado no ha aceptado la invitación → le escribe pidiéndole que la acepte;
 //   · si ya la ha aceptado → le da las gracias y le recuerda el día y la hora.
-// Acciones: status / connect / settings / disconnect / meetings / sync / send / skip. El cron (cada
-// 10 min) hace el repaso de todos. La dirección secreta NUNCA vuelve al navegador ni va a los registros.
+// Acciones: status / oauth_url / settings / disconnect / meetings / sync / send / skip. GET con ?code=…
+// es la vuelta de Google. El cron (cada 10 min) hace el repaso de todos. Los tokens y la dirección
+// secreta NUNCA vuelven al navegador ni van a los registros.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
 import { sendSmtpReply } from "../_shared/smtp.ts";
+import { signOauthState, verifyOauthState } from "../_shared/signed-state.ts";
 import {
-  bodyHtml, DEFAULT_TEMPLATES, fillTemplate, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, whenParts,
-  type MailKind, type MeetingRow,
+  bodyHtml, calendarFromApi, DEFAULT_TEMPLATES, emailFromIdToken, fillTemplate, meetingsFrom, nextMail, parseIcs, whenParts,
+  type IcsCalendar, type MailKind, type MeetingRow,
 } from "../_shared/gcal.ts";
 
 const cors = {
@@ -24,8 +27,20 @@ const RUN_BUDGET_MS = 50_000;
 const MAX_MAILS_PER_RUN = 25;          // por usuario y vuelta: un tope por si algo raro
 const MAX_ICS_BYTES = 15 * 1024 * 1024;
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
+const CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "";
+const REDIRECT_URI = `${SUPABASE_URL}/functions/v1/google-calendar`;
+// Firma propia de Calendar (distinta de la de Google Forms): un «state» de una no vale para la otra.
+const STATE_SECRET = `gcal:${Deno.env.get("OAUTH_STATE_SECRET") || SERVICE_ROLE}`;
+const SCOPES = "openid email https://www.googleapis.com/auth/calendar.events.readonly";
+const APP_URL = "https://www.funnyleads.com";
+const RECONNECT = "Google ha retirado el permiso. Pulsa «Conectar con Google» otra vez.";
+
 type Conn = {
-  user_id: string; ics_url: string; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
+  user_id: string; ics_url: string | null; auth_type: string; google_email: string | null; refresh_token: string | null;
+  access_token: string | null; token_expiry: string | null; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
   mailbox_id: string | null; auto_send: boolean; ask_subject: string | null; ask_body: string | null;
   thanks_subject: string | null; thanks_body: string | null; last_sync_at: string | null; last_error: string | null;
 };
@@ -50,19 +65,69 @@ async function fetchIcs(url: string): Promise<string> {
   } finally { clearTimeout(t); }
 }
 
+/** Token de acceso vigente (lo renueva con el de refresco si ha caducado). */
+async function accessToken(admin: Admin, conn: Conn): Promise<string> {
+  if (conn.access_token && conn.token_expiry && Date.parse(conn.token_expiry) - Date.now() > 120_000) return conn.access_token;
+  if (!conn.refresh_token) throw new Error(RECONNECT);
+  if (!CLIENT_ID || !CLIENT_SECRET) throw new Error("Falta configurar el acceso a Google en el servidor.");
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, refresh_token: conn.refresh_token, grant_type: "refresh_token" }),
+  });
+  const tok = await r.json().catch(() => ({}));
+  if (!r.ok || !tok.access_token) {
+    if (tok.error === "invalid_grant" || tok.error === "unauthorized_client") throw new Error(RECONNECT);
+    throw new Error(`Google no ha renovado el acceso ahora mismo (${tok.error || r.status}).`);
+  }
+  const expiry = new Date(Date.now() + (Number(tok.expires_in) || 3600) * 1000).toISOString();
+  await admin.from("gcal_connections").update({ access_token: tok.access_token, token_expiry: expiry }).eq("user_id", conn.user_id);
+  conn.access_token = tok.access_token; conn.token_expiry = expiry;
+  return tok.access_token;
+}
+
+/** Eventos de los próximos 60 días del calendario principal, por la API de Google. */
+async function fetchApiCalendar(admin: Admin, conn: Conn): Promise<IcsCalendar> {
+  const token = await accessToken(admin, conn);
+  const pages: any[] = [];
+  let pageToken = "";
+  for (let i = 0; i < 10; i++) {
+    const u = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+    u.searchParams.set("timeMin", new Date().toISOString());
+    u.searchParams.set("timeMax", new Date(Date.now() + 61 * 86_400_000).toISOString());
+    u.searchParams.set("singleEvents", "true");
+    u.searchParams.set("orderBy", "startTime");
+    u.searchParams.set("maxResults", "250");
+    if (pageToken) u.searchParams.set("pageToken", pageToken);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 20_000);
+    let r: Response;
+    try { r = await fetch(u, { headers: { Authorization: `Bearer ${token}` }, signal: ctrl.signal }); }
+    catch (e) { throw new Error((e as Error).name === "AbortError" ? "Google Calendar ha tardado demasiado en contestar." : "No se ha podido hablar con Google Calendar."); }
+    finally { clearTimeout(t); }
+    if (r.status === 401 || r.status === 403) throw new Error(RECONNECT);
+    if (!r.ok) throw new Error(`Google Calendar no responde ahora mismo (${r.status}).`);
+    const page = await r.json();
+    pages.push(page);
+    pageToken = page.nextPageToken || "";
+    if (!pageToken) break;
+  }
+  return calendarFromApi(pages);
+}
+
 /** Correos «míos»: el del usuario, sus buzones y el del calendario. */
 async function ownEmails(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ own: Set<string>; boxes: Mailbox[] }> {
   const { data } = await admin.from("email_accounts")
     .select("id, email, first_name, last_name, smtp_host, smtp_port, smtp_username, smtp_password, signature_html, status").eq("user_id", conn.user_id);
   const boxes = (data || []) as Mailbox[];
   const own = new Set<string>(boxes.map((b) => b.email.toLowerCase()));
-  for (const e of [userEmail, conn.calendar_email, conn.calendar_name]) if (e && e.includes("@")) own.add(e.toLowerCase());
+  for (const e of [userEmail, conn.calendar_email, conn.calendar_name, conn.google_email]) if (e && e.includes("@")) own.add(e.toLowerCase());
   return { own, boxes };
 }
 
 /** Lee el calendario y pone al día la tabla de reuniones. Devuelve cuántas hay. */
 async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ meetings: number; boxes: Mailbox[] }> {
-  const cal = parseIcs(await fetchIcs(conn.ics_url));
+  const cal = conn.auth_type === "oauth" ? await fetchApiCalendar(admin, conn)
+    : conn.ics_url ? parseIcs(await fetchIcs(conn.ics_url)) : (() => { throw new Error(RECONNECT); })();
   const { own, boxes } = await ownEmails(admin, conn, userEmail);
   const rows = meetingsFrom(cal, own);
   const nowIso = new Date().toISOString();
@@ -161,9 +226,56 @@ async function runAll(admin: Admin) {
   return out;
 }
 
+/** Vuelta de Google: canjea el código, guarda el acceso y devuelve al usuario a Conexiones. */
+async function oauthCallback(admin: Admin, url: URL): Promise<Response> {
+  const back = (ok: boolean, reason = "") =>
+    Response.redirect(`${APP_URL}/settings?tab=conexiones&gcal=${ok ? "ok" : "error"}${reason ? `&gcal_reason=${encodeURIComponent(reason)}` : ""}`, 302);
+  const code = url.searchParams.get("code") || "";
+  const state = url.searchParams.get("state") || "";
+  if (url.searchParams.get("error")) return back(false, url.searchParams.get("error") === "access_denied" ? "cancelado" : "google");
+  if (!code || !state) return back(false, "enlace");
+  // El usuario sale del «state» firmado por nosotros (vigente 15 min), nunca de un dato suelto.
+  const userId = await verifyOauthState(state, STATE_SECRET);
+  if (!userId) return back(false, "caducado");
+  if (!CLIENT_ID || !CLIENT_SECRET) return back(false, "config");
+  try {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: CLIENT_ID, client_secret: CLIENT_SECRET, redirect_uri: REDIRECT_URI, grant_type: "authorization_code" }),
+    });
+    const tok = await r.json().catch(() => ({}));
+    if (!r.ok || !tok.access_token) return back(false, "google");
+    if (!String(tok.scope || "").includes("calendar.events.readonly") && !String(tok.scope || "").includes("auth/calendar")) return back(false, "permiso");
+    const { data: prev } = await admin.from("gcal_connections").select("refresh_token").eq("user_id", userId).maybeSingle();
+    const refresh = tok.refresh_token || (prev as { refresh_token: string | null } | null)?.refresh_token || null;
+    if (!refresh) return back(false, "permiso");
+    const email = emailFromIdToken(tok.id_token);
+    const now = new Date().toISOString();
+    const { error } = await admin.from("gcal_connections").upsert({
+      user_id: userId, auth_type: "oauth", ics_url: null, google_email: email, calendar_email: email, calendar_name: email,
+      refresh_token: refresh, access_token: tok.access_token,
+      token_expiry: new Date(Date.now() + (Number(tok.expires_in) || 3600) * 1000).toISOString(),
+      last_error: null, updated_at: now,
+    }, { onConflict: "user_id" });
+    if (error) return back(false, "guardar");
+    // Primera lectura ya (sin enviar nada: eso lo hace el repaso de cada 10 minutos).
+    try {
+      const { data: fresh } = await admin.from("gcal_connections").select("*").eq("user_id", userId).single();
+      const { data: u } = await admin.auth.admin.getUserById(userId);
+      await syncUser(admin, fresh as Conn, u?.user?.email || null);
+    } catch (e) {
+      await admin.from("gcal_connections").update({ last_error: String((e as Error)?.message || e).slice(0, 300) }).eq("user_id", userId);
+    }
+    return back(true);
+  } catch {
+    return back(false, "google");
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
+  if (req.method === "GET") return await oauthCallback(admin, new URL(req.url));
   let body: any = {};
   try { body = await req.json(); } catch { body = {}; }
 
@@ -180,7 +292,7 @@ serve(async (req) => {
     const publicInfo = async (c: Conn) => {
       const { data: boxes } = await admin.from("email_accounts").select("id, email, status").eq("user_id", user.id).order("email").limit(500);
       return {
-        connected: true, calendar: c.calendar_name, timezone: c.timezone, mailbox_id: c.mailbox_id, auto_send: c.auto_send,
+        connected: true, calendar: c.google_email || c.calendar_email || c.calendar_name, auth_type: c.auth_type, timezone: c.timezone, mailbox_id: c.mailbox_id, auto_send: c.auto_send,
         templates: {
           ask_subject: c.ask_subject || DEFAULT_TEMPLATES.ask_subject, ask_body: c.ask_body || DEFAULT_TEMPLATES.ask_body,
           thanks_subject: c.thanks_subject || DEFAULT_TEMPLATES.thanks_subject, thanks_body: c.thanks_body || DEFAULT_TEMPLATES.thanks_body,
@@ -190,24 +302,22 @@ serve(async (req) => {
       };
     };
 
-    if (action === "status") return json(conn ? await publicInfo(conn) : { connected: false });
+    const oauthReady = !!(CLIENT_ID && CLIENT_SECRET);
+    if (action === "status") return json(conn ? { ...(await publicInfo(conn)), oauth_ready: oauthReady } : { connected: false, oauth_ready: oauthReady });
 
-    if (action === "connect") {
-      const url = normalizeIcsUrl(String(body.url || ""));
-      if (!url) return json({ error: "Pega la «Dirección secreta en formato iCal» de Google Calendar (empieza por https://calendar.google.com/calendar/ical/ y acaba en basic.ics)." }, 400);
-      const cal = parseIcs(await fetchIcs(url));
-      const calEmail = cal.name && cal.name.includes("@") ? cal.name.toLowerCase() : decodeURIComponent(url.split("/")[5] || "").toLowerCase();
-      const now = new Date().toISOString();
-      const { error } = await admin.from("gcal_connections").upsert({
-        user_id: user.id, ics_url: url, calendar_name: cal.name, calendar_email: calEmail.includes("@") ? calEmail : null,
-        timezone: cal.timezone, last_error: null, updated_at: now,
-      }, { onConflict: "user_id" });
-      if (error) return json({ error: error.message }, 500);
-      const { data: fresh } = await admin.from("gcal_connections").select("*").eq("user_id", user.id).single();
-      // Primera lectura ya (sin enviar nada todavía: eso lo hace el repaso).
-      try { await syncUser(admin, fresh as Conn, user.email); } catch { /* se verá en last_error */ }
-      const { data: again } = await admin.from("gcal_connections").select("*").eq("user_id", user.id).single();
-      return json(await publicInfo(again as Conn));
+    if (action === "oauth_url") {
+      if (!oauthReady) return json({ error: "La conexión con Google aún no está configurada en el servidor.", code: "no_google_client" }, 400);
+      const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      u.searchParams.set("client_id", CLIENT_ID);
+      u.searchParams.set("redirect_uri", REDIRECT_URI);
+      u.searchParams.set("response_type", "code");
+      u.searchParams.set("scope", SCOPES);
+      u.searchParams.set("access_type", "offline");
+      u.searchParams.set("prompt", "consent");
+      u.searchParams.set("include_granted_scopes", "true");
+      if (user.email) u.searchParams.set("login_hint", user.email);
+      u.searchParams.set("state", await signOauthState(user.id, STATE_SECRET));
+      return json({ url: u.toString() });
     }
 
     if (!conn) return json({ error: "Conecta primero tu Google Calendar en Configuración › Conexiones." }, 400);
@@ -236,6 +346,9 @@ serve(async (req) => {
     }
 
     if (action === "disconnect") {
+      // Se le devuelve el permiso a Google (si falla, da igual: se borra igualmente).
+      const tok = conn.refresh_token || conn.access_token;
+      if (tok) { try { await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: tok }) }); } catch { /* nada */ } }
       await admin.from("gcal_connections").delete().eq("user_id", user.id);
       return json({ connected: false });
     }

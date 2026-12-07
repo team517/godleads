@@ -11,7 +11,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       invoke: async (_fn: string, { body }: any) => {
         fx.calls.push(body);
         if (body.action === "status") return { data: fx.status, error: null };
-        if (body.action === "connect") { fx.status = { connected: true, calendar: "yo@miempresa.test", auto_send: true, mailboxes: [], templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } }; return { data: fx.status, error: null }; }
+        if (body.action === "oauth_url") return { data: { url: "https://accounts.google.test/auth?x=1" }, error: null };
         if (body.action === "meetings") return { data: { auto_send: fx.status.auto_send, last_sync_at: null, last_error: null, timezone: "Europe/Madrid", meetings: fx.meetings }, error: null };
         if (body.action === "send") return { data: { ok: true, kind: "ask" }, error: null };
         return { data: { ok: true }, error: null };
@@ -35,19 +35,37 @@ const meeting = (over: Partial<GcalMeeting>): GcalMeeting => ({
 beforeEach(() => { fx.calls = []; fx.status = { connected: false }; fx.meetings = []; fx.email = "hello@onepulso.blog"; });
 
 describe("tarjeta de Google Calendar", () => {
-  it("sin conectar: explica dónde está la dirección secreta y la manda al servidor", async () => {
+  it("sin conectar: «Conectar con Google» pide el enlace de Google y lleva allí", async () => {
+    fx.status = { connected: false, oauth_ready: true };
+    const assign = vi.fn();
+    const orig = window.location;
+    Object.defineProperty(window, "location", { configurable: true, value: { ...orig, assign, search: "" } });
+    try {
+      render(<GoogleCalendarCard />);
+      fireEvent.click(await screen.findByRole("button", { name: /Conectar con Google/ }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.test/auth?x=1"));
+      expect(fx.calls.map((c) => c.action)).toEqual(["status", "oauth_url"]);
+      expect(screen.queryByLabelText(/iCal/)).toBeNull();
+    } finally { Object.defineProperty(window, "location", { configurable: true, value: orig }); }
+  });
+
+  it("sin el acceso de Google configurado no enseña el botón", async () => {
+    fx.status = { connected: false, oauth_ready: false };
     render(<GoogleCalendarCard />);
-    expect(await screen.findByText(/Dirección secreta en formato iCal/, { selector: "b" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Dirección secreta en formato iCal"), { target: { value: "https://calendar.google.com/calendar/ical/x/private-1/basic.ics" } });
-    fireEvent.click(screen.getByRole("button", { name: /Conectar/ }));
-    await waitFor(() => expect(fx.calls.map((c) => c.action)).toEqual(["status", "connect"]));
-    expect(await screen.findByText("yo@miempresa.test")).toBeTruthy();
+    expect(await screen.findByText(/GOOGLE_CLIENT_ID/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Conectar con Google/ })).toBeNull();
+  });
+
+  it("si Google retira el permiso, ofrece volver a conectar", async () => {
+    fx.status = { connected: true, oauth_ready: true, auth_type: "oauth", calendar: "yo@miempresa.test", auto_send: true, mailboxes: [], last_error: "Google ha retirado el permiso. Pulsa «Conectar con Google» otra vez.", templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } };
+    render(<GoogleCalendarCard />);
+    expect(await screen.findByRole("button", { name: /Volver a conectar/ })).toBeTruthy();
     expect(screen.getByLabelText("Enviar los correos solo")).toBeTruthy();
   });
 
   it("a quien no es el dueño no le habla de Seguimiento (no lo tiene)", async () => {
     fx.email = "cliente@empresa.test";
-    fx.status = { connected: true, calendar: "c@empresa.test", auto_send: true, mailboxes: [], templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } };
+    fx.status = { connected: true, auth_type: "oauth", calendar: "c@empresa.test", auto_send: true, mailboxes: [], templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } };
     render(<GoogleCalendarCard />);
     expect(await screen.findByText(/Apagado, no se envía nada/)).toBeTruthy();
     expect(screen.queryByText(/Seguimiento › Reuniones/)).toBeNull();

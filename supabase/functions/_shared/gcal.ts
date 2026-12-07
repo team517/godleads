@@ -222,3 +222,53 @@ export function normalizeIcsUrl(raw: string): string | null {
     return `https://calendar.google.com${url.pathname}`;
   } catch { return null; }
 }
+
+// ── «Conectar con Google» (OAuth): los eventos llegan de la API de Google Calendar ─────────────────
+// Se pasan a la misma forma que el .ics para que el resto (quién es de fuera, qué correo toca) sea igual.
+// El identificador es el iCalUID, el mismo que en el .ics: así pasar de iCal a Google no repite correos.
+
+export interface ApiAttendee { email?: string; displayName?: string; responseStatus?: string; resource?: boolean; self?: boolean }
+export interface ApiEvent {
+  id?: string; iCalUID?: string; status?: string; summary?: string; created?: string; recurringEventId?: string; recurrence?: string[];
+  start?: { dateTime?: string; date?: string; timeZone?: string }; end?: { dateTime?: string; date?: string; timeZone?: string };
+  organizer?: { email?: string; displayName?: string; self?: boolean }; attendees?: ApiAttendee[];
+}
+
+const PARTSTAT: Record<string, string> = { needsAction: "NEEDS-ACTION", accepted: "ACCEPTED", tentative: "TENTATIVE", declined: "DECLINED" };
+const isoOf = (v?: string) => { if (!v) return null; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+
+export function apiEventToIcs(e: ApiEvent): IcsEvent | null {
+  const uid = e.iCalUID || e.id;
+  if (!uid) return null;
+  const allDay = !e.start?.dateTime && !!e.start?.date;
+  const org = e.organizer?.email ? mailOf(e.organizer.email) : "";
+  return {
+    uid, summary: e.summary?.trim() || null, status: e.status ? e.status.toUpperCase() : null,
+    start: allDay ? (e.start?.date ? `${e.start.date}T00:00:00.000Z` : null) : isoOf(e.start?.dateTime),
+    end: isoOf(e.end?.dateTime) || (e.end?.date ? `${e.end.date}T00:00:00.000Z` : null),
+    allDay, recurring: !!e.recurringEventId || !!e.recurrence?.length, created: isoOf(e.created),
+    organizer: org ? { email: org, name: e.organizer?.displayName || null } : null,
+    attendees: (e.attendees || []).flatMap((a) => {
+      const email = a.email ? mailOf(a.email) : "";
+      if (!email) return [];
+      return [{ email, name: a.displayName || null, partstat: PARTSTAT[a.responseStatus || ""] || "NEEDS-ACTION", cutype: a.resource ? "RESOURCE" : "INDIVIDUAL", role: null }];
+    }),
+  };
+}
+
+export function calendarFromApi(pages: { timeZone?: string; summary?: string; items?: ApiEvent[] }[]): IcsCalendar {
+  const events: IcsEvent[] = [];
+  for (const p of pages) for (const it of p.items || []) { const ev = apiEventToIcs(it); if (ev) events.push(ev); }
+  return { name: pages[0]?.summary || null, timezone: pages[0]?.timeZone || null, events };
+}
+
+/** Correo de la cuenta de Google a partir del id_token (no hace falta verificar la firma: viene directo de Google por TLS). */
+export function emailFromIdToken(idToken: string | undefined | null): string | null {
+  try {
+    const part = String(idToken || "").split(".")[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=");
+    const e = String(JSON.parse(atob(b64)).email || "").toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
+  } catch { return null; }
+}
