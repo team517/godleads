@@ -2,17 +2,88 @@
 // cliente, el enlace de Apollo, cuántos leads y el nombre del archivo: se copia el enlace a Boomleads,
 // se descarga el resultado y se sube aquí (CSV o Excel). Los leads entran en una carpeta del cliente y,
 // al terminar, se le devuelven los créditos de los leads que no salieron. "No se pudo" devuelve todo.
+// Bomleads (07-12-2026): con su clave guardada, todo eso lo hace solo (mandar, seguir, meter los leads y
+// cerrar). Aquí solo queda lo raro: si Bomleads falla o su resultado no se puede leer.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Copy, ExternalLink, FileUp, Loader2, Play, RefreshCw, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, FileUp, KeyRound, Loader2, Play, RefreshCw, Send, XCircle, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { parseCSV } from "@/lib/csv-parser";
 import { isXlsx, readContactsFile } from "@/lib/spreadsheet";
 import { fmtNum } from "@/lib/coins";
 import type { LeadJob } from "./LeadProcessing";
 
-type Order = LeadJob & { customer: { email: string; name: string | null; company: string | null } | null; handled_by: string | null };
+export interface ProviderInfo { status: string; sheet_url: string | null; error: string | null; external_id: string | null; sent_at: string | null; checked_at: string | null; import_offset: number; next_try_at: string | null }
+type Order = LeadJob & { customer: { email: string; name: string | null; company: string | null } | null; handled_by: string | null; provider?: ProviderInfo | null };
+interface ProviderConf { configured: boolean; enabled: boolean; key_hint: string | null }
+
+const hhmm = (s: string) => new Date(s).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+/** Cómo va el pedido en Bomleads, en palabras. Puro. */
+export function providerLabel(p: ProviderInfo): { text: string; tone: "ok" | "work" | "bad" } {
+  switch (p.status) {
+    case "pending": return { text: p.next_try_at ? `Bomleads no ha respondido · se reintenta a las ${hhmm(p.next_try_at)}` : "Mandando a Bomleads…", tone: p.next_try_at ? "bad" : "work" };
+    case "queued": return { text: "En cola en Bomleads", tone: "work" };
+    case "running": return { text: "Bomleads está sacando los leads", tone: "work" };
+    case "completed": return { text: "Listo en Bomleads · metiendo los leads en la carpeta", tone: "work" };
+    case "importing": return { text: `Metiendo los leads en la carpeta (${fmtNum(p.import_offset)} hasta ahora)…`, tone: "work" };
+    case "imported": return { text: "Hecho solo por Bomleads", tone: "ok" };
+    case "failed": return { text: "Bomleads no ha podido sacarlo", tone: "bad" };
+    case "needs_review": return { text: "Bomleads pide revisarlo", tone: "bad" };
+    case "rejected": return { text: "Bomleads no lo ha aceptado", tone: "bad" };
+    case "import_error": return { text: "No se ha podido leer el resultado", tone: "bad" };
+    default: return { text: `Bomleads: ${p.status}`, tone: "work" };
+  }
+}
+
+/** Conexión con Bomleads: la clave se pega una vez, se comprueba y no se vuelve a ver. */
+function BomleadsConnect({ conf, onChange }: { conf: ProviderConf | null; onChange: (c: ProviderConf) => void }) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { const r = await call<ProviderConf>({ action: "admin_provider_save", api_key: key.trim() }); onChange(r); setKey(""); setEdit(false); toast.success("Bomleads conectado", { description: "Los pedidos nuevos se mandan solos." }); }
+    catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+  const toggle = async (enabled: boolean) => {
+    try { await call({ action: "admin_provider_toggle", enabled }); onChange({ ...(conf as ProviderConf), enabled }); toast.success(enabled ? "Los pedidos se mandan solos a Bomleads" : "Pausado: los pedidos nuevos se quedan aquí"); }
+    catch (e) { toast.error((e as Error).message); }
+  };
+  const remove = async () => {
+    if (!window.confirm("¿Quitar la clave de Bomleads? Los pedidos nuevos dejarán de mandarse solos.")) return;
+    try { await call({ action: "admin_provider_remove" }); onChange({ configured: false, enabled: true, key_hint: null }); toast.success("Clave quitada"); }
+    catch (e) { toast.error((e as Error).message); }
+  };
+  if (!conf) return null;
+  if (conf.configured && !edit) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+        <Zap className="h-4 w-4 text-emerald-600" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">Conectado a Bomleads <span className="font-normal text-muted-foreground">· clave {conf.key_hint}</span></p>
+          <p className="text-xs text-muted-foreground">{conf.enabled ? "Cada pedido nuevo se manda solo; al acabar, los leads entran en la carpeta del cliente y el pedido se cierra solo." : "En pausa: los pedidos nuevos se quedan aquí para hacerlos a mano."}</p>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={conf.enabled} onCheckedChange={(v) => void toggle(v)} aria-label="Mandar solos a Bomleads" /> Automático</label>
+        <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>Cambiar clave</Button>
+        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void remove()}>Quitar</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-xl border border-dashed px-4 py-3">
+      <p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="h-4 w-4" /> Conectar Bomleads</p>
+      <p className="text-xs text-muted-foreground">Pega la clave de la API (app.bomleads.com › API, empieza por <code>bml_</code>). Se comprueba con Bomleads, se guarda solo en el servidor y no se vuelve a mostrar.</p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="bml_…" aria-label="Clave de la API de Bomleads" className="flex-1" />
+        <Button onClick={() => void save()} disabled={busy || !key.trim()} className="gap-1.5">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Conectar</Button>
+        {conf.configured && <Button variant="ghost" onClick={() => { setEdit(false); setKey(""); }}>Cancelar</Button>}
+      </div>
+    </div>
+  );
+}
 
 const EMAIL_HEADERS = ["email", "email_address", "work_email", "business_email", "correo", "correo_electronico", "e-mail", "e_mail", "personal_email", "contact_email"];
 const EMAIL_RE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[a-z]{2,}$/i;
@@ -63,6 +134,9 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
   const [progress, setProgress] = useState<{ id: string; done: number; total: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const target = useRef<Order | null>(null);
+  const [conf, setConf] = useState<ProviderConf | null>(null);
+
+  useEffect(() => { call<ProviderConf>({ action: "admin_provider" }).then(setConf).catch(() => setConf({ configured: false, enabled: true, key_hint: null })); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +146,19 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
     } catch (e) { toast.error((e as Error).message); setOrders([]); }
   }, [only, onPending]);
   useEffect(() => { void load(); }, [load]);
+  // Mientras Bomleads trabaja, la lista se pone al día sola cada minuto.
+  const live = (orders || []).some((o) => o.provider && ["pending", "queued", "running", "completed", "importing"].includes(o.provider.status) && (o.status === "queued" || o.status === "processing"));
+  useEffect(() => { if (!live) return; const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [live, load]);
+
+  const provider = async (o: Order, action: "admin_provider_retry" | "admin_provider_check") => {
+    setBusy(o.id);
+    try {
+      const r = await call<{ job: Order }>({ action, id: o.id });
+      replace(r.job);
+      const l = r.job.provider ? providerLabel(r.job.provider) : null;
+      if (l?.tone === "bad") toast.error(r.job.provider?.error || l.text); else toast.success(l?.text || "Hecho");
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+  };
 
   const replace = (job: Order) => setOrders((l) => (l || []).map((o) => (o.id === job.id ? { ...o, ...job, customer: o.customer } : o)));
 
@@ -121,8 +208,11 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
   return (
     <div className="space-y-3">
       <input ref={fileRef} type="file" accept=".csv,.xlsx,text/csv" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
+      <BomleadsConnect conf={conf} onChange={setConf} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Copia el enlace en Boomleads, descarga el resultado y súbelo aquí. Los leads entran en una carpeta del cliente con el nombre del archivo.</p>
+        <p className="text-sm text-muted-foreground">{conf?.configured && conf.enabled
+          ? "Bomleads los hace solos. Aquí solo tienes que mirar los que se queden atascados."
+          : "Copia el enlace en Bomleads, descarga el resultado y súbelo aquí. Los leads entran en una carpeta del cliente con el nombre del archivo."}</p>
         <div className="flex items-center gap-1.5">
           <div className="flex gap-0.5 rounded-lg bg-muted p-0.5 text-sm">
             {(["open", "all"] as const).map((k) => (
@@ -168,12 +258,31 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
                   <Button size="sm" variant="ghost" className="h-8 gap-1.5" asChild><a href={o.apollo_url} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" /> Abrir</a></Button>
                 </div>
 
+                {o.provider && (() => {
+                  const l = providerLabel(o.provider);
+                  const cls = l.tone === "ok" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : l.tone === "bad" ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-violet-500/10 text-violet-700 dark:text-violet-300";
+                  return (
+                    <div className={`mt-3 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${cls}`}>
+                      {l.tone === "bad" ? <AlertTriangle className="h-4 w-4" /> : l.tone === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span className="font-medium">{l.text}</span>
+                      {o.provider.error && l.tone === "bad" && <span className="text-xs opacity-90">· {o.provider.error}</span>}
+                      {o.provider.checked_at && <span className="text-xs opacity-70">· mirado a las {hhmm(o.provider.checked_at)}</span>}
+                      <span className="flex-1" />
+                      {o.provider.sheet_url && <a href={o.provider.sheet_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold underline">Ver resultado <ExternalLink className="h-3 w-3" /></a>}
+                    </div>
+                  );
+                })()}
+
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {o.enriched > 0 && <span className="text-sm"><b className="tabular-nums">{fmtNum(o.enriched)}</b> leads subidos</span>}
                   {progress?.id === o.id && <span className="text-sm text-muted-foreground">Subiendo {fmtNum(progress.done)} / {fmtNum(progress.total)}…</span>}
                   {o.error && <span className="text-sm text-red-600">{o.error}</span>}
                   {o.handled_by && <span className="text-xs text-muted-foreground">· {o.handled_by}</span>}
                   <span className="flex-1" />
+                  {open && conf?.configured && !o.provider && <Button size="sm" variant="outline" className="gap-1.5" disabled={working} onClick={() => void provider(o, "admin_provider_retry")}><Send className="h-3.5 w-3.5" /> Mandar a Bomleads</Button>}
+                  {open && conf?.configured && o.provider && ["failed", "needs_review", "rejected", "pending"].includes(o.provider.status) && <Button size="sm" variant="outline" className="gap-1.5" disabled={working} onClick={() => void provider(o, "admin_provider_retry")}><Send className="h-3.5 w-3.5" /> Reenviar a Bomleads</Button>}
+                  {open && conf?.configured && o.provider?.status === "import_error" && <Button size="sm" variant="outline" className="gap-1.5" disabled={working} onClick={() => void provider(o, "admin_provider_retry")}><RefreshCw className="h-3.5 w-3.5" /> Volver a leer el resultado</Button>}
+                  {open && conf?.configured && o.provider && ["queued", "running"].includes(o.provider.status) && <Button size="sm" variant="ghost" className="gap-1.5" disabled={working} onClick={() => void provider(o, "admin_provider_check")}><RefreshCw className="h-3.5 w-3.5" /> Comprobar ahora</Button>}
                   {open && o.status === "queued" && <Button size="sm" variant="outline" className="gap-1.5" disabled={working} onClick={() => void setStatus(o, "processing")}><Play className="h-3.5 w-3.5" /> En proceso</Button>}
                   {open && <Button size="sm" variant="outline" className="gap-1.5" disabled={working} onClick={() => { target.current = o; fileRef.current?.click(); }}>{working && progress ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />} Subir resultados</Button>}
                   {open && <Button size="sm" className="gap-1.5" disabled={working || !o.result_list_id} title={!o.result_list_id ? "Sube antes el archivo de resultados" : undefined} onClick={() => void finish(o)}><CheckCircle2 className="h-3.5 w-3.5" /> Terminar</Button>}
