@@ -40,7 +40,7 @@ export function groupMeetings(list: GcalMeeting[], tz: string) {
     const k = dayKey(m.start_at, tz);
     if (!days.has(k)) days.set(k, { label: dayLabel(m.start_at, tz), events: new Map() });
     const ev = days.get(k)!.events;
-    const ek = `${m.event_uid}|${m.start_at}`;
+    const ek = m.event_uid;   // dentro del mismo día, una reunión = un evento del calendario
     if (!ev.has(ek)) ev.set(ek, []);
     ev.get(ek)!.push(m);
   }

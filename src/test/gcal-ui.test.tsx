@@ -25,7 +25,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { GoogleCalendarCard } from "@/components/settings/GoogleCalendarCard";
 import { groupMeetings, ReunionesPanel, type GcalMeeting } from "@/components/seguimiento/ReunionesPanel";
 
-const future = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+const T0 = Date.now();
+const future = (h: number) => new Date(T0 + h * 3_600_000).toISOString();
 const meeting = (over: Partial<GcalMeeting>): GcalMeeting => ({
   id: "m1", event_uid: "e1", summary: "Demo", start_at: future(48), end_at: null, attendee_email: "laura@cliente.test", attendee_name: "Laura",
   partstat: "NEEDS-ACTION", event_status: "confirmed", skip: false, ask_sent_at: null, thanks_sent_at: null, last_error: null, sent_from: null, next: "ask", ...over,
