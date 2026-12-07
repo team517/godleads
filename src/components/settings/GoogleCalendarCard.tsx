@@ -12,8 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
-/* Google Calendar en Configuración › Conexiones (07-12-2026). Se conecta con «Conectar con Google»
-   (se abre Google, eliges la cuenta, aceptas el permiso de solo lectura y vuelves conectado). Los tokens
+/* Google Calendar en Configuración › Conexiones (07-12-2026). Se conecta con «Iniciar sesión con
+   Google» (por Unipile, sin claves propias de Google Cloud; se abre Google, eliges la cuenta, aceptas el permiso de solo lectura y vuelves conectado). Los tokens
    se quedan en el servidor. Con ello, a quien agenda una reunión contigo y no ha aceptado la invitación le
    llega un correo pidiéndoselo, y a quien ya la aceptó, uno de gracias recordándole el día. */
 
@@ -58,8 +58,9 @@ function GoogleG({ size = 18 }: { size?: number }) {
 
 const RETURN_REASONS: Record<string, string> = {
   cancelado: "Has cancelado el permiso en Google. Vuelve a intentarlo cuando quieras.",
-  permiso: "Falta el permiso para ver tus eventos: al conectar, deja marcada la casilla del calendario.",
-  caducado: "El enlace de conexión ha caducado. Pulsa «Conectar con Google» otra vez.",
+  permiso: "Falta el permiso para ver tus eventos: al iniciar sesión, deja marcada la casilla del calendario.",
+  caducado: "El enlace de conexión ha caducado. Pulsa «Iniciar sesión con Google» otra vez.",
+  enlace: "Esa conexión no es válida. Pulsa «Iniciar sesión con Google» otra vez.",
   config: "La conexión con Google aún no está configurada.",
 };
 
@@ -114,7 +115,7 @@ export function GoogleCalendarCard() {
   const connect = async () => {
     setBusy("connect");
     try {
-      const { url } = await gcalCall<{ url: string }>({ action: "oauth_url" });
+      const { url } = await gcalCall<{ url: string }>({ action: "connect_url" });
       window.location.assign(url);
     } catch (e: any) { toast.error(e.message); setBusy(null); }
   };
@@ -168,7 +169,7 @@ export function GoogleCalendarCard() {
             {st.oauth_ready === false ? (
               <p className="rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
                 {hasPanel
-                  ? "Falta un paso en el servidor: crear el acceso de Google (GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en Supabase). En cuanto esté, aquí aparece el botón «Conectar con Google»."
+                  ? "Falta un paso: guardar la clave de Unipile en LinkedIn › Configuración (la misma que usa LinkedIn). En cuanto esté, aquí aparece el botón «Iniciar sesión con Google»."
                   : "Muy pronto podrás conectar tu Google Calendar desde aquí."}
               </p>
             ) : (
@@ -177,13 +178,13 @@ export function GoogleCalendarCard() {
                 className="inline-flex h-11 items-center gap-3 rounded-full border border-[#DADCE0] bg-white px-5 text-sm font-medium text-[#1F1F1F] shadow-sm transition hover:bg-[#F8FAFF] hover:shadow disabled:opacity-60 dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1f1f20]"
               >
                 {busy === "connect" ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <GoogleG />}
-                Conectar con Google
+                Iniciar sesión con Google
               </button>
             )}
             <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
               <span>
-                Se abre Google, eliges tu cuenta y aceptas. Solo pedimos <b>ver</b> tus eventos: no podemos crear, cambiar ni borrar nada de tu calendario.
+                Se abre Google, inicias sesión con tu cuenta y aceptas. No hace falta copiar nada. Solo pedimos <b>ver</b> tus eventos: no podemos crear, cambiar ni borrar nada de tu calendario.
                 Los correos salen desde tu buzón conectado en Funnyleads (el mismo correo con el que organizas la reunión).
               </span>
             </p>
@@ -207,15 +208,15 @@ export function GoogleCalendarCard() {
             {st.last_error && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                 <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {st.last_error}</p>
-                {/Conectar con Google|vuelve a conectar/i.test(st.last_error) && st.oauth_ready !== false && (
+                {/Iniciar sesión con Google|Conectar con Google|vuelve a conectar/i.test(st.last_error) && st.oauth_ready !== false && (
                   <Button size="sm" variant="outline" onClick={connect} disabled={busy === "connect"} className="gap-2 bg-white dark:bg-transparent"><GoogleG size={14} /> Volver a conectar</Button>
                 )}
               </div>
             )}
-            {st.auth_type !== "oauth" && !st.last_error && st.oauth_ready !== false && (
+            {st.auth_type === "ical" && !st.last_error && st.oauth_ready !== false && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-sm text-muted-foreground">
                 <span>Está conectado con la dirección iCal. Cámbialo a la conexión de Google, que es más segura.</span>
-                <Button size="sm" variant="outline" onClick={connect} disabled={busy === "connect"} className="gap-2"><GoogleG size={14} /> Conectar con Google</Button>
+                <Button size="sm" variant="outline" onClick={connect} disabled={busy === "connect"} className="gap-2"><GoogleG size={14} /> Iniciar sesión con Google</Button>
               </div>
             )}
 

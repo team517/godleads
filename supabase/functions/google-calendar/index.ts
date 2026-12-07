@@ -1,18 +1,20 @@
-// Google Calendar (07-12-2026). Se conecta con «Conectar con Google» (OAuth, permiso de solo lectura de
-// eventos; antes era pegando la dirección secreta iCal, que sigue leyéndose si alguien la tenía) y, en
-// las reuniones que organiza el usuario con gente de fuera:
+// Google Calendar (07-12-2026). Se conecta con «Iniciar sesión con Google»: por Unipile (su acceso de
+// Google ya verificado, sin crear claves en Google Cloud) o, si algún día se ponen GOOGLE_CLIENT_ID /
+// GOOGLE_CLIENT_SECRET, con el acceso propio. La dirección secreta iCal antigua se sigue leyendo si
+// alguien la tenía. En las reuniones que organiza el usuario con gente de fuera:
 //   · si el invitado no ha aceptado la invitación → le escribe pidiéndole que la acepte;
 //   · si ya la ha aceptado → le da las gracias y le recuerda el día y la hora.
-// Acciones: status / oauth_url / settings / disconnect / meetings / sync / send / skip. GET con ?code=…
-// es la vuelta de Google. El cron (cada 10 min) hace el repaso de todos. Los tokens y la dirección
+// Acciones: status / connect_url (oauth_url) / settings / disconnect / meetings / sync / send / skip. GET con ?code=…
+// es la vuelta de Google; GET con ?account_id=… la de Unipile. El cron (cada 10 min) hace el repaso de todos. Los tokens y la dirección
 // secreta NUNCA vuelven al navegador ni van a los registros.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
 import { sendSmtpReply } from "../_shared/smtp.ts";
 import { signOauthState, verifyOauthState } from "../_shared/signed-state.ts";
+import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import {
-  bodyHtml, calendarFromApi, DEFAULT_TEMPLATES, emailFromIdToken, fillTemplate, meetingsFrom, nextMail, parseIcs, whenParts,
+  bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_TEMPLATES, emailFromIdToken, unipileAccountEmail, fillTemplate, meetingsFrom, nextMail, parseIcs, whenParts,
   type IcsCalendar, type MailKind, type MeetingRow,
 } from "../_shared/gcal.ts";
 
@@ -36,11 +38,11 @@ const REDIRECT_URI = `${SUPABASE_URL}/functions/v1/google-calendar`;
 const STATE_SECRET = `gcal:${Deno.env.get("OAUTH_STATE_SECRET") || SERVICE_ROLE}`;
 const SCOPES = "openid email https://www.googleapis.com/auth/calendar.events.readonly";
 const APP_URL = "https://www.funnyleads.com";
-const RECONNECT = "Google ha retirado el permiso. Pulsa «Conectar con Google» otra vez.";
+const RECONNECT = "Google ha retirado el permiso. Pulsa «Iniciar sesión con Google» otra vez.";
 
 type Conn = {
   user_id: string; ics_url: string | null; auth_type: string; google_email: string | null; refresh_token: string | null;
-  access_token: string | null; token_expiry: string | null; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
+  access_token: string | null; token_expiry: string | null; unipile_account_id: string | null; unipile_calendar_id: string | null; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
   mailbox_id: string | null; auto_send: boolean; ask_subject: string | null; ask_body: string | null;
   thanks_subject: string | null; thanks_body: string | null; last_sync_at: string | null; last_error: string | null;
 };
@@ -114,6 +116,51 @@ async function fetchApiCalendar(admin: Admin, conn: Conn): Promise<IcsCalendar> 
   return calendarFromApi(pages);
 }
 
+/** Clave de Unipile (la misma que usa LinkedIn; la pone el dueño en LinkedIn › Configuración). */
+async function unipileCfg(admin: Admin): Promise<UnipileConfig | null> {
+  const { data } = await admin.from("linkedin_platform").select("api_key").eq("id", true).maybeSingle();
+  const key = (data as { api_key: string | null } | null)?.api_key;
+  return key ? { apiKey: key } : null;
+}
+
+type UpCalendar = { id: string; name?: string; is_default?: boolean; is_owned_by_user?: boolean; timezone?: string };
+async function unipileCalendars(cfg: UnipileConfig, accountId: string): Promise<UpCalendar[]> {
+  const r = await unipile<{ data?: UpCalendar[] }>(cfg, "GET", `/${encodeURIComponent(accountId)}/calendars`, { query: { limit: 50 } });
+  return r?.data || [];
+}
+const mainCalendar = (cals: UpCalendar[]) => cals.find((c) => c.is_default) || cals.find((c) => c.is_owned_by_user) || cals[0] || null;
+
+/** Eventos de los próximos 60 días del calendario principal, por Unipile. */
+async function fetchUnipileCalendar(admin: Admin, conn: Conn): Promise<IcsCalendar & { self: string[] }> {
+  const cfg = await unipileCfg(admin);
+  if (!cfg || !conn.unipile_account_id) throw new Error(RECONNECT);
+  try {
+    let calId = conn.unipile_calendar_id, tz = conn.timezone;
+    if (!calId) {
+      const main = mainCalendar(await unipileCalendars(cfg, conn.unipile_account_id));
+      if (!main) throw new Error("No se encuentra ningún calendario en esa cuenta de Google.");
+      calId = main.id; tz = main.timezone || tz;
+      await admin.from("gcal_connections").update({ unipile_calendar_id: calId, timezone: tz }).eq("user_id", conn.user_id);
+    }
+    const events: any[] = [];
+    let cursor = "";
+    for (let i = 0; i < 20; i++) {
+      const r = await unipile<{ data?: any[]; next_cursor?: string | null }>(cfg, "GET",
+        `/${encodeURIComponent(conn.unipile_account_id)}/calendars/${encodeURIComponent(calId)}/events`, {
+          query: { start: new Date().toISOString(), end: new Date(Date.now() + 61 * 86_400_000).toISOString(), limit: 50, cursor: cursor || undefined },
+        });
+      events.push(...(r?.data || []));
+      cursor = r?.next_cursor || "";
+      if (!cursor || !(r?.data || []).length) break;
+    }
+    return calendarFromUnipile(events, tz);
+  } catch (e) {
+    if (e instanceof UnipileError && (e.status === 401 || e.status === 404)) throw new Error(RECONNECT);
+    if (e instanceof UnipileError) throw new Error(`Google Calendar no responde ahora mismo (${e.status || "red"}).`);
+    throw e;
+  }
+}
+
 /** Correos «míos»: el del usuario, sus buzones y el del calendario. */
 async function ownEmails(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ own: Set<string>; boxes: Mailbox[] }> {
   const { data } = await admin.from("email_accounts")
@@ -126,9 +173,11 @@ async function ownEmails(admin: Admin, conn: Conn, userEmail: string | null): Pr
 
 /** Lee el calendario y pone al día la tabla de reuniones. Devuelve cuántas hay. */
 async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ meetings: number; boxes: Mailbox[] }> {
-  const cal = conn.auth_type === "oauth" ? await fetchApiCalendar(admin, conn)
+  const cal: IcsCalendar & { self?: string[] } = conn.auth_type === "unipile" ? await fetchUnipileCalendar(admin, conn)
+    : conn.auth_type === "oauth" ? await fetchApiCalendar(admin, conn)
     : conn.ics_url ? parseIcs(await fetchIcs(conn.ics_url)) : (() => { throw new Error(RECONNECT); })();
   const { own, boxes } = await ownEmails(admin, conn, userEmail);
+  for (const e of cal.self || []) own.add(e);
   const rows = meetingsFrom(cal, own);
   const nowIso = new Date().toISOString();
   const { data: prevData } = await admin.from("gcal_meetings").select("id, event_uid, attendee_email, start_at")
@@ -226,6 +275,53 @@ async function runAll(admin: Admin) {
   return out;
 }
 
+/** Vuelta de Unipile (?via=unipile&account_id=acc_…&state=…, o &error_title=… si falla). */
+async function unipileCallback(admin: Admin, url: URL): Promise<Response> {
+  const back = (ok: boolean, reason = "") =>
+    Response.redirect(`${APP_URL}/settings?tab=conexiones&gcal=${ok ? "ok" : "error"}${reason ? `&gcal_reason=${encodeURIComponent(reason)}` : ""}`, 302);
+  const accountId = url.searchParams.get("account_id") || "";
+  const state = url.searchParams.get("state") || "";
+  if (url.searchParams.get("error_title") || url.searchParams.get("error")) return back(false, "cancelado");
+  const userId = await verifyOauthState(state, STATE_SECRET);
+  if (!userId) return back(false, "caducado");
+  if (!/^acc_[\w-]+$/.test(accountId)) return back(false, "enlace");
+  const cfg = await unipileCfg(admin);
+  if (!cfg) return back(false, "config");
+  try {
+    const a = await unipile<Record<string, any>>(cfg, "GET", `/accounts/${encodeURIComponent(accountId)}`);
+    // Solo una cuenta recién conectada y que no sea ya de otro (nadie se queda el calendario de otro).
+    const created = Date.parse(String(a?.created_at || ""));
+    if (Number.isFinite(created) && Date.now() - created > 60 * 60_000) return back(false, "enlace");
+    const { data: taken } = await admin.from("gcal_connections").select("user_id").eq("unipile_account_id", accountId).neq("user_id", userId).maybeSingle();
+    if (taken) return back(false, "enlace");
+    const cals = await unipileCalendars(cfg, accountId);
+    const main = mainCalendar(cals);
+    if (!main) return back(false, "permiso");
+    const email = unipileAccountEmail(a, cals);
+    const { data: prev } = await admin.from("gcal_connections").select("unipile_account_id").eq("user_id", userId).maybeSingle();
+    const old = (prev as { unipile_account_id: string | null } | null)?.unipile_account_id;
+    const now = new Date().toISOString();
+    const { error } = await admin.from("gcal_connections").upsert({
+      user_id: userId, auth_type: "unipile", ics_url: null, refresh_token: null, access_token: null, token_expiry: null,
+      unipile_account_id: accountId, unipile_calendar_id: main.id, google_email: email, calendar_email: email,
+      calendar_name: email || main.name || null, timezone: main.timezone || null, last_error: null, updated_at: now,
+    }, { onConflict: "user_id" });
+    if (error) return back(false, "guardar");
+    // Si antes tenía otra cuenta conectada, esa se quita (no ocupa sitio en Unipile).
+    if (old && old !== accountId) { try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(old)}`); } catch { /* ya no estaba */ } }
+    try {
+      const { data: fresh } = await admin.from("gcal_connections").select("*").eq("user_id", userId).single();
+      const { data: u } = await admin.auth.admin.getUserById(userId);
+      await syncUser(admin, fresh as Conn, u?.user?.email || null);
+    } catch (e) {
+      await admin.from("gcal_connections").update({ last_error: String((e as Error)?.message || e).slice(0, 300) }).eq("user_id", userId);
+    }
+    return back(true);
+  } catch {
+    return back(false, "google");
+  }
+}
+
 /** Vuelta de Google: canjea el código, guarda el acceso y devuelve al usuario a Conexiones. */
 async function oauthCallback(admin: Admin, url: URL): Promise<Response> {
   const back = (ok: boolean, reason = "") =>
@@ -275,7 +371,11 @@ async function oauthCallback(admin: Admin, url: URL): Promise<Response> {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
-  if (req.method === "GET") return await oauthCallback(admin, new URL(req.url));
+  if (req.method === "GET") {
+    const u = new URL(req.url);
+    const viaUnipile = !u.searchParams.has("code") && (u.searchParams.has("via") || u.searchParams.has("account_id") || u.searchParams.has("error_title"));
+    return viaUnipile ? await unipileCallback(admin, u) : await oauthCallback(admin, u);
+  }
   let body: any = {};
   try { body = await req.json(); } catch { body = {}; }
 
@@ -302,11 +402,34 @@ serve(async (req) => {
       };
     };
 
-    const oauthReady = !!(CLIENT_ID && CLIENT_SECRET);
+    const ownOauth = !!(CLIENT_ID && CLIENT_SECRET);
+    const up = ownOauth ? null : await unipileCfg(admin);
+    const oauthReady = ownOauth || !!up;
     if (action === "status") return json(conn ? { ...(await publicInfo(conn)), oauth_ready: oauthReady } : { connected: false, oauth_ready: oauthReady });
 
-    if (action === "oauth_url") {
-      if (!oauthReady) return json({ error: "La conexión con Google aún no está configurada en el servidor.", code: "no_google_client" }, 400);
+    if ((action === "connect_url" || action === "oauth_url") && !ownOauth) {
+      if (!up) return json({ error: "La conexión con Google aún no está configurada en el servidor.", code: "no_google_client" }, 400);
+      try {
+        const r = await unipile<{ link?: string; url?: string }>(up, "POST", "/auth/link", {
+          json: {
+            // Directo a Google (sin elegir proveedor) y SOLO el calendario: sin esto Unipile pide también
+            // leer y enviar Gmail (comprobado en vivo el 07-12-2026).
+            providers: ["google"],
+            config: { google: { oauth_scope: ["https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/calendar.events"] } },
+            redirect_uri: `${REDIRECT_URI}?via=unipile`,
+            expires_on: new Date(Date.now() + 15 * 60_000).toISOString(),
+            state: await signOauthState(user.id, STATE_SECRET),
+          },
+        });
+        const link = r?.link || r?.url;
+        if (!link) return json({ error: "No se ha podido preparar el inicio de sesión. Vuelve a intentarlo." }, 502);
+        return json({ url: link });
+      } catch (e) {
+        return json({ error: "No se ha podido preparar el inicio de sesión con Google ahora mismo. Vuelve a intentarlo en un momento." }, 502);
+      }
+    }
+
+    if (action === "connect_url" || action === "oauth_url") {
       const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       u.searchParams.set("client_id", CLIENT_ID);
       u.searchParams.set("redirect_uri", REDIRECT_URI);
@@ -347,6 +470,10 @@ serve(async (req) => {
 
     if (action === "disconnect") {
       // Se le devuelve el permiso a Google (si falla, da igual: se borra igualmente).
+      if (conn.unipile_account_id) {
+        const up = await unipileCfg(admin);
+        if (up) { try { await unipile(up, "DELETE", `/accounts/${encodeURIComponent(conn.unipile_account_id)}`); } catch { /* ya no estaba */ } }
+      }
       const tok = conn.refresh_token || conn.access_token;
       if (tok) { try { await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: tok }) }); } catch { /* nada */ } }
       await admin.from("gcal_connections").delete().eq("user_id", user.id);

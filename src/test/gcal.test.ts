@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  apiEventToIcs, bodyHtml, calendarFromApi, emailFromIdToken, fillTemplate, isExternalAttendee, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, parseLine, whenParts, DEFAULT_TEMPLATES,
+  apiEventToIcs, bodyHtml, calendarFromApi, calendarFromUnipile, unipileAccountEmail, upDateIso, emailFromIdToken, fillTemplate, isExternalAttendee, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, parseLine, whenParts, DEFAULT_TEMPLATES,
 } from "../../supabase/functions/_shared/gcal";
 
 /* Google Calendar → confirmación de reuniones (07-12-2026). Calendario inventado, al estilo de la
@@ -235,5 +235,55 @@ describe("eventos de la API de Google (Conectar con Google)", () => {
     expect(emailFromIdToken(`h.${b64({ email: "Yo@MiEmpresa.test" })}.s`)).toBe("yo@miempresa.test");
     expect(emailFromIdToken("roto")).toBeNull();
     expect(emailFromIdToken(null)).toBeNull();
+  });
+});
+
+describe("eventos de Unipile («Iniciar sesión con Google» sin claves propias)", () => {
+  const NOW = Date.parse("2026-12-07T10:00:00Z");
+  const events = [
+    { object: "CalendarEvent", id: "ev1", ical_uid: "abc@google.com", title: "Demo", created_at: "2026-12-01T10:00:00Z", is_cancelled: false,
+      start: { type: "datetime", date_time: "2026-12-10T10:00:00", timezone: "Europe/Madrid" }, end: { type: "datetime", date_time: "2026-12-10T10:30:00", timezone: "Europe/Madrid" },
+      organizer: { email: "yo@miempresa.test" },
+      attendees: [
+        { email: "yo@miempresa.test", is_self: true, is_organizer: true, response_status: "yes" },
+        { email: "laura@cliente.test", display_name: "Laura", response_status: "noreply" },
+        { email: "pepe@cliente.test", response_status: "yes" },
+        { email: "eva@cliente.test", response_status: "maybe" },
+        { email: "ana@cliente.test", response_status: "no" },
+        { email: "sala@empresa.test", is_resource: true, type: "resource", response_status: "yes" },
+      ] },
+    { id: "ev2", ical_uid: "rec@google.com", master_event_id: "m1", start: { type: "datetime", date_time: "2026-12-11T10:00:00Z" }, organizer: { email: "yo@miempresa.test" }, attendees: [{ email: "x@cliente.test", response_status: "noreply" }] },
+    { id: "ev3", is_cancelled: true, start: { type: "datetime", date_time: "2026-12-12T10:00:00+01:00" }, organizer: { email: "yo@miempresa.test" }, attendees: [{ email: "z@cliente.test" }] },
+    { id: "ev4", start: { type: "date", date: "2026-12-13" }, organizer: { email: "yo@miempresa.test" }, attendees: [{ email: "w@cliente.test" }] },
+  ];
+
+  it("pasa los eventos a la forma del .ics y saca los correos propios", () => {
+    const cal = calendarFromUnipile(events, "Europe/Madrid");
+    expect(cal.self).toEqual(["yo@miempresa.test"]);
+    expect(cal.events[0]).toMatchObject({ uid: "abc@google.com", start: "2026-12-10T09:00:00.000Z", status: "CONFIRMED", recurring: false });
+    expect(cal.events[1].recurring).toBe(true);
+    expect(cal.events[2]).toMatchObject({ status: "CANCELLED", start: "2026-12-12T09:00:00.000Z" });
+    expect(cal.events[3].allDay).toBe(true);
+  });
+
+  it("de ahí salen las reuniones con el estado de cada invitado", () => {
+    const rows = meetingsFrom(calendarFromUnipile(events, "Europe/Madrid"), new Set(["yo@miempresa.test"]), NOW);
+    expect(rows.filter((r) => r.event_uid === "abc@google.com").map((r) => [r.attendee_email, r.partstat])).toEqual([
+      ["laura@cliente.test", "NEEDS-ACTION"], ["pepe@cliente.test", "ACCEPTED"], ["eva@cliente.test", "TENTATIVE"], ["ana@cliente.test", "DECLINED"],
+    ]);
+    expect(rows.find((r) => r.attendee_email === "z@cliente.test")?.event_status).toBe("cancelled");
+  });
+
+  it("fechas: con zona, con desfase y de día entero", () => {
+    expect(upDateIso({ type: "datetime", date_time: "2026-07-01T10:00:00", timezone: "Europe/Madrid" }, null).iso).toBe("2026-07-01T08:00:00.000Z");
+    expect(upDateIso({ type: "datetime", date_time: "2026-07-01T10:00:00" }, "UTC").iso).toBe("2026-07-01T10:00:00.000Z");
+    expect(upDateIso({ type: "date", date: "2026-07-01" }, null)).toEqual({ iso: "2026-07-01T00:00:00.000Z", allDay: true });
+  });
+
+  it("saca el correo de la cuenta sin mirar tokens", () => {
+    expect(unipileAccountEmail({ name: "Yo@MiEmpresa.test" })).toBe("yo@miempresa.test");
+    expect(unipileAccountEmail({ name: "Mi cuenta", connection_params: { access_token: "a@b.test", mail: { username: "yo@miempresa.test" } } })).toBe("yo@miempresa.test");
+    expect(unipileAccountEmail({ name: "Mi cuenta" }, [{ name: "yo@miempresa.test", is_default: true }])).toBe("yo@miempresa.test");
+    expect(unipileAccountEmail({})).toBeNull();
   });
 });

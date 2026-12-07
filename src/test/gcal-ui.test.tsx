@@ -11,7 +11,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       invoke: async (_fn: string, { body }: any) => {
         fx.calls.push(body);
         if (body.action === "status") return { data: fx.status, error: null };
-        if (body.action === "oauth_url") return { data: { url: "https://accounts.google.test/auth?x=1" }, error: null };
+        if (body.action === "connect_url") return { data: { url: "https://accounts.google.test/auth?x=1" }, error: null };
         if (body.action === "meetings") return { data: { auto_send: fx.status.auto_send, last_sync_at: null, last_error: null, timezone: "Europe/Madrid", meetings: fx.meetings }, error: null };
         if (body.action === "send") return { data: { ok: true, kind: "ask" }, error: null };
         return { data: { ok: true }, error: null };
@@ -35,16 +35,16 @@ const meeting = (over: Partial<GcalMeeting>): GcalMeeting => ({
 beforeEach(() => { fx.calls = []; fx.status = { connected: false }; fx.meetings = []; fx.email = "hello@onepulso.blog"; });
 
 describe("tarjeta de Google Calendar", () => {
-  it("sin conectar: «Conectar con Google» pide el enlace de Google y lleva allí", async () => {
+  it("sin conectar: «Iniciar sesión con Google» pide el enlace de Google y lleva allí", async () => {
     fx.status = { connected: false, oauth_ready: true };
     const assign = vi.fn();
     const orig = window.location;
     Object.defineProperty(window, "location", { configurable: true, value: { ...orig, assign, search: "" } });
     try {
       render(<GoogleCalendarCard />);
-      fireEvent.click(await screen.findByRole("button", { name: /Conectar con Google/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Iniciar sesión con Google/ }));
       await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.test/auth?x=1"));
-      expect(fx.calls.map((c) => c.action)).toEqual(["status", "oauth_url"]);
+      expect(fx.calls.map((c) => c.action)).toEqual(["status", "connect_url"]);
       expect(screen.queryByLabelText(/iCal/)).toBeNull();
     } finally { Object.defineProperty(window, "location", { configurable: true, value: orig }); }
   });
@@ -52,8 +52,8 @@ describe("tarjeta de Google Calendar", () => {
   it("sin el acceso de Google configurado no enseña el botón", async () => {
     fx.status = { connected: false, oauth_ready: false };
     render(<GoogleCalendarCard />);
-    expect(await screen.findByText(/GOOGLE_CLIENT_ID/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Conectar con Google/ })).toBeNull();
+    expect(await screen.findByText(/clave de Unipile/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Iniciar sesión con Google/ })).toBeNull();
   });
 
   it("si Google retira el permiso, ofrece volver a conectar", async () => {

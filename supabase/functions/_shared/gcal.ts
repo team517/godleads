@@ -272,3 +272,75 @@ export function emailFromIdToken(idToken: string | undefined | null): string | n
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
   } catch { return null; }
 }
+
+// ── «Iniciar sesión con Google» por Unipile (07-12-2026) ──────────────────────────────────────────
+// Unipile pone su propio acceso de Google (verificado por Google), así que no hace falta crear claves en
+// Google Cloud. Sus eventos (API v2) se pasan a la misma forma que el .ics.
+export interface UpDate { type?: string; date_time?: string; date?: string; timezone?: string }
+export interface UpAttendee { email?: string; display_name?: string; is_self?: boolean; is_organizer?: boolean; is_resource?: boolean; type?: string; response_status?: string }
+export interface UpEvent {
+  id?: string; ical_uid?: string; master_event_id?: string | null; created_at?: string; title?: string; is_cancelled?: boolean; is_all_day?: boolean;
+  start?: UpDate; end?: UpDate; recurrence?: string[]; organizer?: { email?: string; display_name?: string } | null; attendees?: UpAttendee[]; timezone?: string;
+}
+const UP_STATUS: Record<string, string> = { yes: "ACCEPTED", no: "DECLINED", maybe: "TENTATIVE", noreply: "NEEDS-ACTION" };
+
+/** Fecha de Unipile → ISO UTC. Con desfase o Z se lee tal cual; sin él, en su zona (o la del calendario). */
+export function upDateIso(d: UpDate | undefined, calTz: string | null): { iso: string | null; allDay: boolean } {
+  if (!d) return { iso: null, allDay: false };
+  if (d.type === "date" || (!d.date_time && d.date)) return { iso: d.date ? `${d.date.slice(0, 10)}T00:00:00.000Z` : null, allDay: true };
+  const v = String(d.date_time || "");
+  if (!v) return { iso: null, allDay: false };
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(v)) return { iso: isoOf(v), allDay: false };
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(v);
+  if (!m) return { iso: null, allDay: false };
+  try { return { iso: localToUtc(`${m[1]}T${m[2]}`, d.timezone || calTz || "UTC"), allDay: false }; }
+  catch { return { iso: localToUtc(`${m[1]}T${m[2]}`, "UTC"), allDay: false }; }
+}
+
+export function unipileEventToIcs(e: UpEvent, calTz: string | null): IcsEvent | null {
+  const uid = e.ical_uid || e.id;
+  if (!uid) return null;
+  const s = upDateIso(e.start, e.timezone || calTz);
+  const org = e.organizer?.email ? mailOf(e.organizer.email) : "";
+  return {
+    uid, summary: e.title?.trim() || null, status: e.is_cancelled ? "CANCELLED" : "CONFIRMED",
+    start: s.iso, end: upDateIso(e.end, e.timezone || calTz).iso, allDay: s.allDay || !!e.is_all_day,
+    recurring: !!e.master_event_id || !!e.recurrence?.length, created: isoOf(e.created_at),
+    organizer: org ? { email: org, name: e.organizer?.display_name || null } : null,
+    attendees: (e.attendees || []).flatMap((a) => {
+      const email = a.email ? mailOf(a.email) : "";
+      if (!email) return [];
+      return [{ email, name: a.display_name || null, partstat: UP_STATUS[a.response_status || ""] || "NEEDS-ACTION", cutype: a.is_resource || a.type === "resource" ? "RESOURCE" : "INDIVIDUAL", role: null }];
+    }),
+  };
+}
+
+/** Calendario a partir de las páginas de eventos de Unipile. `self` = correos que la cuenta dice que son suyos. */
+export function calendarFromUnipile(events: UpEvent[], calTz: string | null): IcsCalendar & { self: string[] } {
+  const self = new Set<string>();
+  const out: IcsEvent[] = [];
+  for (const e of events) {
+    for (const a of e.attendees || []) if (a.is_self && a.email) { const m = mailOf(a.email); if (m) self.add(m); }
+    const ev = unipileEventToIcs(e, calTz);
+    if (ev) out.push(ev);
+  }
+  return { name: null, timezone: calTz, events: out, self: [...self] };
+}
+
+/** Correo de una cuenta de Unipile (lo busca en sus datos de conexión y en el nombre del calendario). */
+export function unipileAccountEmail(account: unknown, calendars: { name?: string; id?: string; is_default?: boolean }[] = []): string | null {
+  const found: string[] = [];
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 4 || found.length) return;
+    if (typeof v === "string") { const m = mailOf(v); if (m) found.push(m); return; }
+    if (v && typeof v === "object") for (const k of Object.keys(v as object)) {
+      if (/token|secret|password|cookie/i.test(k)) continue;
+      walk((v as Record<string, unknown>)[k], depth + 1);
+    }
+  };
+  const a = (account || {}) as Record<string, unknown>;
+  walk(a.name, 0); walk(a.connection_params, 0); walk(a.username, 0); walk(a.email, 0);
+  const def = calendars.find((c) => c.is_default) || calendars[0];
+  if (!found.length && def) { walk(def.name, 0); walk(def.id, 0); }
+  return found[0] || null;
+}
