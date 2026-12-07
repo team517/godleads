@@ -80,10 +80,14 @@ async function importRows(admin: Admin, j: Any, rows: Record<string, unknown>[],
 }
 
 // ── Bomleads ─────────────────────────────────────────────────────────────────────────────────────
+// La clave: la pegada en el panel o, si no, el secreto BOMLEADS_API_KEY de Supabase (Edge Functions ›
+// Secrets). El interruptor «Automático» del panel manda sobre las dos.
+const ENV_KEY = (Deno.env.get("BOMLEADS_API_KEY") || "").trim();
 async function providerKey(admin: Admin): Promise<string | null> {
   const { data } = await admin.from("lead_provider").select("api_key, enabled").eq("id", true).maybeSingle();
   const row = data as { api_key: string | null; enabled: boolean } | null;
-  return row?.api_key && row.enabled ? row.api_key : null;
+  if (row && row.enabled === false) return null;
+  return row?.api_key || ENV_KEY || null;
 }
 const nowIso = () => new Date().toISOString();
 const setProv = (admin: Admin, jobId: string, patch: Record<string, unknown>) =>
@@ -297,7 +301,8 @@ Deno.serve(async (req) => {
     if (action === "admin_provider") {
       const { data } = await admin.from("lead_provider").select("api_key, enabled, updated_at, updated_by").eq("id", true).maybeSingle();
       const row = data as Any;
-      return json({ configured: !!row?.api_key, enabled: row?.enabled !== false, key_hint: row?.api_key ? `${String(row.api_key).slice(0, 8)}…` : null, updated_at: row?.updated_at || null, updated_by: row?.updated_by || null });
+      const k = row?.api_key || ENV_KEY;
+      return json({ configured: !!k, enabled: row?.enabled !== false, key_hint: k ? `${String(k).slice(0, 8)}…${row?.api_key ? "" : " (secreto de Supabase)"}` : null, updated_at: row?.updated_at || null, updated_by: row?.updated_by || null });
     }
     if (action === "admin_provider_save") {
       const key = String(body?.api_key || "").trim();
@@ -311,12 +316,12 @@ Deno.serve(async (req) => {
       return json({ ok: true, configured: true, enabled: true, key_hint: `${key.slice(0, 8)}…` });
     }
     if (action === "admin_provider_toggle") {
-      await admin.from("lead_provider").update({ enabled: !!body?.enabled, updated_by: who, updated_at: nowIso() }).eq("id", true);
+      await admin.from("lead_provider").upsert({ id: true, enabled: !!body?.enabled, updated_by: who, updated_at: nowIso() }, { onConflict: "id" });
       return json({ ok: true, enabled: !!body?.enabled });
     }
     if (action === "admin_provider_remove") {
       await admin.from("lead_provider").delete().eq("id", true);
-      return json({ ok: true, configured: false });
+      return json({ ok: true, configured: !!ENV_KEY, enabled: true, key_hint: ENV_KEY ? `${ENV_KEY.slice(0, 8)}… (secreto de Supabase)` : null });
     }
 
     const id = String(body?.id || "");

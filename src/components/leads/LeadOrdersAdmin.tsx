@@ -54,7 +54,7 @@ function BomleadsConnect({ conf, onChange }: { conf: ProviderConf | null; onChan
   };
   const remove = async () => {
     if (!window.confirm("¿Quitar la clave de Bomleads? Los pedidos nuevos dejarán de mandarse solos.")) return;
-    try { await call({ action: "admin_provider_remove" }); onChange({ configured: false, enabled: true, key_hint: null }); toast.success("Clave quitada"); }
+    try { const r = await call<ProviderConf>({ action: "admin_provider_remove" }); onChange(r); toast.success(r.configured ? "Clave del panel quitada: se usa la de Supabase" : "Clave quitada"); }
     catch (e) { toast.error((e as Error).message); }
   };
   if (!conf) return null;
@@ -75,7 +75,7 @@ function BomleadsConnect({ conf, onChange }: { conf: ProviderConf | null; onChan
   return (
     <div className="space-y-2 rounded-xl border border-dashed px-4 py-3">
       <p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="h-4 w-4" /> Conectar Bomleads</p>
-      <p className="text-xs text-muted-foreground">Pega la clave de la API (app.bomleads.com › API, empieza por <code>bml_</code>). Se comprueba con Bomleads, se guarda solo en el servidor y no se vuelve a mostrar.</p>
+      <p className="text-xs text-muted-foreground">Pega la clave de la API (app.bomleads.com › API, empieza por <code>bml_</code>). Se comprueba con Bomleads, se guarda solo en el servidor y no se vuelve a mostrar. También vale ponerla en Supabase › Edge Functions › Secrets como <code>BOMLEADS_API_KEY</code>.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="bml_…" aria-label="Clave de la API de Bomleads" className="flex-1" />
         <Button onClick={() => void save()} disabled={busy || !key.trim()} className="gap-1.5">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Conectar</Button>
