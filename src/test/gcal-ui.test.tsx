@@ -13,7 +13,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         if (body.action === "status") return { data: fx.status, error: null };
         if (body.action === "connect_url") return { data: { url: "https://accounts.google.test/auth?x=1" }, error: null };
         if (body.action === "meetings") return { data: { auto_send: fx.status.auto_send, last_sync_at: null, last_error: null, timezone: "Europe/Madrid", meetings: fx.meetings }, error: null };
-        if (body.action === "send") return { data: { ok: true, kind: "ask" }, error: null };
+        if (body.action === "send") return { data: { ok: true, kind: body.kind || "ask" }, error: null };
         return { data: { ok: true }, error: null };
       },
     },
@@ -29,7 +29,8 @@ const T0 = Date.now();
 const future = (h: number) => new Date(T0 + h * 3_600_000).toISOString();
 const meeting = (over: Partial<GcalMeeting>): GcalMeeting => ({
   id: "m1", event_uid: "e1", summary: "Demo", start_at: future(48), end_at: null, attendee_email: "laura@cliente.test", attendee_name: "Laura",
-  partstat: "NEEDS-ACTION", event_status: "confirmed", skip: false, ask_sent_at: null, thanks_sent_at: null, last_error: null, sent_from: null, next: "ask", ...over,
+  partstat: "NEEDS-ACTION", event_status: "confirmed", skip: false, ask_sent_at: null, thanks_sent_at: null, last_error: null, sent_from: null, next: "ask",
+  manual: over.partstat === "ACCEPTED" ? ["thanks", "r1d", "r30"] : ["ask", "nudge", "r1d", "r30"], ...over,
 });
 
 beforeEach(() => { fx.calls = []; fx.status = { connected: false }; fx.meetings = []; fx.email = "hello@onepulso.blog"; });
@@ -90,8 +91,12 @@ describe("Seguimiento › Reuniones", () => {
     expect(screen.getByText("Aceptada", { selector: "span" })).toBeTruthy();
     expect(screen.getByText(/Gracias enviadas/)).toBeTruthy();
     expect(screen.getByText("Envío manual")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Pedir que acepte/ }));
-    await waitFor(() => expect(fx.calls.find((c) => c.action === "send")).toMatchObject({ id: "m1" }));
+    // Enviar a mano: menú con los correos que tienen sentido para su estado.
+    const trigger = screen.getAllByRole("button", { name: /Enviar correo/ })[0];
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Recordatorio del día antes/ }));
+    await waitFor(() => expect(fx.calls.find((c) => c.action === "send")).toMatchObject({ id: "m1", kind: "r1d" }));
   });
 
   it("sin conectar: lleva a Conexiones", async () => {

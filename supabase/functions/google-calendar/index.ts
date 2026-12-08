@@ -14,8 +14,9 @@ import { sendSmtpReply } from "../_shared/smtp.ts";
 import { signOauthState, verifyOauthState } from "../_shared/signed-state.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import {
-  bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_TEMPLATES, emailFromIdToken, unipileAccountEmail, fillTemplate, meetingsFrom, nextMail, parseIcs, whenParts,
-  type IcsCalendar, type MailKind, type MeetingRow,
+  bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_STEPS, DEFAULT_TEMPLATES, emailFromIdToken, extraVars, fillTemplate, MAIL_KINDS,
+  manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenParts, whenWord,
+  type IcsCalendar, type MailKind, type MeetingRow, type Steps, type TemplateKey,
 } from "../_shared/gcal.ts";
 
 const cors = {
@@ -43,11 +44,17 @@ const RECONNECT = "Google ha retirado el permiso. Pulsa «Iniciar sesión con Go
 type Conn = {
   user_id: string; ics_url: string | null; auth_type: string; google_email: string | null; refresh_token: string | null;
   access_token: string | null; token_expiry: string | null; unipile_account_id: string | null; unipile_calendar_id: string | null; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
-  mailbox_id: string | null; auto_send: boolean; ask_subject: string | null; ask_body: string | null;
-  thanks_subject: string | null; thanks_body: string | null; last_sync_at: string | null; last_error: string | null;
-};
+  mailbox_id: string | null; auto_send: boolean; last_sync_at: string | null; last_error: string | null;
+  steps: Partial<Steps> | null;
+} & Partial<Record<TemplateKey, string | null>>;
+const stepsOf = (c: Conn): Steps => ({ ...DEFAULT_STEPS, ...(c.steps || {}) });
+const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATES) as TemplateKey[];
 type Mailbox = { id: string; email: string; first_name: string | null; last_name: string | null; smtp_host: string; smtp_port: number; smtp_username: string; smtp_password: string; signature_html: string | null; status: string };
-type Meeting = MeetingRow & { id: string; user_id: string; skip: boolean; ask_sent_at: string | null; thanks_sent_at: string | null; sending_at: string | null; last_error: string | null; error_at: string | null };
+type Meeting = MeetingRow & {
+  id: string; user_id: string; skip: boolean; ask_sent_at: string | null; thanks_sent_at: string | null;
+  nudge_sent_at: string | null; r1d_sent_at: string | null; r30_sent_at: string | null;
+  sending_at: string | null; last_error: string | null; error_at: string | null;
+};
 
 async function fetchIcs(url: string): Promise<string> {
   const ctrl = new AbortController();
@@ -190,7 +197,7 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
     const p = prev.get(key);
     const patch: Record<string, unknown> = { ...r, user_id: conn.user_id, seen_at: nowIso, updated_at: nowIso };
     // Si la reunión cambia de hora, se vuelve a empezar: nueva confirmación y nuevas gracias.
-    if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { patch.ask_sent_at = null; patch.thanks_sent_at = null; patch.last_error = null; patch.error_at = null; }
+    if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { for (const k of MAIL_KINDS) patch[SENT_COL[k]] = null; patch.last_error = null; patch.error_at = null; }
     await admin.from("gcal_meetings").upsert(patch, { onConflict: "user_id,event_uid,attendee_email" });
   }
   // Las que ya no están en el calendario (borradas o ya sin ese invitado): quedan como canceladas.
@@ -208,12 +215,14 @@ function pickMailbox(boxes: Mailbox[], conn: Conn, organizer: string): Mailbox |
   return ok.find((b) => b.email.toLowerCase() === organizer) || ok.find((b) => b.id === conn.mailbox_id) || null;
 }
 
-async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, kind: MailKind): Promise<{ ok: boolean; error?: string }> {
-  // Se reserva antes de enviar: dos repasos a la vez nunca mandan el mismo correo dos veces.
-  const col = kind === "ask" ? "ask_sent_at" : "thanks_sent_at";
+async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, kind: MailKind, manual = false): Promise<{ ok: boolean; error?: string }> {
+  // Se reserva antes de enviar: dos repasos a la vez nunca mandan el mismo correo dos veces (a mano sí se
+  // puede repetir uno ya enviado).
+  const col = SENT_COL[kind];
   const stale = new Date(Date.now() - 10 * 60_000).toISOString();
-  const { data: claimed } = await admin.from("gcal_meetings").update({ sending_at: new Date().toISOString() })
-    .eq("id", m.id).is(col, null).or(`sending_at.is.null,sending_at.lt.${stale}`).select("id");
+  let claim = admin.from("gcal_meetings").update({ sending_at: new Date().toISOString() }).eq("id", m.id).or(`sending_at.is.null,sending_at.lt.${stale}`);
+  if (!manual) claim = claim.is(col, null);
+  const { data: claimed } = await claim.select("id");
   if (!claimed?.length) return { ok: false, error: "ya en curso" };
   const box = pickMailbox(boxes, conn, m.organizer_email);
   if (!box) {
@@ -221,19 +230,20 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, k
     await admin.from("gcal_meetings").update({ sending_at: null, last_error: error, error_at: new Date().toISOString() }).eq("id", m.id);
     return { ok: false, error };
   }
-  const { dia, hora } = whenParts(m.start_at, conn.timezone || "Europe/Madrid");
-  const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary };
-  const subject = fillTemplate((kind === "ask" ? conn.ask_subject : conn.thanks_subject) || DEFAULT_TEMPLATES[`${kind}_subject`], v);
-  const text = fillTemplate((kind === "ask" ? conn.ask_body : conn.thanks_body) || DEFAULT_TEMPLATES[`${kind}_body`], v);
+  const tz = conn.timezone || "Europe/Madrid";
+  const { dia, hora } = whenParts(m.start_at, tz);
+  const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, tz), ...extraVars(m.partstat, m.meeting_url) };
+  const subject = fillTemplate(conn[`${kind}_subject`] || DEFAULT_TEMPLATES[`${kind}_subject`], v);
+  const text = fillTemplate(conn[`${kind}_body`] || DEFAULT_TEMPLATES[`${kind}_body`], v);
   const fromName = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || null;
   const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, m.attendee_email, subject, bodyHtml(text, box.signature_html), null, null, fromName);
   const now = new Date().toISOString();
   if (r.ok) {
     await admin.from("gcal_meetings").update({ [col]: now, sending_at: null, last_error: null, error_at: null, sent_from: box.email, updated_at: now }).eq("id", m.id);
-    await admin.from("gcal_mail_log").insert({ user_id: conn.user_id, meeting_id: m.id, kind, to_email: m.attendee_email, from_email: box.email, subject, ok: true });
+    await admin.from("gcal_mail_log").insert({ user_id: conn.user_id, meeting_id: m.id, kind, to_email: m.attendee_email, from_email: box.email, subject, ok: true, manual });
   } else {
     await admin.from("gcal_meetings").update({ sending_at: null, last_error: (r.error || "No se pudo enviar").slice(0, 300), error_at: now, updated_at: now }).eq("id", m.id);
-    await admin.from("gcal_mail_log").insert({ user_id: conn.user_id, meeting_id: m.id, kind, to_email: m.attendee_email, from_email: box.email, subject, ok: false, error: (r.error || "").slice(0, 300) });
+    await admin.from("gcal_mail_log").insert({ user_id: conn.user_id, meeting_id: m.id, kind, to_email: m.attendee_email, from_email: box.email, subject, ok: false, error: (r.error || "").slice(0, 300), manual });
   }
   return r;
 }
@@ -247,7 +257,7 @@ async function runUser(admin: Admin, conn: Conn, userEmail: string | null, deadl
     .eq("skip", false).gt("start_at", new Date().toISOString()).order("start_at").limit(200);
   for (const m of (data || []) as Meeting[]) {
     if (Date.now() > deadline || sent + failed >= MAX_MAILS_PER_RUN) break;
-    const kind = nextMail(m);
+    const kind = nextMail(m, Date.now(), stepsOf(conn), conn.timezone || "Europe/Madrid");
     if (!kind) continue;
     // Un error de envío se reintenta en la vuelta siguiente, pero no más de una vez por hora.
     if (m.error_at && Date.now() - Date.parse(m.error_at) < 60 * 60_000) continue;
@@ -393,10 +403,8 @@ serve(async (req) => {
       const { data: boxes } = await admin.from("email_accounts").select("id, email, status").eq("user_id", user.id).order("email").limit(500);
       return {
         connected: true, calendar: c.google_email || c.calendar_email || c.calendar_name, auth_type: c.auth_type, timezone: c.timezone, mailbox_id: c.mailbox_id, auto_send: c.auto_send,
-        templates: {
-          ask_subject: c.ask_subject || DEFAULT_TEMPLATES.ask_subject, ask_body: c.ask_body || DEFAULT_TEMPLATES.ask_body,
-          thanks_subject: c.thanks_subject || DEFAULT_TEMPLATES.thanks_subject, thanks_body: c.thanks_body || DEFAULT_TEMPLATES.thanks_body,
-        },
+        templates: Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, c[k] || DEFAULT_TEMPLATES[k]])),
+        steps: stepsOf(c),
         last_sync_at: c.last_sync_at, last_error: c.last_error,
         mailboxes: ((boxes || []) as { id: string; email: string; status: string }[]).filter((b) => b.status === "connected").map((b) => ({ id: b.id, email: b.email })),
       };
@@ -456,7 +464,12 @@ serve(async (req) => {
         }
         patch.mailbox_id = id;
       }
-      for (const k of ["ask_subject", "ask_body", "thanks_subject", "thanks_body"] as const) {
+      if (body.steps && typeof body.steps === "object") {
+        const cur = stepsOf(conn);
+        for (const k of Object.keys(DEFAULT_STEPS) as (keyof Steps)[]) if (typeof body.steps[k] === "boolean") cur[k] = body.steps[k];
+        patch.steps = cur;
+      }
+      for (const k of TEMPLATE_KEYS) {
         if (typeof body[k] === "string") {
           const v = body[k].trim().slice(0, k.endsWith("subject") ? 200 : 4000);
           // Igual que la plantilla de siempre (o vacía) → se guarda vacía y se usa la de siempre.
@@ -487,12 +500,13 @@ serve(async (req) => {
 
     if (action === "meetings") {
       const { data } = await admin.from("gcal_meetings")
-        .select("id, event_uid, summary, start_at, end_at, attendee_email, attendee_name, partstat, event_status, skip, ask_sent_at, thanks_sent_at, last_error, sent_from, created_on_calendar")
+        .select("id, event_uid, summary, start_at, end_at, attendee_email, attendee_name, partstat, event_status, skip, ask_sent_at, thanks_sent_at, nudge_sent_at, r1d_sent_at, r30_sent_at, meeting_url, last_error, sent_from, created_on_calendar")
         .eq("user_id", user.id).gte("start_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).order("start_at").limit(300);
       const now = Date.now();
       return json({
         auto_send: conn.auto_send, last_sync_at: conn.last_sync_at, last_error: conn.last_error, timezone: conn.timezone,
-        meetings: ((data || []) as Meeting[]).map((m) => ({ ...m, next: nextMail(m, now) })),
+        steps: stepsOf(conn),
+        meetings: ((data || []) as Meeting[]).map((m) => ({ ...m, next: nextMail(m, now, stepsOf(conn), conn.timezone || "Europe/Madrid"), manual: manualKinds(m) })),
       });
     }
 
@@ -503,10 +517,14 @@ serve(async (req) => {
         await admin.from("gcal_meetings").update({ skip: !!body.skip, updated_at: new Date().toISOString() }).eq("id", (m as Meeting).id);
         return json({ ok: true });
       }
-      const kind = nextMail({ ...(m as Meeting), skip: false });
-      if (!kind) return json({ error: "Ahora no toca ningún correo para esta reunión." }, 400);
+      // A mano: el correo que se elija (de los que tienen sentido para su estado), aunque no toque por horario.
+      const asked = String(body.kind || "") as MailKind;
+      const allowed = manualKinds(m as Meeting);
+      const kind = (allowed.includes(asked) ? asked : null) || nextMail({ ...(m as Meeting), skip: false }, Date.now(), stepsOf(conn), conn.timezone || "Europe/Madrid");
+      if (!kind) return json({ error: allowed.length ? "Elige qué correo quieres mandarle." : "A esta persona no se le puede escribir (ha rechazado o la reunión está cancelada)." }, 400);
+      if (Date.parse((m as Meeting).start_at) < Date.now()) return json({ error: "Esta reunión ya ha empezado." }, 400);
       const { boxes } = await ownEmails(admin, conn, user.email);
-      const r = await sendOne(admin, conn, boxes, m as Meeting, kind);
+      const r = await sendOne(admin, conn, boxes, m as Meeting, kind, true);
       if (!r.ok) return json({ error: r.error || "No se pudo enviar." }, 502);
       return json({ ok: true, kind });
     }

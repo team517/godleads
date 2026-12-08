@@ -17,7 +17,17 @@ import { useAuth } from "@/contexts/AuthContext";
    se quedan en el servidor. Con ello, a quien agenda una reunión contigo y no ha aceptado la invitación le
    llega un correo pidiéndoselo, y a quien ya la aceptó, uno de gracias recordándole el día. */
 
-export interface GcalTemplates { ask_subject: string; ask_body: string; thanks_subject: string; thanks_body: string }
+export type GcalKind = "ask" | "thanks" | "nudge" | "r1d" | "r30";
+export type GcalTemplates = Record<`${GcalKind}_subject` | `${GcalKind}_body`, string>;
+export interface GcalSteps { nudge: boolean; r1d: boolean; r30: boolean }
+/** Los correos del seguimiento, en orden: qué son y cuándo salen. */
+export const GCAL_STEPS: { kind: GcalKind; title: string; when: string; step?: keyof GcalSteps }[] = [
+  { kind: "ask", title: "Pedir que acepte", when: "A quien no ha aceptado, unos minutos después de agendar." },
+  { kind: "thanks", title: "Gracias", when: "En cuanto acepta: gracias y el día y la hora." },
+  { kind: "nudge", title: "Insistir en que acepte", when: "Si 2 días después sigue sin aceptar (solo si la reunión aún queda lejos).", step: "nudge" },
+  { kind: "r1d", title: "Recordatorio del día antes", when: "Unas 24 h antes, a todos. A quien no ha aceptado le pide de paso que acepte.", step: "r1d" },
+  { kind: "r30", title: "Empezamos en 30 minutos", when: "30 minutos antes, a todos, con el enlace de la videollamada si lo hay.", step: "r30" },
+];
 export interface GcalStatus {
   connected: boolean;
   calendar?: string | null;
@@ -25,6 +35,7 @@ export interface GcalStatus {
   mailbox_id?: string | null;
   auto_send?: boolean;
   templates?: GcalTemplates;
+  steps?: GcalSteps;
   last_sync_at?: string | null;
   last_error?: string | null;
   mailboxes?: { id: string; email: string }[];
@@ -194,7 +205,7 @@ export function GoogleCalendarCard() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{st.calendar || "Tu calendario"}</p>
-                <p className="truncate text-xs text-muted-foreground">Última lectura: {fmtSync(st.last_sync_at)}{st.timezone ? ` · ${st.timezone}` : ""} · se mira cada 10 minutos</p>
+                <p className="truncate text-xs text-muted-foreground">Última lectura: {fmtSync(st.last_sync_at)}{st.timezone ? ` · ${st.timezone}` : ""} · se mira cada 5 minutos</p>
               </div>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" onClick={sync} disabled={busy === "sync"} className="gap-1.5">
@@ -224,9 +235,9 @@ export function GoogleCalendarCard() {
               <div className="space-y-1">
                 <Label htmlFor="gcal-auto" className="text-sm font-semibold">Enviar los correos solo</Label>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Solo en las reuniones que organizas tú con gente de fuera (no a tus compañeros). Si no ha aceptado, un correo pidiéndole que acepte
-                  la invitación (pasados unos minutos desde que se agendó, por si la acepta sola). Cuando la acepta, uno de gracias con el día y la hora.
-                  Cada correo sale una sola vez; si la reunión cambia de hora, se vuelve a empezar.
+                  Solo en las reuniones que organizas tú con gente de fuera (no a tus compañeros). Si no ha aceptado, se le pide que acepte (y, si sigue
+                  sin hacerlo, se le insiste una vez); cuando acepta, se le dan las gracias; y a todos se les recuerda el día antes y 30 minutos antes.
+                  Nunca dos correos en menos de 12 horas (salvo el de 30 minutos), nada de noche y nada a quien rechaza. Si la reunión cambia de hora, se vuelve a empezar.
                   {hasPanel ? <> Apagado, lo ves todo en <b>Seguimiento › Reuniones</b> y envías tú.</> : " Apagado, no se envía nada."}
                 </p>
               </div>
@@ -245,6 +256,22 @@ export function GoogleCalendarCard() {
               <p className="text-xs text-muted-foreground">Se envía desde el buzón con el que organizas la reunión. Si ese no está conectado en Funnyleads, desde este.</p>
             </div>
 
+            <div className="space-y-2 rounded-xl border border-border px-4 py-3">
+              <p className="text-sm font-semibold">Seguimiento</p>
+              {GCAL_STEPS.map((g) => (
+                <div key={g.kind} className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-sm">{g.title}</p>
+                    <p className="text-xs text-muted-foreground">{g.when}</p>
+                  </div>
+                  {g.step ? (
+                    <Switch aria-label={g.title} checked={st.steps ? st.steps[g.step] !== false : true} disabled={busy === "save"}
+                      onCheckedChange={(v) => save({ steps: { [g.step as string]: v } }, v ? `«${g.title}» activado` : `«${g.title}» desactivado`)} />
+                  ) : <span className="pt-0.5 text-xs text-muted-foreground">Siempre</span>}
+                </div>
+              ))}
+            </div>
+
             <div className="rounded-xl border border-border">
               <button type="button" onClick={() => setShowTpl((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold">
                 Textos de los correos
@@ -252,17 +279,17 @@ export function GoogleCalendarCard() {
               </button>
               {showTpl && tpl && (
                 <div className="space-y-4 border-t border-border px-4 py-4">
-                  <p className="text-xs text-muted-foreground">Puedes usar <code>{"{{nombre}}"}</code>, <code>{"{{dia}}"}</code>, <code>{"{{hora}}"}</code> y <code>{"{{titulo}}"}</code>. La firma del buzón se añade sola.</p>
-                  <div className="space-y-2">
-                    <Label htmlFor="gcal-ask-s">Si no ha aceptado · asunto</Label>
-                    <Input id="gcal-ask-s" value={tpl.ask_subject} onChange={(e) => setTpl({ ...tpl, ask_subject: e.target.value })} />
-                    <Textarea aria-label="Si no ha aceptado · texto" rows={8} value={tpl.ask_body} onChange={(e) => setTpl({ ...tpl, ask_body: e.target.value })} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="gcal-thx-s">Si ya ha aceptado · asunto</Label>
-                    <Input id="gcal-thx-s" value={tpl.thanks_subject} onChange={(e) => setTpl({ ...tpl, thanks_subject: e.target.value })} />
-                    <Textarea aria-label="Si ya ha aceptado · texto" rows={8} value={tpl.thanks_body} onChange={(e) => setTpl({ ...tpl, thanks_body: e.target.value })} />
-                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Puedes usar <code>{"{{nombre}}"}</code>, <code>{"{{dia}}"}</code>, <code>{"{{hora}}"}</code>, <code>{"{{titulo}}"}</code> y <code>{"{{cuando}}"}</code> («hoy», «mañana», «el jueves»).
+                    En los recordatorios, <code>{"{{acepta}}"}</code> añade «acepta la invitación» solo a quien no la ha aceptado y <code>{"{{enlace}}"}</code> el enlace de la videollamada. La firma del buzón se añade sola.
+                  </p>
+                  {GCAL_STEPS.map((g) => (
+                    <div key={g.kind} className="space-y-2">
+                      <Label htmlFor={`gcal-${g.kind}-s`}>{g.title} · asunto</Label>
+                      <Input id={`gcal-${g.kind}-s`} value={tpl[`${g.kind}_subject`] || ""} onChange={(e) => setTpl({ ...tpl, [`${g.kind}_subject`]: e.target.value })} />
+                      <Textarea aria-label={`${g.title} · texto`} rows={7} value={tpl[`${g.kind}_body`] || ""} onChange={(e) => setTpl({ ...tpl, [`${g.kind}_body`]: e.target.value })} />
+                    </div>
+                  ))}
                   <div className="flex justify-end">
                     <Button size="sm" onClick={() => save({ ...tpl }, "Textos guardados")} disabled={busy === "save"} className="gap-1.5">
                       {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar textos

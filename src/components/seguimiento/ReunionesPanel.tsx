@@ -1,21 +1,33 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CalendarCheck2, CalendarX2, CheckCircle2, Clock, EyeOff, Eye, HelpCircle, Loader2, Mail, RefreshCw, Send } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, CalendarX2, CheckCircle2, ChevronDown, Clock, EyeOff, Eye, HelpCircle, Loader2, Mail, RefreshCw, Send, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { gcalCall, GoogleCalendarMark, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { gcalCall, GoogleCalendarMark, type GcalKind, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 
 /* Seguimiento › Reuniones (07-12-2026): las próximas reuniones de Google Calendar con gente de fuera,
-   si cada invitado ha aceptado la invitación y qué correos se le han enviado («acepta la invitación» y
-   «gracias, nos vemos el…»). */
+   si cada invitado ha aceptado la invitación y qué correos se le han enviado. Seguimiento (09-12-2026):
+   además de «acepta» y «gracias», se insiste una vez a quien no acepta y se recuerda el día antes y 30
+   minutos antes; cualquiera de ellos se puede mandar a mano con «Enviar correo». */
 
 export interface GcalMeeting {
   id: string; event_uid: string; summary: string | null; start_at: string; end_at: string | null;
   attendee_email: string; attendee_name: string | null; partstat: string; event_status: string; skip: boolean;
   ask_sent_at: string | null; thanks_sent_at: string | null; last_error: string | null; sent_from: string | null;
-  next: "ask" | "thanks" | null;
+  nudge_sent_at?: string | null; r1d_sent_at?: string | null; r30_sent_at?: string | null; meeting_url?: string | null;
+  next: GcalKind | null;
+  manual?: GcalKind[];
+}
+
+export const KIND_LABEL: Record<GcalKind, string> = { ask: "Pedir que acepte", thanks: "Gracias", nudge: "Insistir en que acepte", r1d: "Recordatorio del día antes", r30: "Empezamos en 30 minutos" };
+const SENT_LABEL: Record<GcalKind, string> = { ask: "Pedida la confirmación", thanks: "Gracias enviadas", nudge: "Insistido", r1d: "Recordatorio enviado", r30: "Aviso de 30 min" };
+const SENT_KEY: Record<GcalKind, keyof GcalMeeting> = { ask: "ask_sent_at", thanks: "thanks_sent_at", nudge: "nudge_sent_at", r1d: "r1d_sent_at", r30: "r30_sent_at" };
+/** Correos ya enviados a este invitado, en orden. Puro. */
+export function sentList(m: GcalMeeting): { kind: GcalKind; at: string }[] {
+  return (Object.keys(SENT_KEY) as GcalKind[]).flatMap((k) => (m[SENT_KEY[k]] ? [{ kind: k, at: String(m[SENT_KEY[k]]) }] : [])).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 interface MeetingsResp { auto_send: boolean; last_sync_at: string | null; last_error: string | null; timezone: string | null; meetings: GcalMeeting[] }
 
@@ -76,9 +88,9 @@ export function ReunionesPanel() {
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(null); }
   };
-  const send = async (m: GcalMeeting) => {
+  const send = async (m: GcalMeeting, kind?: GcalKind) => {
     setBusy(m.id);
-    try { const r = await gcalCall<{ kind: string }>({ action: "send", id: m.id }); toast.success(r.kind === "ask" ? `Pedida la confirmación a ${m.attendee_email}` : `Gracias enviadas a ${m.attendee_email}`); await load(); }
+    try { const r = await gcalCall<{ kind: GcalKind }>({ action: "send", id: m.id, kind }); toast.success(`«${KIND_LABEL[r.kind] || "Correo"}» enviado a ${m.attendee_email}`); await load(); }
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(null); }
   };
@@ -131,7 +143,7 @@ export function ReunionesPanel() {
         </CardHeader>
         <CardContent className="space-y-5">
           <p className="text-xs text-muted-foreground">
-            Última lectura: {data?.last_sync_at ? short(data.last_sync_at) : "todavía no"} · se revisa cada 10 minutos. Solo las reuniones que organizas tú con gente de fuera.{" "}
+            Última lectura: {data?.last_sync_at ? short(data.last_sync_at) : "todavía no"} · se revisa cada 5 minutos. Solo las reuniones que organizas tú con gente de fuera.{" "}
             <Link to="/settings?tab=conexiones" className="font-medium text-primary hover:underline">Ajustes y textos</Link>
           </p>
           {data?.last_error && <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {data.last_error}</p>}
@@ -160,19 +172,32 @@ export function ReunionesPanel() {
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm">{m.attendee_name || m.attendee_email}{m.attendee_name && <span className="text-muted-foreground"> · {m.attendee_email}</span>}</p>
                             <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                              {m.ask_sent_at && <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> Pedida la confirmación {short(m.ask_sent_at)}</span>}
-                              {m.thanks_sent_at && <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> Gracias enviadas {short(m.thanks_sent_at)}</span>}
+                              {sentList(m).map((x) => <span key={x.kind} className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {SENT_LABEL[x.kind]} {short(x.at)}</span>)}
+                              {m.meeting_url && <a href={m.meeting_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Video className="h-3 w-3" /> Enlace</a>}
                               {m.skip && <span>Sin correos para esta persona</span>}
-                              {!m.skip && m.next && data?.auto_send && !m.last_error && <span>{m.next === "ask" ? "Se le pedirá que acepte en la próxima revisión" : "Se le darán las gracias en la próxima revisión"}</span>}
+                              {!m.skip && m.next && data?.auto_send && !m.last_error && <span className="text-primary">Ahora sale: {KIND_LABEL[m.next]}</span>}
                             </p>
                             {m.last_error && <p className="mt-0.5 text-xs text-red-600">{m.last_error}</p>}
                           </div>
                           <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", st.cls)}><Icon className="h-3.5 w-3.5" /> {st.label}</span>
-                          {m.next && !m.skip && (
-                            <Button size="sm" variant={data?.auto_send ? "outline" : "default"} className="h-8 gap-1.5" disabled={busy === m.id} onClick={() => void send(m)}>
-                              {busy === m.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                              {m.next === "ask" ? "Pedir que acepte" : "Enviar gracias"}
-                            </Button>
+                          {!!m.manual?.length && Date.parse(m.start_at) > Date.now() && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant={m.next && !data?.auto_send ? "default" : "outline"} className="h-8 gap-1.5" disabled={busy === m.id}>
+                                  {busy === m.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Enviar correo <ChevronDown className="h-3 w-3" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-64">
+                                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Mandar ahora a {m.attendee_name || m.attendee_email}</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {m.manual.map((k) => (
+                                  <DropdownMenuItem key={k} onSelect={() => void send(m, k)} className="flex items-center justify-between gap-2">
+                                    <span>{KIND_LABEL[k]}</span>
+                                    {m[SENT_KEY[k]] ? <span className="text-[11px] text-muted-foreground">ya enviado</span> : m.next === k ? <span className="text-[11px] text-primary">toca ahora</span> : null}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           )}
                           {m.event_status !== "cancelled" && (
                             <Button size="icon" variant="ghost" className="h-8 w-8" title={m.skip ? "Volver a enviarle correos" : "No enviarle correos"} aria-label={m.skip ? "Volver a enviarle correos" : "No enviarle correos"} disabled={busy === m.id} onClick={() => void skip(m)}>

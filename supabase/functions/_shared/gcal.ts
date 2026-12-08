@@ -13,6 +13,15 @@ export interface IcsEvent {
   uid: string; summary: string | null; status: string | null;
   start: string | null; end: string | null; allDay: boolean; recurring: boolean;
   created: string | null; organizer: { email: string; name: string | null } | null; attendees: IcsAttendee[];
+  url?: string | null;
+}
+
+/** Enlace de la videollamada (Meet, Zoom, Teams…) entre los textos del evento; si no, una ubicación que sea un enlace. */
+const VIDEO = /https:\/\/(?:meet\.google\.com|[\w-]+\.zoom\.us|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com|[\w-]+\.webex\.com|meet\.jit\.si)\/[^\s<>"')\]]+/i;
+export function meetingLink(...texts: (string | null | undefined)[]): string | null {
+  for (const t of texts) { const m = VIDEO.exec(String(t || "")); if (m) return m[0].replace(/[.,;]+$/, ""); }
+  for (const t of texts) { const v = String(t || "").trim(); if (/^https:\/\/\S+$/i.test(v)) return v; }
+  return null;
 }
 export interface IcsCalendar { name: string | null; timezone: string | null; events: IcsEvent[] }
 
@@ -79,16 +88,17 @@ export function parseIcs(text: string): IcsCalendar {
   const cal: IcsCalendar = { name: null, timezone: null, events: [] };
   let ev: IcsEvent | null = null;
   let depth = 0;           // dentro de VEVENT, los VALARM no cuentan
+  let extra: string[] = []; // textos donde buscar el enlace de la videollamada
   for (const line of unfold(text)) {
     const p = parseLine(line);
     if (!p) continue;
     if (p.name === "BEGIN") {
-      if (p.value.toUpperCase() === "VEVENT") { ev = { uid: "", summary: null, status: null, start: null, end: null, allDay: false, recurring: false, created: null, organizer: null, attendees: [] }; depth = 0; }
+      if (p.value.toUpperCase() === "VEVENT") { ev = { uid: "", summary: null, status: null, start: null, end: null, allDay: false, recurring: false, created: null, organizer: null, attendees: [], url: null }; depth = 0; extra = []; }
       else if (ev) depth++;
       continue;
     }
     if (p.name === "END") {
-      if (p.value.toUpperCase() === "VEVENT" && ev) { if (ev.uid) cal.events.push(ev); ev = null; }
+      if (p.value.toUpperCase() === "VEVENT" && ev) { ev.url = meetingLink(...extra); if (ev.uid) cal.events.push(ev); ev = null; }
       else if (ev) depth--;
       continue;
     }
@@ -106,6 +116,8 @@ export function parseIcs(text: string): IcsCalendar {
       case "DTEND": ev.end = icsDate(p, cal.timezone).iso; break;
       case "CREATED": ev.created = icsDate(p, "UTC").iso; break;
       case "RRULE": case "RECURRENCE-ID": ev.recurring = true; break;
+      case "X-GOOGLE-CONFERENCE": extra.unshift(p.value.trim()); break;
+      case "LOCATION": case "DESCRIPTION": extra.push(unescapeText(p.value)); break;
       case "ORGANIZER": { const e = mailOf(p.value); if (e) ev.organizer = { email: e, name: p.params.CN ? unescapeText(p.params.CN) : null }; break; }
       case "ATTENDEE": {
         const e = mailOf(p.value);
@@ -135,7 +147,7 @@ export function isExternalAttendee(a: IcsAttendee, own: Set<string>): boolean {
 export interface MeetingRow {
   event_uid: string; attendee_email: string; attendee_name: string | null; partstat: string;
   start_at: string; end_at: string | null; summary: string | null; organizer_email: string; event_status: string;
-  created_on_calendar: string | null;
+  created_on_calendar: string | null; meeting_url: string | null;
 }
 
 /** Reuniones con gente de fuera que organiza el usuario, en la ventana [ahora, ahora + días]. */
@@ -151,7 +163,7 @@ export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(
       rows.push({
         event_uid: e.uid, attendee_email: a.email, attendee_name: a.name && !a.name.includes("@") ? a.name : null,
         partstat: a.partstat, start_at: e.start, end_at: e.end, summary: e.summary, organizer_email: e.organizer.email,
-        event_status: e.status === "CANCELLED" ? "cancelled" : "confirmed", created_on_calendar: e.created,
+        event_status: e.status === "CANCELLED" ? "cancelled" : "confirmed", created_on_calendar: e.created, meeting_url: e.url || null,
       });
     }
   }
@@ -161,19 +173,68 @@ export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(
 /** Margen antes de pedir la confirmación (tiempo para que la acepte sola) y antelación mínima. */
 export const ASK_AFTER_MIN = 20;
 export const MIN_LEAD_MIN = 90;
+// Seguimiento (09-12-2026, petición del dueño): que se acuerde sin ser pesado.
+export const NUDGE_AFTER_H = 48;      // «¿has visto la invitación?» si sigue sin aceptar 2 días después
+export const NUDGE_MIN_AHEAD_H = 30;  // …y solo si la reunión aún queda lejos (si no, ya va el del día antes)
+export const R1D_FROM_H = 26;         // recordatorio del día antes: entre 26 h y 3 h antes
+export const R1D_UNTIL_H = 3;
+export const R1D_MIN_BOOKED_H = 36;   // si se agendó con menos antelación, basta con el de 30 min
+export const R30_FROM_MIN = 40;       // «empezamos en 30 minutos»: entre 40 y 10 min antes (el repaso va cada 5)
+export const R30_UNTIL_MIN = 10;
+export const GAP_H = 12;              // nunca dos correos a la misma persona en menos de 12 h…
+export const R30_GAP_MIN = 45;        // …salvo el de 30 min (basta con 45 min desde el anterior)
+export const QUIET_FROM = 21, QUIET_TO = 8;   // de noche no se escribe (salvo el de 30 min)
 
-export type MailKind = "ask" | "thanks";
+export type MailKind = "ask" | "thanks" | "nudge" | "r1d" | "r30";
+export const MAIL_KINDS: MailKind[] = ["ask", "thanks", "nudge", "r1d", "r30"];
+export const SENT_COL: Record<MailKind, string> = { ask: "ask_sent_at", thanks: "thanks_sent_at", nudge: "nudge_sent_at", r1d: "r1d_sent_at", r30: "r30_sent_at" };
+export interface Steps { nudge: boolean; r1d: boolean; r30: boolean }
+export const DEFAULT_STEPS: Steps = { nudge: true, r1d: true, r30: true };
+
+export interface MailState {
+  partstat: string; start_at: string; event_status: string; created_on_calendar: string | null;
+  ask_sent_at: string | null; thanks_sent_at: string | null; nudge_sent_at?: string | null; r1d_sent_at?: string | null; r30_sent_at?: string | null; skip?: boolean;
+}
+const isPending = (p: string) => p === "NEEDS-ACTION" || p === "TENTATIVE";
+/** Hora local (0-23) en la zona del calendario. */
+export function localHour(now: number, tz: string): number {
+  try { return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hour12: false }).format(new Date(now))) % 24; }
+  catch { return new Date(now).getUTCHours(); }
+}
+export const isQuiet = (now: number, tz: string) => { const h = localHour(now, tz); return h >= QUIET_FROM || h < QUIET_TO; };
+/** Último correo que se le mandó (ms) o 0. */
+export function lastMailAt(m: MailState): number {
+  return Math.max(0, ...[m.ask_sent_at, m.thanks_sent_at, m.nudge_sent_at, m.r1d_sent_at, m.r30_sent_at].map((v) => (v ? Date.parse(v) : 0)));
+}
+
 /** ¿Qué correo toca ahora a este invitado? (null = ninguno) */
-export function nextMail(m: { partstat: string; start_at: string; event_status: string; created_on_calendar: string | null; ask_sent_at: string | null; thanks_sent_at: string | null; skip?: boolean }, now = Date.now()): MailKind | null {
-  if (m.skip || m.event_status === "cancelled") return null;
-  if (Date.parse(m.start_at) - now < MIN_LEAD_MIN * 60_000) return null;   // demasiado tarde para escribir
-  if (m.partstat === "ACCEPTED") return m.thanks_sent_at ? null : "thanks";
-  if (m.partstat === "NEEDS-ACTION" || m.partstat === "TENTATIVE") {
-    if (m.ask_sent_at) return null;
+export function nextMail(m: MailState, now = Date.now(), steps: Steps = DEFAULT_STEPS, tz = "Europe/Madrid"): MailKind | null {
+  if (m.skip || m.event_status === "cancelled" || m.partstat === "DECLINED") return null;
+  const start = Date.parse(m.start_at);
+  const ahead = start - now;
+  const last = lastMailAt(m);
+  // 30 minutos antes (a todos los que no han rechazado; también de noche: la reunión es a esa hora).
+  if (steps.r30 && !m.r30_sent_at && ahead <= R30_FROM_MIN * 60_000 && ahead >= R30_UNTIL_MIN * 60_000 && now - last >= R30_GAP_MIN * 60_000) return "r30";
+  if (ahead < MIN_LEAD_MIN * 60_000) return null;                          // demasiado tarde para lo demás
+  if (isQuiet(now, tz)) return null;                                         // de noche, no
+  if (m.partstat === "ACCEPTED" && !m.thanks_sent_at) return "thanks";
+  if (isPending(m.partstat) && !m.ask_sent_at) {
     const created = m.created_on_calendar ? Date.parse(m.created_on_calendar) : 0;
     return now - created >= ASK_AFTER_MIN * 60_000 ? "ask" : null;
   }
-  return null;                                                              // rechazada: nada
+  const rested = now - last >= GAP_H * 3_600_000;
+  if (steps.nudge && isPending(m.partstat) && m.ask_sent_at && !m.nudge_sent_at && rested
+    && now - Date.parse(m.ask_sent_at) >= NUDGE_AFTER_H * 3_600_000 && ahead >= NUDGE_MIN_AHEAD_H * 3_600_000) return "nudge";
+  const booked = m.created_on_calendar ? start - Date.parse(m.created_on_calendar) : Infinity;
+  if (steps.r1d && !m.r1d_sent_at && rested && ahead <= R1D_FROM_H * 3_600_000 && ahead >= R1D_UNTIL_H * 3_600_000
+    && booked >= R1D_MIN_BOOKED_H * 3_600_000) return "r1d";
+  return null;
+}
+
+/** Correos que se pueden mandar a mano a este invitado (en el orden del menú). */
+export function manualKinds(m: { partstat: string; event_status: string }): MailKind[] {
+  if (m.event_status === "cancelled" || m.partstat === "DECLINED") return [];
+  return m.partstat === "ACCEPTED" ? ["thanks", "r1d", "r30"] : ["ask", "nudge", "r1d", "r30"];
 }
 
 export const DEFAULT_TEMPLATES = {
@@ -181,7 +242,32 @@ export const DEFAULT_TEMPLATES = {
   ask_body: "Hola {{nombre}},\n\nTe escribo por la reunión que tenemos el {{dia}} a las {{hora}}.\n\n¿Podrías aceptar la invitación del calendario? Así nos aseguramos de que la tienes reservada y no se nos pasa a ninguno de los dos. Solo tienes que abrir la invitación y pulsar «Sí».\n\n¡Muchas gracias y hablamos pronto!",
   thanks_subject: "¡Gracias! Nos vemos el {{dia}}",
   thanks_body: "Hola {{nombre}},\n\nMuchas gracias por confirmar la reunión.\n\nTe recuerdo que nos vemos el {{dia}} a las {{hora}}. Tenlo presente y, si te surge cualquier cosa, respóndeme a este correo y lo movemos.\n\n¡Hasta entonces!",
+  nudge_subject: "¿Te llegó la invitación del {{dia}}?",
+  nudge_body: "Hola {{nombre}},\n\nTe escribo otra vez por nuestra reunión del {{dia}} a las {{hora}}: todavía me aparece la invitación sin aceptar.\n\n¿Puedes abrirla y pulsar «Sí»? Así me aseguro de que te va bien. Si prefieres otro día u otra hora, respóndeme y lo cambiamos sin problema.\n\n¡Gracias!",
+  r1d_subject: "Recordatorio: nos vemos {{cuando}} a las {{hora}}",
+  r1d_body: "Hola {{nombre}},\n\nTe recuerdo que nos vemos {{cuando}}, {{dia}}, a las {{hora}}.{{acepta}}{{enlace}}\n\nSi te surge cualquier cosa, respóndeme a este correo y buscamos otro hueco.\n\n¡Nos vemos!",
+  r30_subject: "Empezamos en 30 minutos",
+  r30_body: "Hola {{nombre}},\n\nEn 30 minutos empezamos nuestra reunión (a las {{hora}}).{{enlace}}{{acepta}}\n\n¡Hasta ahora!",
 };
+export type TemplateKey = keyof typeof DEFAULT_TEMPLATES;
+
+/** «hoy», «mañana» o «el jueves», según el día de la reunión respecto a ahora (en la zona del calendario). */
+export function whenWord(iso: string, tz: string, now = Date.now()): string {
+  const day = (t: number) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t)); } catch { return new Date(t).toISOString().slice(0, 10); } };
+  const a = Date.parse(day(now)), b = Date.parse(day(Date.parse(iso)));
+  const diff = Math.round((b - a) / 86_400_000);
+  if (diff <= 0) return "hoy";
+  if (diff === 1) return "mañana";
+  return `el ${whenParts(iso, tz).dia.split(" ")[0]}`;
+}
+
+/** Variables extra de los recordatorios: {{acepta}} (solo si no ha aceptado) y {{enlace}} (si hay videollamada). */
+export function extraVars(partstat: string, url: string | null): { acepta: string; enlace: string } {
+  return {
+    acepta: isPending(partstat) ? "\n\nTodavía me aparece la invitación sin aceptar: si puedes, ábrela y pulsa «Sí» para que te quede guardada en el calendario." : "",
+    enlace: url ? `\n\nEnlace de la reunión: ${url}` : "",
+  };
+}
 
 /** «martes 9 de diciembre» y «10:00», en la zona del calendario. */
 export function whenParts(iso: string, tz: string): { dia: string; hora: string } {
@@ -193,15 +279,19 @@ export function whenParts(iso: string, tz: string): { dia: string; hora: string 
 }
 
 /** Rellena {{nombre}}, {{dia}}, {{hora}}, {{titulo}}. Sin nombre queda «Hola,» (no «Hola ,»). */
-export function fillTemplate(tpl: string, v: { nombre: string | null; dia: string; hora: string; titulo: string | null }): string {
+export function fillTemplate(tpl: string, v: { nombre: string | null; dia: string; hora: string; titulo: string | null; cuando?: string; acepta?: string; enlace?: string }): string {
   const first = (v.nombre || "").trim().split(/\s+/)[0] || "";
   return tpl
+    .replace(/\{\{\s*cuando\s*\}\}/gi, v.cuando || "")
+    .replace(/\{\{\s*acepta\s*\}\}/gi, v.acepta || "")
+    .replace(/\{\{\s*enlace\s*\}\}/gi, v.enlace || "")
     .replace(/\{\{\s*nombre\s*\}\}/gi, first)
     .replace(/\{\{\s*dia\s*\}\}/gi, v.dia)
     .replace(/\{\{\s*hora\s*\}\}/gi, v.hora)
     .replace(/\{\{\s*titulo\s*\}\}/gi, v.titulo || "")
     .replace(/[ \t]+([,.!?])/g, "$1")
-    .replace(/[ \t]{2,}/g, " ");
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -232,6 +322,7 @@ export interface ApiEvent {
   id?: string; iCalUID?: string; status?: string; summary?: string; created?: string; recurringEventId?: string; recurrence?: string[];
   start?: { dateTime?: string; date?: string; timeZone?: string }; end?: { dateTime?: string; date?: string; timeZone?: string };
   organizer?: { email?: string; displayName?: string; self?: boolean }; attendees?: ApiAttendee[];
+  hangoutLink?: string; location?: string; description?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
 }
 
 const PARTSTAT: Record<string, string> = { needsAction: "NEEDS-ACTION", accepted: "ACCEPTED", tentative: "TENTATIVE", declined: "DECLINED" };
@@ -247,6 +338,7 @@ export function apiEventToIcs(e: ApiEvent): IcsEvent | null {
     start: allDay ? (e.start?.date ? `${e.start.date}T00:00:00.000Z` : null) : isoOf(e.start?.dateTime),
     end: isoOf(e.end?.dateTime) || (e.end?.date ? `${e.end.date}T00:00:00.000Z` : null),
     allDay, recurring: !!e.recurringEventId || !!e.recurrence?.length, created: isoOf(e.created),
+    url: meetingLink(e.hangoutLink, e.conferenceData?.entryPoints?.find((x) => x.entryPointType === "video")?.uri, e.location, e.description),
     organizer: org ? { email: org, name: e.organizer?.displayName || null } : null,
     attendees: (e.attendees || []).flatMap((a) => {
       const email = a.email ? mailOf(a.email) : "";
@@ -281,6 +373,7 @@ export interface UpAttendee { email?: string; display_name?: string; is_self?: b
 export interface UpEvent {
   id?: string; ical_uid?: string; master_event_id?: string | null; created_at?: string; title?: string; is_cancelled?: boolean; is_all_day?: boolean;
   start?: UpDate; end?: UpDate; recurrence?: string[]; organizer?: { email?: string; display_name?: string } | null; attendees?: UpAttendee[]; timezone?: string;
+  conference?: { url?: string } | null; location?: string | null; body?: string | null;
 }
 const UP_STATUS: Record<string, string> = { yes: "ACCEPTED", no: "DECLINED", maybe: "TENTATIVE", noreply: "NEEDS-ACTION" };
 
@@ -306,6 +399,7 @@ export function unipileEventToIcs(e: UpEvent, calTz: string | null): IcsEvent | 
     uid, summary: e.title?.trim() || null, status: e.is_cancelled ? "CANCELLED" : "CONFIRMED",
     start: s.iso, end: upDateIso(e.end, e.timezone || calTz).iso, allDay: s.allDay || !!e.is_all_day,
     recurring: !!e.master_event_id || !!e.recurrence?.length, created: isoOf(e.created_at),
+    url: meetingLink(e.conference?.url, e.location, e.body),
     organizer: org ? { email: org, name: e.organizer?.display_name || null } : null,
     attendees: (e.attendees || []).flatMap((a) => {
       const email = a.email ? mailOf(a.email) : "";

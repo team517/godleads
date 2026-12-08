@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  apiEventToIcs, bodyHtml, calendarFromApi, calendarFromUnipile, unipileAccountEmail, upDateIso, emailFromIdToken, fillTemplate, isExternalAttendee, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, parseLine, whenParts, DEFAULT_TEMPLATES,
+  apiEventToIcs, bodyHtml, extraVars, isQuiet, manualKinds, meetingLink, whenWord, calendarFromApi, calendarFromUnipile, unipileAccountEmail, upDateIso, emailFromIdToken, fillTemplate, isExternalAttendee, meetingsFrom, nextMail, normalizeIcsUrl, parseIcs, parseLine, whenParts, DEFAULT_TEMPLATES,
 } from "../../supabase/functions/_shared/gcal";
 
 /* Google Calendar → confirmación de reuniones (07-12-2026). Calendario inventado, al estilo de la
@@ -285,5 +285,71 @@ describe("eventos de Unipile («Iniciar sesión con Google» sin claves propias)
     expect(unipileAccountEmail({ name: "Mi cuenta", connection_params: { access_token: "a@b.test", mail: { username: "yo@miempresa.test" } } })).toBe("yo@miempresa.test");
     expect(unipileAccountEmail({ name: "Mi cuenta" }, [{ name: "yo@miempresa.test", is_default: true }])).toBe("yo@miempresa.test");
     expect(unipileAccountEmail({})).toBeNull();
+  });
+});
+
+describe("seguimiento: que se acuerde sin ser pesado", () => {
+  // 09-12-2026 a las 11:00 en Madrid (10:00 UTC); reunión el jueves 10 a las 18:00 (17:00 UTC).
+  const NOW = Date.parse("2026-12-09T10:00:00Z");
+  const H = 3_600_000;
+  const m = (over = {}) => ({ partstat: "NEEDS-ACTION", start_at: "2026-12-12T17:00:00Z", event_status: "confirmed", created_on_calendar: "2026-12-05T10:00:00Z",
+    ask_sent_at: "2026-12-05T10:30:00Z", thanks_sent_at: null, nudge_sent_at: null, r1d_sent_at: null, r30_sent_at: null, ...over });
+
+  it("si sigue sin aceptar 2 días después, se le insiste una vez (solo si la reunión queda lejos)", () => {
+    expect(nextMail(m(), NOW)).toBe("nudge");
+    expect(nextMail(m({ nudge_sent_at: "2026-12-08T10:00:00Z" }), NOW)).toBeNull();
+    expect(nextMail(m({ ask_sent_at: "2026-12-08T10:00:00Z" }), NOW)).toBeNull();            // aún no han pasado 2 días
+    expect(nextMail(m({ start_at: new Date(NOW + 20 * H).toISOString(), nudge_sent_at: null }), NOW)).toBe("r1d");  // ya toca el del día antes
+    expect(nextMail(m(), NOW, { nudge: false, r1d: true, r30: true })).toBeNull();
+  });
+
+  it("recordatorio del día antes, a todos, sin juntar correos", () => {
+    const soon = new Date(NOW + 20 * H).toISOString();
+    expect(nextMail(m({ start_at: soon, partstat: "ACCEPTED", thanks_sent_at: "2026-12-06T09:00:00Z" }), NOW)).toBe("r1d");
+    expect(nextMail(m({ start_at: soon, partstat: "ACCEPTED", thanks_sent_at: new Date(NOW - 2 * H).toISOString() }), NOW)).toBeNull();   // < 12 h del último
+    expect(nextMail(m({ start_at: soon, r1d_sent_at: new Date(NOW - 20 * H).toISOString() }), NOW)).toBeNull();
+    // Agendada con poca antelación: basta con el de 30 minutos.
+    expect(nextMail(m({ start_at: soon, created_on_calendar: new Date(NOW - 5 * H).toISOString(), ask_sent_at: new Date(NOW - 13 * H).toISOString() }), NOW)).toBeNull();
+    expect(nextMail(m({ start_at: soon, partstat: "DECLINED" }), NOW)).toBeNull();
+  });
+
+  it("30 minutos antes, aunque sea de noche; lo demás, de noche no", () => {
+    const night = Date.parse("2026-12-09T22:00:00Z");   // 23:00 en Madrid
+    expect(isQuiet(night, "Europe/Madrid")).toBe(true);
+    expect(isQuiet(NOW, "Europe/Madrid")).toBe(false);
+    expect(nextMail(m({ start_at: new Date(night + 30 * 60_000).toISOString(), r1d_sent_at: new Date(night - 5 * H).toISOString() }), night)).toBe("r30");
+    expect(nextMail(m({ start_at: new Date(night + 20 * H).toISOString(), partstat: "ACCEPTED", thanks_sent_at: "2026-12-06T09:00:00Z" }), night)).toBeNull();
+    expect(nextMail(m({ start_at: new Date(NOW + 30 * 60_000).toISOString(), r30_sent_at: new Date(NOW - 60_000).toISOString() }), NOW)).toBeNull();
+    expect(nextMail(m({ start_at: new Date(NOW + 30 * 60_000).toISOString(), r1d_sent_at: new Date(NOW - 20 * 60_000).toISOString() }), NOW)).toBeNull();  // < 45 min del anterior
+  });
+
+  it("a mano: lo que tiene sentido según su estado", () => {
+    expect(manualKinds({ partstat: "ACCEPTED", event_status: "confirmed" })).toEqual(["thanks", "r1d", "r30"]);
+    expect(manualKinds({ partstat: "NEEDS-ACTION", event_status: "confirmed" })).toEqual(["ask", "nudge", "r1d", "r30"]);
+    expect(manualKinds({ partstat: "DECLINED", event_status: "confirmed" })).toEqual([]);
+  });
+
+  it("textos: hoy/mañana/el jueves, «acepta» solo a quien no ha aceptado y el enlace de la videollamada", () => {
+    expect(whenWord("2026-12-09T17:00:00Z", "Europe/Madrid", NOW)).toBe("hoy");
+    expect(whenWord("2026-12-10T08:00:00Z", "Europe/Madrid", NOW)).toBe("mañana");
+    expect(whenWord("2026-12-11T08:00:00Z", "Europe/Madrid", NOW)).toBe("el viernes");
+    const v = { nombre: "Laura Martín", dia: "jueves 10 de diciembre", hora: "18:00", titulo: "Demo", cuando: "mañana" };
+    const pend = fillTemplate(DEFAULT_TEMPLATES.r1d_body, { ...v, ...extraVars("NEEDS-ACTION", "https://meet.google.com/abc-defg-hij") });
+    expect(pend).toContain("nos vemos mañana, jueves 10 de diciembre, a las 18:00.");
+    expect(pend).toContain("pulsa «Sí»");
+    expect(pend).toContain("Enlace de la reunión: https://meet.google.com/abc-defg-hij");
+    const ok = fillTemplate(DEFAULT_TEMPLATES.r1d_body, { ...v, ...extraVars("ACCEPTED", null) });
+    expect(ok).not.toContain("pulsa «Sí»");
+    expect(ok).not.toMatch(/\n{3,}/);
+    expect(fillTemplate(DEFAULT_TEMPLATES.r1d_subject, v)).toBe("Recordatorio: nos vemos mañana a las 18:00");
+  });
+
+  it("encuentra el enlace de Meet, Zoom o Teams", () => {
+    expect(meetingLink(null, "Únete: https://meet.google.com/abc-defg-hij.")).toBe("https://meet.google.com/abc-defg-hij");
+    expect(meetingLink("Oficina Madrid", "https://us02web.zoom.us/j/123?pwd=x")).toBe("https://us02web.zoom.us/j/123?pwd=x");
+    expect(meetingLink("https://ejemplo.test/sala")).toBe("https://ejemplo.test/sala");
+    expect(meetingLink("Calle Mayor 1")).toBeNull();
+    const cal = parseIcs(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:z", "DTSTART:20261210T090000Z", "X-GOOGLE-CONFERENCE:https://meet.google.com/xyz-abcd-efg", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
+    expect(cal.events[0].url).toBe("https://meet.google.com/xyz-abcd-efg");
   });
 });
