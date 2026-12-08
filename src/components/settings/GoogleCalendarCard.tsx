@@ -11,6 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { Link } from "react-router-dom";
+import { FlujoSinAceptar } from "@/components/seguimiento/FlujoSinAceptar";
+import type { FlowStep } from "../../../supabase/functions/_shared/gcal";
 
 /* Google Calendar en Configuración › Conexiones (07-12-2026). Se conecta con «Iniciar sesión con
    Google» (por Unipile, sin claves propias de Google Cloud; se abre Google, eliges la cuenta, aceptas el permiso de solo lectura y vuelves conectado). Los tokens
@@ -20,13 +23,11 @@ import { useAuth } from "@/contexts/AuthContext";
 export type GcalKind = "ask" | "thanks" | "nudge" | "r1d" | "r30";
 export type GcalTemplates = Record<`${GcalKind}_subject` | `${GcalKind}_body`, string>;
 export interface GcalSteps { nudge: boolean; r1d: boolean; r30: boolean }
-/** Los correos del seguimiento, en orden: qué son y cuándo salen. */
+/** Los correos a quien ya ha aceptado (los que no aceptan van por su flujo de seguimiento). */
 export const GCAL_STEPS: { kind: GcalKind; title: string; when: string; step?: keyof GcalSteps }[] = [
-  { kind: "ask", title: "Pedir que acepte", when: "A quien no ha aceptado, unos minutos después de agendar." },
   { kind: "thanks", title: "Gracias", when: "En cuanto acepta: gracias y el día y la hora." },
-  { kind: "nudge", title: "Insistir en que acepte", when: "Si 2 días después sigue sin aceptar (solo si la reunión aún queda lejos).", step: "nudge" },
-  { kind: "r1d", title: "Recordatorio del día antes", when: "Unas 24 h antes, a todos. A quien no ha aceptado le pide de paso que acepte.", step: "r1d" },
-  { kind: "r30", title: "Empezamos en 30 minutos", when: "30 minutos antes, a todos, con el enlace de la videollamada si lo hay.", step: "r30" },
+  { kind: "r1d", title: "Recordatorio del día antes", when: "Unas 24 h antes, si no le ha llegado ya uno parecido.", step: "r1d" },
+  { kind: "r30", title: "Empezamos en 30 minutos", when: "30 minutos antes, con el enlace de la videollamada si lo hay.", step: "r30" },
 ];
 export interface GcalStatus {
   connected: boolean;
@@ -36,6 +37,8 @@ export interface GcalStatus {
   auto_send?: boolean;
   templates?: GcalTemplates;
   steps?: GcalSteps;
+  flow?: FlowStep[];
+  flow_custom?: boolean;
   last_sync_at?: string | null;
   last_error?: string | null;
   mailboxes?: { id: string; email: string }[];
@@ -257,7 +260,7 @@ export function GoogleCalendarCard() {
             </div>
 
             <div className="space-y-2 rounded-xl border border-border px-4 py-3">
-              <p className="text-sm font-semibold">Seguimiento</p>
+              <p className="text-sm font-semibold">Cuando acepta</p>
               {GCAL_STEPS.map((g) => (
                 <div key={g.kind} className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
@@ -271,6 +274,10 @@ export function GoogleCalendarCard() {
                 </div>
               ))}
             </div>
+
+            {hasPanel
+              ? <p className="rounded-xl border border-dashed border-border px-4 py-3 text-xs text-muted-foreground">Los que <b>no aceptan</b> van por su propio flujo de seguimiento, que creas y editas como una campaña en <Link to="/seguimiento?tab=reuniones" className="font-medium text-primary hover:underline">Seguimiento › Reuniones</Link>.</p>
+              : <FlujoSinAceptar status={st} onSaved={setSt} />}
 
             <div className="rounded-xl border border-border">
               <button type="button" onClick={() => setShowTpl((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold">

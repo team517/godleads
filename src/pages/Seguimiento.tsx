@@ -23,7 +23,7 @@ const dayISO = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); ret
 export default function Seguimiento() {
   const { user } = useAuth();
   // Pestañas (07-12-2026): Follow-ups (lo de siempre) y Reuniones (Google Calendar). Se recuerda la última.
-  const [tab, setTabState] = useState<"followups" | "reuniones">(() => { try { return localStorage.getItem("seg-tab") === "reuniones" ? "reuniones" : "followups"; } catch { return "followups"; } });
+  const [tab, setTabState] = useState<"followups" | "reuniones">(() => { try { return new URLSearchParams(window.location.search).get("tab") === "reuniones" || localStorage.getItem("seg-tab") === "reuniones" ? "reuniones" : "followups"; } catch { return "followups"; } });
   const setTab = (t: "followups" | "reuniones") => { setTabState(t); try { localStorage.setItem("seg-tab", t); } catch { /* nada */ } };
   const [query, setQuery] = useState("");
   const [threads, setThreads] = useState<any[]>([]);

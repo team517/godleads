@@ -13,7 +13,8 @@ vi.mock("@/integrations/supabase/client", () => ({
         if (body.action === "status") return { data: fx.status, error: null };
         if (body.action === "connect_url") return { data: { url: "https://accounts.google.test/auth?x=1" }, error: null };
         if (body.action === "meetings") return { data: { auto_send: fx.status.auto_send, last_sync_at: null, last_error: null, timezone: "Europe/Madrid", meetings: fx.meetings }, error: null };
-        if (body.action === "send") return { data: { ok: true, kind: body.kind || "ask" }, error: null };
+        if (body.action === "send") return { data: body.step ? { ok: true, step: "Insistir" } : { ok: true, kind: body.kind || "ask" }, error: null };
+        if (body.action === "settings") return { data: { ...fx.status, flow: body.flow ?? fx.status.flow, flow_custom: !!body.flow }, error: null };
         return { data: { ok: true }, error: null };
       },
     },
@@ -30,7 +31,12 @@ const future = (h: number) => new Date(T0 + h * 3_600_000).toISOString();
 const meeting = (over: Partial<GcalMeeting>): GcalMeeting => ({
   id: "m1", event_uid: "e1", summary: "Demo", start_at: future(48), end_at: null, attendee_email: "laura@cliente.test", attendee_name: "Laura",
   partstat: "NEEDS-ACTION", event_status: "confirmed", skip: false, ask_sent_at: null, thanks_sent_at: null, last_error: null, sent_from: null, next: "ask",
-  manual: over.partstat === "ACCEPTED" ? ["thanks", "r1d", "r30"] : ["ask", "nudge", "r1d", "r30"], ...over,
+  manual: over.partstat === "ACCEPTED" ? ["thanks", "r1d", "r30"] : [],
+  ...(over.partstat === "ACCEPTED" ? {} : {
+    next: null, next_step: null, manual_steps: [{ id: "s1", name: "Pedir que acepte" }, { id: "s2", name: "Insistir" }],
+    flow: { done: [{ id: "s1", name: "Pedir que acepte", at: future(-30) }], next: { id: "s2", name: "Insistir", at: future(18) } },
+  }),
+  ...over,
 });
 
 beforeEach(() => { fx.calls = []; fx.status = { connected: false }; fx.meetings = []; fx.email = "hello@onepulso.blog"; });
@@ -42,7 +48,7 @@ describe("tarjeta de Google Calendar", () => {
     const orig = window.location;
     Object.defineProperty(window, "location", { configurable: true, value: { ...orig, assign, search: "" } });
     try {
-      render(<GoogleCalendarCard />);
+      render(<MemoryRouter><GoogleCalendarCard /></MemoryRouter>);
       fireEvent.click(await screen.findByRole("button", { name: /Iniciar sesión con Google/ }));
       await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.test/auth?x=1"));
       expect(fx.calls.map((c) => c.action)).toEqual(["status", "connect_url"]);
@@ -52,14 +58,14 @@ describe("tarjeta de Google Calendar", () => {
 
   it("sin el acceso de Google configurado no enseña el botón", async () => {
     fx.status = { connected: false, oauth_ready: false };
-    render(<GoogleCalendarCard />);
+    render(<MemoryRouter><GoogleCalendarCard /></MemoryRouter>);
     expect(await screen.findByText(/clave de Unipile/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Iniciar sesión con Google/ })).toBeNull();
   });
 
   it("si Google retira el permiso, ofrece volver a conectar", async () => {
     fx.status = { connected: true, oauth_ready: true, auth_type: "oauth", calendar: "yo@miempresa.test", auto_send: true, mailboxes: [], last_error: "Google ha retirado el permiso. Pulsa «Conectar con Google» otra vez.", templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } };
-    render(<GoogleCalendarCard />);
+    render(<MemoryRouter><GoogleCalendarCard /></MemoryRouter>);
     expect(await screen.findByRole("button", { name: /Volver a conectar/ })).toBeTruthy();
     expect(screen.getByLabelText("Enviar los correos solo")).toBeTruthy();
   });
@@ -67,7 +73,7 @@ describe("tarjeta de Google Calendar", () => {
   it("a quien no es el dueño no le habla de Seguimiento (no lo tiene)", async () => {
     fx.email = "cliente@empresa.test";
     fx.status = { connected: true, auth_type: "oauth", calendar: "c@empresa.test", auto_send: true, mailboxes: [], templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } };
-    render(<GoogleCalendarCard />);
+    render(<MemoryRouter><GoogleCalendarCard /></MemoryRouter>);
     expect(await screen.findByText(/Apagado, no se envía nada/)).toBeTruthy();
     expect(screen.queryByText(/Seguimiento › Reuniones/)).toBeNull();
   });
@@ -95,8 +101,34 @@ describe("Seguimiento › Reuniones", () => {
     const trigger = screen.getAllByRole("button", { name: /Enviar correo/ })[0];
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Insistir/ }));
+    await waitFor(() => expect(fx.calls.find((c) => c.action === "send")).toMatchObject({ id: "m1", step: "s2" }));
+    // A quien ya aceptó: gracias y recordatorios.
+    const t2 = screen.getAllByRole("button", { name: /Enviar correo/ })[1];
+    t2.focus();
+    fireEvent.keyDown(t2, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: /Recordatorio del día antes/ }));
-    await waitFor(() => expect(fx.calls.find((c) => c.action === "send")).toMatchObject({ id: "m1", kind: "r1d" }));
+    await waitFor(() => expect(fx.calls.filter((c) => c.action === "send")[1]).toMatchObject({ id: "m2", kind: "r1d" }));
+  });
+
+  it("flujo para los que no aceptan: se edita como una campaña y se guarda", async () => {
+    const step = (id: string, name: string, anchor: string, wait: number, unit: string) => ({ id, name, anchor, wait, unit, subject: `Asunto ${name}`, body: "Hola {{nombre}}", enabled: true });
+    fx.status = { connected: true, calendar: "yo@miempresa.test", auto_send: true,
+      flow: [step("s1", "Pedir que acepte", "booking", 20, "min"), step("s2", "Insistir", "previous", 2, "days"), step("s3", "Empezamos en 30 minutos", "before", 30, "min")] };
+    fx.meetings = [meeting({})];
+    render(<MemoryRouter><ReunionesPanel /></MemoryRouter>);
+    expect(await screen.findByText(/Próximo: Insistir/)).toBeTruthy();   // con envío automático, se ve qué paso viene
+    fireEvent.click(await screen.findByText(/Flujo de seguimiento · para los que no aceptan/));
+    expect(screen.getByText("20 minutos después de agendar")).toBeTruthy();
+    expect(screen.getByText("2 días después del paso anterior")).toBeTruthy();
+    expect(screen.getByText("30 minutos antes de la reunión")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Quitar «Insistir»/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Añadir paso/ }));
+    fireEvent.change(screen.getByLabelText("Nombre del paso"), { target: { value: "Último aviso" } });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar flujo/ }));
+    await waitFor(() => expect(fx.calls.find((c) => c.action === "settings")).toBeTruthy());
+    const saved = fx.calls.find((c) => c.action === "settings").flow;
+    expect(saved.map((x: any) => x.name)).toEqual(["Pedir que acepte", "Empezamos en 30 minutos", "Último aviso"]);
   });
 
   it("sin conectar: lleva a Conexiones", async () => {

@@ -15,6 +15,7 @@ import { signOauthState, verifyOauthState } from "../_shared/signed-state.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import {
   bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_STEPS, DEFAULT_TEMPLATES, emailFromIdToken, extraVars, fillTemplate, MAIL_KINDS,
+  cleanFlow, defaultFlow, flowMarks, flowProgress, flowStateOf, nextFlowStep, type FlowState, type FlowStep,
   manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenParts, whenWord,
   type IcsCalendar, type MailKind, type MeetingRow, type Steps, type TemplateKey,
 } from "../_shared/gcal.ts";
@@ -45,15 +46,18 @@ type Conn = {
   user_id: string; ics_url: string | null; auth_type: string; google_email: string | null; refresh_token: string | null;
   access_token: string | null; token_expiry: string | null; unipile_account_id: string | null; unipile_calendar_id: string | null; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
   mailbox_id: string | null; auto_send: boolean; last_sync_at: string | null; last_error: string | null;
-  steps: Partial<Steps> | null;
+  steps: Partial<Steps> | null; pending_flow: unknown;
 } & Partial<Record<TemplateKey, string | null>>;
+/** Flujo para los que no aceptan: el que haya guardado el dueño o el de siempre (con sus textos). */
+const flowOf = (c: Conn): FlowStep[] => (c.pending_flow ? cleanFlow(c.pending_flow).steps : null) || defaultFlow(c);
+const PENDING = new Set(["NEEDS-ACTION", "TENTATIVE"]);
 const stepsOf = (c: Conn): Steps => ({ ...DEFAULT_STEPS, ...(c.steps || {}) });
 const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATES) as TemplateKey[];
 type Mailbox = { id: string; email: string; first_name: string | null; last_name: string | null; smtp_host: string; smtp_port: number; smtp_username: string; smtp_password: string; signature_html: string | null; status: string };
 type Meeting = MeetingRow & {
   id: string; user_id: string; skip: boolean; ask_sent_at: string | null; thanks_sent_at: string | null;
   nudge_sent_at: string | null; r1d_sent_at: string | null; r30_sent_at: string | null;
-  sending_at: string | null; last_error: string | null; error_at: string | null;
+  sending_at: string | null; last_error: string | null; error_at: string | null; flow_state: FlowState | null;
 };
 
 async function fetchIcs(url: string): Promise<string> {
@@ -197,7 +201,7 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
     const p = prev.get(key);
     const patch: Record<string, unknown> = { ...r, user_id: conn.user_id, seen_at: nowIso, updated_at: nowIso };
     // Si la reunión cambia de hora, se vuelve a empezar: nueva confirmación y nuevas gracias.
-    if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { for (const k of MAIL_KINDS) patch[SENT_COL[k]] = null; patch.last_error = null; patch.error_at = null; }
+    if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { for (const k of MAIL_KINDS) patch[SENT_COL[k]] = null; patch.flow_state = {}; patch.last_error = null; patch.error_at = null; }
     await admin.from("gcal_meetings").upsert(patch, { onConflict: "user_id,event_uid,attendee_email" });
   }
   // Las que ya no están en el calendario (borradas o ya sin ese invitado): quedan como canceladas.
@@ -215,15 +219,23 @@ function pickMailbox(boxes: Mailbox[], conn: Conn, organizer: string): Mailbox |
   return ok.find((b) => b.email.toLowerCase() === organizer) || ok.find((b) => b.id === conn.mailbox_id) || null;
 }
 
-async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, kind: MailKind, manual = false): Promise<{ ok: boolean; error?: string }> {
+type Send = { kind: MailKind } | { step: FlowStep; skip: string[]; flow: FlowStep[] };
+async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, what: Send, manual = false): Promise<{ ok: boolean; error?: string }> {
   // Se reserva antes de enviar: dos repasos a la vez nunca mandan el mismo correo dos veces (a mano sí se
   // puede repetir uno ya enviado).
-  const col = SENT_COL[kind];
+  const step = "step" in what ? what.step : null;
+  const kind = "kind" in what ? what.kind : null;
   const stale = new Date(Date.now() - 10 * 60_000).toISOString();
   let claim = admin.from("gcal_meetings").update({ sending_at: new Date().toISOString() }).eq("id", m.id).or(`sending_at.is.null,sending_at.lt.${stale}`);
-  if (!manual) claim = claim.is(col, null);
-  const { data: claimed } = await claim.select("id");
+  if (!manual && kind) claim = claim.is(SENT_COL[kind], null);
+  const { data: claimed } = await claim.select("id, flow_state");
   if (!claimed?.length) return { ok: false, error: "ya en curso" };
+  // Paso del flujo: con la fila ya reservada se mira si ese paso salió entre tanto.
+  if (step && !manual && (claimed[0] as { flow_state: FlowState | null }).flow_state?.[step.id]) {
+    await admin.from("gcal_meetings").update({ sending_at: null }).eq("id", m.id);
+    return { ok: false, error: "ya en curso" };
+  }
+  if (step) m = { ...m, flow_state: (claimed[0] as { flow_state: FlowState | null }).flow_state };
   const box = pickMailbox(boxes, conn, m.organizer_email);
   if (!box) {
     const error = "No hay buzón para enviar: conecta el del organizador o elige uno en Configuración › Conexiones.";
@@ -233,17 +245,28 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, k
   const tz = conn.timezone || "Europe/Madrid";
   const { dia, hora } = whenParts(m.start_at, tz);
   const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, tz), ...extraVars(m.partstat, m.meeting_url) };
-  const subject = fillTemplate(conn[`${kind}_subject`] || DEFAULT_TEMPLATES[`${kind}_subject`], v);
-  const text = fillTemplate(conn[`${kind}_body`] || DEFAULT_TEMPLATES[`${kind}_body`], v);
+  const subject = fillTemplate(step ? step.subject : conn[`${kind!}_subject`] || DEFAULT_TEMPLATES[`${kind!}_subject`], v);
+  const text = fillTemplate(step ? step.body : conn[`${kind!}_body`] || DEFAULT_TEMPLATES[`${kind!}_body`], v);
+  const log = { user_id: conn.user_id, meeting_id: m.id, kind: kind || "flow", step_id: step?.id || null, step_name: step?.name || null, to_email: m.attendee_email, from_email: box.email, subject, manual };
   const fromName = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || null;
   const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, m.attendee_email, subject, bodyHtml(text, box.signature_html), null, null, fromName);
   const now = new Date().toISOString();
   if (r.ok) {
-    await admin.from("gcal_meetings").update({ [col]: now, sending_at: null, last_error: null, error_at: null, sent_from: box.email, updated_at: now }).eq("id", m.id);
-    await admin.from("gcal_mail_log").insert({ user_id: conn.user_id, meeting_id: m.id, kind, to_email: m.attendee_email, from_email: box.email, subject, ok: true, manual });
+    const patch: Record<string, unknown> = { sending_at: null, last_error: null, error_at: null, sent_from: box.email, updated_at: now };
+    if (kind) patch[SENT_COL[kind]] = now;
+    else {
+      // El paso queda enviado; los anteriores que no salieron (se juntaron) quedan saltados.
+      const st = flowStateOf(m, (what as { flow: FlowStep[] }).flow);
+      for (const id of (what as { skip: string[] }).skip) if (!st[id]) st[id] = { at: now, skipped: true };
+      st[step!.id] = { at: now };
+      patch.flow_state = st;
+      for (const c of flowMarks(step!)) patch[c] = now;
+    }
+    await admin.from("gcal_meetings").update(patch).eq("id", m.id);
+    await admin.from("gcal_mail_log").insert({ ...log, ok: true });
   } else {
     await admin.from("gcal_meetings").update({ sending_at: null, last_error: (r.error || "No se pudo enviar").slice(0, 300), error_at: now, updated_at: now }).eq("id", m.id);
-    await admin.from("gcal_mail_log").insert({ user_id: conn.user_id, meeting_id: m.id, kind, to_email: m.attendee_email, from_email: box.email, subject, ok: false, error: (r.error || "").slice(0, 300), manual });
+    await admin.from("gcal_mail_log").insert({ ...log, ok: false, error: (r.error || "").slice(0, 300) });
   }
   return r;
 }
@@ -257,11 +280,15 @@ async function runUser(admin: Admin, conn: Conn, userEmail: string | null, deadl
     .eq("skip", false).gt("start_at", new Date().toISOString()).order("start_at").limit(200);
   for (const m of (data || []) as Meeting[]) {
     if (Date.now() > deadline || sent + failed >= MAX_MAILS_PER_RUN) break;
-    const kind = nextMail(m, Date.now(), stepsOf(conn), conn.timezone || "Europe/Madrid");
-    if (!kind) continue;
+    // Sin aceptar → su flujo de seguimiento; aceptada → gracias y recordatorios.
+    const tz = conn.timezone || "Europe/Madrid";
+    let what: Send | null = null;
+    if (PENDING.has(m.partstat)) { const f = flowOf(conn); const n = nextFlowStep(m, f, Date.now(), tz); if (n) what = { ...n, flow: f }; }
+    else { const k = nextMail(m, Date.now(), stepsOf(conn), tz); if (k) what = { kind: k }; }
+    if (!what) continue;
     // Un error de envío se reintenta en la vuelta siguiente, pero no más de una vez por hora.
     if (m.error_at && Date.now() - Date.parse(m.error_at) < 60 * 60_000) continue;
-    const r = await sendOne(admin, conn, boxes, m, kind);
+    const r = await sendOne(admin, conn, boxes, m, what);
     if (r.ok) sent++; else if (r.error !== "ya en curso") failed++;
   }
   return { meetings, sent, failed };
@@ -405,6 +432,7 @@ serve(async (req) => {
         connected: true, calendar: c.google_email || c.calendar_email || c.calendar_name, auth_type: c.auth_type, timezone: c.timezone, mailbox_id: c.mailbox_id, auto_send: c.auto_send,
         templates: Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, c[k] || DEFAULT_TEMPLATES[k]])),
         steps: stepsOf(c),
+        flow: flowOf(c), flow_custom: !!c.pending_flow, flow_default: defaultFlow(c),
         last_sync_at: c.last_sync_at, last_error: c.last_error,
         mailboxes: ((boxes || []) as { id: string; email: string; status: string }[]).filter((b) => b.status === "connected").map((b) => ({ id: b.id, email: b.email })),
       };
@@ -469,6 +497,16 @@ serve(async (req) => {
         for (const k of Object.keys(DEFAULT_STEPS) as (keyof Steps)[]) if (typeof body.steps[k] === "boolean") cur[k] = body.steps[k];
         patch.steps = cur;
       }
+      // Flujo para los que no aceptan (null = volver al de siempre).
+      if (body.flow !== undefined) {
+        if (body.flow === null) patch.pending_flow = null;
+        else {
+          const f = cleanFlow(body.flow);
+          if (f.error) return json({ error: f.error }, 400);
+          if (!f.steps!.some((x) => x.enabled !== false)) return json({ error: "Deja al menos un paso activado (o apaga «Enviar los correos solo»)." }, 400);
+          patch.pending_flow = f.steps;
+        }
+      }
       for (const k of TEMPLATE_KEYS) {
         if (typeof body[k] === "string") {
           const v = body[k].trim().slice(0, k.endsWith("subject") ? 200 : 4000);
@@ -500,13 +538,22 @@ serve(async (req) => {
 
     if (action === "meetings") {
       const { data } = await admin.from("gcal_meetings")
-        .select("id, event_uid, summary, start_at, end_at, attendee_email, attendee_name, partstat, event_status, skip, ask_sent_at, thanks_sent_at, nudge_sent_at, r1d_sent_at, r30_sent_at, meeting_url, last_error, sent_from, created_on_calendar")
+        .select("id, event_uid, summary, start_at, end_at, attendee_email, attendee_name, partstat, event_status, skip, ask_sent_at, thanks_sent_at, nudge_sent_at, r1d_sent_at, r30_sent_at, meeting_url, last_error, sent_from, created_on_calendar, flow_state")
         .eq("user_id", user.id).gte("start_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).order("start_at").limit(300);
       const now = Date.now();
       return json({
         auto_send: conn.auto_send, last_sync_at: conn.last_sync_at, last_error: conn.last_error, timezone: conn.timezone,
         steps: stepsOf(conn),
-        meetings: ((data || []) as Meeting[]).map((m) => ({ ...m, next: nextMail(m, now, stepsOf(conn), conn.timezone || "Europe/Madrid"), manual: manualKinds(m) })),
+        meetings: ((data || []) as Meeting[]).map((m) => {
+          const tz = conn.timezone || "Europe/Madrid";
+          if (!PENDING.has(m.partstat) || m.event_status === "cancelled") return { ...m, next: nextMail(m, now, stepsOf(conn), tz), manual: manualKinds(m) };
+          const f = flowOf(conn);
+          const due = nextFlowStep(m, f, now, tz);
+          return {
+            ...m, next: null, manual: [], flow: flowProgress(m, f, now, tz), next_step: due ? { id: due.step.id, name: due.step.name } : null,
+            manual_steps: f.filter((x) => x.enabled !== false).map((x) => ({ id: x.id, name: x.name })),
+          };
+        }),
       });
     }
 
@@ -517,14 +564,27 @@ serve(async (req) => {
         await admin.from("gcal_meetings").update({ skip: !!body.skip, updated_at: new Date().toISOString() }).eq("id", (m as Meeting).id);
         return json({ ok: true });
       }
+      if (Date.parse((m as Meeting).start_at) < Date.now()) return json({ error: "Esta reunión ya ha empezado." }, 400);
+      // A mano, un paso del flujo (a quien no ha aceptado): los anteriores que no salieron quedan saltados.
+      if (body.step) {
+        if (!PENDING.has((m as Meeting).partstat) || (m as Meeting).event_status === "cancelled") return json({ error: "Esta persona ya ha respondido a la invitación: el flujo de «sin aceptar» ya no se le aplica." }, 400);
+        const f = flowOf(conn);
+        const i = f.findIndex((x) => x.id === String(body.step) && x.enabled !== false);
+        if (i < 0) return json({ error: "Ese paso ya no existe en el flujo." }, 400);
+        const st = flowStateOf(m as Meeting, f);
+        const skip = f.slice(0, i).filter((x) => x.enabled !== false && !st[x.id]).map((x) => x.id);
+        const { boxes } = await ownEmails(admin, conn, user.email);
+        const r = await sendOne(admin, conn, boxes, m as Meeting, { step: f[i], skip, flow: f }, true);
+        if (!r.ok) return json({ error: r.error || "No se pudo enviar." }, 502);
+        return json({ ok: true, step: f[i].name });
+      }
       // A mano: el correo que se elija (de los que tienen sentido para su estado), aunque no toque por horario.
       const asked = String(body.kind || "") as MailKind;
       const allowed = manualKinds(m as Meeting);
       const kind = (allowed.includes(asked) ? asked : null) || nextMail({ ...(m as Meeting), skip: false }, Date.now(), stepsOf(conn), conn.timezone || "Europe/Madrid");
       if (!kind) return json({ error: allowed.length ? "Elige qué correo quieres mandarle." : "A esta persona no se le puede escribir (ha rechazado o la reunión está cancelada)." }, 400);
-      if (Date.parse((m as Meeting).start_at) < Date.now()) return json({ error: "Esta reunión ya ha empezado." }, 400);
       const { boxes } = await ownEmails(admin, conn, user.email);
-      const r = await sendOne(admin, conn, boxes, m as Meeting, kind, true);
+      const r = await sendOne(admin, conn, boxes, m as Meeting, { kind }, true);
       if (!r.ok) return json({ error: r.error || "No se pudo enviar." }, 502);
       return json({ ok: true, kind });
     }

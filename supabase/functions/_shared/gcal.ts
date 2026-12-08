@@ -194,6 +194,7 @@ export const DEFAULT_STEPS: Steps = { nudge: true, r1d: true, r30: true };
 export interface MailState {
   partstat: string; start_at: string; event_status: string; created_on_calendar: string | null;
   ask_sent_at: string | null; thanks_sent_at: string | null; nudge_sent_at?: string | null; r1d_sent_at?: string | null; r30_sent_at?: string | null; skip?: boolean;
+  flow_state?: Record<string, { at: string; skipped?: boolean }> | null;
 }
 const isPending = (p: string) => p === "NEEDS-ACTION" || p === "TENTATIVE";
 /** Hora local (0-23) en la zona del calendario. */
@@ -204,7 +205,8 @@ export function localHour(now: number, tz: string): number {
 export const isQuiet = (now: number, tz: string) => { const h = localHour(now, tz); return h >= QUIET_FROM || h < QUIET_TO; };
 /** Último correo que se le mandó (ms) o 0. */
 export function lastMailAt(m: MailState): number {
-  return Math.max(0, ...[m.ask_sent_at, m.thanks_sent_at, m.nudge_sent_at, m.r1d_sent_at, m.r30_sent_at].map((v) => (v ? Date.parse(v) : 0)));
+  const flow = Object.values(m.flow_state || {}).filter((x) => !x.skipped).map((x) => x.at);
+  return Math.max(0, ...[m.ask_sent_at, m.thanks_sent_at, m.nudge_sent_at, m.r1d_sent_at, m.r30_sent_at, ...flow].map((v) => (v ? Date.parse(v) : 0)));
 }
 
 /** ¿Qué correo toca ahora a este invitado? (null = ninguno) */
@@ -437,4 +439,172 @@ export function unipileAccountEmail(account: unknown, calendars: { name?: string
   const def = calendars.find((c) => c.is_default) || calendars[0];
   if (!found.length && def) { walk(def.name, 0); walk(def.id, 0); }
   return found[0] || null;
+}
+
+// ── Flujo de seguimiento para los que NO aceptan (09-12-2026, petición del dueño) ─────────────────
+// Como una campaña con follow-ups: pasos en orden, cada uno con cuándo sale, asunto y texto. Se para en
+// cuanto la persona acepta (pasa a «gracias» + recordatorios) o rechaza. Reglas para no ser pesado:
+//   · cada paso sale una vez y en orden; si se juntan varios, sale solo el último y los otros se saltan;
+//   · un paso «antes de la reunión» que ya había pasado al agendar se salta (no tiene sentido);
+//   · mínimo 2 h entre correos y nada de noche, salvo los de 1 h o menos antes de la reunión;
+//   · nada se manda pasada la hora de la reunión.
+export type FlowAnchor = "booking" | "previous" | "before";
+export type FlowUnit = "min" | "hours" | "days";
+export interface FlowStep { id: string; name: string; anchor: FlowAnchor; wait: number; unit: FlowUnit; subject: string; body: string; enabled?: boolean }
+export type FlowState = Record<string, { at: string; skipped?: boolean }>;
+export const FLOW_MAX_STEPS = 10;
+export const FLOW_GAP_MIN = 120;
+export const FLOW_NEAR_MIN = 60;        // «1 h o menos antes»: también de noche y con 45 min desde el anterior
+export const FLOW_MERGE_H = 12;         // un follow-up no sale si otro paso posterior (no el de última hora) llega en < 12 h
+const isNear = (s: FlowStep) => s.anchor === "before" && flowWaitMs(s) <= FLOW_NEAR_MIN * 60_000;
+/** ¿Este follow-up se junta con uno posterior que llega enseguida? (entonces sale solo el posterior) */
+function mergesLater(flow: FlowStep[], due: (number | null)[], i: number, at: number): boolean {
+  if (flow[i].anchor !== "previous") return false;
+  for (let j = i + 1; j < flow.length; j++) if (due[j] !== null && !isNear(flow[j]) && (due[j] as number) <= at + FLOW_MERGE_H * 3_600_000) return true;
+  return false;
+}
+const UNIT_MS: Record<FlowUnit, number> = { min: 60_000, hours: 3_600_000, days: 86_400_000 };
+export const flowWaitMs = (s: Pick<FlowStep, "wait" | "unit">) => Math.max(0, Number(s.wait) || 0) * (UNIT_MS[s.unit] || UNIT_MS.hours);
+
+/** El flujo de siempre (lo que hacía antes, ahora editable). */
+export function defaultFlow(t: Partial<Record<keyof typeof DEFAULT_TEMPLATES, string | null>> = {}): FlowStep[] {
+  const T = (k: keyof typeof DEFAULT_TEMPLATES) => t[k] || DEFAULT_TEMPLATES[k];
+  return [
+    { id: "s1", name: "Pedir que acepte", anchor: "booking", wait: 20, unit: "min", subject: T("ask_subject"), body: T("ask_body") },
+    { id: "s2", name: "Insistir", anchor: "previous", wait: 2, unit: "days", subject: T("nudge_subject"), body: T("nudge_body") },
+    { id: "s3", name: "Recordatorio del día antes", anchor: "before", wait: 1, unit: "days", subject: T("r1d_subject"), body: T("r1d_body") },
+    { id: "s4", name: "Empezamos en 30 minutos", anchor: "before", wait: 30, unit: "min", subject: T("r30_subject"), body: T("r30_body") },
+  ];
+}
+
+/** Valida y limpia un flujo que llega del navegador. Devuelve el flujo o el error. */
+export function cleanFlow(raw: unknown): { steps?: FlowStep[]; error?: string } {
+  if (!Array.isArray(raw)) return { error: "El flujo no es válido." };
+  if (raw.length > FLOW_MAX_STEPS) return { error: `Como mucho ${FLOW_MAX_STEPS} pasos.` };
+  const seen = new Set<string>();
+  const steps: FlowStep[] = [];
+  for (const [i, r] of raw.entries()) {
+    const o = (r || {}) as Record<string, unknown>;
+    let id = String(o.id || "").replace(/[^\w-]/g, "").slice(0, 40) || `s${Date.now().toString(36)}${i}`;
+    while (seen.has(id)) id = `${id}x`;
+    seen.add(id);
+    const anchor = (["booking", "previous", "before"] as const).includes(o.anchor as FlowAnchor) ? o.anchor as FlowAnchor : "previous";
+    const unit = (["min", "hours", "days"] as const).includes(o.unit as FlowUnit) ? o.unit as FlowUnit : "hours";
+    const wait = Math.round(Number(o.wait));
+    const subject = String(o.subject || "").trim().slice(0, 200);
+    const body = String(o.body || "").trim().slice(0, 4000);
+    const name = String(o.name || "").trim().slice(0, 60) || `Paso ${i + 1}`;
+    if (!Number.isFinite(wait) || wait < 0 || wait > 1000) return { error: `Paso ${i + 1}: el tiempo no es válido.` };
+    if (anchor === "before" && wait * UNIT_MS[unit] < 10 * 60_000) return { error: `Paso ${i + 1}: «antes de la reunión» tiene que ser al menos 10 minutos antes.` };
+    if (!subject || !body) return { error: `Paso ${i + 1}: falta el asunto o el texto.` };
+    steps.push({ id, name, anchor, wait, unit, subject, body, enabled: o.enabled !== false });
+  }
+  return { steps };
+}
+
+/** Estado del flujo con lo enviado antes de que existiera (ask/nudge) contado como sus primeros pasos. */
+export function flowStateOf(m: { flow_state?: FlowState | null; ask_sent_at?: string | null; nudge_sent_at?: string | null }, flow: FlowStep[]): FlowState {
+  const st: FlowState = { ...(m.flow_state || {}) };
+  if (!Object.keys(st).length) {
+    const on = flow.filter((s) => s.enabled !== false);
+    if (m.ask_sent_at && on[0]) st[on[0].id] = { at: m.ask_sent_at };
+    if (m.nudge_sent_at && on[1]) st[on[1].id] = { at: m.nudge_sent_at };
+  }
+  return st;
+}
+
+/** Cuándo tocaría cada paso (ms) o null si ya salió/se saltó o no va a salir nunca (un «antes de la
+ *  reunión» que ya había pasado al agendar, o cualquiera que caería después de la reunión). Los pasos
+ *  «después del anterior» cuentan desde el último paso enviado o saltado, y esperan a que ese salga. */
+export function flowDue(flow: FlowStep[], st: FlowState, created: number, start: number): (number | null)[] {
+  let prevAt: number | null = created;
+  return flow.map((s) => {
+    if (s.enabled === false) return null;
+    let due: number | null;
+    if (s.anchor === "booking") due = created + flowWaitMs(s);
+    else if (s.anchor === "before") { due = start - flowWaitMs(s); if (due <= created) due = null; }
+    else due = prevAt === null ? null : prevAt + flowWaitMs(s);
+    if (due !== null && due >= start - 5 * 60_000) due = null;
+    const done = st[s.id];
+    if (done) { prevAt = Date.parse(done.at); return null; }
+    if (due !== null) prevAt = null;       // el siguiente «después del anterior» espera a este
+    return due;
+  });
+}
+
+/** ¿Qué paso del flujo toca ahora? Devuelve el paso y los que se saltan (anteriores sin enviar). */
+export function nextFlowStep(
+  m: { partstat: string; start_at: string; event_status: string; created_on_calendar: string | null; skip?: boolean; flow_state?: FlowState | null; ask_sent_at?: string | null; nudge_sent_at?: string | null; thanks_sent_at?: string | null; r1d_sent_at?: string | null; r30_sent_at?: string | null },
+  flow: FlowStep[], now = Date.now(), tz = "Europe/Madrid",
+): { step: FlowStep; skip: string[] } | null {
+  if (m.skip || m.event_status === "cancelled" || !isPending(m.partstat)) return null;
+  const start = Date.parse(m.start_at);
+  if (!(start > now)) return null;
+  const st = flowStateOf(m, flow);
+  const created = m.created_on_calendar ? Date.parse(m.created_on_calendar) : now - 86_400_000 * 365;
+  const due = flowDue(flow, st, created, start);
+  let pick = -1;
+  for (let i = 0; i < flow.length; i++) if (due[i] !== null && (due[i] as number) <= now) pick = i;
+  if (pick < 0) return null;
+  const step = flow[pick];
+  if (mergesLater(flow, due, pick, now)) return null;
+  const near = isNear(step);
+  const last = Math.max(lastMailAt(m as MailState), ...Object.values(st).filter((x) => !x.skipped).map((x) => Date.parse(x.at)));
+  if (!near) {
+    if (isQuiet(now, tz)) return null;
+    if (start - now < MIN_LEAD_MIN * 60_000 && step.anchor !== "before") return null;
+    if (last && now - last < FLOW_GAP_MIN * 60_000) return null;
+  } else if (last && now - last < R30_GAP_MIN * 60_000) return null;
+  const skip = flow.slice(0, pick).filter((s) => s.enabled !== false && !st[s.id]).map((s) => s.id);
+  return { step, skip };
+}
+
+/** Plan de ejemplo: cuándo saldría cada paso para una reunión agendada en `created` para `start`. */
+export function planFlow(flow: FlowStep[], created: number, start: number): (number | null)[] {
+  const st: FlowState = {};
+  const out: (number | null)[] = flow.map(() => null);
+  // Se simula paso a paso: el que toque primero «sale» y los anteriores sin enviar se saltan.
+  for (let guard = 0; guard < flow.length * 2; guard++) {
+    const due = flowDue(flow, st, created, start);
+    let best = -1;
+    for (let i = 0; i < flow.length; i++) if (due[i] !== null && (best < 0 || (due[i] as number) < (due[best] as number) || ((due[i] as number) === (due[best] as number) && i > best))) best = i;
+    if (best < 0) break;
+    const at = due[best] as number;
+    // Si a esa hora ya tocaban otros posteriores, sale el último de ellos.
+    let pick = best;
+    for (let i = best + 1; i < flow.length; i++) if (due[i] !== null && (due[i] as number) <= at) pick = i;
+    if (mergesLater(flow, due, pick, at)) { st[flow[pick].id] = { at: new Date(at).toISOString(), skipped: true }; continue; }
+    for (let i = 0; i < pick; i++) if (flow[i].enabled !== false && !st[flow[i].id]) st[flow[i].id] = { at: new Date(at).toISOString(), skipped: true };
+    st[flow[pick].id] = { at: new Date(at).toISOString() };
+    out[pick] = at;
+  }
+  return out;
+}
+
+/** Si un paso del flujo hace de «día antes» o de «30 min antes», se marca como tal: si luego acepta, no se le repite. */
+export function flowMarks(step: FlowStep): ("r1d_sent_at" | "r30_sent_at")[] {
+  if (step.anchor !== "before") return [];
+  const w = flowWaitMs(step);
+  if (w <= FLOW_NEAR_MIN * 60_000) return ["r30_sent_at"];
+  if (w >= R1D_UNTIL_H * 3_600_000 && w <= 36 * 3_600_000) return ["r1d_sent_at"];
+  return [];
+}
+
+/** Progreso del flujo para la pantalla: lo enviado/saltado y el próximo paso con su hora. */
+export function flowProgress(
+  m: Parameters<typeof nextFlowStep>[0], flow: FlowStep[], now = Date.now(), tz = "Europe/Madrid",
+): { done: { id: string; name: string; at: string; skipped?: boolean }[]; next: { id: string; name: string; at: string } | null } {
+  const st = flowStateOf(m, flow);
+  const done = flow.filter((s) => st[s.id]).map((s) => ({ id: s.id, name: s.name, ...st[s.id] }));
+  if (m.skip || m.event_status === "cancelled" || !isPending(m.partstat)) return { done, next: null };
+  const start = Date.parse(m.start_at);
+  const created = m.created_on_calendar ? Date.parse(m.created_on_calendar) : now - 86_400_000 * 365;
+  const due = flowDue(flow, st, created, start);
+  let best = -1;
+  for (let i = 0; i < flow.length; i++) if (due[i] !== null && (best < 0 || (due[i] as number) < (due[best] as number))) best = i;
+  if (best < 0) return { done, next: null };
+  // De noche no sale (salvo el de última hora): se enseña la hora a la que saldrá de verdad.
+  let at = Math.max(due[best] as number, now);
+  if (!isNear(flow[best])) for (let k = 0; k < 60 && isQuiet(at, tz); k++) at = Math.ceil((at + 1) / 900_000) * 900_000;
+  return { done, next: { id: flow[best].id, name: flow[best].name, at: new Date(at).toISOString() } };
 }
