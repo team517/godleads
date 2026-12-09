@@ -135,13 +135,13 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
   const daysToInviteAll = account && hasInvite ? Math.ceil(stats.queued / Math.max(1, account.daily_invites)) : null;
   const launchProblems = useMemo(() => {
     const p: string[] = [];
-    if (!account) p.push("Elige la cuenta de LinkedIn que la envía.");
+    if (!account) p.push(accounts.some((a) => a.status === "ok") ? "Elige la cuenta de LinkedIn que la envía." : "Conecta tu cuenta de LinkedIn (pestaña Cuentas) y elígela aquí arriba, en «Desde».");
     else if (account.status !== "ok") p.push("La cuenta de LinkedIn no está conectada: reconéctala.");
     if (problem) p.push(problem);
     if (hasEmail && !mailbox) p.push("La secuencia tiene un correo: elige el buzón desde el que se envía.");
     if (stats.total === 0) p.push("Añade contactos.");
     return p;
-  }, [account, problem, stats.total, hasEmail, mailbox]);
+  }, [account, accounts, problem, stats.total, hasEmail, mailbox]);
 
   const launch = async () => {
     setBusy(true);

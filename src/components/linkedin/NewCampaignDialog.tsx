@@ -132,6 +132,11 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
             </div>
             <div className="space-y-2">
               <span className="flex items-center gap-2 text-[15px] font-semibold text-[#16122e] dark:text-foreground"><UserRound className="h-[18px] w-[18px]" /> Cuenta principal</span>
+              {!accounts.length ? (
+                <p className="flex h-12 items-center rounded-xl border border-dashed border-violet-300 bg-violet-50/60 px-4 text-sm text-violet-800 dark:border-border dark:bg-muted/40 dark:text-muted-foreground">
+                  Sin cuenta por ahora: la eliges antes de lanzar
+                </p>
+              ) : (
               <Select value={account} onValueChange={setAccount}>
                 <SelectTrigger aria-label="Cuenta de LinkedIn" className="h-12 rounded-xl border-slate-200 bg-white px-3 text-base shadow-sm focus:ring-4 focus:ring-violet-300/40 focus:ring-offset-0 dark:border-border dark:bg-background">
                   {acc
@@ -144,6 +149,7 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
                   ))}
                 </SelectContent>
               </Select>
+              )}
             </div>
           </div>
 
@@ -164,7 +170,7 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
           <div className="relative mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => onOpenChange(false)}
               className="h-12 rounded-xl border-slate-300 bg-white px-9 text-base font-semibold text-violet-700 hover:bg-violet-50 hover:text-violet-800 dark:bg-transparent">Cancelar</Button>
-            <Button onClick={() => void create()} disabled={creating || !name.trim() || !account}
+            <Button onClick={() => void create()} disabled={creating || !name.trim() || (!account && accounts.length > 0)}
               className="h-12 gap-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-9 text-base font-semibold text-white shadow-lg shadow-violet-500/35 hover:from-violet-700 hover:to-purple-700">
               {creating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Rocket className="h-5 w-5" />} Crear campaña
             </Button>

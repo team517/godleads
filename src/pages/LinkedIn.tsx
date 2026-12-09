@@ -202,27 +202,37 @@ export default function LinkedIn() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <LinkedInHeader action={okAccounts.length > 0 ? (
-        <Button className={PRIMARY_BTN} onClick={openNew}><Plus className="h-5 w-5" /> Nueva campaña</Button>
-      ) : undefined} />
+      <LinkedInHeader action={<Button className={PRIMARY_BTN} onClick={openNew}><Plus className="h-5 w-5" /> Nueva campaña</Button>} />
 
       {status.is_admin && !status.webhooks && <ServiceKeyCard onDone={() => void load()} />}
 
-      {accounts.length === 0 ? (
-        <ChannelEmpty hero={LI_HERO} icon={ArrowRight} title="Conecta tu cuenta de LinkedIn"
-          text={<>Inicia sesión con tu LinkedIn aquí mismo. Si LinkedIn te pide un código, te lo pedimos en la misma ventana. Tu contraseña no se guarda.
-            {status.is_admin && status.unclaimed > 0 && <span className="mt-2 block text-sm">Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} de LinkedIn ya conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.</span>}</>}>
-          <Button className={PRIMARY_BTN} onClick={() => void connect()} disabled={connecting || syncing}>
-            {connecting || syncing ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
-            {syncing ? "Comprobando la cuenta…" : "Conectar LinkedIn"}
-          </Button>
-          {status.is_admin && status.unclaimed > 0 && (
-            <Button variant="outline" className="h-12 gap-2 rounded-xl px-6 text-base font-semibold" onClick={() => void importAccounts()} disabled={syncing}>
-              <Download className="h-5 w-5" /> Importar {status.unclaimed === 1 ? "la ya conectada" : `${status.unclaimed} ya conectadas`}
+      {/* 09-12-2026: sin cuenta conectada también se ve todo y se crean campañas (en borrador); la cuenta se
+          elige antes de lanzar. */}
+      {accounts.length === 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-violet-200/80 bg-white/80 p-4 shadow-sm dark:border-border dark:bg-card sm:flex-row sm:items-center sm:p-5">
+          <span className="flex w-fit flex-shrink-0 overflow-hidden rounded-xl"><LinkedInLogo size={40} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-[#16122e] dark:text-foreground">Todavía no has conectado tu cuenta de LinkedIn</p>
+            <p className="text-[13px] leading-snug text-muted-foreground">
+              Puedes crear y preparar campañas ya; para lanzarlas, conecta tu cuenta. Inicias sesión aquí mismo y tu contraseña no se guarda.
+              {status.is_admin && status.unclaimed > 0 && <> Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} ya conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.</>}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {status.is_admin && status.unclaimed > 0 && (
+              <Button variant="outline" className="h-11 gap-2 rounded-xl px-4 font-semibold" onClick={() => void importAccounts()} disabled={syncing}>
+                <Download className="h-4 w-4" /> Importar
+              </Button>
+            )}
+            <Button className="h-11 gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-5 font-semibold text-white hover:from-violet-700 hover:to-purple-700" onClick={() => void connect()} disabled={connecting || syncing}>
+              {connecting || syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+              {syncing ? "Comprobando…" : "Conectar LinkedIn"}
             </Button>
-          )}
-        </ChannelEmpty>
-      ) : (
+          </div>
+        </div>
+      )}
+
+      {(
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className={CHANNEL_TAB_LIST}>
             <TabsTrigger value="campanas" className={CHANNEL_TAB}>Campañas</TabsTrigger>
@@ -240,7 +250,7 @@ export default function LinkedIn() {
             {campaigns.length === 0 ? (
               <ChannelEmpty hero={LI_HERO} icon={Rocket} title="Crea tu primera campaña de LinkedIn"
                 text="Elige un flujo ya hecho (por ejemplo, LinkedIn, un correo y un WhatsApp si no responde), adapta el texto y añade contactos.">
-                <Button className={PRIMARY_BTN} onClick={openNew} disabled={!okAccounts.length}><Plus className="h-5 w-5" /> Nueva campaña</Button>
+                <Button className={PRIMARY_BTN} onClick={openNew}><Plus className="h-5 w-5" /> Nueva campaña</Button>
               </ChannelEmpty>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
@@ -292,7 +302,7 @@ export default function LinkedIn() {
               ))}
               <button type="button" onClick={() => void connect(undefined, true)} disabled={connecting}
                 className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
-                {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} {necesitaPlazaExtra(status.seats, accounts) && status.seats?.can_buy ? `Conectar otra cuenta · ${CUENTA_EXTRA_USD} $/mes` : "Conectar otra cuenta"}
+                {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} {necesitaPlazaExtra(status.seats, accounts) && status.seats?.can_buy ? `Conectar otra cuenta · ${CUENTA_EXTRA_USD} $/mes` : accounts.length ? "Conectar otra cuenta" : "Conectar tu cuenta de LinkedIn"}
               </button>
             </div>
             <div className="flex justify-end">
