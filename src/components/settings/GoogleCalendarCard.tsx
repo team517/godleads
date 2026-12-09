@@ -39,6 +39,11 @@ export interface GcalStatus {
   steps?: GcalSteps;
   flow?: FlowStep[];
   flow_custom?: boolean;
+  funnel_stages?: { id: string; name: string }[];
+  noshow_flow?: FlowStep[];
+  noshow_custom?: boolean;
+  noshow_auto?: boolean;
+  rebook_url?: string | null;
   last_sync_at?: string | null;
   last_error?: string | null;
   mailboxes?: { id: string; email: string }[];

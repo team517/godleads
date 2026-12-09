@@ -15,7 +15,7 @@ import { signOauthState, verifyOauthState } from "../_shared/signed-state.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import {
   bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_STEPS, DEFAULT_TEMPLATES, emailFromIdToken, extraVars, fillTemplate, MAIL_KINDS,
-  cleanFlow, defaultFlow, flowMarks, flowProgress, flowStateOf, nextFlowStep, type FlowState, type FlowStep,
+  bookingSource, cleanFlow, cleanStages, defaultFlow, defaultNoShowFlow, DEFAULT_FUNNEL_STAGES, funnelPlace, nextNoShowStep, reachedIndex, type FunnelStage, flowMarks, flowProgress, flowStateOf, nextFlowStep, type FlowState, type FlowStep,
   manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenParts, whenWord,
   type IcsCalendar, type MailKind, type MeetingRow, type Steps, type TemplateKey,
 } from "../_shared/gcal.ts";
@@ -47,10 +47,20 @@ type Conn = {
   access_token: string | null; token_expiry: string | null; unipile_account_id: string | null; unipile_calendar_id: string | null; calendar_name: string | null; calendar_email: string | null; timezone: string | null;
   mailbox_id: string | null; auto_send: boolean; last_sync_at: string | null; last_error: string | null;
   steps: Partial<Steps> | null; pending_flow: unknown;
+  funnel_stages: unknown; noshow_flow: unknown; noshow_auto: boolean; rebook_url: string | null;
 } & Partial<Record<TemplateKey, string | null>>;
 /** Flujo para los que no aceptan: el que haya guardado el dueño o el de siempre (con sus textos). */
 const flowOf = (c: Conn): FlowStep[] => (c.pending_flow ? cleanFlow(c.pending_flow).steps : null) || defaultFlow(c);
 const PENDING = new Set(["NEEDS-ACTION", "TENTATIVE"]);
+const stagesOf = (c: Conn): FunnelStage[] => (c.funnel_stages ? cleanStages(c.funnel_stages).stages : null) || DEFAULT_FUNNEL_STAGES;
+const noshowFlowOf = (c: Conn): FlowStep[] => (c.noshow_flow ? cleanFlow(c.noshow_flow).steps : null) || defaultNoShowFlow();
+/** Página de reservas de Calendly si está conectado (último recurso para volver a agendar). */
+async function calendlyUrl(admin: Admin, userId: string): Promise<string | null> {
+  const { data } = await admin.from("calendly_connections").select("scheduling_url").eq("user_id", userId).maybeSingle();
+  return (data as { scheduling_url: string | null } | null)?.scheduling_url || null;
+}
+/** Enlace para volver a agendar: el que venía en el evento, el puesto a mano o el de Calendly. */
+const rebookFor = (m: { booking_url: string | null }, conn: Conn, cal: string | null) => m.booking_url || conn.rebook_url || cal || null;
 const stepsOf = (c: Conn): Steps => ({ ...DEFAULT_STEPS, ...(c.steps || {}) });
 const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATES) as TemplateKey[];
 type Mailbox = { id: string; email: string; first_name: string | null; last_name: string | null; smtp_host: string; smtp_port: number; smtp_username: string; smtp_password: string; signature_html: string | null; status: string };
@@ -58,6 +68,7 @@ type Meeting = MeetingRow & {
   id: string; user_id: string; skip: boolean; ask_sent_at: string | null; thanks_sent_at: string | null;
   nudge_sent_at: string | null; r1d_sent_at: string | null; r30_sent_at: string | null;
   sending_at: string | null; last_error: string | null; error_at: string | null; flow_state: FlowState | null;
+  booking_url: string | null; outcome: string | null; outcome_at: string | null; noshow_state: FlowState | null;
 };
 
 async function fetchIcs(url: string): Promise<string> {
@@ -201,7 +212,7 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
     const p = prev.get(key);
     const patch: Record<string, unknown> = { ...r, user_id: conn.user_id, seen_at: nowIso, updated_at: nowIso };
     // Si la reunión cambia de hora, se vuelve a empezar: nueva confirmación y nuevas gracias.
-    if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { for (const k of MAIL_KINDS) patch[SENT_COL[k]] = null; patch.flow_state = {}; patch.last_error = null; patch.error_at = null; }
+    if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { for (const k of MAIL_KINDS) patch[SENT_COL[k]] = null; patch.flow_state = {}; patch.outcome = null; patch.outcome_at = null; patch.noshow_state = {}; patch.last_error = null; patch.error_at = null; }
     await admin.from("gcal_meetings").upsert(patch, { onConflict: "user_id,event_uid,attendee_email" });
   }
   // Las que ya no están en el calendario (borradas o ya sin ese invitado): quedan como canceladas.
@@ -219,7 +230,7 @@ function pickMailbox(boxes: Mailbox[], conn: Conn, organizer: string): Mailbox |
   return ok.find((b) => b.email.toLowerCase() === organizer) || ok.find((b) => b.id === conn.mailbox_id) || null;
 }
 
-type Send = { kind: MailKind } | { step: FlowStep; skip: string[]; flow: FlowStep[] };
+type Send = { kind: MailKind } | { step: FlowStep; skip: string[]; flow: FlowStep[]; noshow?: boolean; agenda?: string | null };
 async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, what: Send, manual = false): Promise<{ ok: boolean; error?: string }> {
   // Se reserva antes de enviar: dos repasos a la vez nunca mandan el mismo correo dos veces (a mano sí se
   // puede repetir uno ya enviado).
@@ -228,14 +239,17 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, w
   const stale = new Date(Date.now() - 10 * 60_000).toISOString();
   let claim = admin.from("gcal_meetings").update({ sending_at: new Date().toISOString() }).eq("id", m.id).or(`sending_at.is.null,sending_at.lt.${stale}`);
   if (!manual && kind) claim = claim.is(SENT_COL[kind], null);
-  const { data: claimed } = await claim.select("id, flow_state");
+  const noshow = "step" in what && !!what.noshow;
+  const stateCol = noshow ? "noshow_state" : "flow_state";
+  const { data: claimed } = await claim.select("id, flow_state, noshow_state");
   if (!claimed?.length) return { ok: false, error: "ya en curso" };
-  // Paso del flujo: con la fila ya reservada se mira si ese paso salió entre tanto.
-  if (step && !manual && (claimed[0] as { flow_state: FlowState | null }).flow_state?.[step.id]) {
+  // Paso de un flujo: con la fila ya reservada se mira si ese paso salió entre tanto.
+  const fresh = claimed[0] as { flow_state: FlowState | null; noshow_state: FlowState | null };
+  if (step && !manual && fresh[stateCol]?.[step.id]) {
     await admin.from("gcal_meetings").update({ sending_at: null }).eq("id", m.id);
     return { ok: false, error: "ya en curso" };
   }
-  if (step) m = { ...m, flow_state: (claimed[0] as { flow_state: FlowState | null }).flow_state };
+  if (step) m = { ...m, flow_state: fresh.flow_state, noshow_state: fresh.noshow_state };
   const box = pickMailbox(boxes, conn, m.organizer_email);
   if (!box) {
     const error = "No hay buzón para enviar: conecta el del organizador o elige uno en Configuración › Conexiones.";
@@ -244,10 +258,10 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, w
   }
   const tz = conn.timezone || "Europe/Madrid";
   const { dia, hora } = whenParts(m.start_at, tz);
-  const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, tz), ...extraVars(m.partstat, m.meeting_url) };
+  const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, tz), ...extraVars(m.partstat, m.meeting_url), agenda: ("agenda" in what && what.agenda) || "" };
   const subject = fillTemplate(step ? step.subject : conn[`${kind!}_subject`] || DEFAULT_TEMPLATES[`${kind!}_subject`], v);
   const text = fillTemplate(step ? step.body : conn[`${kind!}_body`] || DEFAULT_TEMPLATES[`${kind!}_body`], v);
-  const log = { user_id: conn.user_id, meeting_id: m.id, kind: kind || "flow", step_id: step?.id || null, step_name: step?.name || null, to_email: m.attendee_email, from_email: box.email, subject, body: text, manual };
+  const log = { user_id: conn.user_id, meeting_id: m.id, kind: kind || (noshow ? "noshow" : "flow"), step_id: step?.id || null, step_name: step?.name || null, to_email: m.attendee_email, from_email: box.email, subject, body: text, manual };
   const fromName = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || null;
   const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, m.attendee_email, subject, bodyHtml(text, box.signature_html), null, null, fromName);
   const now = new Date().toISOString();
@@ -256,11 +270,11 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, w
     if (kind) patch[SENT_COL[kind]] = now;
     else {
       // El paso queda enviado; los anteriores que no salieron (se juntaron) quedan saltados.
-      const st = flowStateOf(m, (what as { flow: FlowStep[] }).flow);
+      const st = noshow ? { ...(m.noshow_state || {}) } : flowStateOf(m, (what as { flow: FlowStep[] }).flow);
       for (const id of (what as { skip: string[] }).skip) if (!st[id]) st[id] = { at: now, skipped: true };
       st[step!.id] = { at: now };
-      patch.flow_state = st;
-      for (const c of flowMarks(step!)) patch[c] = now;
+      patch[stateCol] = st;
+      if (!noshow) for (const c of flowMarks(step!)) patch[c] = now;
     }
     await admin.from("gcal_meetings").update(patch).eq("id", m.id);
     await admin.from("gcal_mail_log").insert({ ...log, ok: true });
@@ -291,7 +305,38 @@ async function runUser(admin: Admin, conn: Conn, userEmail: string | null, deadl
     const r = await sendOne(admin, conn, boxes, m, what);
     if (r.ok) sent++; else if (r.error !== "ya en curso") failed++;
   }
+  // No-shows: se les reenvía el enlace para volver a agendar (se para si vuelven a agendar).
+  if (conn.noshow_auto !== false) {
+    const { data: ns } = await admin.from("gcal_meetings").select("*").eq("user_id", conn.user_id).eq("outcome", "no_show").eq("skip", false)
+      .gt("outcome_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).limit(100);
+    if (ns?.length) {
+      const cal = await calendlyUrl(admin, conn.user_id);
+      const flow = noshowFlowOf(conn);
+      const tz = conn.timezone || "Europe/Madrid";
+      for (const m of ns as Meeting[]) {
+        if (Date.now() > deadline || sent + failed >= MAX_MAILS_PER_RUN) break;
+        if (await rebookedAfter(admin, conn.user_id, m)) continue;
+        const n = nextNoShowStep(m, flow, false, Date.now(), tz);
+        if (!n) continue;
+        if (m.error_at && Date.now() - Date.parse(m.error_at) < 60 * 60_000) continue;
+        const agenda = rebookFor(m, conn, cal);
+        if (!agenda) {
+          await admin.from("gcal_meetings").update({ last_error: "Sin enlace para volver a agendar: ponlo en Embudo › Ajustes.", error_at: new Date().toISOString() }).eq("id", m.id);
+          continue;
+        }
+        const r = await sendOne(admin, conn, boxes, m, { ...n, flow, noshow: true, agenda });
+        if (r.ok) sent++; else if (r.error !== "ya en curso") failed++;
+      }
+    }
+  }
   return { meetings, sent, failed };
+}
+
+/** ¿Ha vuelto a agendar después de este no-show? (otra reunión suya, posterior y no cancelada) */
+async function rebookedAfter(admin: Admin, userId: string, m: Meeting): Promise<boolean> {
+  const { data } = await admin.from("gcal_meetings").select("id").eq("user_id", userId).eq("attendee_email", m.attendee_email)
+    .neq("id", m.id).neq("event_status", "cancelled").gt("start_at", m.start_at).limit(1);
+  return !!data?.length;
 }
 
 async function runAll(admin: Admin) {
@@ -433,6 +478,7 @@ serve(async (req) => {
         templates: Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, c[k] || DEFAULT_TEMPLATES[k]])),
         steps: stepsOf(c),
         flow: flowOf(c), flow_custom: !!c.pending_flow, flow_default: defaultFlow(c),
+        funnel_stages: stagesOf(c), noshow_flow: noshowFlowOf(c), noshow_custom: !!c.noshow_flow, noshow_auto: c.noshow_auto !== false, rebook_url: c.rebook_url,
         last_sync_at: c.last_sync_at, last_error: c.last_error,
         mailboxes: ((boxes || []) as { id: string; email: string; status: string }[]).filter((b) => b.status === "connected").map((b) => ({ id: b.id, email: b.email })),
       };
@@ -497,6 +543,26 @@ serve(async (req) => {
         for (const k of Object.keys(DEFAULT_STEPS) as (keyof Steps)[]) if (typeof body.steps[k] === "boolean") cur[k] = body.steps[k];
         patch.steps = cur;
       }
+      // Embudo: etapas propias, flujo de no-show, si sale solo y el enlace de reserva por defecto.
+      if (body.funnel_stages !== undefined) {
+        if (body.funnel_stages === null) patch.funnel_stages = null;
+        else { const f = cleanStages(body.funnel_stages); if (f.error) return json({ error: f.error }, 400); patch.funnel_stages = f.stages; }
+      }
+      if (body.noshow_flow !== undefined) {
+        if (body.noshow_flow === null) patch.noshow_flow = null;
+        else {
+          const f = cleanFlow(body.noshow_flow);
+          if (f.error) return json({ error: f.error }, 400);
+          if (f.steps!.some((x) => x.anchor === "before")) return json({ error: "En el flujo de no-show los pasos van «después del no-show» o «después del paso anterior»." }, 400);
+          patch.noshow_flow = f.steps;
+        }
+      }
+      if (typeof body.noshow_auto === "boolean") patch.noshow_auto = body.noshow_auto;
+      if (body.rebook_url !== undefined) {
+        const u = String(body.rebook_url || "").trim();
+        if (u && !/^https:\/\/\S+$/i.test(u)) return json({ error: "El enlace para agendar tiene que empezar por https://" }, 400);
+        patch.rebook_url = u ? u.slice(0, 500) : null;
+      }
       // Flujo para los que no aceptan (null = volver al de siempre).
       if (body.flow !== undefined) {
         if (body.flow === null) patch.pending_flow = null;
@@ -555,6 +621,97 @@ serve(async (req) => {
           };
         }),
       });
+    }
+
+    // Embudo: cada lead (un correo) con sus reuniones, dónde está y cómo va.
+    if (action === "funnel") {
+      const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
+      const { data: rows } = await admin.from("gcal_meetings")
+        .select("id, event_uid, summary, start_at, end_at, attendee_email, attendee_name, partstat, event_status, skip, created_on_calendar, outcome, outcome_at, noshow_state, booking_url, meeting_url, ask_sent_at, thanks_sent_at, r1d_sent_at, r30_sent_at, flow_state, last_error")
+        .eq("user_id", user.id).gte("start_at", since).order("start_at").limit(2000);
+      const { data: manual } = await admin.from("gcal_funnel_leads").select("email, stage, note").eq("user_id", user.id);
+      const man = new Map(((manual || []) as { email: string; stage: string | null; note: string | null }[]).map((x) => [x.email, x]));
+      const { data: logs } = await admin.from("gcal_mail_log").select("to_email, created_at").eq("user_id", user.id).eq("ok", true).gte("created_at", since).limit(5000);
+      const mails = new Map<string, { n: number; last: string }>();
+      for (const l of (logs || []) as { to_email: string; created_at: string }[]) {
+        l.to_email = l.to_email.toLowerCase();
+        const c = mails.get(l.to_email) || { n: 0, last: l.created_at };
+        c.n++; if (l.created_at > c.last) c.last = l.created_at;
+        mails.set(l.to_email, c);
+      }
+      const stages = stagesOf(conn);
+      const cal = await calendlyUrl(admin, user.id);
+      const nsFlow = noshowFlowOf(conn);
+      const now = Date.now();
+      const byEmail = new Map<string, Meeting[]>();
+      for (const r of (rows || []) as Meeting[]) { const k = r.attendee_email.toLowerCase(); const a = byEmail.get(k) || []; a.push(r); byEmail.set(k, a); }
+      const leads = [...byEmail.entries()].map(([email, ms]) => {
+        const mm = man.get(email);
+        const f = funnelPlace(ms, mm?.stage, stages, now);
+        const cur = f.current as Meeting | null;
+        const name = [...ms].reverse().find((x) => x.attendee_name)?.attendee_name || null;
+        const hadShow = ms.some((x) => x.outcome === "show");
+        const ns = f.place === "no_show" && cur ? nextNoShowStep(cur, nsFlow, false, now, conn.timezone || "Europe/Madrid") : null;
+        const agenda = cur ? rebookFor(cur, conn, cal) : null;
+        return {
+          email, name, place: f.place, rebooked: f.rebooked, reached: reachedIndex(f.place, stages, hadShow), manual_stage: mm?.stage || null, note: mm?.note || null,
+          mails: mails.get(email)?.n || 0, last_mail_at: mails.get(email)?.last || null,
+          agenda, agenda_source: bookingSource(agenda), agenda_from_event: !!cur?.booking_url,
+          noshow_sent: cur?.outcome === "no_show" ? Object.entries(cur.noshow_state || {}).filter(([, v]) => !v.skipped).length : 0,
+          noshow_next: ns ? ns.step.name : null,
+          current: cur ? { id: cur.id, summary: cur.summary, start_at: cur.start_at, end_at: cur.end_at, partstat: cur.partstat, outcome: cur.outcome, meeting_url: cur.meeting_url, last_error: cur.last_error } : null,
+          meetings: [...ms].sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at)).map((x) => ({ id: x.id, summary: x.summary, start_at: x.start_at, partstat: x.partstat, event_status: x.event_status, outcome: x.outcome })),
+        };
+      });
+      return json({ stages, leads, noshow_auto: conn.noshow_auto !== false, auto_send: conn.auto_send, rebook_url: conn.rebook_url, calendly_url: cal, timezone: conn.timezone });
+    }
+
+    // Show / no-show de una reunión (null = sin marcar).
+    if (action === "outcome") {
+      const { data: m } = await admin.from("gcal_meetings").select("id, start_at, outcome").eq("id", String(body.id || "")).eq("user_id", user.id).maybeSingle();
+      if (!m) return json({ error: "Reunión no encontrada." }, 404);
+      const o = body.outcome === "show" || body.outcome === "no_show" ? body.outcome : null;
+      if (o && Date.parse((m as { start_at: string }).start_at) > Date.now()) return json({ error: "La reunión todavía no ha empezado." }, 400);
+      const changed = (m as { outcome: string | null }).outcome !== o;
+      await admin.from("gcal_meetings").update({
+        outcome: o, outcome_at: o ? new Date().toISOString() : null, ...(changed ? { noshow_state: {}, last_error: null, error_at: null } : {}), updated_at: new Date().toISOString(),
+      }).eq("id", (m as { id: string }).id);
+      return json({ ok: true, outcome: o });
+    }
+
+    // Etapa de un lead a mano (una etapa propia o «lost»; null = la que toque sola).
+    if (action === "lead_stage") {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!email) return json({ error: "Falta el lead." }, 400);
+      const stage = body.stage === null || body.stage === "" ? null : String(body.stage);
+      if (stage && stage !== "lost" && !stagesOf(conn).some((x) => x.id === stage)) return json({ error: "Esa etapa no existe." }, 400);
+      const note = body.note === undefined ? undefined : String(body.note || "").slice(0, 2000) || null;
+      const { data: prev } = await admin.from("gcal_funnel_leads").select("stage, note").eq("user_id", user.id).eq("email", email).maybeSingle();
+      await admin.from("gcal_funnel_leads").upsert({
+        user_id: user.id, email, stage: body.stage === undefined ? (prev as { stage: string | null } | null)?.stage ?? null : stage,
+        note: note === undefined ? (prev as { note: string | null } | null)?.note ?? null : note, updated_at: new Date().toISOString(),
+      });
+      return json({ ok: true });
+    }
+
+    // A mano: un paso del flujo de no-show ahora mismo.
+    if (action === "noshow_send") {
+      const { data: m } = await admin.from("gcal_meetings").select("*").eq("id", String(body.id || "")).eq("user_id", user.id).maybeSingle();
+      if (!m) return json({ error: "Reunión no encontrada." }, 404);
+      const mt = m as Meeting;
+      if (mt.outcome !== "no_show") return json({ error: "Marca antes la reunión como no-show." }, 400);
+      const flow = noshowFlowOf(conn);
+      const i = Math.max(0, flow.findIndex((x) => x.id === String(body.step || "")));
+      const step = flow[i];
+      if (!step) return json({ error: "El flujo de no-show está vacío." }, 400);
+      const agenda = rebookFor(mt, conn, await calendlyUrl(admin, user.id));
+      if (!agenda) return json({ error: "No sé a qué enlace mandarle para volver a agendar: ponlo en Embudo › Ajustes." }, 400);
+      const st = mt.noshow_state || {};
+      const skip = flow.slice(0, i).filter((x) => x.enabled !== false && !st[x.id]).map((x) => x.id);
+      const { boxes } = await ownEmails(admin, conn, user.email);
+      const r = await sendOne(admin, conn, boxes, mt, { step, skip, flow, noshow: true, agenda }, true);
+      if (!r.ok) return json({ error: r.error || "No se pudo enviar." }, 502);
+      return json({ ok: true, step: step.name });
     }
 
     // Historial de un invitado: todos los correos que se le han mandado (de esta reunión y de otras).

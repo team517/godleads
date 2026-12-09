@@ -20,14 +20,37 @@ export const ANCHOR_LABEL: Record<FlowAnchor, string> = { booking: "después de 
 const UNIT_LABEL: Record<FlowUnit, [string, string]> = { min: ["minuto", "minutos"], hours: ["hora", "horas"], days: ["día", "días"] };
 
 /** «2 días después del paso anterior», «30 minutos antes de la reunión»… */
-export function whenText(s: Pick<FlowStep, "anchor" | "wait" | "unit">): string {
+export function whenText(s: Pick<FlowStep, "anchor" | "wait" | "unit">, labels: Partial<Record<FlowAnchor, string>> = ANCHOR_LABEL): string {
   const n = Number(s.wait) || 0;
-  if (n === 0 && s.anchor !== "before") return s.anchor === "booking" ? "Nada más agendar" : "Justo después del paso anterior";
-  return `${n} ${UNIT_LABEL[s.unit][n === 1 ? 0 : 1]} ${ANCHOR_LABEL[s.anchor]}`;
+  const L = { ...ANCHOR_LABEL, ...labels };
+  if (n === 0 && s.anchor !== "before") return s.anchor === "booking" ? `Justo ${L.booking}` : "Justo después del paso anterior";
+  return `${n} ${UNIT_LABEL[s.unit][n === 1 ? 0 : 1]} ${L[s.anchor]}`;
 }
+
+/** Los dos flujos que se editan igual: «sin aceptar» y «no-show». */
+type FlowMode = "pending" | "noshow";
+const MODE = {
+  pending: {
+    title: "Flujo de seguimiento · para los que no aceptan", stop: "se para solo en cuanto acepta o rechaza", key: "flow" as const,
+    anchors: ANCHOR_LABEL, vars: ["nombre", "dia", "hora", "cuando", "titulo", "enlace"],
+    newStep: { subject: "¿Pudiste ver la invitación del {{dia}}?", body: "Hola {{nombre}},\n\nSolo para asegurarme: ¿te va bien la reunión del {{dia}} a las {{hora}}? Si es así, acepta la invitación del calendario; si prefieres otro momento, respóndeme y lo cambiamos.\n\n¡Gracias!" },
+  },
+  noshow: {
+    title: "Flujo de no-show · para que vuelva a agendar", stop: "se para solo en cuanto vuelve a agendar", key: "noshow_flow" as const,
+    anchors: { booking: "después de marcar el no-show", previous: "después del paso anterior" } as Partial<Record<FlowAnchor, string>>,
+    vars: ["nombre", "enlace_agenda", "dia", "hora", "titulo"],
+    newStep: { subject: "¿Retomamos la conversación, {{nombre}}?", body: "Hola {{nombre}},\n\nTe dejo otra vez el enlace por si quieres que hablemos:\n\n{{enlace_agenda}}\n\n¡Un saludo!" },
+  },
+};
 
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 const fmt = (t: number) => new Date(t).toLocaleString("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Ejemplo de no-show: marcado hoy a las 12:00. */
+function noShowPlan(steps: FlowStep[]) {
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  return { created: d.getTime(), start: d.getTime() + 60 * 86_400_000, at: planFlow(steps.filter((s) => s.anchor !== "before"), d.getTime(), d.getTime() + 60 * 86_400_000) };
+}
 
 /** Ejemplo fijo para enseñar el plan: se agenda un lunes a las 10:00 para el viernes a las 12:00. */
 function examplePlan(steps: FlowStep[]) {
@@ -36,28 +59,30 @@ function examplePlan(steps: FlowStep[]) {
   return { created: mon.getTime(), start: fri.getTime(), at: planFlow(steps, mon.getTime(), fri.getTime()) };
 }
 
-export function FlujoSinAceptar({ status, onSaved }: { status: GcalStatus; onSaved: (s: GcalStatus) => void }) {
-  const [open, setOpen] = useState(false);
-  const [steps, setSteps] = useState<FlowStep[]>(status.flow || []);
+export function FlujoSinAceptar({ status, onSaved, mode = "pending", defaultOpen = false }: { status: GcalStatus; onSaved: (s: GcalStatus) => void; mode?: FlowMode; defaultOpen?: boolean }) {
+  const M = MODE[mode];
+  const source = (mode === "noshow" ? status.noshow_flow : status.flow) || [];
+  const custom = mode === "noshow" ? status.noshow_custom : status.flow_custom;
+  const [open, setOpen] = useState(defaultOpen);
+  const [steps, setSteps] = useState<FlowStep[]>(source);
   const [edit, setEdit] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setSteps(status.flow || []); }, [status.flow]);
+  useEffect(() => { setSteps(source); }, [JSON.stringify(source)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dirty = JSON.stringify(steps) !== JSON.stringify(status.flow || []);
-  const plan = useMemo(() => examplePlan(steps), [steps]);
+  const dirty = JSON.stringify(steps) !== JSON.stringify(source);
+  const plan = useMemo(() => (mode === "noshow" ? noShowPlan(steps) : examplePlan(steps)), [steps, mode]);
   const active = steps.filter((s) => s.enabled !== false).length;
 
   const patch = (id: string, p: Partial<FlowStep>) => setSteps((xs) => xs.map((s) => (s.id === id ? { ...s, ...p } : s)));
   const move = (i: number, d: -1 | 1) => setSteps((xs) => { const a = [...xs]; [a[i], a[i + d]] = [a[i + d], a[i]]; return a; });
   const add = () => {
     const id = newId();
-    setSteps((xs) => [...xs, { id, name: `Seguimiento ${xs.length + 1}`, anchor: "previous", wait: 1, unit: "days", enabled: true,
-      subject: "¿Pudiste ver la invitación del {{dia}}?", body: "Hola {{nombre}},\n\nSolo para asegurarme: ¿te va bien la reunión del {{dia}} a las {{hora}}? Si es así, acepta la invitación del calendario; si prefieres otro momento, respóndeme y lo cambiamos.\n\n¡Gracias!" }]);
+    setSteps((xs) => [...xs, { id, name: `Seguimiento ${xs.length + 1}`, anchor: "previous", wait: 1, unit: "days", enabled: true, ...M.newStep }]);
     setEdit(id);
   };
   const save = async (flow: FlowStep[] | null, msg: string) => {
     setBusy(true);
-    try { const s = await gcalCall<GcalStatus>({ action: "settings", flow }); onSaved(s); toast.success(msg); setEdit(null); }
+    try { const s = await gcalCall<GcalStatus>({ action: "settings", [M.key]: flow }); onSaved(s); toast.success(msg); setEdit(null); }
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
@@ -68,8 +93,8 @@ export function FlujoSinAceptar({ status, onSaved }: { status: GcalStatus; onSav
         <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 px-5 py-4 text-left">
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600"><Workflow className="h-4.5 w-4.5" /></span>
           <span className="min-w-0 flex-1">
-            <CardTitle className="text-sm">Flujo de seguimiento · para los que no aceptan</CardTitle>
-            <span className="block text-xs text-muted-foreground">{active} correo{active === 1 ? "" : "s"} como máximo · se para solo en cuanto acepta o rechaza{status.flow_custom ? " · personalizado" : ""}</span>
+            <CardTitle className="text-sm">{M.title}</CardTitle>
+            <span className="block text-xs text-muted-foreground">{active} correo{active === 1 ? "" : "s"} como máximo · {M.stop}{custom ? " · personalizado" : ""}</span>
           </span>
           <ChevronDown className={cn("h-4 w-4 flex-shrink-0 transition-transform", open && "rotate-180")} />
         </button>
@@ -77,8 +102,11 @@ export function FlujoSinAceptar({ status, onSaved }: { status: GcalStatus; onSav
       {open && (
         <CardContent className="space-y-4 border-t border-border pt-4">
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Como una campaña con follow-ups: cada paso sale a su hora y una sola vez. Si dos pasos tocan casi a la vez, sale solo el último. Nunca dos correos en menos de 2 horas
-            (salvo los de 1 hora o menos antes de la reunión), nada de 21:00 a 8:00 y nada después de la reunión. Variables: <code>{"{{nombre}}"}</code> <code>{"{{dia}}"}</code> <code>{"{{hora}}"}</code> <code>{"{{cuando}}"}</code> <code>{"{{titulo}}"}</code> <code>{"{{enlace}}"}</code>.
+            {mode === "noshow"
+              ? <>Cuando marcas una reunión como <b>no-show</b>, le escribimos con el enlace para volver a agendar (el del calendario de donde vino la reunión). Cada paso sale una vez, nunca dos correos en menos de 2 horas ni de 21:00 a 8:00. </>
+              : <>Como una campaña con follow-ups: cada paso sale a su hora y una sola vez. Si dos pasos tocan casi a la vez, sale solo el último. Nunca dos correos en menos de 2 horas
+            (salvo los de 1 hora o menos antes de la reunión), nada de 21:00 a 8:00 y nada después de la reunión. </>}
+            Variables: {M.vars.map((v) => <code key={v} className="mr-1">{`{{${v}}}`}</code>)}
           </p>
 
           <ol className="relative space-y-3">
@@ -94,7 +122,7 @@ export function FlujoSinAceptar({ status, onSaved }: { status: GcalStatus; onSav
                       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEdit(edit === s.id ? null : s.id)}>
                         <p className="truncate text-sm font-medium">{s.name}</p>
                         <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {whenText(s)}</span>
+                          <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {whenText(s, M.anchors)}</span>
                           <span className="truncate">· {s.subject}</span>
                         </p>
                       </button>
@@ -119,7 +147,7 @@ export function FlujoSinAceptar({ status, onSaved }: { status: GcalStatus; onSav
                             </Select>
                             <Select value={s.anchor} onValueChange={(v) => patch(s.id, { anchor: v as FlowAnchor })}>
                               <SelectTrigger aria-label="Desde cuándo" className="w-56"><SelectValue /></SelectTrigger>
-                              <SelectContent>{(Object.keys(ANCHOR_LABEL) as FlowAnchor[]).map((a) => <SelectItem key={a} value={a}>{ANCHOR_LABEL[a]}</SelectItem>)}</SelectContent>
+                              <SelectContent>{(Object.keys(M.anchors) as FlowAnchor[]).map((a) => <SelectItem key={a} value={a}>{M.anchors[a]}</SelectItem>)}</SelectContent>
                             </Select>
                           </div>
                         </div>
@@ -140,18 +168,20 @@ export function FlujoSinAceptar({ status, onSaved }: { status: GcalStatus; onSav
           </ol>
 
           <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-            El ejemplo es una reunión agendada el {fmt(plan.created)} para el {fmt(plan.start)}, con la persona sin aceptar todo el rato. Si acepta, el flujo se para y le llegan las gracias y los recordatorios.
+            {mode === "noshow"
+              ? <>El ejemplo es un no-show marcado el {fmt(plan.created)} y una persona que no vuelve a agendar. Si agenda, el flujo se para.</>
+              : <>El ejemplo es una reunión agendada el {fmt(plan.created)} para el {fmt(plan.start)}, con la persona sin aceptar todo el rato. Si acepta, el flujo se para y le llegan las gracias y los recordatorios.</>}
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="gap-1.5" onClick={add} disabled={steps.length >= FLOW_MAX_STEPS}><Plus className="h-3.5 w-3.5" /> Añadir paso</Button>
-              {status.flow_custom && (
+              {custom && (
                 <Button variant="ghost" size="sm" className="gap-1.5" disabled={busy} onClick={() => void save(null, "Flujo de siempre recuperado")}><RotateCcw className="h-3.5 w-3.5" /> Volver al de siempre</Button>
               )}
             </div>
             <div className="flex gap-2">
-              {dirty && <Button variant="ghost" size="sm" onClick={() => setSteps(status.flow || [])} disabled={busy}>Descartar</Button>}
+              {dirty && <Button variant="ghost" size="sm" onClick={() => setSteps(source)} disabled={busy}>Descartar</Button>}
               <Button size="sm" className="gap-1.5" disabled={!dirty || busy} onClick={() => void save(steps, "Flujo guardado")}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar flujo
               </Button>

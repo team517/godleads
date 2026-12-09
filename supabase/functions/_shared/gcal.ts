@@ -14,10 +14,34 @@ export interface IcsEvent {
   start: string | null; end: string | null; allDay: boolean; recurring: boolean;
   created: string | null; organizer: { email: string; name: string | null } | null; attendees: IcsAttendee[];
   url?: string | null;
+  booking?: string | null;
 }
 
 /** Enlace de la videollamada (Meet, Zoom, Teams…) entre los textos del evento; si no, una ubicación que sea un enlace. */
 const VIDEO = /https:\/\/(?:meet\.google\.com|[\w-]+\.zoom\.us|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com|[\w-]+\.webex\.com|meet\.jit\.si)\/[^\s<>"')\]]+/i;
+/** Enlace para volver a agendar: el «Reschedule» de Calendly si viene en el evento, si no la página de reservas
+ *  (Calendly, Cal.com, Google, HubSpot, TidyCal…). Así se sabe de qué calendario vino la reunión. */
+const RESCHEDULE = /https:\/\/calendly\.com\/reschedulings\/[^\s<>"')\]]+/i;
+const BOOKING = /https:\/\/(?:calendly\.com\/(?!cancellations|reschedulings|app\/|event_types)[\w.-]+(?:\/[\w.-]+)?|cal\.com\/[\w.-]+(?:\/[\w.-]+)?|calendar\.app\.google\/[\w-]+|calendar\.google\.com\/calendar\/(?:u\/\d+\/)?appointments\/[^\s<>"')\]]+|meetings(?:-eu1)?\.hubspot\.com\/[\w./-]+|tidycal\.com\/[\w./-]+|zcal\.co\/[\w./-]+|savvycal\.com\/[\w./-]+)/i;
+export function bookingLink(...texts: (string | null | undefined)[]): string | null {
+  for (const t of texts) { const m = RESCHEDULE.exec(String(t || "")); if (m) return m[0].replace(/[.,;]+$/, ""); }
+  for (const t of texts) { const m = BOOKING.exec(String(t || "")); if (m) return m[0].replace(/[.,;]+$/, ""); }
+  return null;
+}
+/** De qué herramienta viene un enlace de reservas (para enseñarlo en pantalla). */
+export function bookingSource(url: string | null | undefined): string | null {
+  const u = String(url || "");
+  if (!u) return null;
+  if (/calendly\.com/i.test(u)) return "Calendly";
+  if (/cal\.com/i.test(u)) return "Cal.com";
+  if (/calendar\.app\.google|calendar\.google\.com/i.test(u)) return "Google Calendar";
+  if (/hubspot/i.test(u)) return "HubSpot";
+  if (/tidycal/i.test(u)) return "TidyCal";
+  if (/zcal/i.test(u)) return "zcal";
+  if (/savvycal/i.test(u)) return "SavvyCal";
+  return "Enlace propio";
+}
+
 export function meetingLink(...texts: (string | null | undefined)[]): string | null {
   for (const t of texts) { const m = VIDEO.exec(String(t || "")); if (m) return m[0].replace(/[.,;]+$/, ""); }
   for (const t of texts) { const v = String(t || "").trim(); if (/^https:\/\/\S+$/i.test(v)) return v; }
@@ -98,7 +122,7 @@ export function parseIcs(text: string): IcsCalendar {
       continue;
     }
     if (p.name === "END") {
-      if (p.value.toUpperCase() === "VEVENT" && ev) { ev.url = meetingLink(...extra); if (ev.uid) cal.events.push(ev); ev = null; }
+      if (p.value.toUpperCase() === "VEVENT" && ev) { ev.url = meetingLink(...extra); ev.booking = bookingLink(...extra); if (ev.uid) cal.events.push(ev); ev = null; }
       else if (ev) depth--;
       continue;
     }
@@ -147,7 +171,7 @@ export function isExternalAttendee(a: IcsAttendee, own: Set<string>): boolean {
 export interface MeetingRow {
   event_uid: string; attendee_email: string; attendee_name: string | null; partstat: string;
   start_at: string; end_at: string | null; summary: string | null; organizer_email: string; event_status: string;
-  created_on_calendar: string | null; meeting_url: string | null;
+  created_on_calendar: string | null; meeting_url: string | null; booking_url: string | null;
 }
 
 /** Reuniones con gente de fuera que organiza el usuario, en la ventana [ahora, ahora + días]. */
@@ -163,7 +187,7 @@ export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(
       rows.push({
         event_uid: e.uid, attendee_email: a.email, attendee_name: a.name && !a.name.includes("@") ? a.name : null,
         partstat: a.partstat, start_at: e.start, end_at: e.end, summary: e.summary, organizer_email: e.organizer.email,
-        event_status: e.status === "CANCELLED" ? "cancelled" : "confirmed", created_on_calendar: e.created, meeting_url: e.url || null,
+        event_status: e.status === "CANCELLED" ? "cancelled" : "confirmed", created_on_calendar: e.created, meeting_url: e.url || null, booking_url: e.booking || null,
       });
     }
   }
@@ -281,9 +305,10 @@ export function whenParts(iso: string, tz: string): { dia: string; hora: string 
 }
 
 /** Rellena {{nombre}}, {{dia}}, {{hora}}, {{titulo}}. Sin nombre queda «Hola,» (no «Hola ,»). */
-export function fillTemplate(tpl: string, v: { nombre: string | null; dia: string; hora: string; titulo: string | null; cuando?: string; acepta?: string; enlace?: string }): string {
+export function fillTemplate(tpl: string, v: { nombre: string | null; dia: string; hora: string; titulo: string | null; cuando?: string; acepta?: string; enlace?: string; agenda?: string }): string {
   const first = (v.nombre || "").trim().split(/\s+/)[0] || "";
   return tpl
+    .replace(/\{\{\s*enlace_agenda\s*\}\}/gi, v.agenda || "")
     .replace(/\{\{\s*cuando\s*\}\}/gi, v.cuando || "")
     .replace(/\{\{\s*acepta\s*\}\}/gi, v.acepta || "")
     .replace(/\{\{\s*enlace\s*\}\}/gi, v.enlace || "")
@@ -341,6 +366,7 @@ export function apiEventToIcs(e: ApiEvent): IcsEvent | null {
     end: isoOf(e.end?.dateTime) || (e.end?.date ? `${e.end.date}T00:00:00.000Z` : null),
     allDay, recurring: !!e.recurringEventId || !!e.recurrence?.length, created: isoOf(e.created),
     url: meetingLink(e.hangoutLink, e.conferenceData?.entryPoints?.find((x) => x.entryPointType === "video")?.uri, e.location, e.description),
+    booking: bookingLink(e.description, e.location),
     organizer: org ? { email: org, name: e.organizer?.displayName || null } : null,
     attendees: (e.attendees || []).flatMap((a) => {
       const email = a.email ? mailOf(a.email) : "";
@@ -402,6 +428,7 @@ export function unipileEventToIcs(e: UpEvent, calTz: string | null): IcsEvent | 
     start: s.iso, end: upDateIso(e.end, e.timezone || calTz).iso, allDay: s.allDay || !!e.is_all_day,
     recurring: !!e.master_event_id || !!e.recurrence?.length, created: isoOf(e.created_at),
     url: meetingLink(e.conference?.url, e.location, e.body),
+    booking: bookingLink(e.body, e.location),
     organizer: org ? { email: org, name: e.organizer?.display_name || null } : null,
     attendees: (e.attendees || []).flatMap((a) => {
       const email = a.email ? mailOf(a.email) : "";
@@ -607,4 +634,106 @@ export function flowProgress(
   let at = Math.max(due[best] as number, now);
   if (!isNear(flow[best])) for (let k = 0; k < 60 && isQuiet(at, tz); k++) at = Math.ceil((at + 1) / 900_000) * 900_000;
   return { done, next: { id: flow[best].id, name: flow[best].name, at: new Date(at).toISOString() } };
+}
+
+// ── Embudo de ventas (09-12-2026, petición del dueño) ──────────────────────────────────────────────
+// Cada lead (un correo) avanza: invitado → aceptó → reunión (por marcar) → show → etapas propias (p. ej.
+// propuesta, cliente). Salidas: no-show (con su flujo para volver a agendar), rechazó/canceló y perdido.
+export interface FunnelStage { id: string; name: string }
+export const DEFAULT_FUNNEL_STAGES: FunnelStage[] = [{ id: "propuesta", name: "Propuesta" }, { id: "cliente", name: "Cliente" }];
+export const CORE_LAYERS = [
+  { id: "invited", name: "Agendada" },
+  { id: "accepted", name: "Aceptó" },
+  { id: "meeting", name: "Reunión" },
+  { id: "show", name: "Show" },
+] as const;
+export type FunnelPlace = "invited" | "accepted" | "meeting" | "show" | "no_show" | "declined" | "lost" | string;
+
+export function cleanStages(raw: unknown): { stages?: FunnelStage[]; error?: string } {
+  if (!Array.isArray(raw)) return { error: "Etapas no válidas." };
+  if (raw.length > 8) return { error: "Como mucho 8 etapas propias." };
+  const seen = new Set<string>(["invited", "accepted", "meeting", "show", "no_show", "declined", "lost"]);
+  const out: FunnelStage[] = [];
+  for (const [i, r] of raw.entries()) {
+    const o = (r || {}) as Record<string, unknown>;
+    const name = String(o.name || "").trim().slice(0, 40);
+    if (!name) return { error: `Etapa ${i + 1}: ponle un nombre.` };
+    let id = String(o.id || "").replace(/[^\w-]/g, "").slice(0, 40) || `e${i}${name.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12)}`;
+    while (seen.has(id)) id = `${id}x`;
+    seen.add(id);
+    out.push({ id, name });
+  }
+  return { stages: out };
+}
+
+export interface FunnelMeeting {
+  id: string; start_at: string; end_at: string | null; partstat: string; event_status: string; created_on_calendar: string | null;
+  outcome: string | null; outcome_at: string | null;
+}
+/** Dónde está un lead ahora, a partir de sus reuniones (la más reciente manda) y de la etapa a mano. */
+export function funnelPlace(meetings: FunnelMeeting[], manual: string | null | undefined, stages: FunnelStage[], now = Date.now()): { place: FunnelPlace; current: FunnelMeeting | null; rebooked: boolean } {
+  const live = meetings.filter((m) => m.event_status !== "cancelled").sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
+  const upcoming = live.filter((m) => Date.parse(m.end_at || m.start_at) > now && m.partstat !== "DECLINED");
+  const past = live.filter((m) => Date.parse(m.end_at || m.start_at) <= now);
+  const rebooked = upcoming.length > 0 && past.some((m) => m.outcome === "no_show");
+  if (manual === "lost") return { place: "lost", current: upcoming[0] || past[past.length - 1] || null, rebooked };
+  if (manual && stages.some((s) => s.id === manual)) return { place: manual, current: past[past.length - 1] || upcoming[0] || null, rebooked };
+  if (upcoming.length) {
+    const m = upcoming[0];
+    return { place: m.partstat === "ACCEPTED" ? "accepted" : "invited", current: m, rebooked };
+  }
+  const last = past[past.length - 1];
+  if (last) {
+    if (last.outcome === "show") return { place: "show", current: last, rebooked };
+    if (last.outcome === "no_show") return { place: "no_show", current: last, rebooked };
+    if (last.partstat === "DECLINED") return { place: "declined", current: last, rebooked };
+    return { place: "meeting", current: last, rebooked };
+  }
+  const any = [...meetings].sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at))[0] || null;
+  return { place: "declined", current: any, rebooked };   // solo reuniones canceladas o rechazadas
+}
+
+/** Hasta qué capa del embudo ha llegado (para la conversión entre capas). -1 = no cuenta. */
+export function reachedIndex(place: FunnelPlace, stages: FunnelStage[], hadShow: boolean): number {
+  const core = ["invited", "accepted", "meeting", "show"];
+  const i = core.indexOf(place);
+  if (i >= 0) return i;
+  const j = stages.findIndex((s) => s.id === place);
+  if (j >= 0) return 4 + j;
+  if (place === "no_show") return 2;
+  if (place === "declined") return 0;
+  if (place === "lost") return hadShow ? 3 : 0;
+  return -1;
+}
+
+/** Flujo de no-show: lo de siempre, editable igual que el de «sin aceptar». */
+export function defaultNoShowFlow(): FlowStep[] {
+  return [
+    { id: "n1", name: "Te reenvío el enlace", anchor: "booking", wait: 15, unit: "min",
+      subject: "¿Buscamos otro hueco, {{nombre}}?",
+      body: "Hola {{nombre}},\n\nHe visto que al final no hemos podido reunirnos hoy. ¡No pasa nada! Te vuelvo a dejar el enlace para que elijas el día y la hora que mejor te vengan:\n\n{{enlace_agenda}}\n\n¡Hablamos pronto!" },
+    { id: "n2", name: "Último recordatorio", anchor: "previous", wait: 2, unit: "days",
+      subject: "Te dejo el enlace por aquí",
+      body: "Hola {{nombre}},\n\nTe escribo por última vez por si se te pasó: si te sigue interesando hablar, aquí puedes reservar en un minuto:\n\n{{enlace_agenda}}\n\nSi ahora no es buen momento, dímelo y lo dejamos para más adelante." },
+  ];
+}
+
+/** ¿Qué paso del flujo de no-show toca? Se para si vuelve a agendar. */
+export function nextNoShowStep(
+  m: { outcome: string | null; outcome_at: string | null; skip?: boolean; noshow_state?: FlowState | null } & Partial<MailState>,
+  flow: FlowStep[], rebooked: boolean, now = Date.now(), tz = "Europe/Madrid",
+): { step: FlowStep; skip: string[] } | null {
+  if (m.skip || rebooked || m.outcome !== "no_show" || !m.outcome_at) return null;
+  const st: FlowState = { ...(m.noshow_state || {}) };
+  const from = Date.parse(m.outcome_at);
+  if (now - from > 30 * 86_400_000) return null;                    // pasado un mes, ya no
+  const steps = flow.filter((s) => s.anchor !== "before");
+  const due = flowDue(steps, st, from, from + 60 * 86_400_000);
+  let pick = -1;
+  for (let i = 0; i < steps.length; i++) if (due[i] !== null && (due[i] as number) <= now) pick = i;
+  if (pick < 0) return null;
+  if (isQuiet(now, tz)) return null;
+  const last = Math.max(0, ...Object.values(st).filter((x) => !x.skipped).map((x) => Date.parse(x.at)));
+  if (last && now - last < FLOW_GAP_MIN * 60_000) return null;
+  return { step: steps[pick], skip: steps.slice(0, pick).filter((s) => s.enabled !== false && !st[s.id]).map((s) => s.id) };
 }
