@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { gcalCall, GoogleCalendarMark, type GcalKind, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 import { FlujoSinAceptar } from "@/components/seguimiento/FlujoSinAceptar";
+import { HistorialInvitado } from "@/components/seguimiento/HistorialInvitado";
 
 /* Seguimiento › Reuniones (07-12-2026): las próximas reuniones de Google Calendar con gente de fuera,
    si cada invitado ha aceptado la invitación y qué correos se le han enviado. Seguimiento (09-12-2026):
@@ -69,6 +70,7 @@ export function ReunionesPanel() {
   const [data, setData] = useState<MeetingsResp | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const [hist, setHist] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -133,6 +135,8 @@ export function ReunionesPanel() {
         ))}
       </div>
 
+      <HistorialInvitado meetingId={hist} onClose={() => setHist(null)} />
+
       <FlujoSinAceptar status={conn} onSaved={(s) => { setConn(s); void load(); }} />
 
       <Card>
@@ -177,7 +181,9 @@ export function ReunionesPanel() {
                       return (
                         <li key={m.id} className={cn("flex flex-wrap items-center gap-3 px-4 py-2.5", m.skip && "opacity-60")}>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm">{m.attendee_name || m.attendee_email}{m.attendee_name && <span className="text-muted-foreground"> · {m.attendee_email}</span>}</p>
+                            <button type="button" onClick={() => setHist(m.id)} title="Ver los correos que se le han enviado" className="block max-w-full truncate text-left text-sm hover:text-primary hover:underline">
+                              {m.attendee_name || m.attendee_email}{m.attendee_name && <span className="text-muted-foreground"> · {m.attendee_email}</span>}
+                            </button>
                             <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                               {sentList(m).map((x) => <span key={x.kind} className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {SENT_LABEL[x.kind]} {short(x.at)}</span>)}
                               {m.meeting_url && <a href={m.meeting_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Video className="h-3 w-3" /> Enlace</a>}

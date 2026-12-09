@@ -247,7 +247,7 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, w
   const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, tz), ...extraVars(m.partstat, m.meeting_url) };
   const subject = fillTemplate(step ? step.subject : conn[`${kind!}_subject`] || DEFAULT_TEMPLATES[`${kind!}_subject`], v);
   const text = fillTemplate(step ? step.body : conn[`${kind!}_body`] || DEFAULT_TEMPLATES[`${kind!}_body`], v);
-  const log = { user_id: conn.user_id, meeting_id: m.id, kind: kind || "flow", step_id: step?.id || null, step_name: step?.name || null, to_email: m.attendee_email, from_email: box.email, subject, manual };
+  const log = { user_id: conn.user_id, meeting_id: m.id, kind: kind || "flow", step_id: step?.id || null, step_name: step?.name || null, to_email: m.attendee_email, from_email: box.email, subject, body: text, manual };
   const fromName = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || null;
   const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, m.attendee_email, subject, bodyHtml(text, box.signature_html), null, null, fromName);
   const now = new Date().toISOString();
@@ -554,6 +554,43 @@ serve(async (req) => {
             manual_steps: f.filter((x) => x.enabled !== false).map((x) => ({ id: x.id, name: x.name })),
           };
         }),
+      });
+    }
+
+    // Historial de un invitado: todos los correos que se le han mandado (de esta reunión y de otras).
+    if (action === "history") {
+      const { data: m } = await admin.from("gcal_meetings").select("*").eq("id", String(body.id || "")).eq("user_id", user.id).maybeSingle();
+      if (!m) return json({ error: "Reunión no encontrada." }, 404);
+      const mt = m as Meeting;
+      const { data: logs } = await admin.from("gcal_mail_log")
+        .select("id, meeting_id, kind, step_name, to_email, from_email, subject, body, ok, error, manual, created_at")
+        .eq("user_id", user.id).eq("to_email", mt.attendee_email).order("created_at", { ascending: true }).limit(200);
+      const ids = [...new Set(((logs || []) as { meeting_id: string | null }[]).map((l) => l.meeting_id).filter(Boolean))] as string[];
+      const { data: others } = ids.length ? await admin.from("gcal_meetings").select("id, summary, start_at").in("id", ids) : { data: [] };
+      const byId = new Map(((others || []) as { id: string; summary: string | null; start_at: string }[]).map((o) => [o.id, o]));
+      const tz = conn.timezone || "Europe/Madrid";
+      const items = ((logs || []) as { id: number; meeting_id: string | null; kind: string; step_name: string | null; from_email: string | null; subject: string | null; body: string | null; ok: boolean; error: string | null; manual: boolean; created_at: string }[]).map((l) => {
+        const mm = (l.meeting_id && byId.get(l.meeting_id)) || null;
+        let text = l.body, approx = false;
+        // Los de antes del 09-12-2026 no guardaban el texto: se rehace con la plantilla (aproximado).
+        if (!text && (MAIL_KINDS as string[]).includes(l.kind)) {
+          const k = l.kind as MailKind;
+          const when = whenParts(mm?.start_at || mt.start_at, tz);
+          text = fillTemplate(conn[`${k}_body`] || DEFAULT_TEMPLATES[`${k}_body`], { nombre: mt.attendee_name, ...when, titulo: mm?.summary || mt.summary });
+          approx = true;
+        }
+        return {
+          id: l.id, at: l.created_at, kind: l.kind, name: l.step_name, from_email: l.from_email, subject: l.subject, body: text, approx,
+          ok: l.ok, error: l.error, manual: l.manual, this_meeting: l.meeting_id === mt.id,
+          meeting: mm ? { summary: mm.summary, start_at: mm.start_at } : null,
+        };
+      });
+      const pending = PENDING.has(mt.partstat) && mt.event_status !== "cancelled";
+      return json({
+        attendee: { email: mt.attendee_email, name: mt.attendee_name, partstat: mt.partstat },
+        meeting: { summary: mt.summary, start_at: mt.start_at, meeting_url: mt.meeting_url },
+        items,
+        next: pending && !mt.skip && conn.auto_send ? flowProgress(mt, flowOf(conn), Date.now(), tz).next : null,
       });
     }
 

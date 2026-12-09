@@ -14,6 +14,15 @@ vi.mock("@/integrations/supabase/client", () => ({
         if (body.action === "connect_url") return { data: { url: "https://accounts.google.test/auth?x=1" }, error: null };
         if (body.action === "meetings") return { data: { auto_send: fx.status.auto_send, last_sync_at: null, last_error: null, timezone: "Europe/Madrid", meetings: fx.meetings }, error: null };
         if (body.action === "send") return { data: body.step ? { ok: true, step: "Insistir" } : { ok: true, kind: body.kind || "ask" }, error: null };
+        if (body.action === "history") return { data: {
+          attendee: { email: "laura@cliente.test", name: "Laura", partstat: "NEEDS-ACTION" },
+          meeting: { summary: "Demo", start_at: new Date(Date.now() + 48 * 3_600_000).toISOString(), meeting_url: "https://meet.google.com/abc-defg-hij" },
+          items: [
+            { id: 1, at: new Date(Date.now() - 50 * 3_600_000).toISOString(), kind: "ask", name: null, from_email: "yo@miempresa.test", subject: "¿Te va bien el jueves?", body: "Hola Laura, acepta la invitación", approx: true, ok: true, error: null, manual: false, this_meeting: true, meeting: null },
+            { id: 2, at: new Date(Date.now() - 2 * 3_600_000).toISOString(), kind: "flow", name: "Insistir", from_email: "yo@miempresa.test", subject: "¿Te llegó la invitación?", body: "Hola Laura, te escribo otra vez", approx: false, ok: true, error: null, manual: true, this_meeting: true, meeting: null },
+          ],
+          next: { id: "s3", name: "Recordatorio del día antes", at: new Date(Date.now() + 24 * 3_600_000).toISOString() },
+        }, error: null };
         if (body.action === "settings") return { data: { ...fx.status, flow: body.flow ?? fx.status.flow, flow_custom: !!body.flow }, error: null };
         return { data: { ok: true }, error: null };
       },
@@ -129,6 +138,23 @@ describe("Seguimiento › Reuniones", () => {
     await waitFor(() => expect(fx.calls.find((c) => c.action === "settings")).toBeTruthy());
     const saved = fx.calls.find((c) => c.action === "settings").flow;
     expect(saved.map((x: any) => x.name)).toEqual(["Pedir que acepte", "Empezamos en 30 minutos", "Último aviso"]);
+  });
+
+  it("clic en el invitado: historial de los correos que se le han enviado", async () => {
+    fx.status = { connected: true, calendar: "yo@miempresa.test", auto_send: true };
+    fx.meetings = [meeting({})];
+    render(<MemoryRouter><ReunionesPanel /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /Laura/ }));
+    await waitFor(() => expect(fx.calls.find((c) => c.action === "history")).toMatchObject({ id: "m1" }));
+    expect(await screen.findByText("¿Te va bien el jueves?")).toBeTruthy();
+    expect(screen.getByText("¿Te llegó la invitación?")).toBeTruthy();
+    expect(screen.getByText("Hola Laura, te escribo otra vez")).toBeTruthy();   // el último, abierto
+    expect(screen.getByText(/2 correos enviados/)).toBeTruthy();
+    expect(screen.getByText(/a mano/)).toBeTruthy();
+    fireEvent.click(screen.getByText("¿Te va bien el jueves?"));
+    expect(screen.getByText("Hola Laura, acepta la invitación")).toBeTruthy();
+    expect(screen.getByText(/Texto aproximado/)).toBeTruthy();
+    expect(screen.getAllByText(/Recordatorio del día antes/).length).toBeGreaterThan(0);
   });
 
   it("sin conectar: lleva a Conexiones", async () => {
