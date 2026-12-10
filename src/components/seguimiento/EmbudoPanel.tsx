@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -27,8 +28,13 @@ export interface FunnelLead {
   current: { id: string; summary: string | null; start_at: string; end_at: string | null; partstat: string; outcome: string | null; meeting_url: string | null; last_error: string | null } | null;
   meetings: { id: string; summary: string | null; start_at: string; partstat: string; event_status: string; outcome: string | null }[];
 }
+export interface NoShowMail {
+  id: number; meeting_id: string | null; to_email: string; name: string | null; step_name: string | null; subject: string | null; body: string | null;
+  ok: boolean; error: string | null; manual: boolean; created_at: string;
+}
 interface FunnelResp {
   stages: { id: string; name: string }[]; leads: FunnelLead[]; noshow_auto: boolean; auto_send: boolean;
+  noshow_mails?: NoShowMail[]; mail_kinds?: Record<string, number>;
   rebook_url: string | null; calendly_url: string | null; timezone: string | null;
 }
 
@@ -50,6 +56,33 @@ export function funnelLayers(leads: FunnelLead[], stages: { id: string; name: st
     const prev = i ? leads.filter((x) => x.reached >= i - 1).length : reached;
     return { ...l, index: i, here: leads.filter((x) => x.place === l.id), reached, rate: i && prev ? Math.round((reached / prev) * 100) : null };
   });
+}
+
+/** Estadísticas del embudo a partir de las reuniones de cada lead. Puro. */
+export function funnelStats(leads: FunnelLead[], now = Date.now()) {
+  const seen = new Set<string>();
+  const all = leads.flatMap((l) => l.meetings.map((m) => ({ ...m, email: l.email }))).filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
+  const live = all.filter((m) => m.event_status !== "cancelled");
+  const accepted = live.filter((m) => m.partstat === "ACCEPTED").length;
+  const declined = live.filter((m) => m.partstat === "DECLINED").length;
+  const pending = live.length - accepted - declined;
+  const past = live.filter((m) => Date.parse(m.start_at) <= now && m.partstat !== "DECLINED");
+  const show = past.filter((m) => m.outcome === "show").length;
+  const noShow = past.filter((m) => m.outcome === "no_show").length;
+  const unmarked = past.length - show - noShow;
+  // Recuperados: tras un no-show, otra reunión suya posterior (no cancelada).
+  const nsLeads = leads.filter((l) => l.meetings.some((m) => m.outcome === "no_show"));
+  const recovered = nsLeads.filter((l) => {
+    const ns = l.meetings.filter((m) => m.outcome === "no_show").map((m) => Date.parse(m.start_at));
+    const first = Math.min(...ns);
+    return l.meetings.some((m) => m.event_status !== "cancelled" && Date.parse(m.start_at) > first && m.outcome !== "no_show");
+  }).length;
+  const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
+  return {
+    meetings: live.length, cancelled: all.length - live.length, accepted, declined, pending, acceptRate: pct(accepted, live.length),
+    past: past.length, show, noShow, unmarked, showRate: pct(show, show + noShow),
+    noShowLeads: nsLeads.length, recovered, recoverRate: pct(recovered, nsLeads.length),
+  };
 }
 
 const initials = (l: FunnelLead) => {
@@ -120,6 +153,9 @@ export function EmbudoPanel() {
     return { total: leads.length, showRate: shows + noshows ? Math.round((shows / (shows + noshows)) * 100) : null, shows, noshows, recovered, won: last?.reached || 0, wonName: last?.name || "" };
   }, [leads, layers]);
   const toMark = leads.filter((l) => l.place === "meeting");
+  const stats = useMemo(() => funnelStats(leads), [leads]);
+  const nsMails = data?.noshow_mails || [];
+  const [mail, setMail] = useState<NoShowMail | null>(null);
   const lead = sel ? leads.find((l) => l.email === sel) || null : null;
 
   const outcome = async (l: FunnelLead, o: "show" | "no_show" | null) => {
@@ -236,8 +272,40 @@ export function EmbudoPanel() {
         </Card>
 
         <div className="space-y-3">
+          <Card>
+            <CardContent className="space-y-2 p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-red-600"><UserX className="h-4 w-4" /> No-show <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">{stats.noShow}</span></p>
+              <p className="text-[11px] text-muted-foreground">
+                {stats.noShow ? <>{stats.noShow} reunión{stats.noShow === 1 ? "" : "es"} sin presentarse · {exits.no_show.length} pendiente{exits.no_show.length === 1 ? "" : "s"} · {stats.recovered} volvi{stats.recovered === 1 ? "ó" : "eron"} a agendar. </> : "Ninguno marcado todavía: márcalos en «por marcar» o en la ficha. "}
+                {data?.noshow_auto && data?.auto_send ? "Les reenviamos el enlace para volver a agendar." : "Reenvío del enlace apagado."}
+              </p>
+              {exits.no_show.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 rounded-xl bg-muted/50 p-2">
+                  {exits.no_show.map((l) => <Bubble key={l.email} lead={l} onClick={() => setSel(l.email)} size={30} />)}
+                </div>
+              )}
+              <div className="border-t border-border pt-2">
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Correos enviados · {nsMails.length}</p>
+                {!nsMails.length ? <p className="text-[11px] text-muted-foreground">Aún no se ha enviado ninguno.</p> : (
+                  <ul className="max-h-64 space-y-1 overflow-y-auto pr-1">
+                    {nsMails.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" onClick={() => setMail(m)} className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted">
+                          <p className="flex items-center gap-1.5 text-xs">
+                            <Mail className={cn("h-3 w-3 flex-shrink-0", m.ok ? "text-primary" : "text-red-600")} />
+                            <span className="truncate font-medium">{m.name || m.to_email}</span>
+                            <span className="ml-auto flex-shrink-0 text-[10.5px] text-muted-foreground">{new Date(m.created_at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span>
+                          </p>
+                          <p className="truncate pl-[18px] text-[11px] text-muted-foreground">{m.step_name || "No-show"} · {m.subject}</p>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </CardContent>
+          </Card>
           {[
-            { key: "no_show", title: "No-show", icon: UserX, cls: "text-red-600", text: data?.noshow_auto && data?.auto_send ? "Les reenviamos el enlace para volver a agendar." : "Reenvío del enlace apagado.", list: exits.no_show },
             { key: "declined", title: "Rechazó o canceló", icon: CalendarX2, cls: "text-slate-500", text: "Dijeron que no a la invitación.", list: exits.declined },
             { key: "lost", title: "Perdidos", icon: X, cls: "text-slate-500", text: "Los que marcas tú como perdidos.", list: exits.lost },
           ].map((x) => (
@@ -255,6 +323,21 @@ export function EmbudoPanel() {
           ))}
         </div>
       </div>
+
+      <Estadisticas stats={stats} kinds={data?.mail_kinds || {}} leads={leads.length} />
+
+      <Dialog open={!!mail} onOpenChange={(v) => { if (!v) setMail(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="pr-6">{mail?.subject || "(sin asunto)"}</DialogTitle>
+            <DialogDescription>
+              Para {mail?.name ? `${mail.name} · ` : ""}{mail?.to_email} · {mail ? when(mail.created_at) : ""} · {mail?.step_name || "No-show"}{mail?.manual ? " · a mano" : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {mail && !mail.ok && <p className="text-sm text-red-600">No se pudo enviar{mail.error ? `: ${mail.error}` : ""}</p>}
+          <p className="whitespace-pre-wrap rounded-xl bg-muted/50 p-4 text-sm leading-relaxed">{mail?.body || "(sin texto guardado)"}</p>
+        </DialogContent>
+      </Dialog>
 
       {design && data && <DisenoEmbudo conn={conn} data={data} onSaved={(s) => { setConn(s); void load(); }} />}
 
@@ -452,5 +535,91 @@ function DisenoEmbudo({ conn, data, onSaved }: { conn: GcalStatus; data: FunnelR
       <FlujoSinAceptar status={conn} onSaved={onSaved} mode="noshow" />
       <div className="flex justify-end"><Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><ChevronDown className="h-3 w-3 rotate-180" /> Volver arriba</Button></div>
     </div>
+  );
+}
+
+/* Estadísticas (10-12-2026): cifras clave y dos reparto-del-total en barra segmentada fina, con su lista de
+   cifras al lado. Colores: slots 1-3 de la paleta categórica de referencia, validados en claro y oscuro. */
+const VIZ_CSS = `.viz-root{--s1:#257de0;--s2:#f47230;--s3:#00b894}.dark .viz-root{--s1:#338ced;--s2:#e76624;--s3:#00a888}`;
+const MAIL_KIND_LABEL: Record<string, string> = { ask: "Pedir que acepte", flow: "Pasos del flujo «sin aceptar»", nudge: "Insistir", thanks: "Gracias", r1d: "Recordatorio día antes", r30: "Aviso 30 min", noshow: "No-show (volver a agendar)" };
+
+function SplitBar({ title, total, parts, note }: { title: string; total: number; parts: { label: string; n: number; slot: 1 | 2 | 3 }[]; note?: string }) {
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="text-xs text-muted-foreground">{total} en total</p>
+      </div>
+      <div className="flex h-2.5 w-full gap-[2px] overflow-hidden" role="img" aria-label={`${title}: ${parts.map((p) => `${p.label} ${p.n}`).join(", ")}`}>
+        {total ? parts.filter((p) => p.n > 0).map((p) => (
+          <span key={p.label} title={`${p.label}: ${p.n} (${Math.round((p.n / total) * 100)} %)`} className="h-full rounded-[4px]" style={{ width: `${(p.n / total) * 100}%`, background: `var(--s${p.slot})` }} />
+        )) : <span className="h-full w-full rounded-[4px] bg-muted" />}
+      </div>
+      <ul className="space-y-1">
+        {parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-2 text-sm">
+            <span className="h-2.5 w-2.5 flex-shrink-0 rounded-[3px]" style={{ background: `var(--s${p.slot})` }} aria-hidden />
+            <span className="flex-1 text-foreground/90">{p.label}</span>
+            <span className="tabular-nums font-medium">{p.n}</span>
+            <span className="w-11 text-right tabular-nums text-muted-foreground">{total ? `${Math.round((p.n / total) * 100)} %` : "—"}</span>
+          </li>
+        ))}
+      </ul>
+      {note && <p className="text-[11px] text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
+function Estadisticas({ stats, kinds, leads }: { stats: ReturnType<typeof funnelStats>; kinds: Record<string, number>; leads: number }) {
+  const mailRows = Object.entries(kinds).map(([k, n]) => ({ k, n, label: MAIL_KIND_LABEL[k] || k })).sort((a, b) => b.n - a.n);
+  const maxMail = Math.max(1, ...mailRows.map((r) => r.n));
+  const totalMails = mailRows.reduce((a, r) => a + r.n, 0);
+  const tiles = [
+    { label: "Aceptan la invitación", v: stats.acceptRate === null ? "—" : `${stats.acceptRate} %`, sub: `${stats.accepted} de ${stats.meetings} reuniones` },
+    { label: "Se presentan (show rate)", v: stats.showRate === null ? "—" : `${stats.showRate} %`, sub: stats.show + stats.noShow ? `${stats.show} show · ${stats.noShow} no-show` : "márcalas para verlo" },
+    { label: "Recuperados tras no-show", v: stats.recoverRate === null ? "—" : `${stats.recoverRate} %`, sub: `${stats.recovered} de ${stats.noShowLeads} volvieron a agendar` },
+    { label: "Correos enviados", v: String(totalMails), sub: leads ? `${(totalMails / leads).toFixed(1).replace(".", ",")} por lead` : "—" },
+  ];
+  return (
+    <Card className="viz-root">
+      <style>{VIZ_CSS}</style>
+      <CardContent className="space-y-6 p-5 sm:p-6">
+        <div>
+          <p className="text-sm font-semibold">Estadísticas</p>
+          <p className="text-xs text-muted-foreground">Reuniones de los últimos 4 meses y las próximas, solo con gente de fuera.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {tiles.map((t) => (
+            <div key={t.label} className="rounded-xl border border-border p-4">
+              <p className="text-2xl font-semibold tabular-nums">{t.v}</p>
+              <p className="text-xs font-medium text-foreground/80">{t.label}</p>
+              <p className="text-[11px] text-muted-foreground">{t.sub}</p>
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+          <SplitBar title="¿Aceptan la invitación?" total={stats.meetings}
+            parts={[{ label: "Aceptan", n: stats.accepted, slot: 1 }, { label: "No responden", n: stats.pending, slot: 2 }, { label: "Rechazan", n: stats.declined, slot: 3 }]}
+            note={stats.cancelled ? `Aparte, ${stats.cancelled} cancelada${stats.cancelled === 1 ? "" : "s"}.` : undefined} />
+          <SplitBar title="¿Se presentan?" total={stats.past}
+            parts={[{ label: "Show", n: stats.show, slot: 1 }, { label: "No-show", n: stats.noShow, slot: 2 }, { label: "Sin marcar", n: stats.unmarked, slot: 3 }]}
+            note="Reuniones que ya han pasado (sin contar las rechazadas)." />
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">Correos enviados por tipo</p>
+          {!mailRows.length ? <p className="text-xs text-muted-foreground">Todavía no se ha enviado ninguno.</p> : (
+            <ul className="space-y-1.5">
+              {mailRows.map((r) => (
+                <li key={r.k} className="grid grid-cols-[minmax(0,180px)_1fr_auto] items-center gap-3 text-sm" title={`${r.label}: ${r.n}`}>
+                  <span className="truncate text-foreground/90">{r.label}</span>
+                  <span className="h-2.5 rounded-[4px]" style={{ width: `${Math.max(2, (r.n / maxMail) * 100)}%`, background: "var(--s1)" }} />
+                  <span className="w-8 text-right tabular-nums font-medium">{r.n}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

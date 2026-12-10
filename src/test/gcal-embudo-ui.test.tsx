@@ -20,7 +20,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", email: "hello@onepulso.blog" } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { EmbudoPanel, funnelLayers, type FunnelLead } from "@/components/seguimiento/EmbudoPanel";
+import { EmbudoPanel, funnelLayers, funnelStats, type FunnelLead } from "@/components/seguimiento/EmbudoPanel";
 
 const H = 3_600_000;
 const iso = (h: number) => new Date(Date.now() + h * H).toISOString();
@@ -36,6 +36,9 @@ const STAGES = [{ id: "propuesta", name: "Propuesta" }, { id: "cliente", name: "
 beforeEach(() => {
   fx.calls = [];
   fx.funnel = {
+    noshow_mails: [{ id: 7, meeting_id: "m-e", to_email: "eva@cliente.test", name: "Eva Mora", step_name: "Te reenvío el enlace", subject: "¿Buscamos otro hueco, Eva?",
+      body: "Hola Eva,\n\nHe visto que al final no hemos podido reunirnos hoy.", ok: true, error: null, manual: false, created_at: new Date(Date.now() - 3 * H).toISOString() }],
+    mail_kinds: { ask: 12, flow: 4, thanks: 6, noshow: 1 },
     stages: STAGES, noshow_auto: true, auto_send: true, rebook_url: null, calendly_url: null, timezone: "Europe/Madrid",
     leads: [
       lead("ana@cliente.test", "Ana López", "invited", 0),
@@ -60,7 +63,7 @@ describe("embudo", () => {
     render(<MemoryRouter><EmbudoPanel /></MemoryRouter>);
     expect(await screen.findByText("Embudo de ventas")).toBeTruthy();
     expect(screen.getByText(/1 reunión por marcar/)).toBeTruthy();
-    expect(screen.getByText("50 %")).toBeTruthy();   // show rate: 1 show, 1 no-show
+    expect(screen.getAllByText("50 %").length).toBeGreaterThan(0);   // show rate: 1 show, 1 no-show
     fireEvent.click(screen.getAllByRole("button", { name: "Carlos Gil" })[0]);
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("carlos@cliente.test")).toBeTruthy();
@@ -87,5 +90,32 @@ describe("embudo", () => {
     fireEvent.click(screen.getByRole("button", { name: /Añadir etapa/ }));
     fireEvent.click(screen.getByRole("button", { name: /Guardar capas/ }));
     await waitFor(() => expect(fx.calls.find((c) => c.action === "settings" && c.funnel_stages)?.funnel_stages).toHaveLength(3));
+  });
+
+  it("estadísticas: aceptan, no responden, rechazan, show, no-show y recuperados", () => {
+    const st = funnelStats(fx.funnel.leads);
+    expect(st.meetings).toBe(6);
+    expect(st.accepted).toBe(6);
+    expect(st.show).toBe(1);
+    expect(st.noShow).toBe(1);
+    expect(st.showRate).toBe(50);
+    expect(st.noShowLeads).toBe(1);
+  });
+
+  it("no-show: total, correos enviados y el mensaje al hacer clic; estadísticas abajo", async () => {
+    render(<MemoryRouter><EmbudoPanel /></MemoryRouter>);
+    await screen.findByText("Embudo de ventas");
+    expect(screen.getByText(/1 reunión sin presentarse/)).toBeTruthy();
+    expect(screen.getByText(/Correos enviados · 1/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Te reenvío el enlace · ¿Buscamos otro hueco, Eva\?/));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByText(/He visto que al final no hemos podido reunirnos hoy/)).toBeTruthy();
+    expect(within(dlg).getByText(/eva@cliente.test/)).toBeTruthy();
+    fireEvent.keyDown(dlg, { key: "Escape" });
+    expect(screen.getByText("Estadísticas")).toBeTruthy();
+    expect(screen.getByText("¿Aceptan la invitación?")).toBeTruthy();
+    expect(screen.getByText("¿Se presentan?")).toBeTruthy();
+    expect(screen.getByText("Pedir que acepte")).toBeTruthy();
+    expect(screen.getByText("No-show (volver a agendar)")).toBeTruthy();
   });
 });

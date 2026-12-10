@@ -631,9 +631,11 @@ serve(async (req) => {
         .eq("user_id", user.id).gte("start_at", since).order("start_at").limit(2000);
       const { data: manual } = await admin.from("gcal_funnel_leads").select("email, stage, note").eq("user_id", user.id);
       const man = new Map(((manual || []) as { email: string; stage: string | null; note: string | null }[]).map((x) => [x.email, x]));
-      const { data: logs } = await admin.from("gcal_mail_log").select("to_email, created_at").eq("user_id", user.id).eq("ok", true).gte("created_at", since).limit(5000);
+      const { data: logs } = await admin.from("gcal_mail_log").select("to_email, created_at, kind").eq("user_id", user.id).eq("ok", true).gte("created_at", since).limit(5000);
       const mails = new Map<string, { n: number; last: string }>();
-      for (const l of (logs || []) as { to_email: string; created_at: string }[]) {
+      const mailKinds: Record<string, number> = {};
+      for (const l of (logs || []) as { to_email: string; created_at: string; kind: string }[]) {
+        mailKinds[l.kind] = (mailKinds[l.kind] || 0) + 1;
         l.to_email = l.to_email.toLowerCase();
         const c = mails.get(l.to_email) || { n: 0, last: l.created_at };
         c.n++; if (l.created_at > c.last) c.last = l.created_at;
@@ -663,7 +665,13 @@ serve(async (req) => {
           meetings: [...ms].sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at)).map((x) => ({ id: x.id, summary: x.summary, start_at: x.start_at, partstat: x.partstat, event_status: x.event_status, outcome: x.outcome })),
         };
       });
-      return json({ stages, leads, noshow_auto: conn.noshow_auto !== false, auto_send: conn.auto_send, rebook_url: conn.rebook_url, calendly_url: cal, timezone: conn.timezone });
+      // Correos de no-show enviados (con su texto, para verlos al hacer clic).
+      const { data: nsl } = await admin.from("gcal_mail_log").select("id, meeting_id, to_email, step_name, subject, body, ok, error, manual, created_at")
+        .eq("user_id", user.id).eq("kind", "noshow").gte("created_at", since).order("created_at", { ascending: false }).limit(200);
+      const nameOf = new Map(leads.map((l) => [l.email, l.name]));
+      const noshow_mails = ((nsl || []) as { id: number; meeting_id: string | null; to_email: string; step_name: string | null; subject: string | null; body: string | null; ok: boolean; error: string | null; manual: boolean; created_at: string }[])
+        .map((x) => ({ ...x, name: nameOf.get(x.to_email.toLowerCase()) || null }));
+      return json({ stages, leads, noshow_mails, mail_kinds: mailKinds, noshow_auto: conn.noshow_auto !== false, auto_send: conn.auto_send, rebook_url: conn.rebook_url, calendly_url: cal, timezone: conn.timezone });
     }
 
     // Show / no-show de una reunión (null = sin marcar).
