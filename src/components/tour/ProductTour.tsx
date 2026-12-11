@@ -4,10 +4,11 @@ import { MousePointerClick, Play, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
+import { useProfile } from "@/contexts/ProfileContext";
 import { useWelcomeGate } from "@/hooks/useWelcomeGate";
 import { useTourState } from "@/hooks/useTourState";
 import { stateMatchesUser, useImpersonation } from "@/lib/impersonation";
-import { OPEN_TOUR_EVENT, TOUR_CHAPTERS, clearTourRun, readTourRun, shouldOfferTour, tourMinutes, type TourRun } from "@/lib/tour";
+import { OPEN_TOUR_EVENT, TOUR_CHAPTERS, clearTourRun, isOwnClientAccount, readTourRun, shouldOfferTour, tourMinutes, type TourRun } from "@/lib/tour";
 import { FunnyGuide } from "./FunnyGuide";
 
 /* Tutorial guiado (11-11-2026). Una vez dentro del panel, a una cuenta nueva con suscripción se le
@@ -65,6 +66,7 @@ export function TourOffer({ open, onYes, onNo }: { open: boolean; onYes: () => v
 export function ProductTour() {
   const { user } = useAuth();
   const { status } = useSubscription();
+  const { profile } = useProfile();
   const welcome = useWelcomeGate();
   const impersonation = useImpersonation();
   const { pathname } = useLocation();
@@ -81,6 +83,7 @@ export function ProductTour() {
     welcomeDone: welcome === "done",
     impersonating: stateMatchesUser(impersonation, user?.id),
     pathname,
+    ownAccount: isOwnClientAccount(profile),
   });
 
   useEffect(() => {

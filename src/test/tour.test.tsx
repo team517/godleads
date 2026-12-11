@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { useState } from "react";
 import {
   CREATING_SAFE, MUTATING_SAFE, SAFE_IDS, TOUR_CAMPAIGN_NAME, TOUR_CHAPTERS, TOUR_STEPS, canReplayTour, chapterStarts, clearTourRun,
-  dockSide, needsCampaign, readTourRun, readingMs, resolveSel, resumeIndex, saveTourRun, shouldOfferTour, spotlightBox, tourMinutes,
+  dockSide, isOwnClientAccount, needsCampaign, readTourRun, readingMs, resolveSel, resumeIndex, saveTourRun, shouldOfferTour, spotlightBox, tourMinutes,
   typedLength, TOUR_RUN_TTL_MS, type TourAction, type TourOfferInput, type TourTarget,
 } from "@/lib/tour";
 import { findTarget, isAllowed, navLink, typeInto } from "@/components/tour/tour-dom";
@@ -30,6 +30,16 @@ describe("a quién se le ofrece el tutorial", () => {
     for (const s of ["free", "staff", "platform_trial", "expired", "needs_card", "payment_failed", "canceled", null, undefined]) {
       expect(shouldOfferTour({ ...base, subscriptionStatus: s as any }), String(s)).toBe(false);
     }
+  });
+  it("también a las cuentas de cliente que crea el equipo (con sus secciones), no al portal de solo lectura", () => {
+    expect(shouldOfferTour({ ...base, subscriptionStatus: "free", ownAccount: true })).toBe(true);
+    expect(shouldOfferTour({ ...base, subscriptionStatus: "free", ownAccount: true, tourState: "skipped" })).toBe(false);
+    expect(isOwnClientAccount({ allowed_routes: ["/dashboard", "/campaigns"], client_login_of: null })).toBe(true);
+    expect(isOwnClientAccount({ allowed_routes: ["/dashboard"], client_login_of: "otra-cuenta" })).toBe(false);
+    expect(isOwnClientAccount({ allowed_routes: [], client_login_of: null })).toBe(false);
+    expect(isOwnClientAccount({ allowed_routes: null, client_login_of: null })).toBe(false);
+    expect(canReplayTour("free", false, true)).toBe(true);
+    expect(canReplayTour("free", false)).toBe(false);
   });
   it("sólo una vez, nunca antes de la bienvenida, en /m ni con el cambio de cuenta", () => {
     expect(shouldOfferTour({ ...base, tourState: "done" })).toBe(false);

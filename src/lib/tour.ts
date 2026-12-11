@@ -25,12 +25,16 @@ export interface TourOfferInput {
   welcomeDone: boolean;
   /** Alguien del equipo dentro de la cuenta (cambio de cuenta): no se le pregunta en nombre del cliente. */
   impersonating: boolean;
+  /** Cuenta de cliente creada por el equipo, con sus propias secciones (allowed_routes) y que entra
+   *  con su propio correo (no el portal de solo lectura). No paga, pero usa la app: también se le ofrece. */
+  ownAccount?: boolean;
   pathname: string;
 }
 
-/** ¿Hay que ofrecer el tutorial ahora? Sólo una vez, sólo a suscriptores, y nunca a ciegas. */
+/** ¿Hay que ofrecer el tutorial ahora? Sólo una vez, a suscriptores y a las cuentas de cliente que
+ *  crea el equipo, y nunca a ciegas. */
 export function shouldOfferTour(i: TourOfferInput): boolean {
-  if (!isActiveSubscriberStatus(i.subscriptionStatus)) return false; // portal de la agencia, staff, sin plan…
+  if (!isActiveSubscriberStatus(i.subscriptionStatus) && !i.ownAccount) return false; // portal de la agencia, staff, sin plan…
   if (!i.stateLoaded) return false;                                   // cargando, o la consulta falló: no molestar
   if (i.tourState !== null) return false;                             // ya contestó (sí o no)
   if (!i.welcomeDone) return false;                                   // primero la bienvenida
@@ -39,9 +43,15 @@ export function shouldOfferTour(i: TourOfferInput): boolean {
   return true;
 }
 
-/** ¿Puede volver a verlo desde el menú de la cuenta? Suscriptores y equipo. */
-export function canReplayTour(subscriptionStatus: string | null | undefined, isStaff: boolean): boolean {
-  return isStaff || isActiveSubscriberStatus(subscriptionStatus);
+/** ¿Puede volver a verlo desde el menú de la cuenta? Suscriptores, equipo y cuentas de cliente propias. */
+export function canReplayTour(subscriptionStatus: string | null | undefined, isStaff: boolean, ownAccount = false): boolean {
+  return isStaff || ownAccount || isActiveSubscriberStatus(subscriptionStatus);
+}
+
+/** Cuenta de cliente creada por el equipo que entra con su propio correo: tiene sus secciones
+ *  (allowed_routes) y no es el acceso de solo lectura del portal (client_login_of). */
+export function isOwnClientAccount(p: { allowed_routes?: string[] | null; client_login_of?: string | null } | null | undefined): boolean {
+  return !!p && !!p.allowed_routes && p.allowed_routes.length > 0 && !p.client_login_of;
 }
 
 /* ── Qué puede pulsar o escribir el guía ──────────────────────────────────────────────────────
@@ -86,7 +96,8 @@ export const SAFE_IDS = [
   "agent-section",      // apartados del editor del agente
   "agent-back",         // salir del editor sin guardar
   "deliv-mode",         // modo de la prueba de entregabilidad (sólo cambia lo que se ve)
-  "settings-tab",       // Perfil · Plan · Envío
+  "settings-tab",       // Perfil · Plan · Envío · Conexiones
+  "seguimiento-tab",    // Follow-ups · Reuniones · Embudo (sólo cambian lo que se ve)
   "search-input",       // escribir en el buscador (y vaciarlo)
   "notifications",      // abrir las notificaciones
   "account-menu",       // abrir el menú de la cuenta
@@ -125,7 +136,7 @@ export type TourAction =
 
 export type ChapterId =
   | "inicio" | "crear" | "secuencia" | "variantes" | "ajustes" | "leads-campana" | "lanzar"
-  | "buzones" | "leads" | "unibox" | "agentes" | "personalizacion" | "entregabilidad" | "estadisticas"
+  | "buzones" | "leads" | "linkedin" | "unibox" | "reuniones" | "agentes" | "personalizacion" | "entregabilidad" | "estadisticas"
   | "funny-team" | "cuenta" | "atajos" | "fin";
 
 export interface TourChapter { id: ChapterId; label: string }
@@ -140,7 +151,9 @@ export const TOUR_CHAPTERS: TourChapter[] = [
   { id: "lanzar", label: "Analítica y lanzar" },
   { id: "buzones", label: "Buzones y warm-up" },
   { id: "leads", label: "Leads" },
+  { id: "linkedin", label: "LinkedIn" },
   { id: "unibox", label: "Unibox" },
+  { id: "reuniones", label: "Calendario y reuniones" },
   { id: "agentes", label: "Agentes IA" },
   { id: "personalizacion", label: "Personalización" },
   { id: "entregabilidad", label: "Entregabilidad" },
@@ -563,6 +576,13 @@ export const TOUR_STEPS: TourStep[] = [
     title: "Cerrado sin guardar",
     text: "Cierro sin guardar. Cuando conectes tus buzones, en esta tabla verás su estado, el warm-up, lo enviado hoy y si alguno tiene un problema de conexión (se reintenta solo).",
   },
+  {
+    id: "buzon-calentar", chapter: "buzones", route: "/email-accounts", needsNav: true,
+    point: [{ sel: 'main button[aria-label*="alentamiento"]' }, { sel: "main table" }, H1],
+    title: "El fueguito: calentar el buzón",
+    text: "Cada buzón tiene su fueguito. Púlsalo y el buzón empieza a calentar solo: envía y recibe correos de confianza unos días para que tus campañas no acaben en spam. Encendido = calentando; gris = en pausa. Al pulsarlo ves también la gráfica de calentamiento por día.",
+    missing: "Cuando conectes un buzón, en su fila tendrás un fueguito: púlsalo y empieza a calentar solo unos días antes de enviar campañas.",
+  },
 
   /* ── Leads ── */
   {
@@ -587,6 +607,25 @@ export const TOUR_STEPS: TourStep[] = [
     point: [{ sel: "main button", text: /Eliminar\/bloquear|Eliminar/ }, H1],
     title: "Verificar y bloquear",
     text: "Verifica tus leads antes de enviar para no rebotar, y bloquea correos o dominios enteros (competencia, clientes actuales…): nunca recibirán nada de ninguna campaña.",
+  },
+  {
+    id: "leads-procesar", chapter: "leads", route: "/leads", needsNav: true, point: [H1],
+    title: "Consigue leads nuevos con créditos",
+    text: "¿Te faltan leads? Pega aquí el enlace de una búsqueda de Apollo, elige cuántos quieres y pulsa «Procesar»: 1 crédito = 1 lead. Te avisamos cuando estén listos y aparecen solos en Contactos, preparados para tus campañas. Si salen menos, te devolvemos los créditos.",
+  },
+  {
+    id: "creditos", chapter: "leads", route: null, desktopOnly: true,
+    point: [{ sel: "aside button", text: /Créditos/ }, { sel: "aside" }],
+    title: "Créditos y monedas",
+    text: "Abajo en el menú ves tus saldos: los créditos (dorados) sirven para conseguir leads; las monedas, para la IA y la personalización. Pulsando en cada uno puedes recargar.",
+    missing: "En el menú tienes tus saldos: créditos para conseguir leads y monedas para la IA y la personalización.",
+  },
+
+  /* ── LinkedIn ── */
+  {
+    id: "linkedin", chapter: "linkedin", route: "/linkedin", needsNav: true, point: [H1, { sel: "main" }],
+    title: "Campañas de LinkedIn",
+    text: "Además del correo, puedes prospectar por LinkedIn: conectas tu cuenta, eliges a quién y montas una secuencia (invitación, mensaje y seguimientos). Se envía poco a poco y con pausas, como lo haría una persona, para cuidar tu cuenta.",
   },
 
   /* ── Unibox ── */
@@ -615,6 +654,36 @@ export const TOUR_STEPS: TourStep[] = [
     point: [{ sel: "main button", text: /Carpeta/ }, H1],
     title: "Responder y organizar",
     text: "Al abrir una conversación ves todo el hilo y respondes desde el mismo buzón, con la firma. Si tienes un agente de IA, te deja un borrador listo para revisar. Y con «+ Carpeta» organizas como quieras.",
+  },
+
+  /* ── Calendario y reuniones ── */
+  {
+    id: "conexiones", chapter: "reuniones", route: "/settings",
+    actions: [{ do: "click", target: [{ sel: 'main [role="tab"]', text: /^Conexiones$/ }], safe: "settings-tab" }, { do: "wait", ms: 400 }],
+    point: [{ sel: 'main [role="tabpanel"]' }, H1],
+    title: "Conecta Calendly y Google Calendar",
+    text: "Aquí enlazas Calendly y Google Calendar. Con Calendly, si un lead interesado pide hueco, se agenda solo y te dejamos el correo listo. Con Google Calendar, a quien no acepta la invitación le pedimos que la acepte; a quien sí, le damos las gracias y le recordamos la cita el día antes y 30 minutos antes.",
+    missing: "En Ajustes › Conexiones enlazas Calendly y Google Calendar para que las reuniones se agenden y se recuerden solas.",
+  },
+  {
+    id: "flujo-sin-aceptar", chapter: "reuniones", route: "/settings",
+    point: [{ sel: 'main [role="tabpanel"]' }, H1],
+    title: "Seguimiento a quien no acepta",
+    text: "Para los que no aceptan la invitación puedes montar tu propio flujo de seguimiento, como una mini campaña: varios correos con su espera, que se paran solos en cuanto aceptan. Nunca se envía de noche ni dos correos seguidos.",
+  },
+  {
+    id: "reuniones", chapter: "reuniones", route: "/seguimiento", needsNav: true,
+    actions: [{ do: "click", target: [{ sel: 'main [role="tablist"][aria-label="Seguimiento"] [role="tab"]', text: /^Reuniones$/ }], safe: "seguimiento-tab" }, { do: "wait", ms: 500 }],
+    point: [{ sel: 'main [role="tablist"][aria-label="Seguimiento"]' }, H1],
+    title: "Tus reuniones",
+    text: "Aquí ves tus próximas reuniones: quién ha aceptado y quién no, qué correo le toca y cuándo. Pulsa en una persona y ves todos los correos que le hemos enviado.",
+  },
+  {
+    id: "embudo", chapter: "reuniones", route: "/seguimiento", needsNav: true,
+    actions: [{ do: "click", target: [{ sel: 'main [role="tablist"][aria-label="Seguimiento"] [role="tab"]', text: /^Embudo$/ }], safe: "seguimiento-tab" }, { do: "wait", ms: 500 }],
+    point: [{ sel: "main" }, H1],
+    title: "Tu embudo de ventas",
+    text: "Cada lead es una bolita en su punto del embudo: invitado, aceptado, reunión, show o no-show, propuesta y cliente. Marcas show o no-show con un clic, y a los no-show les reenviamos el enlace para volver a agendar. Abajo, las estadísticas: cuántos aceptan, cuántos se presentan y cuántos recuperas.",
   },
 
   /* ── Agentes IA ── */

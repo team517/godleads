@@ -13,6 +13,7 @@ let selectError: any = null;
 const updates: any[] = [];
 let status = "trialing";
 let welcome = "done";
+let profile: { allowed_routes: string[] | null; client_login_of: string | null } = { allowed_routes: null, client_login_of: null };
 const mobile = { value: false };
 const deleted: string[] = [];
 
@@ -27,6 +28,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-tour", email: "nuevo@empresa-ejemplo.com" }, loading: false }) }));
 vi.mock("@/contexts/SubscriptionContext", () => ({ useSubscription: () => ({ status, isAdmin: false, loading: false }) }));
 vi.mock("@/hooks/useWelcomeGate", () => ({ useWelcomeGate: () => welcome }));
+vi.mock("@/contexts/ProfileContext", () => ({ useProfile: () => ({ profile }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mobile.value }));
 vi.mock("@/lib/mobile-app", async () => ({ ...(await vi.importActual<any>("@/lib/mobile-app")), isPhoneDevice: () => false }));
 vi.mock("@/components/tour/tour-campaign", () => ({
@@ -49,6 +51,7 @@ const renderHost = (path = "/dashboard") => render(<MemoryRouter initialEntries=
 
 beforeEach(() => {
   row = { tour_state: null };
+  profile = { allowed_routes: null, client_login_of: null };
   selectError = null;
   updates.length = 0;
   deleted.length = 0;
@@ -98,6 +101,12 @@ describe("la pregunta del tutorial", () => {
     await new Promise((r) => setTimeout(r, OFFER_DELAY_MS + 300));
     expect(screen.queryByText(/¿Te enseño Funnyleads/)).toBeNull();
     expect(updates).toHaveLength(0);
+  });
+
+  it("se pregunta a una cuenta de cliente creada por el equipo (sin plan de pago)", async () => {
+    status = "free"; profile = { allowed_routes: ["/dashboard", "/campaigns"], client_login_of: null };
+    renderHost();
+    expect(await screen.findByText(/¿Te enseño Funnyleads/, undefined, { timeout: OFFER_DELAY_MS + 2000 })).toBeTruthy();
   });
 
   it('"Ver el tutorial" (menú de la cuenta) lo abre sin tocar lo guardado', async () => {

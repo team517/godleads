@@ -32,7 +32,7 @@ import { OPEN_COIN_STORE, fmtNum, useCoinStatus } from "@/lib/coins";
 import { AccountSwitcherDialog } from "@/components/AccountSwitcherDialog";
 import { canUseAccountSwitcher, returnToOwnAccount, stateMatchesUser, useCanEnterMyClients, useImpersonation } from "@/lib/impersonation";
 import { canImpersonate } from "../../../supabase/functions/_shared/impersonation-rules";
-import { canReplayTour, openTour } from "@/lib/tour";
+import { canReplayTour, isOwnClientAccount, openTour } from "@/lib/tour";
 import { openChatbot } from "@/lib/chatbot-events";
 import {
   Popover,
@@ -75,11 +75,11 @@ const TOP_NAV = [
 export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: TopbarProps) {
   const { isTrialing, trialDaysLeft, tier, subscribed, status: subStatus, isAdmin } = useSubscription();
   // Mini tutorial: suscriptores y equipo pueden volver a verlo (sin cambiar lo que contestaron).
-  const tourReplay = canReplayTour(subStatus, subStatus === "staff" || isAdmin);
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { profile: profileData } = useProfile();
+  const tourReplay = canReplayTour(subStatus, subStatus === "staff" || isAdmin, isOwnClientAccount(profileData));
   const { theme, toggleTheme } = useTheme();
   const [notifyEnabled, setNotifyEnabled] = useState(_notifEnabled);
   const [volume, setVolume] = useState(_notifVolume);
