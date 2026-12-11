@@ -24,14 +24,17 @@ const CATCH_UP = 1.25;
  *   9.000/día en 9 h → 16,7/min × 1,25 = 20,8 → 21
  *  12.000/día en 9 h → 22,2/min × 1,25 = 27,8 → 24  (techo)
  */
-export function perTickCampaignCap(campaignDailyLimit: number, windowMinutes: number): number {
+export function perTickCampaignCap(campaignDailyLimit: number, windowMinutes: number, maxCap: number = MAX_SENDS_PER_CAMPAIGN_PER_TICK): number {
   const limit = Number(campaignDailyLimit);
   const minutes = Number(windowMinutes);
+  // maxCap (11-12-2026): el techo es 24 en el carril principal; un carril dedicado a una sola cuenta
+  // pasa el suyo (su ritmo con margen), porque ahí no hay otras campañas con las que intercalar.
+  const top = Math.max(MIN_SENDS_PER_CAMPAIGN_PER_TICK, Math.floor(Number(maxCap)) || MAX_SENDS_PER_CAMPAIGN_PER_TICK);
   if (!Number.isFinite(limit) || !Number.isFinite(minutes) || limit <= 0 || minutes <= 0) {
     return MIN_SENDS_PER_CAMPAIGN_PER_TICK;
   }
   const needed = Math.ceil((limit / minutes) * CATCH_UP);
-  return Math.max(MIN_SENDS_PER_CAMPAIGN_PER_TICK, Math.min(MAX_SENDS_PER_CAMPAIGN_PER_TICK, needed));
+  return Math.max(MIN_SENDS_PER_CAMPAIGN_PER_TICK, Math.min(top, needed));
 }
 
 /**

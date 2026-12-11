@@ -10,6 +10,7 @@ import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { assertPublicMailHost } from "../_shared/host-guard.ts";
 import { domainAcceptsMail } from "../_shared/recipient-check.ts";
 import { isAuthStorm, isIonosHost, isIonosTempAuthError, pauseActive, pauseUntilIso, STORM_FLAG_KEY, STORM_WINDOW_MIN } from "../_shared/auth-storm.ts";
+import { globalPerMin, laneFromBody, laneRateNow, laneTickLimits, lockNameFor, MAIN_LANE, MAIN_LANE_RATE, msToNextMinute, notInList, resolveLaneScope, shouldRecordIncident, type LaneRow } from "../_shared/engine-lanes.ts";
 import { allocateMix, interleave, laneAllowance, resolveNewPct, roomForNewLead, type MixPlan } from "../_shared/lead-mix.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
@@ -1117,7 +1118,10 @@ serve(async (req) => {
     // would double-send follow-ups (which have no per-lead claim, unlike step 0). If
     // the lock RPC errors we skip this tick — the next cron tick (2 min) retries; a
     // 2-minute delay is far cheaper than a duplicate email to a prospect.
-    const LOCK_NAME = "process-campaign-queue";
+    // CARRIL (11-12-2026, ver _shared/engine-lanes.ts): el cron principal no manda "lane" → carril
+    // «main», el de siempre. Un carril dedicado tiene su propio candado y su propio cron.
+    const LANE = laneFromBody(reqBody);
+    const LOCK_NAME = lockNameFor(LANE);
     // TTL 240s: the self-imposed 90s deadline means a healthy run always finishes
     // well inside it; if the platform hard-kills us (finally skipped, lock not
     // released) sending resumes in ≤4 min instead of the old 10.
@@ -1136,16 +1140,41 @@ serve(async (req) => {
     };
 
     try {
+    // Carriles y techo global. Si las tablas no existen aún, el motor sigue como siempre.
+    let laneRows: LaneRow[] = [];
+    let globalCeiling = 0; // 0 = sin reserva en la base (tablas no disponibles)
+    try {
+      const { data: lanes, error: lanesErr } = await adminClient.from("engine_lanes").select("*");
+      if (!lanesErr) {
+        laneRows = (lanes || []) as LaneRow[];
+        const { data: cfg } = await adminClient.from("engine_config").select("value").eq("key", "global_rate").maybeSingle();
+        globalCeiling = globalPerMin((cfg as { value?: { per_min?: number } } | null)?.value);
+      } else if (LANE !== MAIN_LANE) {
+        console.warn(`carril ${LANE}: engine_lanes no disponible (${lanesErr.message}); la pasada no hace nada`);
+      }
+    } catch (e) { console.warn("carriles no disponibles:", (e as Error).message); }
+    const laneScope = resolveLaneScope(LANE, laneRows);
+    if (laneScope.kind === "unknown" || (laneScope.kind === "lane" && laneScope.includeUsers.length === 0)) {
+      await releaseLock();
+      return new Response(JSON.stringify({ success: true, lane: LANE, skipped: laneScope.kind === "unknown" ? "lane_unknown" : "lane_empty" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const laneRow = laneScope.kind === "lane" ? laneScope.row : null;
     // FAIRNESS: order active campaigns by least-recently-served first. Without an
     // ORDER BY they came back in arbitrary heap order, so the same campaign(s)
     // always went first and ate the whole per-run send budget — starving other
     // users' campaigns ("una campaña de otro usuario tira más"). Serving the
     // campaign with the oldest last_campaign_send_at first rotates fairly across
     // every campaign and every user, tick after tick.
-    const { data: campaigns, error: campError } = await adminClient
+    let campaignsQuery = adminClient
       .from("campaigns")
       .select("*")
-      .eq("status", "active")
+      .eq("status", "active");
+    // El principal deja fuera a los usuarios con carril propio; un carril sólo coge los suyos.
+    if (laneScope.kind === "main" && laneScope.excludeUsers.length) campaignsQuery = campaignsQuery.not("user_id", "in", notInList(laneScope.excludeUsers));
+    if (laneScope.kind === "lane") campaignsQuery = campaignsQuery.in("user_id", laneScope.includeUsers);
+    const { data: campaigns, error: campError } = await campaignsQuery
       .order("last_campaign_send_at", { ascending: true, nullsFirst: true });
 
     if (campError || !campaigns) {
@@ -1182,8 +1211,11 @@ serve(async (req) => {
     // that saved time into MORE emails/hour (otherwise a faster tick would still stop
     // at 24 and the 1-min cron would cap throughput). The 90s wall-clock deadline
     // below is the real safety net and still bounds every run regardless of these caps.
-    const SEND_CONCURRENCY = Math.max(1, Math.min(8, Number(Deno.env.get("SEND_CONCURRENCY")) || 1));
-    const MAX_SENDS_PER_INVOCATION = 24 * SEND_CONCURRENCY;
+    const SEND_CONCURRENCY = Math.max(1, Math.min(8, Number(laneRow?.concurrency) || Number(Deno.env.get("SEND_CONCURRENCY")) || 1));
+    // Ritmo de esta pasada: el principal, 45 como siempre; un carril, el que le toca hoy por su rampa.
+    const RITMO_MINUTO = laneRow ? laneRateNow(laneRow) : MAIN_LANE_RATE;
+    const laneLimits = laneTickLimits(LANE, RITMO_MINUTO, SEND_CONCURRENCY);
+    const MAX_SENDS_PER_INVOCATION = laneLimits.maxSendsPerInvocation;
     // MAX_CONCURRENT_PER_HOST (env SMTP_HOST_CONCURRENCY, default 2) — hard ceiling on
     // how many SMTP handoffs to the SAME server (e.g. smtp.ionos.es) may overlap at
     // once. ~All accounts here live on ONE IONOS host, so THIS is the real IONOS-load
@@ -1199,7 +1231,10 @@ serve(async (req) => {
     // servidor —el patrón de siempre— hasta que se le pase. Así subir la concurrencia nunca puede
     // desencadenar una tormenta de IONOS. Los rechazos del DESTINATARIO (550, "Recipient rejected:
     // 451 local error") no cuentan: son del lead, no de IONOS.
-    if (MAX_CONCURRENT_PER_HOST > 1) {
+    // (11-12-2026) La comprobación corre SIEMPRE que haya carriles o concurrencia por servidor: además
+    // de bajar a una conexión, un aviso del servidor reinicia la rampa de todos los carriles
+    // (engine_rate_incident). En el principal sin carriles ni concurrencia, como antes: nada.
+    if (MAX_CONCURRENT_PER_HOST > 1 || laneRows.length > 0) {
       try {
         const { data: recentFails } = await adminClient
           .from("sent_emails")
@@ -1215,6 +1250,9 @@ serve(async (req) => {
         if (throttled >= 5) {
           console.warn(`SMTP throttling detectado (${throttled} en 10 min): esta pasada usa 1 conexión por servidor.`);
           MAX_CONCURRENT_PER_HOST = 1;
+          if (laneRows.length > 0 && laneRows.some((r) => r.enabled !== false && shouldRecordIncident(r.last_incident_at))) {
+            await adminClient.rpc("engine_rate_incident", { p_reason: `${throttled} avisos del servidor (421/503/throttle) en 10 min` });
+          }
         }
       } catch { /* si la comprobación falla, se sigue con el valor configurado */ }
     }
@@ -1310,14 +1348,36 @@ serve(async (req) => {
     // se reparten por el minuto con un techo: como mucho RITMO_MINUTO por pasada (49 con la
     // ráfaga), lo mismo que ya se envía a las 9:00 y por debajo del máximo visto sin un solo 535
     // de IONOS (53/min). Si el motor va lento no espera; si va rápido, se frena hasta el ritmo.
-    const RITMO_MINUTO = 45;
+    // (11-12-2026) RITMO_MINUTO se fija arriba, junto a la concurrencia: 45 en el principal; en un
+    // carril, su ritmo de hoy. Y antes de cada ráfaga se RESERVA el hueco en el techo global por
+    // minuto (engine_rate_claim, suma de todos los carriles): si el minuto está lleno se espera al
+    // siguiente y la pasada no empieza más envíos (stop "techo_global"). Sin tablas: como antes.
     const ritmoPorMs = RITMO_MINUTO / TICK_DEADLINE_MS;
     let enviosConRitmo = 0;
+    let techoAlcanzado = false;
+    let esperaTechoMs = 0;
+    // El principal se APUNTA en el techo pero nunca espera por él (sus clientes van igual que
+    // siempre); el que cede es el carril dedicado: si el minuto está lleno espera al siguiente,
+    // suelta la ráfaga ya preparada y la pasada termina (la siguiente sigue donde se quedó).
+    const reservarTecho = async (n: number) => {
+      if (!globalCeiling) return;
+      const techoParaMi = LANE === MAIN_LANE ? 0 : globalCeiling;
+      const { data: total, error } = await adminClient.rpc("engine_rate_claim", { p_lane: LANE, p_n: n, p_ceiling: techoParaMi });
+      if (error) { console.warn("engine_rate_claim:", error.message); return; } // sin reserva: como antes
+      if (Number(total) >= 0) return;
+      techoAlcanzado = true;
+      const ms = msToNextMinute();
+      console.warn(`[techo global] ${globalCeiling}/min lleno: el carril ${LANE} espera ${Math.ceil(ms / 1000)} s y cierra la pasada`);
+      esperaTechoMs += ms;
+      await new Promise((r) => setTimeout(r, ms));
+      await adminClient.rpc("engine_rate_claim", { p_lane: LANE, p_n: n, p_ceiling: 0 });
+    };
     const esperarRitmo = async (n: number) => {
       const permitidos = SEND_CONCURRENCY + (Date.now() - tickStartMs) * ritmoPorMs;
       const falta = enviosConRitmo + n - permitidos;
       if (falta > 0) await new Promise((r) => setTimeout(r, Math.min(6000, Math.ceil(falta / ritmoPorMs))));
       enviosConRitmo += n;
+      await reservarTecho(n);
     };
 
     // ═══ PARALLEL SEND (Smartlead-style) — controlled by SEND_CONCURRENCY ═══
@@ -1403,8 +1463,8 @@ serve(async (req) => {
     const blocklistByUser = new Map<string, { emails: Set<string>; domains: Set<string> }>();
 
     for (const campaign of campaigns) {
-      if (sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION || tickExpired()) {
-        tickStats.stop = sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION ? "tope_pasada" : "tiempo";
+      if (sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION || tickExpired() || techoAlcanzado) {
+        tickStats.stop = techoAlcanzado ? "techo_global" : sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION ? "tope_pasada" : "tiempo";
         break;
       }
       const tCampaign = Date.now();
@@ -1782,7 +1842,7 @@ serve(async (req) => {
       if (paceBudgetThisRun <= 0) continue; // on pace for this hour — nothing due yet
       // Huecos de ESTA campaña en esta pasada, según lo que sus buzones pueden enviar hoy
       // en el tramo que le queda (toda la franja si empezó a su hora).
-      const campaignTickCap = perTickCampaignCap(campaignDailyLimit, pace.spanMinutes);
+      const campaignTickCap = perTickCampaignCap(campaignDailyLimit, pace.spanMinutes, laneLimits.campaignCapMax);
 
       fase("c_ritmo_y_leads");
       // ═══ REPARTO DEL DÍA: primeros correos / seguimientos ═══
@@ -2002,7 +2062,7 @@ serve(async (req) => {
         if (sentThisCampaign + sendBatch.length >= paceBudgetThisRun) break; // stay on the hourly pace
         // Per-tick fairness cap: leave slots for the OTHER campaigns in this tick.
         if (sentThisCampaign + sendBatch.length >= campaignTickCap) break;
-        if (sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION || tickExpired()) break;
+        if (sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION || tickExpired() || techoAlcanzado) break;
         // Ritmo por EMPRESA, ANTES del tope de revisión: es una comprobación en memoria, así que un
         // lead de una empresa ya servida hoy no gasta el tope y el motor llega a las demás aunque
         // media campaña sea de la misma empresa.
@@ -2870,6 +2930,10 @@ serve(async (req) => {
                 key: STORM_FLAG_KEY, until: ionosPauseUntil, updated_at: new Date().toISOString(),
                 reason: `login rechazado (535/454) en ${new Set(fails.map((f) => f.account_id)).size} buzones de ${new Set(fails.map((f) => f.user_id)).size} clientes`,
               }, { onConflict: "key" });
+              // Un bloqueo de login de IONOS también devuelve la rampa de los carriles al inicio.
+              if (laneRows.some((r) => r.enabled !== false && shouldRecordIncident(r.last_incident_at))) {
+                try { await adminClient.rpc("engine_rate_incident", { p_reason: "tormenta de login IONOS (535/454)" }); } catch { /* sin rampa */ }
+              }
               // Las que se marcaron justo antes por este mismo bloqueo vuelven a "connected".
               const victims = [...new Set(fails.map((f) => f.account_id).filter(Boolean))].filter((id) => id !== account.id);
               if (victims.length) {
@@ -2951,6 +3015,8 @@ serve(async (req) => {
         if (esEmpresa(leadDomain)) apuntarEnvioEmpresa(ritmoEmpresa, claveEmpresa, now.getTime());
         if (SEND_CONCURRENCY <= 1) {
           // Sequential — byte-for-byte the original one-at-a-time behaviour.
+          // (11-12-2026) Con carriles también aquí se respeta el ritmo y el techo global.
+          if (laneRows.length > 0) await esperarRitmo(1);
           const seqResult = await doSend();
           await record(seqResult);
         } else {
@@ -3001,7 +3067,8 @@ serve(async (req) => {
         batches: tickStats.batches, smtp_ms: tickStats.smtpMs, record_ms: tickStats.recordMs,
         stop: tickStats.stop, campaigns: campaigns.length, top_campaigns: Object.fromEntries(topCamp),
         skips: Object.fromEntries(Object.entries(skipStats).sort((a, b) => b[1] - a[1]).slice(0, 30)),
-        mix: { ...mixStats, _fases: tickStats.fases },
+        mix: { ...mixStats, _fases: { ...tickStats.fases, ...(esperaTechoMs ? { espera_techo_ms: esperaTechoMs } : {}) } },
+        lane: LANE, rate_per_min: RITMO_MINUTO, global_per_min: globalCeiling || null,
       });
       if (Math.random() < 0.02) await adminClient.from("engine_tick_log").delete().lt("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString());
     } catch { /* sin medición */ }
@@ -3011,6 +3078,7 @@ serve(async (req) => {
       new_sent: newSentTotal, skipped: totalSkipped,
       campaigns_processed: campaigns.length,
       concurrency: SEND_CONCURRENCY, // active parallel-send level (1 = sequential)
+      lane: LANE, rate_per_min: RITMO_MINUTO, global_per_min: globalCeiling || null, stop: tickStats.stop,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     } finally {
       await releaseLock();
