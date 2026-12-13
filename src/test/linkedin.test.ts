@@ -89,5 +89,9 @@ describe("sequenceProblem", () => {
     expect(sequenceProblem([{ kind: "message", body: "Hola", delay_days: 0 }, { kind: "invite", body: "", delay_days: 1 }])).toMatch(/después de la invitación/);
     expect(sequenceProblem([{ kind: "invite", body: "x".repeat(301), delay_days: 0 }])).toMatch(/300/);
     expect(sequenceProblem([{ kind: "visit", body: "", delay_days: 0 }, { kind: "invite", body: "", delay_days: 1 }, { kind: "message", body: "Gracias", delay_days: 2 }])).toBeNull();
+    // Seguir (13-12-2026): sin texto, en cualquier posición, y como mucho uno.
+    expect(sequenceProblem([{ kind: "follow", body: "", delay_days: 0 }])).toBeNull();
+    expect(sequenceProblem([{ kind: "follow", body: "", delay_days: 0 }, { kind: "invite", body: "", delay_days: 2 }, { kind: "message", body: "Hola", delay_days: 1 }])).toBeNull();
+    expect(sequenceProblem([{ kind: "follow", body: "", delay_days: 0 }, { kind: "follow", body: "", delay_days: 1 }])).toMatch(/un «Seguir»/);
   });
 });

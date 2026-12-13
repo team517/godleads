@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bookmark, Check, ChartNoAxesColumn, ChevronRight, Link2, Mail, MessageSquare, PencilRuler, RefreshCw, Trash2, UserPlus, Users, Zap } from "lucide-react";
+import { Bookmark, Check, ChartNoAxesColumn, ChevronRight, Link2, Mail, MessageSquare, PencilRuler, RefreshCw, Rss, Trash2, UserPlus, Users, Zap } from "lucide-react";
 import { FLOW_TEMPLATES, STEP_META, type FlowTemplate, type LiStep } from "@/lib/linkedin";
 import { LinkedInLogo } from "./LinkedInLogo";
 import { MailMark } from "./BrandMarks";
@@ -30,6 +30,7 @@ function FlowIcon({ id }: { id: string }) {
   if (id === "desde-cero") return <span className={TILE}><PencilRuler className="h-7 w-7" strokeWidth={1.8} /></span>;
   if (id === "solo-correo") return <span className={`${TILE} bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90`}><MailMark size={34} /></span>;
   if (id === "wa-presentacion" || id === "wa-uno") return <span className={`${TILE} bg-green-50 dark:bg-green-500/10`}><WhatsAppLogo size={34} className="rounded-lg" /></span>;
+  if (id === "seguidores") return <span className={`${TILE} bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-300`}><Rss className="h-7 w-7" strokeWidth={1.8} /></span>;
   const Icon = id === "sin-nota" ? UserPlus : id === "solo-conectar" ? Link2 : id === "contactos" ? Users : id === "wa-reactivar" ? RefreshCw : Zap;
   return <span className={TILE}><Icon className="h-7 w-7" strokeWidth={1.8} /></span>;
 }
@@ -44,6 +45,7 @@ function StepDot({ step, followUp }: { step: LiStep; followUp: boolean }) {
       case "invite": return <span className={`${base} bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300`}><UserPlus className="h-[18px] w-[18px]" /></span>;
       case "message": return <span className={`${base} bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300`}><MessageSquare className="h-[18px] w-[18px]" /></span>;
       case "whatsapp": return <span className={`${base} bg-green-100 dark:bg-green-500/15`}><WhatsAppLogo size={20} className="rounded-[5px]" /></span>;
+      case "follow": return <span className={`${base} bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300`}><Rss className="h-[18px] w-[18px]" /></span>;
       case "email": return followUp
         ? <span className={`${base} bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300`}><Mail className="h-[18px] w-[18px]" /></span>
         : <span className={`${base} bg-white shadow-sm ring-1 ring-slate-200 dark:bg-white/90`}><MailMark size={20} /></span>;
@@ -70,6 +72,7 @@ const BADGE: Record<string, string> = {
   "wa-correo": "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
   omnicanal: "bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300",
   "desde-cero": "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300",
+  seguidores: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
 };
 
 export function FlowTemplatePicker({ value, onChange, templates = FLOW_TEMPLATES, wide = ["omnicanal"], onRemove }: {
@@ -87,7 +90,7 @@ export function FlowTemplatePicker({ value, onChange, templates = FLOW_TEMPLATES
         const on = value === t.id;
         const days = flowDays(t);
         const n = (k: string) => t.steps.filter((s) => s.kind === k).length;
-        const msgs = n("message"), mails = n("email"), was = n("whatsapp");
+        const msgs = n("message"), mails = n("email"), was = n("whatsapp"), follows = n("follow");
         return (
           <div key={t.id} role="radio" tabIndex={0} aria-checked={on} onClick={() => onChange(t.id)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange(t.id); } }}
@@ -121,6 +124,7 @@ export function FlowTemplatePicker({ value, onChange, templates = FLOW_TEMPLATES
                 <ChartNoAxesColumn className="h-4 w-4 text-slate-500" />
                 <span>{t.steps.length} {t.steps.length === 1 ? "paso" : "pasos"}</span>
                 <span aria-hidden>·</span><span>{days} días de espera</span>
+                {follows > 0 && <><span aria-hidden>·</span><span>seguir a cada contacto</span></>}
                 {msgs > 0 && <><span aria-hidden>·</span><span>{msgs} mensaje{msgs === 1 ? "" : "s"}</span></>}
                 {was > 0 && <><span aria-hidden>·</span><span>{was} WhatsApp</span></>}
                 {mails > 0 && <><span aria-hidden>·</span><span>{mails} correo{mails === 1 ? "" : "s"}</span></>}

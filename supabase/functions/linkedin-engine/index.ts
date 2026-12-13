@@ -16,7 +16,7 @@ import { WHATSAPP_ENABLED } from "../_shared/whatsapp.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import {
-  classifyUnipileError, fitInviteNote, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
+  classifyUnipileError, DAILY_FOLLOWS_DEFAULT, fitInviteNote, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
   nextWindowStart, renderText, startOfLocalDay, WEEKLY_INVITES_DEFAULT,
 } from "../_shared/linkedin.ts";
 import { loadPlatform, markAccepted, markReplied } from "../_shared/linkedin-db.ts";
@@ -45,10 +45,10 @@ const DAY = 86_400_000;
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
-interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message" | "email" | "whatsapp"; delay_days: number; body: string; subject: string }
+interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message" | "email" | "whatsapp" | "follow"; delay_days: number; body: string; subject: string }
 interface Account {
   id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
-  daily_invites: number; daily_messages: number; daily_visits: number; weekly_invites: number | null; is_premium: boolean | null;
+  daily_invites: number; daily_messages: number; daily_visits: number; daily_follows: number | null; weekly_invites: number | null; is_premium: boolean | null;
   send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
 }
 
@@ -135,8 +135,8 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
   // Lo hecho hoy (día local de la cuenta).
   const { data: today } = await admin.from("linkedin_activity").select("kind")
     .eq("account_id", acc.id).eq("ok", true).gte("created_at", startOfLocalDay(now, acc.timezone).toISOString())
-    .in("kind", ["visit", "check", "invite", "message"]).limit(2000);
-  const used = { visit: 0, check: 0, invite: 0, message: 0 } as Record<string, number>;
+    .in("kind", ["visit", "check", "invite", "message", "follow"]).limit(2000);
+  const used = { visit: 0, check: 0, invite: 0, message: 0, follow: 0 } as Record<string, number>;
   for (const r of (today || []) as { kind: string }[]) used[r.kind] = (used[r.kind] || 0) + 1;
   // Anti-bloqueos: tope semanal, rampa las dos primeras semanas y notas de cuentas gratuitas.
   const [{ count: sentWeek }, { data: firstInv }, { count: notesMonth }] = await Promise.all([
@@ -157,6 +157,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
     invite: invitesLeft,
     message: acc.daily_messages - used.message,
     visit: acc.daily_visits - used.visit,
+    follow: (acc.daily_follows ?? DAILY_FOLLOWS_DEFAULT) - used.follow,
     profile: PROFILE_CAP - used.visit - used.check,
   });
 
@@ -430,6 +431,33 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
         await advance(lead, steps);
         return acted("visita");
       } catch (e) { return acted(await onError(lead, e, "visit")); }
+    }
+
+    // ── Seguir (13-12-2026) ─────────────────────────────────────────────────────────────────
+    // Seguir no pide ser contacto ni aceptación: cuenta como una acción más de la cuenta, con su
+    // tope diario. Si ya lo seguía, se da por hecho y la secuencia sigue.
+    if (step.kind === "follow") {
+      if (L.follow <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
+      if (!lead.provider_id && L.profile <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
+      try {
+        if (!lead.provider_id) { await profile(lead, false); await log(lead, "check", true); }
+        if (!lead.provider_id) { await updLead(lead, { status: "failed", last_error: "No se encontró el perfil" }); continue; }
+        try {
+          await unipile(cfg, "POST", `${A}/users/me/follow/${encodeURIComponent(lead.provider_id)}`);
+        } catch (e) {
+          const d = e instanceof UnipileError ? `${e.type || ""} ${e.message || ""}`.toLowerCase() : "";
+          const k = e instanceof UnipileError ? classifyUnipileError(e.status, e.type, e.message) : "retry";
+          if (e instanceof UnipileError && e.status < 500 && k !== "rate" && k !== "auth" && k !== "limit" && /already/.test(d)) {
+            await log(lead, "follow", true, { text: "ya lo seguía" });
+            await advance(lead, steps);
+            return acted("ya lo seguía");
+          }
+          throw e;
+        }
+        await log(lead, "follow", true);
+        await advance(lead, steps);
+        return acted("seguir");
+      } catch (e) { return acted(await onError(lead, e, "follow")); }
     }
 
     // ── Invitación ──────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Download, KeyRound, Loader2, MessageSquareText, Plus, RefreshCw, Rocket, Send, Unplug, UserCheck, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Download, KeyRound, Loader2, MessageSquareText, Plus, RefreshCw, Rocket, Rss, Send, Unplug, UserCheck, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,19 +22,19 @@ import { emptyStats, LinkedInCampaignView, pct, type LiStats } from "@/component
 import { NewCampaignDialog } from "@/components/linkedin/NewCampaignDialog";
 import { useMailboxes } from "@/components/linkedin/MailboxSelect";
 import { useSubscription } from "@/contexts/SubscriptionContext";
-import { CAMPAIGN_STATUS, canUseLinkedIn, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
+import { CAMPAIGN_STATUS, canUseLinkedIn, FOLLOW_FLOW_ID, isFollowFlow, liCall, type LiAccount, type LiCampaign } from "@/lib/linkedin";
 
 /* LinkedIn (28-11-2026): pestaña de campañas de LinkedIn. Unipile va por debajo con una clave de la
    plataforma (la pone el administrador una vez); cada usuario sólo pulsa "Conectar LinkedIn" e inicia
    sesión desde una ventana propia. Abierto a los planes Growth y Scale (la función aplica lo mismo). */
 
 type Status = { ready: boolean; is_admin: boolean; webhooks: number; has_service_key: boolean; unclaimed: number; accounts: LiAccount[]; seats?: Plazas };
-type Usage = Record<string, { invite: number; message: number; visit: number; inviteWeek: number }>;
+type Usage = Record<string, { invite: number; message: number; visit: number; inviteWeek: number; follow: number }>;
 
 const n = (v: number) => v.toLocaleString("es-ES");
 
 // Lo último cargado: al volver a la página se ve al instante (y se actualiza por detrás).
-let CACHE: { status: Status; campaigns: LiCampaign[]; stats: Map<string, LiStats>; usage: Usage } | null = null;
+let CACHE: { status: Status; campaigns: LiCampaign[]; stats: Map<string, LiStats>; usage: Usage; followIds: Set<string> } | null = null;
 
 export default function LinkedIn() {
   const { user } = useAuth();
@@ -44,6 +44,9 @@ export default function LinkedIn() {
   const [campaigns, setCampaigns] = useState<LiCampaign[]>(() => CACHE?.campaigns ?? []);
   const [stats, setStats] = useState<Map<string, LiStats>>(() => CACHE?.stats ?? new Map());
   const [usage, setUsage] = useState<Usage>(() => CACHE?.usage ?? {});
+  // Seguidores (13-12-2026): campañas cuyo flujo es solo "seguir" (y visitas); van en su pestaña.
+  const [followIds, setFollowIds] = useState<Set<string>>(() => CACHE?.followIds ?? new Set());
+  const [newFlow, setNewFlow] = useState<string | undefined>(undefined);
   const [loadError, setLoadError] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -53,14 +56,18 @@ export default function LinkedIn() {
   const [keyOpen, setKeyOpen] = useState(false);
   const [removeKeyOpen, setRemoveKeyOpen] = useState(false);
   const selectedId = params.get("c");
-  const tab = params.get("v") === "cuentas" ? "cuentas" : "campanas";
+  const tab = params.get("v") === "cuentas" ? "cuentas" : params.get("v") === "seguidores" ? "seguidores" : "campanas";
 
   const loadData = useCallback(async () => {
-    const [{ data: camps }, { data: st }] = await Promise.all([
+    const [{ data: camps }, { data: st }, { data: stepRows }] = await Promise.all([
       (supabase as any).from("linkedin_campaigns").select("*").order("created_at", { ascending: false }),
       (supabase as any).rpc("linkedin_campaign_stats"),
+      (supabase as any).from("linkedin_steps").select("campaign_id, kind").limit(5000),
     ]);
     setCampaigns((camps || []) as LiCampaign[]);
+    const byCamp = new Map<string, { kind: string }[]>();
+    for (const r of (stepRows || []) as { campaign_id: string; kind: string }[]) { if (!byCamp.has(r.campaign_id)) byCamp.set(r.campaign_id, []); byCamp.get(r.campaign_id)!.push(r); }
+    setFollowIds(new Set([...byCamp.entries()].filter(([, s]) => isFollowFlow(s)).map(([id]) => id)));
     const m = new Map<string, LiStats>();
     for (const r of (st || []) as Record<string, unknown>[]) {
       const row = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "campaign_id" ? v : Number(v) || 0])) as unknown as LiStats;
@@ -69,17 +76,17 @@ export default function LinkedIn() {
     setStats(m);
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     const { data: acts } = await (supabase as any).from("linkedin_activity").select("account_id, kind")
-      .eq("ok", true).gte("created_at", midnight.toISOString()).in("kind", ["visit", "invite", "message"]).limit(5000);
+      .eq("ok", true).gte("created_at", midnight.toISOString()).in("kind", ["visit", "invite", "message", "follow"]).limit(5000);
     const u: Usage = {};
-    for (const a of (acts || []) as { account_id: string; kind: "visit" | "invite" | "message" }[]) {
-      u[a.account_id] ||= { invite: 0, message: 0, visit: 0, inviteWeek: 0 };
+    for (const a of (acts || []) as { account_id: string; kind: "visit" | "invite" | "message" | "follow" }[]) {
+      u[a.account_id] ||= { invite: 0, message: 0, visit: 0, inviteWeek: 0, follow: 0 };
       u[a.account_id][a.kind]++;
     }
     // Invitaciones de los últimos 7 días (tope semanal).
     const { data: week } = await (supabase as any).from("linkedin_activity").select("account_id")
       .eq("ok", true).eq("kind", "invite").gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(5000);
     for (const a of (week || []) as { account_id: string }[]) {
-      u[a.account_id] ||= { invite: 0, message: 0, visit: 0, inviteWeek: 0 };
+      u[a.account_id] ||= { invite: 0, message: 0, visit: 0, inviteWeek: 0, follow: 0 };
       u[a.account_id].inviteWeek++;
     }
     setUsage(u);
@@ -102,7 +109,7 @@ export default function LinkedIn() {
   }, [loadData]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (status) CACHE = { status, campaigns, stats, usage }; }, [status, campaigns, stats, usage]);
+  useEffect(() => { if (status) CACHE = { status, campaigns, stats, usage, followIds }; }, [status, campaigns, stats, usage, followIds]);
 
   // Vuelta del inicio de sesión en LinkedIn: /linkedin?unipile=1&account_id=…&state=… (o error_*).
   // El vale (state) es de un solo uso y de quien pulsó "Conectar": así la cuenta queda a su nombre.
@@ -159,16 +166,20 @@ export default function LinkedIn() {
     setParams(next);
     window.scrollTo({ top: 0 });
   };
-  const setTab = (v: string) => { const next = new URLSearchParams(params); if (v === "cuentas") next.set("v", "cuentas"); else next.delete("v"); next.delete("c"); setParams(next); };
+  const setTab = (v: string) => { const next = new URLSearchParams(params); if (v === "cuentas" || v === "seguidores") next.set("v", v); else next.delete("v"); next.delete("c"); setParams(next); };
 
-  const openNew = () => setNewOpen(true);
+  const openNew = (flow?: string) => { setNewFlow(flow); setNewOpen(true); };
 
   const totals = useMemo(() => {
     const all = [...stats.values()];
     const sum = (k: keyof LiStats) => all.reduce((s, x) => s + (Number(x[k]) || 0), 0);
-    const today = Object.values(usage).reduce((s, x) => ({ invite: s.invite + x.invite, message: s.message + x.message }), { invite: 0, message: 0 });
-    return { invited: sum("invited"), accepted: sum("accepted"), replied: sum("replied"), today };
+    const today = Object.values(usage).reduce((s, x) => ({ invite: s.invite + x.invite, message: s.message + x.message, follow: s.follow + (x.follow || 0) }), { invite: 0, message: 0, follow: 0 });
+    const followTotal = [...stats.values()].reduce((s, x) => s + (Number(x.follows_sent) || 0), 0);
+    return { invited: sum("invited"), accepted: sum("accepted"), replied: sum("replied"), today, followTotal };
   }, [stats, usage]);
+  const followCampaigns = campaigns.filter((c) => followIds.has(c.id));
+  const normalCampaigns = campaigns.filter((c) => !followIds.has(c.id));
+  const followCap = accounts.filter((a) => a.status === "ok").reduce((s, a) => s + (a.daily_follows ?? 30), 0);
 
   // Starter (26 €) no incluye LinkedIn (01-12-2026): sólo Growth, Scale y el equipo.
   if (!canUseLinkedIn(user?.email, planTier)) return planLoading ? null : <Navigate to="/dashboard" replace />;
@@ -202,7 +213,9 @@ export default function LinkedIn() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <LinkedInHeader action={<Button className={PRIMARY_BTN} onClick={openNew}><Plus className="h-5 w-5" /> Nueva campaña</Button>} />
+      <LinkedInHeader action={tab === "seguidores"
+        ? <Button className={PRIMARY_BTN} onClick={() => openNew(FOLLOW_FLOW_ID)}><Rss className="h-5 w-5" /> Nuevo flujo de seguidores</Button>
+        : <Button className={PRIMARY_BTN} onClick={() => openNew()}><Plus className="h-5 w-5" /> Nueva campaña</Button>} />
 
       {status.is_admin && !status.webhooks && <ServiceKeyCard onDone={() => void load()} />}
 
@@ -236,6 +249,7 @@ export default function LinkedIn() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className={CHANNEL_TAB_LIST}>
             <TabsTrigger value="campanas" className={CHANNEL_TAB}>Campañas</TabsTrigger>
+            <TabsTrigger value="seguidores" className={CHANNEL_TAB}>Seguidores <TabCount n={followCampaigns.length} /></TabsTrigger>
             <TabsTrigger value="cuentas" className={CHANNEL_TAB}>Cuentas <TabCount n={accounts.length} /></TabsTrigger>
           </TabsList>
 
@@ -247,14 +261,14 @@ export default function LinkedIn() {
               <ChannelStat icon={MessageSquareText} label="Respondieron" value={n(totals.replied)} sub={totals.accepted ? pct(totals.replied, totals.accepted) : "de quienes aceptan"} />
             </div>
 
-            {campaigns.length === 0 ? (
+            {normalCampaigns.length === 0 ? (
               <ChannelEmpty hero={LI_HERO} icon={Rocket} title="Crea tu primera campaña de LinkedIn"
                 text="Elige un flujo ya hecho (por ejemplo, LinkedIn, un correo y un WhatsApp si no responde), adapta el texto y añade contactos.">
-                <Button className={PRIMARY_BTN} onClick={openNew}><Plus className="h-5 w-5" /> Nueva campaña</Button>
+                <Button className={PRIMARY_BTN} onClick={() => openNew()}><Plus className="h-5 w-5" /> Nueva campaña</Button>
               </ChannelEmpty>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
-                {campaigns.map((c) => {
+                {normalCampaigns.map((c) => {
                   const s = stats.get(c.id) || emptyStats(c.id);
                   const acc = accounts.find((a) => a.id === c.account_id);
                   const done = s.total - s.queued;
@@ -288,6 +302,59 @@ export default function LinkedIn() {
             )}
           </TabsContent>
 
+          <TabsContent value="seguidores" className="mt-5 space-y-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+              <ChannelStat icon={Rss} label="Seguidos hoy" value={n(totals.today.follow)} sub={followCap ? `de ${n(followCap)} posibles entre tus cuentas` : "conecta una cuenta"} />
+              <ChannelStat icon={Users} label="Seguidos" value={n(totals.followTotal)} sub="en total" />
+              <ChannelStat icon={Rocket} label="Flujos" value={n(followCampaigns.filter((c) => c.status === "active").length)} sub={`activos de ${n(followCampaigns.length)}`} />
+              <ChannelStat icon={UserCheck} label="Cuentas" value={n(okAccounts.length)} sub={okAccounts.length ? okAccounts.map((a) => `${a.daily_follows ?? 30}/día`).join(" · ") : "ninguna conectada"} />
+            </div>
+            <div className="rounded-2xl border border-rose-200/70 bg-rose-50/60 px-4 py-3 text-[13px] leading-snug text-rose-950 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-100">
+              <b>Cómo funciona.</b> Cada flujo sigue a la gente de su lista un poco cada día: una acción cada 3-9 minutos al azar, solo en el horario de la cuenta y sin pasar su tope de «Seguir/día» (lo cambias en Cuentas → Topes y horario). Si LinkedIn avisa de límite, la cuenta para hasta el día siguiente.
+            </div>
+            {followCampaigns.length === 0 ? (
+              <ChannelEmpty hero={LI_HERO} icon={Rss} title="Activa tu primer flujo de seguidores"
+                text="Sube una lista de perfiles de LinkedIn y la cuenta los irá siguiendo a diario, sin invitaciones ni mensajes. Es la forma más suave de ganar visibilidad.">
+                <Button className={PRIMARY_BTN} onClick={() => openNew(FOLLOW_FLOW_ID)}><Rss className="h-5 w-5" /> Nuevo flujo de seguidores</Button>
+              </ChannelEmpty>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {followCampaigns.map((c) => {
+                  const s = stats.get(c.id) || emptyStats(c.id);
+                  const acc = accounts.find((a) => a.id === c.account_id);
+                  const done = s.total - s.queued;
+                  const progress = s.total ? Math.round((done / s.total) * 100) : 0;
+                  const cs = CAMPAIGN_STATUS[c.status];
+                  const perDay = acc ? (acc.daily_follows ?? 30) : 0;
+                  const daysLeft = perDay > 0 ? Math.ceil(s.queued / perDay) : null;
+                  return (
+                    <button key={c.id} type="button" onClick={() => open(c.id)}
+                      className="group rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:border-border dark:bg-card">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[17px] font-semibold text-[#16122e] group-hover:text-rose-700 dark:text-foreground">{c.name}</p>
+                          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                            {acc ? <><AccountAvatar account={acc} size={18} /><span className="truncate">{acc.name}</span></> : <span className="text-amber-600">Sin cuenta</span>}
+                          </div>
+                        </div>
+                        <span className={`inline-flex flex-shrink-0 items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${cs.cls}`}>{cs.label}</span>
+                      </div>
+                      <div className="mt-4">
+                        <div className="flex justify-between text-[11px] text-muted-foreground"><span>{n(s.follows_sent || 0)} seguidos de {n(s.total)}</span><span className="tabular-nums">{progress} %</span></div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-rose-500 transition-all" style={{ width: `${progress}%` }} /></div>
+                      </div>
+                      <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3 text-center">
+                        <div><p className="text-lg font-light tabular-nums">{n(s.queued)}</p><p className="text-[10.5px] text-muted-foreground">En cola</p></div>
+                        <div><p className="text-lg font-light tabular-nums">{perDay ? n(perDay) : "—"}</p><p className="text-[10.5px] text-muted-foreground">Al día</p></div>
+                        <div><p className="text-lg font-light tabular-nums">{daysLeft === null ? "—" : s.queued ? `~${n(daysLeft)}` : "0"}</p><p className="text-[10.5px] text-muted-foreground">Días restantes</p></div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </TabsContent>
+
           <TabsContent value="cuentas" className="mt-5 space-y-4">
             {status.seats && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
@@ -297,7 +364,7 @@ export default function LinkedIn() {
             )}
             <div className="grid gap-3 md:grid-cols-2">
               {accounts.map((a) => (
-                <LinkedInAccountCard key={a.id} account={a} usage={usage[a.id] || { invite: 0, message: 0, visit: 0, inviteWeek: 0 }}
+                <LinkedInAccountCard key={a.id} account={a} usage={usage[a.id] || { invite: 0, message: 0, visit: 0, inviteWeek: 0, follow: 0 }}
                   onReconnect={() => void connect(a.id)} onRemove={() => setRemoveAcc(a)} onSaved={() => void load()} />
               ))}
               <button type="button" onClick={() => void connect(undefined, true)} disabled={connecting}
@@ -323,7 +390,7 @@ export default function LinkedIn() {
         </Tabs>
       )}
 
-      <NewCampaignDialog open={newOpen} onOpenChange={setNewOpen} accounts={okAccounts} mailboxes={mailboxes}
+      <NewCampaignDialog open={newOpen} onOpenChange={setNewOpen} accounts={okAccounts} mailboxes={mailboxes} initialFlow={newFlow}
         onCreated={async (id) => { await loadData(); open(id); }} />
 
       <Dialog open={keyOpen} onOpenChange={setKeyOpen}>

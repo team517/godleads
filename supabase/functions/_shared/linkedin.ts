@@ -112,7 +112,8 @@ export function classifyUnipileError(status: number, type?: string | null, detai
   return "retry";
 }
 
-export type StepKind = "visit" | "invite" | "message" | "email" | "whatsapp";
+export type StepKind = "visit" | "invite" | "message" | "email" | "whatsapp" | "follow";
+export const DAILY_FOLLOWS_DEFAULT = 30;   // seguir: LinkedIn no publica tope; 20-40 al día es lo habitual en las herramientas
 export interface StepLite { kind: StepKind; body: string; delay_days: number; subject?: string }
 
 /** Correo de un contacto: válido o null. */
@@ -126,6 +127,7 @@ export function sequenceProblem(steps: StepLite[]): string | null {
   if (!steps.length) return "Añade al menos un paso.";
   const invites = steps.filter((s) => s.kind === "invite").length;
   if (invites > 1) return "Solo puede haber una invitación por secuencia.";
+  if (steps.filter((s) => s.kind === "follow").length > 1) return "Solo puede haber un «Seguir» por secuencia.";
   const firstInvite = steps.findIndex((s) => s.kind === "invite");
   const firstMessage = steps.findIndex((s) => s.kind === "message");
   if (firstInvite >= 0 && firstMessage >= 0 && firstMessage < firstInvite) return "Los mensajes van después de la invitación: solo se puede escribir a quien ya es contacto.";

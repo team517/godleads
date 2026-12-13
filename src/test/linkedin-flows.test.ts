@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delayLabel, FLOW_TEMPLATES, parseLeadsText, renderText, SAMPLE_LEAD } from "@/lib/linkedin";
+import { delayLabel, FLOW_TEMPLATES, FOLLOW_FLOW_ID, isFollowFlow, parseLeadsText, renderText, SAMPLE_LEAD } from "@/lib/linkedin";
 import { cleanEmail, INVITE_NOTE_MAX, sequenceProblem } from "../../supabase/functions/_shared/linkedin";
 
 describe("Flujos predeterminados", () => {
@@ -10,11 +10,22 @@ describe("Flujos predeterminados", () => {
     }
   });
 
-  it("seis flujos (sin WhatsApp desde el 05-12-2026), sin ids repetidos y todos con pasos", () => {
+  it("siete flujos (sin WhatsApp desde el 05-12-2026; Seguidores desde el 13-12-2026), sin ids repetidos y todos con pasos", () => {
     const ids = FLOW_TEMPLATES.map((f) => f.id);
-    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "contactos", "solo-correo"]);
+    expect(ids).toEqual(["conexion", "multicanal", "sin-nota", "solo-conectar", "seguidores", "contactos", "solo-correo"]);
     for (const f of FLOW_TEMPLATES) expect(f.steps.some((s) => s.kind === "whatsapp")).toBe(false);
     for (const f of FLOW_TEMPLATES) expect(f.steps.length).toBeGreaterThan(0);
+  });
+
+  it("Seguidores: un solo paso «seguir», sin texto, y se reconoce como flujo de seguidores", () => {
+    const t = FLOW_TEMPLATES.find((f) => f.id === FOLLOW_FLOW_ID)!;
+    expect(t.steps.map((s) => s.kind)).toEqual(["follow"]);
+    expect(t.steps[0].delay_days).toBe(0);
+    expect(isFollowFlow(t.steps)).toBe(true);
+    expect(isFollowFlow([{ kind: "visit" }, { kind: "follow" }])).toBe(true);
+    expect(isFollowFlow([{ kind: "follow" }, { kind: "invite" }])).toBe(false);
+    expect(isFollowFlow([{ kind: "visit" }])).toBe(false);
+    expect(isFollowFlow([])).toBe(false);
   });
 
   it("Solo correo: primer correo con asunto y seguimiento en el mismo hilo (sin asunto)", () => {

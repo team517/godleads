@@ -36,7 +36,7 @@ export interface LiAccount {
   status: string; daily_invites: number; daily_messages: number; daily_visits: number;
   send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
   paused_until: string | null; pause_reason: string | null; last_action_at: string | null;
-  weekly_invites?: number; is_premium?: boolean | null;
+  weekly_invites?: number; is_premium?: boolean | null; daily_follows?: number;
 }
 export interface LiCampaign {
   id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null; email_account_id?: string | null; whatsapp_account_id?: string | null;
@@ -85,6 +85,7 @@ export const STEP_META: Record<StepKind, { label: string; help: string }> = {
   message: { label: "Mensaje", help: "Envía un mensaje solo a quienes acepten tu invitación. Si no acepta, la secuencia se detiene." },
   email: { label: "Correo", help: "Si no ha respondido por LinkedIn, le llega un correo desde tu buzón. También si no acepta la invitación. Sin correo, se salta." },
   whatsapp: { label: "WhatsApp", help: "Si no ha respondido por LinkedIn ni al correo, le llega un WhatsApp desde tu número. Sin móvil, se salta." },
+  follow: { label: "Seguir", help: "Sigue su perfil en LinkedIn. No hace falta ser contacto ni que acepte nada: verá que le sigues y tus publicaciones." },
 };
 
 export const VARIABLES = [
@@ -114,6 +115,9 @@ const EMAIL_FOLLOW = "{{first_name}}, te escribo de nuevo por si se te pasó mi 
 const EMAIL_BODY = "Hola {{first_name}},\n\nTe escribí hace unos días por LinkedIn y no sé si te llegó, así que te lo dejo también por aquí.\n\nAyudamos a empresas como {{company_name}} a conseguir más reuniones con clientes sin aumentar el equipo comercial. ¿Te encaja que lo hablemos 10 minutos esta semana?\n\nUn saludo,";
 
 export interface FlowTemplate { id: string; name: string; description: string; badge?: string; steps: LiStep[] }
+/** Flujo de Seguidores (13-12-2026): el que se preselecciona desde la pestaña Seguidores. */
+export const FOLLOW_FLOW_ID = "seguidores";
+export const isFollowFlow = (steps: { kind: string }[]) => steps.length > 0 && steps.every((s) => s.kind === "follow" || s.kind === "visit") && steps.some((s) => s.kind === "follow");
 const st = (kind: StepKind, delay_days: number, body = "", subject = ""): Omit<LiStep, "step_order"> => ({ kind, delay_days, body, subject });
 const withOrder = (steps: Omit<LiStep, "step_order">[]): LiStep[] => steps.map((s, i) => ({ ...s, step_order: i }));
 
@@ -138,6 +142,11 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
     id: "solo-conectar", name: "Solo conectar",
     description: "Visita e invita con nota. Para crecer tu red antes de escribir.",
     steps: withOrder([st("visit", 0), st("invite", 2, INVITE_NOTE)]),
+  },
+  {
+    id: "seguidores", name: "Seguidores", badge: "Nuevo",
+    description: "Sigue a la gente de la lista, un poco cada día y sin pasar el tope de la cuenta. Sin invitaciones ni mensajes: solo ganar visibilidad.",
+    steps: withOrder([st("follow", 0)]),
   },
   {
     id: "contactos", name: "Ya son tus contactos",

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CampaignOptions } from "@/components/channels/CampaignOptions";
-import { Activity, ArrowLeft, CalendarClock, CheckCircle2, Settings2, CircleCheck, Layers, Loader2, Mail, MessageSquare, MoreHorizontal, Pause, Play, Reply, Rocket, Save, Send, Trash2, Users } from "lucide-react";
+import { Activity, ArrowLeft, CalendarClock, CheckCircle2, CircleCheck, Layers, Loader2, Mail, MessageSquare, MoreHorizontal, Pause, Play, Reply, Rocket, Rss, Save, Send, Settings2, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { MailboxSelect, useMailboxes } from "./MailboxSelect";
 
 export interface LiStats {
   campaign_id: string; total: number; queued: number; invited: number; accepted: number; replied: number;
-  finished: number; not_accepted: number; failed: number; invites_sent: number; messages_sent: number; emails_sent: number; whatsapp_sent?: number;
+  finished: number; not_accepted: number; failed: number; invites_sent: number; messages_sent: number; emails_sent: number; whatsapp_sent?: number; follows_sent?: number;
   with_email?: number;
 }
 export const emptyStats = (id: string): LiStats => ({ campaign_id: id, total: 0, queued: 0, invited: 0, accepted: 0, replied: 0, finished: 0, not_accepted: 0, failed: 0, invites_sent: 0, messages_sent: 0, emails_sent: 0 });
@@ -123,6 +123,7 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
 
   const hasInvite = (steps || []).some((s) => s.kind === "invite");
   const hasEmail = (steps || []).some((s) => s.kind === "email");
+  const hasFollow = (steps || []).some((s) => s.kind === "follow");
   const mailbox = mailboxes?.find((b) => b.id === campaign.email_account_id) || null;
   // Cuántos contactos tienen correo (para el paso "Correo").
   useEffect(() => {
@@ -234,7 +235,9 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
       {/* Números */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
         <Kpi icon={Users} label="Contactos" value={stats.total.toLocaleString("es-ES")} sub={`${stats.queued.toLocaleString("es-ES")} en cola`} />
-        <Kpi icon={Send} label="Invitaciones" value={stats.invites_sent.toLocaleString("es-ES")} sub={stats.not_accepted ? `${stats.not_accepted} retiradas sin aceptar` : undefined} />
+        {hasFollow && !hasInvite
+          ? <Kpi icon={Rss} label="Seguidos" value={(stats.follows_sent || 0).toLocaleString("es-ES")} sub={account ? `${account.daily_follows ?? 30} al día como mucho` : undefined} />
+          : <Kpi icon={Send} label="Invitaciones" value={stats.invites_sent.toLocaleString("es-ES")} sub={stats.not_accepted ? `${stats.not_accepted} retiradas sin aceptar` : stats.follows_sent ? `${stats.follows_sent.toLocaleString("es-ES")} seguidos` : undefined} />}
         <Kpi icon={CircleCheck} label="Aceptación" value={pct(stats.accepted, stats.invited)} sub={`${stats.accepted.toLocaleString("es-ES")} aceptadas`} />
         {hasEmail || stats.emails_sent
           ? <Kpi icon={Mail} label="Mensajes y correos" value={(stats.messages_sent + stats.emails_sent).toLocaleString("es-ES")} sub={`${stats.messages_sent.toLocaleString("es-ES")} LinkedIn · ${stats.emails_sent.toLocaleString("es-ES")} correos`} />

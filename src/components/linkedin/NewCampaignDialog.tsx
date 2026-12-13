@@ -45,8 +45,10 @@ function HeroArt() {
   );
 }
 
-export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onCreated }: {
+export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onCreated, initialFlow }: {
   open: boolean; onOpenChange: (o: boolean) => void; accounts: LiAccount[]; mailboxes: Mailbox[] | null; onCreated: (id: string) => void | Promise<void>;
+  /** Flujo preseleccionado al abrir (p. ej. "seguidores" desde la pestaña Seguidores). */
+  initialFlow?: string;
 }) {
   const { user } = useAuth();
   const [name, setName] = useState("");
@@ -74,8 +76,8 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
   useEffect(() => {
     if (!open) return;
     setAccount((a) => (accounts.some((x) => x.id === a) ? a : accounts[0]?.id || ""));
-    setFlowId(FLOW_TEMPLATES[0].id);
-  }, [open, accounts]);
+    setFlowId(initialFlow && FLOW_TEMPLATES.some((f) => f.id === initialFlow) ? initialFlow : FLOW_TEMPLATES[0].id);
+  }, [open, accounts, initialFlow]);
   useEffect(() => { if (mailboxes?.length) setMailbox((m) => (mailboxes.some((b) => b.id === m) ? m : mailboxes[0].id)); }, [mailboxes]);
 
   const create = async () => {

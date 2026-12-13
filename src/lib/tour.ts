@@ -625,7 +625,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "linkedin", chapter: "linkedin", route: "/linkedin", needsNav: true, point: [H1, { sel: "main" }],
     title: "Campañas de LinkedIn",
-    text: "Además del correo, puedes prospectar por LinkedIn: conectas tu cuenta, eliges a quién y montas una secuencia (invitación, mensaje y seguimientos). Se envía poco a poco y con pausas, como lo haría una persona, para cuidar tu cuenta.",
+    text: "Además del correo, puedes prospectar por LinkedIn: conectas tu cuenta, eliges a quién y montas una secuencia (invitación, mensaje y seguimientos). Va poco a poco y con pausas, como una persona, para cuidar tu cuenta. En Seguidores activas flujos que solo siguen perfiles cada día, dentro del tope.",
   },
 
   /* ── Unibox ── */

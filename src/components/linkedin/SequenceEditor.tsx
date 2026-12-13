@@ -11,7 +11,7 @@ import { MailMark } from "./BrandMarks";
 
 type Meta = Record<string, { label: string; help: string }>;
 // WhatsApp quitado (05-12-2026): ya no se puede añadir como paso.
-const ALL_KINDS: StepKind[] = ["visit", "invite", "message", "email"];
+const ALL_KINDS: StepKind[] = ["visit", "follow", "invite", "message", "email"];
 
 function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep; onBody: (v: string) => void; onSubject: (v: string) => void; threaded?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -102,6 +102,7 @@ export function SequenceEditor({ steps, onChange, locked, kinds = ALL_KINDS, met
   const remove = (i: number) => onChange(steps.filter((_, j) => j !== i).map((s, k) => ({ ...s, step_order: k })));
   const add = (kind: StepKind) => onChange([...steps, { step_order: steps.length, kind, delay_days: steps.length ? (kind === "message" ? 2 : kind === "email" || kind === "whatsapp" ? 3 : 1) : 0, body: "", subject: "" }]);
   const hasInvite = steps.some((s) => s.kind === "invite");
+  const hasFollow = steps.some((s) => s.kind === "follow");
 
   return (
     <div className="space-y-0">
@@ -137,7 +138,7 @@ export function SequenceEditor({ steps, onChange, locked, kinds = ALL_KINDS, met
                   </div>
                 )}
               </div>
-              {s.kind !== "visit" && <StepBody step={s} onBody={(v) => set(i, { body: v })} onSubject={(v) => set(i, { subject: v })} threaded={steps.slice(0, i).some((x) => x.kind === "email")} />}
+              {s.kind !== "visit" && s.kind !== "follow" && <StepBody step={s} onBody={(v) => set(i, { body: v })} onSubject={(v) => set(i, { subject: v })} threaded={steps.slice(0, i).some((x) => x.kind === "email")} />}
             </div>
           </div>
         );
@@ -150,7 +151,7 @@ export function SequenceEditor({ steps, onChange, locked, kinds = ALL_KINDS, met
             <p className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-primary"><Plus className="h-4 w-4" /> {steps.length ? "Añadir seguimiento" : "Añadir el primer paso"}</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {ADD_TILES.filter((t) => kinds.includes(t.kind)).map((t) => {
-                const off = t.kind === "invite" && hasInvite;
+                const off = (t.kind === "invite" && hasInvite) || (t.kind === "follow" && hasFollow);
                 return (
                   <button key={t.kind} type="button" onClick={() => add(t.kind)} disabled={off} title={off ? "Ya hay una invitación" : undefined} aria-label={`Añadir ${t.label}`}
                     className="flex flex-col items-center gap-1.5 rounded-xl border bg-card px-2 py-3 text-[13px] font-semibold text-foreground transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md disabled:pointer-events-none disabled:opacity-40">
