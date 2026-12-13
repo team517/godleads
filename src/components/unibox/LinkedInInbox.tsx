@@ -62,7 +62,10 @@ export { useLinkedInUnread } from "@/lib/linkedin-unread";
 
 export function LinkedInInbox() {
   const navigate = useNavigate();
-  const [accounts, setAccounts] = useState<{ id: string; name: string | null; status: string }[] | null>(null);
+  const [accounts, setAccounts] = useState<{ id: string; name: string | null; status: string; picture_url: string | null }[] | null>(null);
+  // Cuentas (13-12-2026): como los buzones de correo, se ven todas juntas o una sola. La respuesta sale
+  // siempre por la cuenta de esa conversación.
+  const [accountFilter, setAccountFilter] = useState<string>("all");
   const [chats, setChats] = useState<Chat[] | null>(null);
   const [campaigns, setCampaigns] = useState<Map<string, string>>(new Map());
   const [leadStatus, setLeadStatus] = useState<Map<string, LeadStatus>>(new Map());
@@ -91,7 +94,7 @@ export function LinkedInInbox() {
 
   const loadChats = useCallback(async () => {
     const [{ data: accs }, { data: cs }, { data: camps }] = await Promise.all([
-      (supabase as any).from("linkedin_accounts").select("id, name, status").neq("status", "deleted"),
+      (supabase as any).from("linkedin_accounts").select("id, name, status, picture_url").neq("status", "deleted").order("created_at"),
       (supabase as any).from("linkedin_chats").select("*").order("last_message_at", { ascending: false, nullsFirst: false }).limit(400),
       (supabase as any).from("linkedin_campaigns").select("id, name"),
     ]);
@@ -217,24 +220,36 @@ export function LinkedInInbox() {
     });
   };
 
+  const byAccount = useMemo(() => {
+    const m = new Map<string, { n: number; unread: number }>();
+    for (const c of (chats || []).filter((c) => !c.hidden_at)) {
+      const e = m.get(c.account_id) || { n: 0, unread: 0 };
+      e.n++; if (c.unread_count !== 0) e.unread++;
+      m.set(c.account_id, e);
+    }
+    return m;
+  }, [chats]);
   const counts = useMemo(() => {
-    const visible = (chats || []).filter((c) => !c.hidden_at);
+    const visible = (chats || []).filter((c) => !c.hidden_at && (accountFilter === "all" || c.account_id === accountFilter));
     return {
       all: visible.length,
       unread: visible.filter((c) => c.unread_count !== 0).length,
       campaigns: visible.filter((c) => c.campaign_id).length,
-      hidden: (chats || []).length - visible.length,
+      hidden: (chats || []).filter((c) => c.hidden_at && (accountFilter === "all" || c.account_id === accountFilter)).length,
     };
-  }, [chats]);
+  }, [chats, accountFilter]);
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (chats || []).filter((c) =>
+      (accountFilter === "all" || c.account_id === accountFilter) &&
       (filter === "hidden" ? !!c.hidden_at : !c.hidden_at) &&
       (filter === "all" || filter === "hidden" || (filter === "unread" ? c.unread_count !== 0 : !!c.campaign_id)) &&
       (!term || `${c.attendee_name || ""} ${c.attendee_headline || ""} ${c.last_message_text || ""}`.toLowerCase().includes(term)));
-  }, [chats, filter, q]);
+  }, [chats, filter, q, accountFilter]);
   const open = (chats || []).find((c) => c.id === openId) || null;
   const accountName = (id: string) => accounts?.find((a) => a.id === id)?.name || "tu cuenta";
+  const manyAccounts = (accounts || []).length > 1;
+  useEffect(() => { if (accountFilter !== "all" && accounts && !accounts.some((a) => a.id === accountFilter)) setAccountFilter("all"); }, [accounts, accountFilter]);
 
   // Sin LinkedIn conectado todavía.
   if (accounts !== null && accounts.length === 0) {
@@ -275,6 +290,32 @@ export function LinkedInInbox() {
               <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
             </Button>
           </div>
+          {manyAccounts && (
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="radiogroup" aria-label="Cuenta de LinkedIn">
+              <button type="button" role="radio" aria-checked={accountFilter === "all"} onClick={() => setAccountFilter("all")}
+                className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${accountFilter === "all" ? "border-transparent bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
+                Todas las cuentas <span className="opacity-70">{(accounts || []).length}</span>
+              </button>
+              {(accounts || []).map((a) => {
+                const on = accountFilter === a.id;
+                const st = byAccount.get(a.id) || { n: 0, unread: 0 };
+                const initials = (a.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+                return (
+                  <button key={a.id} type="button" role="radio" aria-checked={on} onClick={() => setAccountFilter(on ? "all" : a.id)} title={a.status !== "ok" ? "Cuenta desconectada" : undefined}
+                    className={`inline-flex max-w-[190px] flex-shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-semibold transition-colors ${on ? "border-transparent bg-[#0280BA] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
+                    {a.picture_url
+                      ? <img src={a.picture_url} alt="" className="h-5 w-5 flex-shrink-0 rounded-full object-cover" />
+                      : <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${on ? "bg-white/25" : "bg-[#0280BA]/10 text-[#0280BA]"}`}>{initials}</span>}
+                    <span className="truncate">{a.name || "Cuenta"}</span>
+                    {a.status !== "ok" && <AlertTriangle className={`h-3 w-3 flex-shrink-0 ${on ? "text-white" : "text-destructive"}`} />}
+                    {st.unread > 0 && !on
+                      ? <span className="rounded-full bg-[#0280BA] px-1.5 text-[10.5px] font-bold text-white">{st.unread}</span>
+                      : <span className="opacity-70">{st.n}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)}
@@ -369,9 +410,18 @@ export function LinkedInInbox() {
                             </span>
                           )}
                         </span>
-                        {c.campaign_id && (
-                          <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">
-                            <Megaphone className="h-2.5 w-2.5 flex-shrink-0" /><span className="truncate">{campaigns.get(c.campaign_id) || "Campaña"}</span>
+                        {(c.campaign_id || (manyAccounts && accountFilter === "all")) && (
+                          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {c.campaign_id && (
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">
+                                <Megaphone className="h-2.5 w-2.5 flex-shrink-0" /><span className="truncate">{campaigns.get(c.campaign_id) || "Campaña"}</span>
+                              </span>
+                            )}
+                            {manyAccounts && accountFilter === "all" && (
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-[#0280BA]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#0280BA] dark:text-sky-300">
+                                <LinkedInLogo size={9} /><span className="truncate">{accountName(c.account_id)}</span>
+                              </span>
+                            )}
                           </span>
                         )}
                       </span>
@@ -405,6 +455,7 @@ export function LinkedInInbox() {
                   )}
                 </div>
                 <p className="truncate text-xs text-muted-foreground">
+                  {manyAccounts && <span className="font-semibold text-[#0280BA] dark:text-sky-300">{accountName(open.account_id)} · </span>}
                   {open.attendee_headline || (open.campaign_id ? `Campaña: ${campaigns.get(open.campaign_id) || ""}` : `Por ${accountName(open.account_id)}`)}
                 </p>
               </div>
