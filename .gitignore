@@ -26,3 +26,6 @@ dist-ssr
 # La landing se monta desde landing-src/ al construir (scripts/build-landing.mjs)
 public/landing/onepulso-landing.html
 public/landing/funnyleads/
+
+# Exportaciones locales con credenciales: nunca al repositorio
+backups/
