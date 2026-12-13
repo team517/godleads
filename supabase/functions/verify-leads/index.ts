@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cobrarMonedas, COSTE_VERIFICAR } from "../_shared/coins.ts";
+import { interpretVerifier, verifierConfigFrom, verifyWithService, type VerifierResult } from "../_shared/email-verifier.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -184,7 +185,15 @@ async function smtpVerify(mxHost: string, email: string, domain: string): Promis
   }
 }
 
-async function verifyEmail(email: string): Promise<{ status: string; reason: string }> {
+type Verdict = { status: string; reason: string; alias?: string | null };
+
+/**
+ * Verifica un correo. Si el verificador externo (email-verifier en EasyPanel) ya lo ha mirado,
+ * su veredicto manda en sintaxis, dominio, MX, desechables y rol: tiene listas mantenidas y
+ * resuelve DNS desde un servidor estable. Sin él (o si no contestó), se usan las comprobaciones
+ * locales de siempre. En ambos casos se intenta después la sonda SMTP del buzón.
+ */
+async function verifyEmail(email: string, pre?: VerifierResult): Promise<Verdict> {
   const normalized = email.trim().toLowerCase();
   if (!validateFormat(normalized)) return { status: "invalid", reason: "formato inválido" };
 
@@ -195,30 +204,37 @@ async function verifyEmail(email: string): Promise<{ status: string; reason: str
 
   if (TEMP_DOMAINS.has(domain)) return { status: "invalid", reason: "email temporal / desechable" };
 
-  const dns = await checkDns(domain);
-  if (!dns.exists) {
-    const hint = suggestDomain(domain);
-    return { status: "invalid", reason: hint ? `dominio no existe (¿quisiste decir ${hint}?)` : "dominio no existe" };
-  }
-  if (!dns.hasMx) return { status: "invalid", reason: "el dominio no recibe correo (sin MX)" };
+  const ext = pre ? interpretVerifier(pre) : null;
+  if (ext && ext.verdict === "invalid") return { status: "invalid", reason: ext.reason };
 
-  const isRole = ROLE_PREFIXES.has(localPart);
+  const dns = await checkDns(domain);
+  if (!ext) {
+    if (!dns.exists) {
+      const hint = suggestDomain(domain);
+      return { status: "invalid", reason: hint ? `dominio no existe (¿quisiste decir ${hint}?)` : "dominio no existe" };
+    }
+    if (!dns.hasMx) return { status: "invalid", reason: "el dominio no recibe correo (sin MX)" };
+  }
+
+  const isRole = ROLE_PREFIXES.has(localPart) || (ext?.role ?? false);
+  const alias = ext?.alias ?? null;
+  const sello = ext ? "verificado" : "dominio válido";
 
   // Mailbox-level probe against the primary MX (best-effort).
   const smtp: SmtpVerdict = dns.mxHosts.length > 0 ? await smtpVerify(dns.mxHosts[0], normalized, domain) : "unknown";
 
   if (smtp === "undeliverable") return { status: "invalid", reason: "el buzón no existe (SMTP 550)" };
-  if (smtp === "catch_all") return { status: "risky", reason: "dominio catch-all: acepta todo, buzón no confirmable" };
+  if (smtp === "catch_all") return { status: "risky", reason: "dominio catch-all: acepta todo, buzón no confirmable", alias };
   if (smtp === "deliverable") {
     return isRole
-      ? { status: "risky", reason: "buzón confirmado pero es genérico/rol" }
-      : { status: "valid", reason: "buzón confirmado por SMTP" };
+      ? { status: "risky", reason: "buzón confirmado pero es genérico/rol", alias }
+      : { status: "valid", reason: "buzón confirmado por SMTP", alias };
   }
 
   // SMTP inconclusive (port 25 blocked / greylist): fall back to MX-level confidence.
   return isRole
-    ? { status: "risky", reason: "email genérico/rol (dominio válido, buzón no confirmado)" }
-    : { status: "valid", reason: "dominio válido (buzón no confirmado por SMTP)" };
+    ? { status: "risky", reason: `email genérico/rol (${sello}, buzón no confirmado)`, alias }
+    : { status: "valid", reason: `${sello}: dominio y MX correctos (buzón no confirmado por SMTP)`, alias };
 }
 
 serve(async (req) => {
@@ -270,6 +286,14 @@ serve(async (req) => {
     const results = { valid: 0, invalid: 0, risky: 0, total: leads.length };
     const invalidIds: string[] = [];
 
+    // Verificador externo (13-12-2026): una sola pasada en lotes de 100 antes de mirar lead a lead.
+    // Si no está configurado o no contesta, el mapa queda vacío y todo sigue en local.
+    const vcfg = verifierConfigFrom(Deno.env);
+    const pre = vcfg
+      ? await verifyWithService(vcfg, leads.map((l) => String(l.email || "")).filter((e) => e.trim()))
+      : new Map<string, VerifierResult>();
+    const motor = vcfg ? (pre.size > 0 ? "servicio" : "servicio_sin_respuesta") : "local";
+
     // Process in small batches to stay within edge function time limits
     const BATCH = 5;
     for (let i = 0; i < leads.length; i += BATCH) {
@@ -281,7 +305,7 @@ serve(async (req) => {
           return Promise.resolve({ status: "invalid", reason: "email vacío" });
         }
         return withTimeout(
-          verifyEmail(l.email),
+          verifyEmail(l.email, pre.get(l.email.trim().toLowerCase())),
           18000, // room for the full SMTP RCPT conversation before giving up
           { status: "valid", reason: "verificación timeout - marcado válido" }
         );
@@ -299,6 +323,7 @@ serve(async (req) => {
         } else {
           const cf = ((lead.custom_fields as Record<string, unknown>) || {});
           cf.verification_reason = result.reason;
+          if (result.alias) cf.verification_alias = result.alias; else delete cf.verification_alias;
           updatePromises.push(
             supabase.from("leads").update({
               verification_status: result.status,
@@ -344,7 +369,7 @@ serve(async (req) => {
       }
     }
 
-    return new Response(JSON.stringify({ success: true, results }), {
+    return new Response(JSON.stringify({ success: true, results, motor }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
