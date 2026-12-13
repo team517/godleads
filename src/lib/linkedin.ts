@@ -36,8 +36,13 @@ export interface LiAccount {
   status: string; daily_invites: number; daily_messages: number; daily_visits: number;
   send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
   paused_until: string | null; pause_reason: string | null; last_action_at: string | null;
-  weekly_invites?: number; is_premium?: boolean | null; daily_follows?: number;
+  weekly_invites?: number; is_premium?: boolean | null; daily_follows?: number; weekly_follows?: number;
 }
+/** Cuántos "seguir" tocan al día con un reparto uniforme del tope semanal entre los días de envío (lo que ve el usuario). */
+export const followsPerDay = (a: Pick<LiAccount, "daily_follows" | "weekly_follows" | "send_days">) => {
+  const daily = a.daily_follows ?? 30, weekly = a.weekly_follows ?? 100, days = Math.max(1, (a.send_days || []).length);
+  return weekly > 0 ? Math.min(daily, Math.ceil(weekly / days)) : daily;
+};
 export interface LiCampaign {
   id: string; name: string; status: "draft" | "active" | "paused" | "completed"; account_id: string | null; email_account_id?: string | null; whatsapp_account_id?: string | null;
   withdraw_after_days: number; launched_at: string | null; created_at: string; updated_at: string;

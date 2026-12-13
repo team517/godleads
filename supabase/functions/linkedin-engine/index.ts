@@ -16,8 +16,8 @@ import { WHATSAPP_ENABLED } from "../_shared/whatsapp.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { channelsAllowedForUser } from "../_shared/channel-plans.ts";
 import {
-  classifyUnipileError, DAILY_FOLLOWS_DEFAULT, fitInviteNote, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
-  nextWindowStart, renderText, startOfLocalDay, WEEKLY_INVITES_DEFAULT,
+  classifyUnipileError, DAILY_FOLLOWS_DEFAULT, fitInviteNote, followShareToday, followSlot, FREE_NOTES_PER_MONTH, INVITE_NOTE_MAX, INVITE_NOTE_MAX_FREE, inWindow, invitesLeftToday, jitterMs,
+  localClock, nextWindowStart, renderText, sendDaysLeftInWeek, startOfLocalDay, startOfLocalWeek, WEEKLY_FOLLOWS_DEFAULT, WEEKLY_INVITES_DEFAULT,
 } from "../_shared/linkedin.ts";
 import { loadPlatform, markAccepted, markReplied } from "../_shared/linkedin-db.ts";
 import { unipile, UnipileError, unipileErrorText, type UnipileConfig } from "../_shared/unipile.ts";
@@ -48,7 +48,7 @@ type Any = any;
 interface Step { id: string; step_order: number; kind: "visit" | "invite" | "message" | "email" | "whatsapp" | "follow"; delay_days: number; body: string; subject: string }
 interface Account {
   id: string; user_id: string; unipile_account_id: string; own_provider_id: string | null; status: string;
-  daily_invites: number; daily_messages: number; daily_visits: number; daily_follows: number | null; weekly_invites: number | null; is_premium: boolean | null;
+  daily_invites: number; daily_messages: number; daily_visits: number; daily_follows: number | null; weekly_follows: number | null; weekly_invites: number | null; is_premium: boolean | null;
   send_start_hour: number; send_end_hour: number; timezone: string; send_days: number[];
 }
 
@@ -139,13 +139,25 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
   const used = { visit: 0, check: 0, invite: 0, message: 0, follow: 0 } as Record<string, number>;
   for (const r of (today || []) as { kind: string }[]) used[r.kind] = (used[r.kind] || 0) + 1;
   // Anti-bloqueos: tope semanal, rampa las dos primeras semanas y notas de cuentas gratuitas.
-  const [{ count: sentWeek }, { data: firstInv }, { count: notesMonth }] = await Promise.all([
+  const [{ count: sentWeek }, { data: firstInv }, { count: notesMonth }, { count: followWeek }] = await Promise.all([
     admin.from("linkedin_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("ok", true).eq("kind", "invite")
       .gte("created_at", new Date(now.getTime() - 7 * DAY).toISOString()),
     admin.from("linkedin_activity").select("created_at").eq("account_id", acc.id).eq("ok", true).eq("kind", "invite").order("created_at").limit(1),
     admin.from("linkedin_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("ok", true).eq("kind", "invite")
       .not("text", "is", null).gte("created_at", new Date(now.getTime() - 30 * DAY).toISOString()),
+    admin.from("linkedin_activity").select("id", { count: "exact", head: true }).eq("account_id", acc.id).eq("ok", true).eq("kind", "follow")
+      .gte("created_at", startOfLocalWeek(now, acc.timezone).toISOString()),
   ]);
+  // Seguir (13-12-2026): lo que toca hoy = parte del tope semanal que queda, repartida entre los días de
+  // envío que faltan (hoy incluido), sin pasar del diario. Y repartido por toda la franja horaria.
+  const clock = localClock(now, acc.timezone);
+  const followShare = followShareToday({
+    daily: acc.daily_follows ?? DAILY_FOLLOWS_DEFAULT, weekly: acc.weekly_follows ?? WEEKLY_FOLLOWS_DEFAULT,
+    sentToday: used.follow, sentWeek: followWeek || 0, daysLeft: sendDaysLeftInWeek(clock.weekday, acc.send_days),
+  });
+  const followWindowMin = (acc.send_end_hour - acc.send_start_hour) * 60;
+  const followMinutesInto = Math.max(0, (clock.hour - acc.send_start_hour) * 60 + clock.minute);
+  let followWaitMin: number | null = null;   // minutos hasta el próximo hueco de "seguir", si hubo que esperar
   const first = (firstInv as { created_at: string }[] | null)?.[0];
   const invitesLeft = invitesLeftToday({
     daily: acc.daily_invites, weekly: acc.weekly_invites ?? WEEKLY_INVITES_DEFAULT, sentToday: used.invite, sentWeek: sentWeek || 0,
@@ -157,7 +169,7 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
     invite: invitesLeft,
     message: acc.daily_messages - used.message,
     visit: acc.daily_visits - used.visit,
-    follow: (acc.daily_follows ?? DAILY_FOLLOWS_DEFAULT) - used.follow,
+    follow: followShare - used.follow,
     profile: PROFILE_CAP - used.visit - used.check,
   });
 
@@ -439,6 +451,10 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
     if (step.kind === "follow") {
       if (L.follow <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
       if (!lead.provider_id && L.profile <= 0) { if (forced) return "cupo"; blockedByBudget++; continue; }
+      if (!forced) {
+        const slot = followSlot({ share: followShare, sentToday: used.follow, minutesIntoWindow: followMinutesInto, windowMinutes: followWindowMin });
+        if (!slot.due) { followWaitMin = followWaitMin === null ? slot.waitMin : Math.min(followWaitMin, slot.waitMin); continue; }
+      }
       try {
         if (!lead.provider_id) { await profile(lead, false); await log(lead, "check", true); }
         if (!lead.provider_id) { await updLead(lead, { status: "failed", last_error: "No se encontró el perfil" }); continue; }
@@ -658,12 +674,15 @@ async function runAccount(admin: Any, acc: Account, cfg: UnipileConfig | null, o
   }
 
   if (forced) return "no_pendiente";
-  // Nada que hacer ahora: o se acabó el cupo de hoy, o lo pendiente aún no toca.
+  // Nada que hacer ahora: o se acabó el cupo de hoy, o lo pendiente aún no toca, o el siguiente
+  // "seguir" tiene su hueco más tarde (ritmo repartido por la franja).
+  const followWake = followWaitMin !== null ? now.getTime() + followWaitMin * 60_000 + jitterMs(0, 2) : null;
   if (blockedByBudget > 0) {
     const tomorrow = nextWindowStart(acc, new Date(startOfLocalDay(now, acc.timezone).getTime() + DAY));
-    await setNext(new Date(Math.min(tomorrow.getTime(), now.getTime() + 3 * 3_600_000)));
-    return "cupo del día gastado";
+    await setNext(new Date(Math.min(tomorrow.getTime(), now.getTime() + 3 * 3_600_000, followWake ?? Infinity)));
+    return followWake ? "esperando hueco para seguir" : "cupo del día gastado";
   }
+  if (followWake !== null) { await setNext(new Date(Math.min(followWake, now.getTime() + 10 * 60_000))); return "esperando hueco para seguir"; }
   await setNext(new Date(now.getTime() + 10 * 60_000));
   return "nada que hacer";
 }

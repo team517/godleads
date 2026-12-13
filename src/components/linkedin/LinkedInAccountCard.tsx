@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ACCOUNT_STATUS, type LiAccount } from "@/lib/linkedin";
+import { ACCOUNT_STATUS, followsPerDay, type LiAccount } from "@/lib/linkedin";
 
 const DAYS = [[1, "L"], [2, "M"], [3, "X"], [4, "J"], [5, "V"], [6, "S"], [7, "D"]] as const;
 
@@ -35,7 +35,7 @@ export function AccountAvatar({ account, size = 44 }: { account: Pick<LiAccount,
 
 export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onSaved }: {
   account: LiAccount;
-  usage: { invite: number; message: number; visit: number; inviteWeek: number; follow?: number };
+  usage: { invite: number; message: number; visit: number; inviteWeek: number; follow?: number; followWeek?: number };
   onReconnect: () => void;
   onRemove: () => void;
   onSaved: () => void;
@@ -51,16 +51,16 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
     if (!form.send_days.length) { toast.error("Elige al menos un día."); return; }
     setSaving(true);
     const { error } = await (supabase as any).from("linkedin_accounts").update({
-      daily_invites: form.daily_invites, daily_messages: form.daily_messages, daily_visits: form.daily_visits, daily_follows: form.daily_follows ?? 30, weekly_invites: form.weekly_invites ?? 100,
+      daily_invites: form.daily_invites, daily_messages: form.daily_messages, daily_visits: form.daily_visits, daily_follows: form.daily_follows ?? 30, weekly_follows: form.weekly_follows ?? 100, weekly_invites: form.weekly_invites ?? 100,
       send_start_hour: form.send_start_hour, send_end_hour: form.send_end_hour, send_days: form.send_days, updated_at: new Date().toISOString(),
     }).eq("id", account.id);
     setSaving(false);
-    if (error) { toast.error(/limits_chk/.test(error.message) ? "Revisa los topes: invitaciones de 1 a 50, mensajes de 1 a 100, visitas y seguir de 0 a 100." : error.message); return; }
+    if (error) { toast.error(/limits_chk/.test(error.message) ? "Revisa los topes: invitaciones de 1 a 50, mensajes de 1 a 100, visitas y seguir de 0 a 100, seguir por semana de 0 a 500." : error.message); return; }
     toast.success("Ajustes de la cuenta guardados");
     setOpen(false);
     onSaved();
   };
-  const num = (k: "daily_invites" | "daily_messages" | "daily_visits" | "daily_follows" | "weekly_invites" | "send_start_hour" | "send_end_hour") =>
+  const num = (k: "daily_invites" | "daily_messages" | "daily_visits" | "daily_follows" | "weekly_follows" | "weekly_invites" | "send_start_hour" | "send_end_hour") =>
     (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: Math.max(0, Math.round(Number(e.target.value) || 0)) }));
 
   return (
@@ -102,12 +102,13 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
         </p>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Meter label="Invitaciones hoy" used={usage.invite} max={account.daily_invites} />
         <Meter label="Esta semana" used={usage.inviteWeek} max={account.weekly_invites ?? 100} />
         <Meter label="Mensajes hoy" used={usage.message} max={account.daily_messages} />
         <Meter label="Visitas hoy" used={usage.visit} max={account.daily_visits} />
-        <Meter label="Seguidos hoy" used={usage.follow || 0} max={account.daily_follows ?? 30} />
+        <Meter label="Seguidos hoy" used={usage.follow || 0} max={followsPerDay(account)} />
+        <Meter label="Seguir, semana" used={usage.followWeek || 0} max={account.weekly_follows ?? 100} />
       </div>
       <p className="mt-3 text-[11px] text-muted-foreground">
         Actúa de {account.send_start_hour}:00 a {account.send_end_hour}:00 · {DAYS.filter(([d]) => account.send_days.includes(d)).map(([, l]) => l).join(" ")} · entre 3 y 9 min al azar entre acciones
@@ -125,9 +126,13 @@ export function LinkedInAccountCard({ account, usage, onReconnect, onRemove, onS
             <div className="space-y-1.5"><Label htmlFor="li-vis">Visitas/día</Label><Input id="li-vis" type="number" min={0} max={100} value={form.daily_visits} onChange={num("daily_visits")} /></div>
             <div className="space-y-1.5"><Label htmlFor="li-fol">Seguir/día</Label><Input id="li-fol" type="number" min={0} max={100} value={form.daily_follows ?? 30} onChange={num("daily_follows")} /></div>
           </div>
-          <div className="space-y-1.5"><Label htmlFor="li-week">Invitaciones por semana</Label><Input id="li-week" type="number" min={1} max={200} value={form.weekly_invites ?? 100} onChange={num("weekly_invites")} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label htmlFor="li-week">Invitaciones por semana</Label><Input id="li-week" type="number" min={1} max={200} value={form.weekly_invites ?? 100} onChange={num("weekly_invites")} /></div>
+            <div className="space-y-1.5"><Label htmlFor="li-folw">Seguir por semana</Label><Input id="li-folw" type="number" min={0} max={500} value={form.weekly_follows ?? 100} onChange={num("weekly_follows")} /></div>
+          </div>
           <div className="-mt-1 space-y-1 rounded-lg bg-muted/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
-            <p><b className="text-foreground">Recomendado:</b> 20 invitaciones al día y 100 a la semana con cuenta gratuita (LinkedIn deja ~150 sin nota); con Premium o Sales Navigator, hasta 25-30 al día y 150 a la semana (LinkedIn deja ~200). Mensajes, hasta 40-50 al día. Seguir, 20-30 al día (LinkedIn no publica tope; es la acción más suave, pero cuenta como actividad).</p>
+            <p><b className="text-foreground">Recomendado:</b> 20 invitaciones al día y 100 a la semana con cuenta gratuita (LinkedIn deja ~150 sin nota); con Premium o Sales Navigator, hasta 25-30 al día y 150 a la semana (LinkedIn deja ~200). Mensajes, hasta 40-50 al día. Seguir, 20-30 al día y 100 a la semana (LinkedIn no publica tope; es la acción más suave, pero cuenta como actividad).</p>
+            <p>Seguir va con ritmo humano: el tope semanal se reparte entre tus días de envío para agotarse el último día, y los de cada día se reparten por toda tu franja horaria, nunca de golpe.</p>
             <p>Automático: la 1.ª semana como mucho 10 invitaciones al día y la 2.ª 15, una acción cada 3-9 min al azar, solo en tu horario, y las invitaciones sin aceptar se retiran a los 21 días. Si LinkedIn avisa de límite, la cuenta para hasta el día siguiente.</p>
             {account.is_premium === false && <p className="text-amber-700 dark:text-amber-400">Tu cuenta es gratuita: LinkedIn solo deja poner nota en ~5 invitaciones al mes (200 caracteres). Las demás saldrán sin nota.</p>}
           </div>

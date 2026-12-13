@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { CAMPAIGN_STATUS, sequenceProblem, type LiAccount, type LiCampaign, type LiStep } from "@/lib/linkedin";
+import { CAMPAIGN_STATUS, sequenceProblem, type LiAccount, type LiCampaign, type LiStep, followsPerDay } from "@/lib/linkedin";
 import { SequenceEditor } from "./SequenceEditor";
 import { SaveFlowButton } from "@/components/channels/SaveFlowButton";
 import { LinkedInLeadsTable } from "./LinkedInLeadsTable";
@@ -236,7 +236,7 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
         <Kpi icon={Users} label="Contactos" value={stats.total.toLocaleString("es-ES")} sub={`${stats.queued.toLocaleString("es-ES")} en cola`} />
         {hasFollow && !hasInvite
-          ? <Kpi icon={Rss} label="Seguidos" value={(stats.follows_sent || 0).toLocaleString("es-ES")} sub={account ? `${account.daily_follows ?? 30} al día como mucho` : undefined} />
+          ? <Kpi icon={Rss} label="Seguidos" value={(stats.follows_sent || 0).toLocaleString("es-ES")} sub={account ? `${followsPerDay(account)} al día, repartidos` : undefined} />
           : <Kpi icon={Send} label="Invitaciones" value={stats.invites_sent.toLocaleString("es-ES")} sub={stats.not_accepted ? `${stats.not_accepted} retiradas sin aceptar` : stats.follows_sent ? `${stats.follows_sent.toLocaleString("es-ES")} seguidos` : undefined} />}
         <Kpi icon={CircleCheck} label="Aceptación" value={pct(stats.accepted, stats.invited)} sub={`${stats.accepted.toLocaleString("es-ES")} aceptadas`} />
         {hasEmail || stats.emails_sent

@@ -114,6 +114,52 @@ export function classifyUnipileError(status: number, type?: string | null, detai
 
 export type StepKind = "visit" | "invite" | "message" | "email" | "whatsapp" | "follow";
 export const DAILY_FOLLOWS_DEFAULT = 30;   // seguir: LinkedIn no publica tope; 20-40 al día es lo habitual en las herramientas
+export const WEEKLY_FOLLOWS_DEFAULT = 100;
+
+// ── Seguir con ritmo humano (13-12-2026) ─────────────────────────────────────────────────────────
+// El tope semanal se reparte entre los días de envío que quedan (hoy incluido), de modo que se agota
+// el último día; y lo que toca hoy se reparte por toda la franja horaria en vez de salir de golpe.
+
+/** Instante UTC en que empieza la semana local (lunes a las 0:00). */
+export function startOfLocalWeek(now: Date, timeZone: string): Date {
+  const c = localClock(now, timeZone);
+  return new Date(startOfLocalDay(now, timeZone).getTime() - (c.weekday - 1) * 86_400_000);
+}
+
+/** Días de envío que quedan en la semana, contando hoy si es día de envío (weekday 1 = lunes … 7 = domingo). */
+export function sendDaysLeftInWeek(weekday: number, sendDays: number[]): number {
+  let n = 0;
+  for (let d = weekday; d <= 7; d++) if ((sendDays || []).includes(d)) n++;
+  return n;
+}
+
+/**
+ * Cuántos "seguir" tocan hoy: lo que queda del tope semanal (al empezar el día) repartido entre los
+ * días de envío que faltan, sin pasar del tope diario. Si un día se hace menos, los siguientes
+ * absorben la diferencia (hasta el tope diario).
+ */
+export function followShareToday(o: { daily: number; weekly: number | null; sentToday: number; sentWeek: number; daysLeft: number }): number {
+  if (o.daily <= 0) return 0;
+  if (o.weekly == null || o.weekly <= 0) return o.daily;
+  const leftAtDayStart = Math.max(0, o.weekly - Math.max(0, o.sentWeek - o.sentToday));
+  const share = o.daysLeft > 0 ? Math.ceil(leftAtDayStart / o.daysLeft) : 0;
+  return Math.max(0, Math.min(o.daily, share));
+}
+
+/**
+ * Ritmo dentro del horario: el n-ésimo "seguir" del día tiene su hueco a partir de n × (franja / cupo).
+ * Puede adelantarse hasta un 35 % del hueco, al azar, para no caer siempre en el mismo minuto.
+ * Devuelve si toca ahora y, si no, los minutos hasta el hueco.
+ */
+export function followSlot(o: { share: number; sentToday: number; minutesIntoWindow: number; windowMinutes: number }, rnd: () => number = Math.random): { due: boolean; waitMin: number } {
+  if (o.share <= 0 || o.sentToday >= o.share) return { due: false, waitMin: 0 };
+  if (o.windowMinutes <= 0) return { due: true, waitMin: 0 };
+  const slot = o.windowMinutes / o.share;
+  const nextAt = o.sentToday * slot;
+  const early = slot * 0.35 * rnd();
+  if (o.minutesIntoWindow + early >= nextAt) return { due: true, waitMin: 0 };
+  return { due: false, waitMin: Math.max(1, Math.ceil(nextAt - o.minutesIntoWindow - early)) };
+}
 export interface StepLite { kind: StepKind; body: string; delay_days: number; subject?: string }
 
 /** Correo de un contacto: válido o null. */
