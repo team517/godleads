@@ -27,6 +27,9 @@ import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
 import { leadsCountKey, needsRecount } from "@/lib/leads-paging";
 import { COSTE_VERIFICAR, fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
+import { CompanyLogo } from "@/components/leads/CompanyLogo";
+import { LeadScoreCell } from "@/components/leads/LeadScoreCell";
+import { companyOf, EMPTY_ACTIVITY, isCompanyKey, scoreLead, type LeadActivity } from "@/lib/lead-score";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const DOMAIN_RE = /^[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -553,6 +556,32 @@ export default function Leads() {
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
 
+  // Historial por contacto (envíos, aperturas, respuestas, rebotes) para la puntuación. Se pide
+  // solo para los leads en pantalla que aún no tenemos; se refresca al recargar la lista.
+  const [activity, setActivity] = useState<Map<string, Omit<LeadActivity, "lead_id">>>(new Map());
+  const activityReqRef = useRef<Set<string>>(new Set());
+  const visibleIds = filtered.map((l) => l.id).join(",");
+  useEffect(() => {
+    if (!user || !visibleIds) return;
+    const missing = visibleIds.split(",").filter((id) => !activity.has(id) && !activityReqRef.current.has(id));
+    if (!missing.length) return;
+    missing.forEach((id) => activityReqRef.current.add(id));
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await (supabase as any).rpc("lead_activity", { p_ids: missing });
+      if (cancelled) return;
+      if (error) { missing.forEach((id) => activityReqRef.current.delete(id)); return; }
+      setActivity((m) => {
+        const n = new Map(m);
+        for (const id of missing) n.set(id, EMPTY_ACTIVITY);
+        for (const a of (data || []) as LeadActivity[]) { const { lead_id, ...rest } = a; n.set(lead_id, { ...rest, sent: +rest.sent, opened: +rest.opened, replied: +rest.replied, bounced: +rest.bounced, failed: +rest.failed, campaigns: +rest.campaigns }); }
+        return n;
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [user, visibleIds, activity]);
+  useEffect(() => { setActivity(new Map()); activityReqRef.current = new Set(); }, [searchTick]);
+
   const toggleSelectAll = () => {
     if (selectedLeads.size === filtered.length) {
       setSelectedLeads(new Set());
@@ -974,7 +1003,7 @@ export default function Leads() {
                 filtered.forEach(l => {
                   Object.keys(l.custom_fields || {}).forEach(k => allKeys.add(k));
                 });
-                const fieldCols = Array.from(allKeys);
+                const fieldCols = Array.from(allKeys).filter((k) => !isCompanyKey(k));
 
                 return (
                   <table className="w-full">
@@ -988,6 +1017,8 @@ export default function Leads() {
                         </th>
                         <th className="px-3 py-3 text-left text-[13px] font-semibold text-muted-foreground w-10">#</th>
                         <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Email</th>
+                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Empresa</th>
+                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Score</th>
                         {fieldCols.map(col => (
                           <th key={col} className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em] whitespace-nowrap">
                             {col.replace(/_/g, " ")}
@@ -1017,6 +1048,17 @@ export default function Leads() {
                           </td>
                           <td className="px-3 py-3 text-xs text-muted-foreground">{inServerSearch ? idx + 1 : page * PAGE_SIZE + idx + 1}</td>
                           <td className="px-4 py-3 text-sm font-medium">{lead.email}</td>
+                          <td className="px-4 py-3 text-sm">
+                            {(() => { const c = companyOf(lead); return (
+                              <span className="flex max-w-[220px] items-center gap-2" title={c.domain || undefined}>
+                                <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} />
+                                <span className={`truncate ${c.personal ? "text-muted-foreground" : ""}`}>{c.name || "—"}</span>
+                              </span>
+                            ); })()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <LeadScoreCell score={activity.has(lead.id) ? scoreLead(lead, activity.get(lead.id)) : null} loading />
+                          </td>
                           {fieldCols.map(col => (
                             <td key={col} className="px-4 py-3 text-sm text-muted-foreground truncate max-w-[200px]">
                               {(lead.custom_fields || {})[col] || "—"}
