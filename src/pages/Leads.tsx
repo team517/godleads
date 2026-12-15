@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan, User, BarChart3, Layers, Mail, Sparkles, BadgeCheck, CircleHelp, TriangleAlert, Megaphone } from "lucide-react";
+import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan, User, BarChart3, Layers, Mail, Sparkles, BadgeCheck, TriangleAlert, Megaphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { addManualLead, blockedMessage } from "@/lib/manual-lead";
@@ -992,20 +992,21 @@ export default function Leads() {
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px]">
+              {/* Calcada a la referencia: rejilla fina, cabecera gris con icono, filas de 45 px. */}
+              <table className="w-full min-w-[900px] border-collapse text-[14px]">
                 <thead>
-                  <tr className="border-b border-border/60 bg-primary/[0.03]">
-                    <th className="w-12 px-4 py-3.5">
-                      <Checkbox checked={selectedLeads.size === filtered.length && filtered.length > 0} onCheckedChange={toggleSelectAll} aria-label="Seleccionar todos" />
+                  <tr className="border-b border-border/70">
+                    <th className="w-10 border-r border-border/60 px-3 py-2.5">
+                      <Checkbox className="h-4 w-4 rounded-[4px] border-border" checked={selectedLeads.size === filtered.length && filtered.length > 0} onCheckedChange={toggleSelectAll} aria-label="Seleccionar todos" />
                     </th>
                     {([
-                      ["Contacto", User], ["Puntuación", BarChart3], ["Empresa", Layers], ["Email", Mail], ["Introducción del email", Sparkles],
-                    ] as [string, typeof User][]).map(([label, Icon]) => (
-                      <th key={label} className="px-4 py-3.5 text-left text-[15px] font-semibold tracking-[-0.01em] text-primary">
-                        <span className="inline-flex items-center gap-2.5"><Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />{label}</span>
+                      ["Contacto", User, "w-[24%]"], ["Puntuación", BarChart3, "w-[14%]"], ["Empresa", Layers, "w-[17%]"], ["Email", Mail, "w-[25%]"], ["Introducción del email", Sparkles, ""],
+                    ] as [string, typeof User, string][]).map(([label, Icon, w]) => (
+                      <th key={label} className={`border-r border-border/60 px-3 py-2.5 text-left font-medium text-muted-foreground last:border-r-0 ${w}`}>
+                        <span className="inline-flex items-center gap-2"><Icon className="h-4 w-4 text-muted-foreground/70" strokeWidth={1.8} />{label}</span>
                       </th>
                     ))}
-                    <th className="w-12 px-2 py-3.5"></th>
+                    <th className="w-9 px-1 py-2.5"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1017,55 +1018,44 @@ export default function Leads() {
                     const intro = act?.last_snippet || "";
                     const camps = act?.campaign_names || (inServerSearch ? ((lead.campaigns as any[]) || []).map((cp) => cp.name as string) : []);
                     const v = lead.verification_status;
+                    const hint = [title, camps.length ? `En campaña: ${camps.join(", ")}` : ""].filter(Boolean).join(" · ");
                     return (
-                      <tr key={lead.id} className="group border-b border-border/40 last:border-0 transition-colors hover:bg-primary/[0.025]">
-                        <td className="px-4 py-2.5">
-                          <Checkbox checked={selectedLeads.has(lead.id)} aria-label={`Seleccionar ${name}`}
+                      <tr key={lead.id} className="group h-[45px] border-b border-border/60 transition-colors hover:bg-muted/30">
+                        <td className="border-r border-border/60 px-3 py-0">
+                          <Checkbox className="h-4 w-4 rounded-[4px] border-border" checked={selectedLeads.has(lead.id)} aria-label={`Seleccionar ${name}`}
                             onCheckedChange={(v) => { setSelectedLeads(prev => { const next = new Set(prev); v ? next.add(lead.id) : next.delete(lead.id); return next; }); }} />
                         </td>
-                        <td className="px-4 py-2.5">
-                          <span className="flex items-center gap-3">
-                            <ContactAvatar name={name} />
-                            <span className="min-w-0">
-                              <span className="block max-w-[220px] truncate text-[15px] font-semibold tracking-[-0.01em] text-foreground">{name}</span>
-                              {(title || camps.length > 0) && (
-                                <span className="mt-0.5 flex max-w-[280px] items-center gap-1.5 text-xs text-muted-foreground">
-                                  {title && <span className="truncate">{title}</span>}
-                                  {camps.slice(0, 2).map((cn) => (
-                                    <Badge key={cn} variant="outline" className="h-5 max-w-[150px] gap-1 truncate border-primary/20 bg-primary/5 px-1.5 text-[10px] font-medium text-primary" title={`En la campaña ${cn}`}>
-                                      <Megaphone className="h-2.5 w-2.5 flex-shrink-0" />{cn}
-                                    </Badge>
-                                  ))}
-                                  {camps.length > 2 && <span className="text-[10px]">+{camps.length - 2}</span>}
-                                </span>
-                              )}
-                            </span>
+                        <td className="border-r border-border/60 px-3 py-0">
+                          <span className="flex items-center gap-2.5" title={hint || undefined}>
+                            <ContactAvatar name={name} size={24} />
+                            <span className="truncate font-medium text-foreground">{name}</span>
+                            {camps.length > 0 && <Megaphone className="h-3 w-3 flex-shrink-0 text-muted-foreground/60" aria-label={`En campaña: ${camps.join(", ")}`} />}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5">
-                          <LeadScoreCell score={act ? scoreLead(lead, act) : null} />
+                        <td className="border-r border-border/60 px-3 py-0">
+                          <LeadScoreCell score={act ? scoreLead(lead, act) : null} campaigns={camps} />
                         </td>
-                        <td className="px-4 py-2.5">
-                          <span className="flex max-w-[240px] items-center gap-2.5" title={c.domain || undefined}>
-                            <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} />
-                            <span className={`truncate text-[15px] ${c.personal ? "text-muted-foreground" : "font-medium text-foreground"}`}>{c.name || "—"}</span>
+                        <td className="border-r border-border/60 px-3 py-0">
+                          <span className="flex items-center gap-2" title={c.domain || undefined}>
+                            <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} size={20} />
+                            <span className={`truncate ${c.personal ? "text-muted-foreground" : "text-foreground"}`}>{c.name || "—"}</span>
                           </span>
                         </td>
-                        <td className="px-4 py-2.5">
-                          <span className="flex items-center gap-2">
-                            <span className="max-w-[260px] truncate text-[15px] text-foreground/90">{lead.email}</span>
-                            {v === "valid" ? <BadgeCheck className="h-[18px] w-[18px] flex-shrink-0 fill-primary text-white" aria-label="Correo verificado" />
-                              : v === "risky" ? <TriangleAlert className="h-4 w-4 flex-shrink-0 text-warning" aria-label="Correo arriesgado" />
-                              : <CircleHelp className="h-4 w-4 flex-shrink-0 text-muted-foreground/50" aria-label="Sin verificar" />}
+                        <td className="border-r border-border/60 px-3 py-0">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-foreground">{lead.email}</span>
+                            {v === "valid" ? <BadgeCheck className="h-4 w-4 flex-shrink-0 fill-sky-500 text-white" aria-label="Correo verificado" />
+                              : v === "risky" ? <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0 text-warning" aria-label="Correo arriesgado" />
+                              : <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground" aria-label="Sin verificar">?</span>}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5">
-                          {intro ? <span className="block max-w-[300px] truncate text-[15px] text-foreground/90" title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span>
-                            : <span className="text-sm text-muted-foreground/60">{act ? "Sin correos aún" : ""}</span>}
+                        <td className="px-3 py-0">
+                          {intro ? <span className="block truncate text-foreground" title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span>
+                            : <span className="text-muted-foreground/50">{act ? "—" : ""}</span>}
                         </td>
-                        <td className="px-2 py-2.5 text-right">
-                          <Button variant="ghost" size="icon" className="h-9 w-9 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Eliminar el lead ${lead.email}`} title="Eliminar lead" onClick={() => handleDelete(lead.id, lead.email)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
+                        <td className="px-1 py-0 text-right">
+                          <Button variant="ghost" size="icon" className="h-7 w-7 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Eliminar el lead ${lead.email}`} title="Eliminar lead" onClick={() => handleDelete(lead.id, lead.email)}>
+                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
                           </Button>
                         </td>
                       </tr>
