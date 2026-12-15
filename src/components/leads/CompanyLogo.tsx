@@ -8,9 +8,9 @@ export function CompanyLogo({ name, domain, personal, size = 28 }: { name: strin
   const showImg = !!domain && !personal && !broken && !tiny;
   const hue = hueOf(domain || name || "?");
   return (
-    <span className="relative inline-flex flex-shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-white" style={{ width: size, height: size }} aria-hidden>
+    <span className="relative inline-flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[5px] border border-border/60 bg-white" style={{ width: size, height: size }} aria-hidden>
       {showImg ? (
-        <img src={logoUrl(domain!, 128)} alt="" width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain p-[2px]"
+        <img src={logoUrl(domain!, 128)} alt="" width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain"
           onError={() => setBroken(true)}
           // Google devuelve un globo gris de 16 px cuando el dominio no tiene icono: mejor iniciales.
           onLoad={(e) => { if (e.currentTarget.naturalWidth <= 16) setTiny(true); }} />
