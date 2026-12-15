@@ -1,8 +1,9 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SCORE_LEVEL, type LeadScore } from "@/lib/lead-score";
 
-const TONE = { high: "text-success", medium: "text-warning", low: "text-muted-foreground" } as const;
-const BAR = { high: "bg-success", medium: "bg-warning", low: "bg-muted-foreground/60" } as const;
+const PILL = { high: "bg-success/12 text-success", medium: "bg-muted text-foreground/70", low: "bg-warning/15 text-warning" } as const;
+const BAR = { high: "bg-success", medium: "bg-success", low: "bg-warning" } as const;
+const NUM = { high: "text-success", medium: "text-foreground/80", low: "text-warning" } as const;
 
 function when(iso?: string | null): string {
   if (!iso) return "";
@@ -10,25 +11,32 @@ function when(iso?: string | null): string {
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: d.getFullYear() !== new Date().getFullYear() ? "2-digit" : undefined });
 }
 
-/** Barras Alto/Medio/Bajo; al pulsar, el desglose con el historial del contacto. */
-export function LeadScoreCell({ score, loading }: { score: LeadScore | null; loading?: boolean }) {
-  if (!score) return <span className="inline-block h-4 w-16 animate-pulse rounded bg-muted" aria-label={loading ? "Calculando" : "Sin puntuación"} />;
+/** Barras + etiqueta Alto/Medio/Bajo; al pulsar, el desglose con el historial del contacto. */
+export function LeadScoreCell({ score }: { score: LeadScore | null }) {
+  if (!score) {
+    return (
+      <span className="inline-flex items-center gap-2.5" aria-label="Calculando puntuación">
+        <span className="flex items-end gap-[2px]" aria-hidden>{[1, 2, 3].map((i) => <span key={i} className="w-[4px] rounded-sm bg-muted-foreground/20" style={{ height: 5 + i * 4 }} />)}</span>
+        <span className="h-6 w-16 animate-pulse rounded-full bg-muted" />
+      </span>
+    );
+  }
   const meta = SCORE_LEVEL[score.level];
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-muted/60 ${TONE[score.level]}`}
-          title={`Puntuación ${score.score} de 100`} aria-label={`Puntuación ${meta.label}, ${score.score} de 100. Ver historial`}>
+        <button type="button" className="group inline-flex items-center gap-2.5 rounded-md py-0.5 pr-1 text-sm" title={`Puntuación ${score.score} de 100`}
+          aria-label={`Puntuación ${meta.label}, ${score.score} de 100. Ver historial`}>
           <span className="flex items-end gap-[2px]" aria-hidden>
-            {[1, 2, 3].map((i) => <span key={i} className={`w-[3px] rounded-sm ${i <= meta.bars ? BAR[score.level] : "bg-muted-foreground/25"}`} style={{ height: 5 + i * 3 }} />)}
+            {[1, 2, 3].map((i) => <span key={i} className={`w-[4px] rounded-sm ${i <= meta.bars ? BAR[score.level] : "bg-muted-foreground/25"}`} style={{ height: 5 + i * 4 }} />)}
           </span>
-          {meta.label}
+          <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium transition-shadow group-hover:ring-2 group-hover:ring-primary/20 ${PILL[score.level]}`}>{meta.label}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
         <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
           <span className="text-sm font-semibold">Puntuación</span>
-          <span className={`text-sm font-bold ${TONE[score.level]}`}>{score.score}<span className="text-xs font-normal text-muted-foreground"> / 100</span></span>
+          <span className={`text-sm font-bold ${NUM[score.level]}`}>{score.score}<span className="text-xs font-normal text-muted-foreground"> / 100</span></span>
         </div>
         <ul className="max-h-72 overflow-y-auto py-1">
           {score.reasons.map((r, i) => (

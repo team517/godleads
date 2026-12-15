@@ -18,6 +18,8 @@ export type LeadActivity = {
   last_opened_at: string | null;
   last_replied_at: string | null;
   last_bounced_at: string | null;
+  last_subject?: string | null;
+  last_snippet?: string | null;
 };
 
 export const EMPTY_ACTIVITY: Omit<LeadActivity, "lead_id"> = {
@@ -54,6 +56,20 @@ function pick(fields: Record<string, unknown> | null | undefined, keys: string[]
     if (typeof v === "string" && v.trim()) return v.trim();
   }
   return "";
+}
+
+/** Nombre del contacto: del CSV o, si no viene, de la parte local del correo («ana.perez» → «Ana Perez»). */
+export function contactName(lead: { email: string; custom_fields?: Record<string, unknown> | null }): string {
+  const first = pick(lead.custom_fields, FIRST_KEYS), last = pick(lead.custom_fields, LAST_KEYS);
+  const full = [first, last].filter(Boolean).join(" ").trim();
+  if (full) return full;
+  const local = (lead.email || "").split("@")[0] || "";
+  const words = local.split(/[._\-+]+/).filter((w) => w && !/^\d+$/.test(w));
+  return words.map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(" ") || lead.email;
+}
+
+export function titleOf(lead: { custom_fields?: Record<string, unknown> | null }): string {
+  return pick(lead.custom_fields, TITLE_KEYS);
 }
 
 /** ¿Esta clave del CSV es «la empresa»? (para no pintarla dos veces en la tabla). */

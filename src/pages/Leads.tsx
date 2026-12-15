@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan } from "lucide-react";
+import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan, User, BarChart3, Layers, Mail, Sparkles, BadgeCheck, CircleHelp, TriangleAlert, Megaphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { addManualLead, blockedMessage } from "@/lib/manual-lead";
@@ -27,9 +27,9 @@ import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
 import { leadsCountKey, needsRecount } from "@/lib/leads-paging";
 import { COSTE_VERIFICAR, fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
-import { CompanyLogo } from "@/components/leads/CompanyLogo";
+import { CompanyLogo, ContactAvatar } from "@/components/leads/CompanyLogo";
 import { LeadScoreCell } from "@/components/leads/LeadScoreCell";
-import { companyOf, EMPTY_ACTIVITY, isCompanyKey, scoreLead, type LeadActivity } from "@/lib/lead-score";
+import { companyOf, contactName, EMPTY_ACTIVITY, scoreLead, titleOf, type LeadActivity } from "@/lib/lead-score";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const DOMAIN_RE = /^[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -481,9 +481,9 @@ export default function Leads() {
     // The spinner is owned here (it used to be switched on by the button BEFORE the
     // confirmation, so the button spun for as long as the dialog stayed open).
     setDeleting(true);
-    // Batch in chunks of 100 for reliability
-    for (let i = 0; i < ids.length; i += 100) {
-      const chunk = ids.slice(i, i + 100);
+    // Por tandas de 500 (cada llamada borra también envíos y conversaciones del lead).
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
       const { error } = await supabase.rpc("bulk_delete_leads", { lead_ids: chunk });
       if (error) { toast.error(`Error eliminando: ${error.message}`); setDeleting(false); return; }
     }
@@ -505,38 +505,28 @@ export default function Leads() {
     });
     if (!ok) return;
     setDeleting(true);
+    // El servidor borra por tandas de 2.000 (con su historial de envíos y conversaciones) y
+    // dice cuántos quedan; aquí solo se repite y se enseña el progreso.
+    const expected = totalCount;
+    let done = 0;
+    const progressId = toast.loading(`Eliminando… 0 de ${fmtNum(expected)}`);
     try {
-      // Fetch ALL lead IDs in batches (no 1000 limit)
-      let allIds: string[] = [];
-      let from = 0;
-      const batchSize = 1000;
+      let stalled = 0;
       while (true) {
-        let query = supabase.from("leads").select("id").eq("user_id", user!.id);
-        if (activeList) query = query.eq("list_id", activeList);
-        // `.order("id")` para que las páginas no se solapen ni se salten filas, y el error se
-        // comprueba: sin la lista completa no se puede decir "todos eliminados".
-        const { data, error } = await query.order("id").range(from, from + batchSize - 1);
-        if (error) { toast.error(`No se pudieron leer los leads: ${error.message}`); setDeleting(false); return; }
-        if (!data?.length) break;
-        allIds = [...allIds, ...data.map((d: any) => d.id)];
-        if (data.length < batchSize) break;
-        from += batchSize;
+        const { data, error } = await (supabase as any).rpc("delete_my_leads", { p_list_id: activeList || null, p_limit: 2000 });
+        if (error) { toast.error(`Error eliminando: ${error.message}`, { id: progressId }); setDeleting(false); load(); return; }
+        const row = (data || [])[0] as { deleted: number; remaining: number } | undefined;
+        done += row?.deleted || 0;
+        if (!row || row.remaining <= 0) break;
+        if (!row.deleted && ++stalled >= 3) { toast.error("No se pudo seguir eliminando. Vuelve a intentarlo.", { id: progressId }); setDeleting(false); load(); return; }
+        toast.loading(`Eliminando… ${fmtNum(done)} de ${fmtNum(Math.max(expected, done + row.remaining))}`, { id: progressId });
       }
-
-      if (!allIds.length) { toast.info("No hay leads que eliminar"); setDeleting(false); return; }
-
-      // Delete in chunks of 100 via RPC
-      for (let i = 0; i < allIds.length; i += 100) {
-        const chunk = allIds.slice(i, i + 100);
-        const { error } = await supabase.rpc("bulk_delete_leads", { lead_ids: chunk });
-        if (error) { toast.error(`Error: ${error.message}`); setDeleting(false); return; }
-      }
-      toast.success(`${allIds.length} leads eliminados`);
+      toast.success(done ? `${fmtNum(done)} leads eliminados` : "No hay leads que eliminar", { id: progressId });
       setSelectedLeads(new Set());
       setPage(0);
       load();
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message, { id: progressId });
     }
     setDeleting(false);
   };
@@ -997,117 +987,85 @@ export default function Leads() {
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              {(() => {
-                // Extract all unique custom_field keys across visible leads
-                const allKeys = new Set<string>();
-                filtered.forEach(l => {
-                  Object.keys(l.custom_fields || {}).forEach(k => allKeys.add(k));
-                });
-                const fieldCols = Array.from(allKeys).filter((k) => !isCompanyKey(k));
-
-                return (
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b bg-muted/30">
-                        <th className="px-4 py-3 w-10">
-                          <Checkbox
-                            checked={selectedLeads.size === filtered.length && filtered.length > 0}
-                            onCheckedChange={toggleSelectAll}
-                          />
-                        </th>
-                        <th className="px-3 py-3 text-left text-[13px] font-semibold text-muted-foreground w-10">#</th>
-                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Email</th>
-                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Empresa</th>
-                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Score</th>
-                        {fieldCols.map(col => (
-                          <th key={col} className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em] whitespace-nowrap">
-                            {col.replace(/_/g, " ")}
-                          </th>
-                        ))}
-                        {inServerSearch && <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Campaña</th>}
-                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Estado</th>
-                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Verificación</th>
-                        <th className="px-4 py-3 text-left text-[13px] font-semibold text-muted-foreground tracking-[-0.01em]">Carpeta</th>
-                        <th className="px-4 py-3 w-10"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((lead, idx) => (
-                        <tr key={lead.id} className="border-b last:border-0 hover:bg-muted/20">
-                          <td className="px-4 py-3">
-                            <Checkbox
-                              checked={selectedLeads.has(lead.id)}
-                              onCheckedChange={(v) => {
-                                setSelectedLeads(prev => {
-                                  const next = new Set(prev);
-                                  v ? next.add(lead.id) : next.delete(lead.id);
-                                  return next;
-                                });
-                              }}
-                            />
-                          </td>
-                          <td className="px-3 py-3 text-xs text-muted-foreground">{inServerSearch ? idx + 1 : page * PAGE_SIZE + idx + 1}</td>
-                          <td className="px-4 py-3 text-sm font-medium">{lead.email}</td>
-                          <td className="px-4 py-3 text-sm">
-                            {(() => { const c = companyOf(lead); return (
-                              <span className="flex max-w-[220px] items-center gap-2" title={c.domain || undefined}>
-                                <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} />
-                                <span className={`truncate ${c.personal ? "text-muted-foreground" : ""}`}>{c.name || "—"}</span>
-                              </span>
-                            ); })()}
-                          </td>
-                          <td className="px-4 py-3">
-                            <LeadScoreCell score={activity.has(lead.id) ? scoreLead(lead, activity.get(lead.id)) : null} loading />
-                          </td>
-                          {fieldCols.map(col => (
-                            <td key={col} className="px-4 py-3 text-sm text-muted-foreground truncate max-w-[200px]">
-                              {(lead.custom_fields || {})[col] || "—"}
-                            </td>
-                          ))}
-                          {inServerSearch && (
-                            <td className="px-4 py-3">
-                              {(lead.campaigns || []).length === 0 ? (
-                                <span className="text-xs text-muted-foreground">—</span>
-                              ) : (
-                                <div className="flex max-w-[260px] flex-wrap gap-1">
-                                  {(lead.campaigns as any[]).map((c) => (
-                                    <Badge key={c.id} variant="outline" className="max-w-[240px] truncate text-[10px] font-medium" title={`${c.name} · paso ${(c.step ?? 0) + 1} · ${c.status}`}>
-                                      {c.name}
+              <table className="w-full min-w-[920px]">
+                <thead>
+                  <tr className="border-b border-border/60 bg-primary/[0.03]">
+                    <th className="w-12 px-4 py-3.5">
+                      <Checkbox checked={selectedLeads.size === filtered.length && filtered.length > 0} onCheckedChange={toggleSelectAll} aria-label="Seleccionar todos" />
+                    </th>
+                    {([
+                      ["Contacto", User], ["Puntuación", BarChart3], ["Empresa", Layers], ["Email", Mail], ["Introducción del email", Sparkles],
+                    ] as [string, typeof User][]).map(([label, Icon]) => (
+                      <th key={label} className="px-4 py-3.5 text-left text-[15px] font-semibold tracking-[-0.01em] text-primary">
+                        <span className="inline-flex items-center gap-2.5"><Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />{label}</span>
+                      </th>
+                    ))}
+                    <th className="w-12 px-2 py-3.5"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((lead) => {
+                    const c = companyOf(lead);
+                    const name = contactName(lead);
+                    const title = titleOf(lead);
+                    const act = activity.get(lead.id);
+                    const intro = act?.last_snippet || "";
+                    const v = lead.verification_status;
+                    return (
+                      <tr key={lead.id} className="group border-b border-border/40 last:border-0 transition-colors hover:bg-primary/[0.025]">
+                        <td className="px-4 py-2.5">
+                          <Checkbox checked={selectedLeads.has(lead.id)} aria-label={`Seleccionar ${name}`}
+                            onCheckedChange={(v) => { setSelectedLeads(prev => { const next = new Set(prev); v ? next.add(lead.id) : next.delete(lead.id); return next; }); }} />
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span className="flex items-center gap-3">
+                            <ContactAvatar name={name} />
+                            <span className="min-w-0">
+                              <span className="block max-w-[220px] truncate text-[15px] font-semibold tracking-[-0.01em] text-foreground">{name}</span>
+                              {(title || (inServerSearch && (lead.campaigns || []).length > 0)) && (
+                                <span className="mt-0.5 flex max-w-[260px] items-center gap-1.5 text-xs text-muted-foreground">
+                                  {title && <span className="truncate">{title}</span>}
+                                  {inServerSearch && (lead.campaigns as any[] || []).slice(0, 2).map((cp) => (
+                                    <Badge key={cp.id} variant="outline" className="h-5 max-w-[150px] gap-1 truncate px-1.5 text-[10px] font-medium" title={`${cp.name} · paso ${(cp.step ?? 0) + 1} · ${cp.status}`}>
+                                      <Megaphone className="h-2.5 w-2.5 flex-shrink-0" />{cp.name}
                                     </Badge>
                                   ))}
-                                </div>
+                                </span>
                               )}
-                            </td>
-                          )}
-                          <td className="px-4 py-3">
-                            <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                              lead.status === "replied" ? "bg-success/10 text-success" :
-                              lead.status === "contacted" ? "bg-primary/10 text-primary" :
-                              lead.status === "bounced" ? "bg-destructive/10 text-destructive" :
-                              "bg-muted text-muted-foreground"
-                            }`}>{lead.status}</span>
-                          </td>
-                          <td className="px-4 py-3">
-                            {lead.verification_status === "valid" ? (
-                              <Badge variant="outline" className="text-[10px] bg-success/10 text-success border-success/30">Verificado</Badge>
-                            ) : lead.verification_status === "risky" ? (
-                              <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/30">Arriesgado</Badge>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">Sin verificar</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-sm">{lead.lead_lists?.name || "—"}</td>
-                          <td className="px-4 py-3 text-right">
-                            <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Eliminar el lead ${lead.email}`} title="Eliminar lead" onClick={() => handleDelete(lead.id, lead.email)}>
-                              <Trash2 className="h-4 w-4 text-destructive" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                );
-              })()}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <LeadScoreCell score={act ? scoreLead(lead, act) : null} />
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span className="flex max-w-[240px] items-center gap-2.5" title={c.domain || undefined}>
+                            <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} />
+                            <span className={`truncate text-[15px] ${c.personal ? "text-muted-foreground" : "font-medium text-foreground"}`}>{c.name || "—"}</span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span className="flex items-center gap-2">
+                            <span className="max-w-[260px] truncate text-[15px] text-foreground/90">{lead.email}</span>
+                            {v === "valid" ? <BadgeCheck className="h-[18px] w-[18px] flex-shrink-0 fill-primary text-white" aria-label="Correo verificado" />
+                              : v === "risky" ? <TriangleAlert className="h-4 w-4 flex-shrink-0 text-warning" aria-label="Correo arriesgado" />
+                              : <CircleHelp className="h-4 w-4 flex-shrink-0 text-muted-foreground/50" aria-label="Sin verificar" />}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {intro ? <span className="block max-w-[300px] truncate text-[15px] text-foreground/90" title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span>
+                            : <span className="text-sm text-muted-foreground/60">{act ? "Sin correos aún" : ""}</span>}
+                        </td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Button variant="ghost" size="icon" className="h-9 w-9 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Eliminar el lead ${lead.email}`} title="Eliminar lead" onClick={() => handleDelete(lead.id, lead.email)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </CardContent>
         </Card>

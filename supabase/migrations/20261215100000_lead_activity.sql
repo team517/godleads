@@ -22,4 +22,4 @@ language sql stable security invoker set search_path = public as $$
   group by l.id;
 $$;
 grant execute on function public.lead_activity(uuid[]) to authenticated;
-create index if not exists sent_emails_lead_idx on public.sent_emails (lead_id);
+
