@@ -20,6 +20,7 @@ export type LeadActivity = {
   last_bounced_at: string | null;
   last_subject?: string | null;
   last_snippet?: string | null;
+  campaign_names?: string[] | null;
 };
 
 export const EMPTY_ACTIVITY: Omit<LeadActivity, "lead_id"> = {

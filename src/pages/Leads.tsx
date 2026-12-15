@@ -65,7 +65,7 @@ export default function Leads() {
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("q") || "");
   // Búsqueda en el SERVIDOR, en toda la cuenta: también los leads que sólo viven dentro de una
-  // campaña (is_campaign_only), que esta pantalla no lista. null = no se está buscando.
+  // campaña (is_campaign_only); desde el 15-12-2026 esta pantalla los lista también. null = no se está buscando.
   const SEARCH_LIMIT = 100;
   const [serverResults, setServerResults] = useState<any[] | null>(null);
   const [searchTotal, setSearchTotal] = useState(0);
@@ -168,8 +168,7 @@ export default function Leads() {
     let query = supabase
       .from("leads")
       .select("*, lead_lists(name)", recount ? { count: "exact" as const } : undefined)
-      .eq("user_id", user.id)
-      .eq("is_campaign_only", false);
+      .eq("user_id", user.id);
     if (activeList) query = query.eq("list_id", activeList);
     query = query.order("created_at", { ascending: false }).range(from, to);
 
@@ -219,8 +218,7 @@ export default function Leads() {
     let q = supabase
       .from("leads")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("is_campaign_only", false);
+      .eq("user_id", user.id);
     if (activeList) q = q.eq("list_id", activeList);
     q = q.or("verification_status.is.null,verification_status.not.in.(valid,risky,invalid)");
     const { count } = await q;
@@ -433,7 +431,7 @@ export default function Leads() {
   const handleDelete = async (id: string, email?: string) => {
     const ok = await confirm({
       title: "Eliminar lead",
-      description: `¿Eliminar el lead ${email || id}? Se borrará de todas sus campañas, junto con su historial de envíos y sus respuestas. No se puede deshacer.`,
+      description: `¿Eliminar el lead ${email || id}? Saldrá de todas sus campañas (dejará de recibir correos). Los envíos hechos y sus respuestas se conservan en las estadísticas y la Unibox. No se puede deshacer.`,
       confirmText: "Eliminar",
       destructive: true,
     });
@@ -471,7 +469,7 @@ export default function Leads() {
     const count = selectedLeads.size;
     const ok = await confirm({
       title: "Eliminar leads seleccionados",
-      description: `¿Eliminar ${count} lead(s)? Se borrarán de todas sus campañas, junto con su historial de envíos y sus respuestas. No se puede deshacer.`,
+      description: `¿Eliminar ${count} lead(s)? Saldrán de todas sus campañas (dejarán de recibir correos). Los envíos hechos y sus respuestas se conservan. No se puede deshacer.`,
       confirmText: "Eliminar",
       destructive: true,
     });
@@ -497,17 +495,24 @@ export default function Leads() {
 
   const handleDeleteAll = async () => {
     if (totalCount === 0) return;
+    // Resumen real antes de preguntar: cuántos son y cuántos están en campañas (activas).
+    const { data: sumRows } = await (supabase as any).rpc("my_leads_summary", { p_list_id: activeList || null });
+    const sum = (sumRows || [])[0] as { total: number; in_campaigns: number; in_active: number } | undefined;
+    const total = Number(sum?.total ?? totalCount);
+    const inCamp = Number(sum?.in_campaigns ?? 0), inActive = Number(sum?.in_active ?? 0);
     const ok = await confirm({
       title: "Eliminar todos los leads",
-      description: `¿Eliminar TODOS los ${totalCount} leads${activeList ? " de esta carpeta" : ""}? No se puede deshacer.`,
-      confirmText: "Eliminar todos",
+      description: `¿Eliminar TODOS los ${fmtNum(total)} leads${activeList ? " de esta carpeta" : ""}?`
+        + (inCamp ? ` ${fmtNum(inCamp)} están en campañas${inActive ? ` (${fmtNum(inActive)} en campañas ACTIVAS, que dejarán de recibir correos)` : ""}.` : "")
+        + " Los envíos hechos y sus respuestas se conservan en las estadísticas. No se puede deshacer.",
+      confirmText: inActive ? `Eliminar ${fmtNum(total)} leads` : "Eliminar todos",
       destructive: true,
     });
     if (!ok) return;
     setDeleting(true);
     // El servidor borra por tandas de 2.000 (con su historial de envíos y conversaciones) y
     // dice cuántos quedan; aquí solo se repite y se enseña el progreso.
-    const expected = totalCount;
+    const expected = total;
     let done = 0;
     const progressId = toast.loading(`Eliminando… 0 de ${fmtNum(expected)}`);
     try {
@@ -1010,6 +1015,7 @@ export default function Leads() {
                     const title = titleOf(lead);
                     const act = activity.get(lead.id);
                     const intro = act?.last_snippet || "";
+                    const camps = act?.campaign_names || (inServerSearch ? ((lead.campaigns as any[]) || []).map((cp) => cp.name as string) : []);
                     const v = lead.verification_status;
                     return (
                       <tr key={lead.id} className="group border-b border-border/40 last:border-0 transition-colors hover:bg-primary/[0.025]">
@@ -1022,14 +1028,15 @@ export default function Leads() {
                             <ContactAvatar name={name} />
                             <span className="min-w-0">
                               <span className="block max-w-[220px] truncate text-[15px] font-semibold tracking-[-0.01em] text-foreground">{name}</span>
-                              {(title || (inServerSearch && (lead.campaigns || []).length > 0)) && (
-                                <span className="mt-0.5 flex max-w-[260px] items-center gap-1.5 text-xs text-muted-foreground">
+                              {(title || camps.length > 0) && (
+                                <span className="mt-0.5 flex max-w-[280px] items-center gap-1.5 text-xs text-muted-foreground">
                                   {title && <span className="truncate">{title}</span>}
-                                  {inServerSearch && (lead.campaigns as any[] || []).slice(0, 2).map((cp) => (
-                                    <Badge key={cp.id} variant="outline" className="h-5 max-w-[150px] gap-1 truncate px-1.5 text-[10px] font-medium" title={`${cp.name} · paso ${(cp.step ?? 0) + 1} · ${cp.status}`}>
-                                      <Megaphone className="h-2.5 w-2.5 flex-shrink-0" />{cp.name}
+                                  {camps.slice(0, 2).map((cn) => (
+                                    <Badge key={cn} variant="outline" className="h-5 max-w-[150px] gap-1 truncate border-primary/20 bg-primary/5 px-1.5 text-[10px] font-medium text-primary" title={`En la campaña ${cn}`}>
+                                      <Megaphone className="h-2.5 w-2.5 flex-shrink-0" />{cn}
                                     </Badge>
                                   ))}
+                                  {camps.length > 2 && <span className="text-[10px]">+{camps.length - 2}</span>}
                                 </span>
                               )}
                             </span>
