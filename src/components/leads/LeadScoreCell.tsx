@@ -2,6 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SCORE_LEVEL, type LeadScore } from "@/lib/lead-score";
 
 const BAR = { high: "bg-emerald-500", medium: "bg-emerald-500", low: "bg-amber-400" } as const;
+const PILL = { high: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300", medium: "bg-muted text-foreground/80", low: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" } as const;
 const NUM = { high: "text-emerald-600", medium: "text-foreground/80", low: "text-amber-600" } as const;
 
 function when(iso?: string | null): string {
@@ -13,22 +14,22 @@ function when(iso?: string | null): string {
 function Bars({ bars, level }: { bars: number; level: keyof typeof BAR | null }) {
   return (
     <span className="flex items-end gap-[2px]" aria-hidden>
-      {[1, 2, 3].map((i) => <span key={i} className={`w-[3px] rounded-[1px] ${level && i <= bars ? BAR[level] : "bg-muted-foreground/25"}`} style={{ height: 3 + i * 3 }} />)}
+      {[1, 2, 3].map((i) => <span key={i} className={`w-[3px] rounded-[1px] ${level && i <= bars ? BAR[level] : "bg-muted-foreground/25"}`} style={{ height: 4 + i * 3 }} />)}
     </span>
   );
 }
 
-/** Barras + Alto/Medio/Bajo en texto plano (como la referencia); al pulsar, el desglose con el historial. */
+/** Barras + etiqueta Alto/Medio/Bajo en píldora; al pulsar, el desglose con el historial. */
 export function LeadScoreCell({ score, campaigns = [] }: { score: LeadScore | null; campaigns?: string[] }) {
-  if (!score) return <span className="inline-flex items-center gap-2.5 text-muted-foreground/50" aria-label="Calculando puntuación"><Bars bars={0} level={null} />…</span>;
+  if (!score) return <span className="inline-flex items-center gap-2" aria-label="Calculando puntuación"><Bars bars={0} level={null} /><span className="h-6 w-14 animate-pulse rounded-full bg-muted" /></span>;
   const meta = SCORE_LEVEL[score.level];
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="inline-flex items-center gap-2.5 rounded-sm text-foreground hover:underline decoration-muted-foreground/40 underline-offset-4" title={`Puntuación ${score.score} de 100`}
+        <button type="button" className="group inline-flex items-center gap-2 rounded-full" title={`Puntuación ${score.score} de 100`}
           aria-label={`Puntuación ${meta.label}, ${score.score} de 100. Ver historial`}>
           <Bars bars={meta.bars} level={score.level} />
-          {meta.label}
+          <span className={`rounded-full px-2.5 py-[3px] text-[14px] font-medium leading-5 transition-shadow group-hover:ring-2 group-hover:ring-primary/20 ${PILL[score.level]}`}>{meta.label}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">

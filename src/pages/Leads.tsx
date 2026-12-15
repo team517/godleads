@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan } from "lucide-react";
+import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan, ChevronDown, LayoutGrid, BarChart3, Layers, Mail, Check } from "lucide-react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { addManualLead, blockedMessage } from "@/lib/manual-lead";
@@ -27,7 +28,7 @@ import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
 import { leadsCountKey, needsRecount } from "@/lib/leads-paging";
 import { COSTE_VERIFICAR, fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
-import { ContactsTable } from "@/components/leads/ContactsTable";
+import { ALL_COLS, COLUMNS, ContactsTable, type ColKey } from "@/components/leads/ContactsTable";
 import { EMPTY_ACTIVITY, type LeadActivity } from "@/lib/lead-score";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -83,6 +84,12 @@ export default function Leads() {
   const [moveTargetList, setMoveTargetList] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const [totalCount, setTotalCount] = useState(0);
+  // Tarjetas de arriba (una RPC con cada recuento) y columnas visibles (se recuerdan en este navegador).
+  const [kpis, setKpis] = useState<{ total: number; quality: number; companies: number; valid: number } | null>(() => cacheGet<any>("leads:kpis") || null);
+  const [visibleCols, setVisibleCols] = useState<ColKey[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem("leads:cols") || "null"); return Array.isArray(v) && v.length ? v.filter((k: string) => (ALL_COLS as string[]).includes(k)) : ALL_COLS; } catch { return ALL_COLS; }
+  });
+  const toggleCol = (k: ColKey) => setVisibleCols((cs) => { const n = cs.includes(k) ? cs.filter((c) => c !== k) : ALL_COLS.filter((c) => c === k || cs.includes(c)); localStorage.setItem("leads:cols", JSON.stringify(n)); return n; });
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 100;
   const [deleting, setDeleting] = useState(false);
@@ -183,6 +190,11 @@ export default function Leads() {
     if (recount) {
       setTotalCount(leadsRes.count || 0);
       countedKeyRef.current = key;
+      void (supabase as any).rpc("leads_kpis", { p_list_id: activeList || null }).then(({ data }: { data: any[] | null }) => {
+        const r = data?.[0]; if (!r) return;
+        const k = { total: Number(r.total), quality: Number(r.quality), companies: Number(r.companies), valid: Number(r.valid) };
+        setKpis(k); cacheSet("leads:kpis", k);
+      });
       if (listsRes && !listsRes.error) { listsNow = listsRes.data || []; setLists(listsNow); }
     }
     // Cache only the default entry view (first page, all lists) for instant re-entry.
@@ -587,19 +599,22 @@ export default function Leads() {
   if (loading) return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.03em]">Contactos</h1>
-          <p className="text-xs sm:text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas</p>
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-4">
+          <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden><Users className="h-8 w-8" strokeWidth={1.8} /></span>
+          <div>
+            <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[28px]">Contactos</h1>
+            <p className="text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas.</p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           <label className="cursor-pointer">
             <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
-            <Button variant="outline" size="sm" className="gap-2" asChild><span><Upload className="h-4 w-4" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>
+            <Button variant="outline" className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold" asChild><span><Upload className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>
           </label>
           <Dialog open={showList} onOpenChange={setShowList}>
-            <DialogTrigger asChild><Button variant="outline" size="sm" className="gap-2"><FolderPlus className="h-4 w-4" /> <span className="hidden sm:inline">Nueva</span> Carpeta</Button></DialogTrigger>
+            <DialogTrigger asChild><Button variant="outline" className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold"><FolderPlus className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Nueva</span> Carpeta</Button></DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>Crear carpeta</DialogTitle></DialogHeader>
               <div className="space-y-4">
@@ -609,7 +624,7 @@ export default function Leads() {
             </DialogContent>
           </Dialog>
           <Dialog open={showAdd} onOpenChange={setShowAdd}>
-            <DialogTrigger asChild><Button size="sm" className="gap-2"><Plus className="h-4 w-4" /> <span className="hidden sm:inline">Añadir</span> Lead</Button></DialogTrigger>
+            <DialogTrigger asChild><Button className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold shadow-md shadow-primary/25"><Plus className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Añadir</span> Lead</Button></DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>Añadir lead</DialogTitle></DialogHeader>
               <div className="space-y-4">
@@ -634,26 +649,40 @@ export default function Leads() {
               </div>
             </DialogContent>
           </Dialog>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2 border-success/30 text-success"
-            disabled={totalCount === 0 || verifying}
-            onClick={openVerifyDialog}
-          >
-            {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+          <Button variant="outline" className="h-11 gap-2 rounded-xl border-success/40 px-4 text-[15px] font-semibold text-success hover:bg-success/5 hover:text-success" disabled={totalCount === 0 || verifying} onClick={openVerifyDialog}>
+            {verifying ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <ShieldCheck className="h-[18px] w-[18px]" />}
             <span className="hidden sm:inline">Verificar</span>
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2 border-destructive/30 text-destructive"
-            onClick={() => setShowRemove(true)}
-          >
-            <ShieldBan className="h-4 w-4" /> <span className="hidden sm:inline">Eliminar/bloquear</span>
+          <Button variant="outline" className="h-11 gap-2 rounded-xl border-destructive/40 px-4 text-[15px] font-semibold text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={() => setShowRemove(true)}>
+            <ShieldBan className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Eliminar/bloquear</span>
           </Button>
         </div>
       </div>
+
+      {/* Tarjetas */}
+      {(kpis || totalCount > 0) && (() => {
+        const k = kpis || { total: totalCount, quality: 0, companies: 0, valid: 0 };
+        const pct = k.total ? Math.round((k.valid / k.total) * 1000) / 10 : 0;
+        const CARDS: { icon: typeof Users; value: string; label: string; tone: string }[] = [
+          { icon: Users, value: fmtNum(k.total), label: "Contactos totales", tone: "bg-primary/10 text-primary" },
+          { icon: BarChart3, value: fmtNum(k.quality), label: "Calidad media/alta", tone: "bg-success/10 text-success" },
+          { icon: Layers, value: fmtNum(k.companies), label: "Empresas únicas", tone: "bg-primary/10 text-primary" },
+          { icon: Mail, value: fmtNum(k.valid), label: `Emails válidos (${pct.toLocaleString("es-ES")} %)`, tone: "bg-primary/10 text-primary" },
+        ];
+        return (
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {CARDS.map((c) => (
+              <div key={c.label} className="flex items-center gap-4 rounded-2xl border border-border/60 bg-card px-5 py-4 shadow-rest">
+                <span className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl ${c.tone}`} aria-hidden><c.icon className="h-7 w-7" strokeWidth={1.8} /></span>
+                <span className="min-w-0">
+                  <span className="block font-display text-[26px] font-semibold leading-tight tracking-[-0.03em]">{c.value}</span>
+                  <span className="block truncate text-[15px] text-muted-foreground">{c.label}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Eliminar / bloquear por email o dominio */}
       <Dialog open={showRemove} onOpenChange={(o) => { setShowRemove(o); if (!o) { setRemoveInput(""); setRemoveMatch(null); } }}>
@@ -731,66 +760,73 @@ export default function Leads() {
         </div>
       )}
 
-      {/* Folders */}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant={activeList === null ? "default" : "outline"}
-          size="sm"
-          className="gap-1.5"
-          onClick={() => { setActiveList(null); setPage(0); setSelectedLeads(new Set()); }}
-        >
-          <Users className="h-3.5 w-3.5" /> Todos ({totalCount})
-        </Button>
-        {lists.map((list) => {
-          const count = list.leads?.[0]?.count || 0;
-          const isActive = activeList === list.id;
-          return (
-            <div key={list.id} className="flex items-center gap-0.5">
-              <Button
-                variant={isActive ? "default" : "outline"}
-                size="sm"
-                className="gap-1.5"
-                onClick={() => { setActiveList(list.id); setPage(0); setSelectedLeads(new Set()); }}
-              >
-                {isActive ? <FolderOpen className="h-3.5 w-3.5" /> : <Folder className="h-3.5 w-3.5" />}
-                {list.name} ({count})
-              </Button>
-              <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Eliminar la carpeta ${list.name}`} title="Eliminar carpeta" onClick={() => handleDeleteList(list.id)}>
-                <Trash2 className="h-3.5 w-3.5 text-destructive" />
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Search + Bulk actions */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <div className="relative flex-1 sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Buscar por email, empresa o campaña…" className="pl-10 pr-9" value={search} onChange={e => { setSearch(e.target.value); setSelectedLeads(new Set()); }} />
-          {searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+      {/* Carpeta · buscador · columnas · eliminar todos */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="h-12 justify-between gap-2 rounded-xl border-primary/40 bg-primary/[0.04] px-4 text-[16px] font-semibold text-primary hover:bg-primary/[0.08] hover:text-primary lg:min-w-[240px]">
+              <span className="flex items-center gap-2.5 truncate">
+                {activeList === null ? <Folder className="h-5 w-5" /> : <FolderOpen className="h-5 w-5" />}
+                <span className="truncate">{activeList === null ? "Todos" : (lists.find((l) => l.id === activeList)?.name || "Carpeta")} ({fmtNum(activeList === null ? totalCount : (lists.find((l) => l.id === activeList)?.leads?.[0]?.count ?? totalCount))})</span>
+              </span>
+              <ChevronDown className="h-4 w-4 flex-shrink-0 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-72">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Carpetas</DropdownMenuLabel>
+            <DropdownMenuItem className="gap-2.5" onClick={() => { setActiveList(null); setPage(0); setSelectedLeads(new Set()); }}>
+              <Users className="h-4 w-4 text-muted-foreground" /><span className="flex-1">Todos</span>
+              <span className="text-xs text-muted-foreground">{fmtNum(kpis && activeList === null ? kpis.total : totalCount)}</span>
+              {activeList === null && <Check className="h-4 w-4 text-primary" />}
+            </DropdownMenuItem>
+            {lists.map((list) => (
+              <DropdownMenuItem key={list.id} className="group/f gap-2.5" onClick={() => { setActiveList(list.id); setPage(0); setSelectedLeads(new Set()); }}>
+                <Folder className="h-4 w-4 text-muted-foreground" /><span className="flex-1 truncate">{list.name}</span>
+                <span className="text-xs text-muted-foreground">{fmtNum(list.leads?.[0]?.count || 0)}</span>
+                {activeList === list.id && <Check className="h-4 w-4 text-primary" />}
+                <button type="button" className="rounded p-0.5 text-destructive opacity-0 hover:bg-destructive/10 group-hover/f:opacity-100 focus-visible:opacity-100" aria-label={`Eliminar la carpeta ${list.name}`} title="Eliminar carpeta"
+                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); void handleDeleteList(list.id); }}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="gap-2.5" onClick={() => setShowList(true)}><FolderPlus className="h-4 w-4 text-muted-foreground" /> Nueva carpeta</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="relative flex-1">
+          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+          <Input placeholder="Buscar por email, empresa o campaña…" className="h-12 rounded-xl pl-12 pr-10 text-[15px]" value={search} onChange={e => { setSearch(e.target.value); setSelectedLeads(new Set()); }} />
+          {searching && <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
         </div>
         {selectedLeads.size > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs sm:text-sm text-muted-foreground">{selectedLeads.size} sel.</span>
-            <Button variant="outline" size="sm" className="gap-1.5 h-8 text-xs" onClick={() => { setMoveTargetList(""); setShowMoveDialog(true); }}>
-              <ArrowRight className="h-3.5 w-3.5" /> Mover
+            <span className="text-sm text-muted-foreground">{selectedLeads.size} sel.</span>
+            <Button variant="outline" className="h-12 gap-2 rounded-xl px-4" onClick={() => { setMoveTargetList(""); setShowMoveDialog(true); }}>
+              <ArrowRight className="h-4 w-4" /> Mover
             </Button>
-            <Button variant="outline" size="sm" className="gap-1.5 h-8 text-xs text-destructive" onClick={handleBulkDelete} disabled={deleting}>
-              {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              {deleting ? "..." : "Eliminar"}
+            <Button variant="outline" className="h-12 gap-2 rounded-xl border-destructive/40 px-4 text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={handleBulkDelete} disabled={deleting}>
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {deleting ? "…" : "Eliminar"}
             </Button>
           </div>
         )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="h-12 gap-2.5 rounded-xl px-4 text-[15px] font-semibold"><LayoutGrid className="h-5 w-5" /> Columnas <ChevronDown className="h-4 w-4 opacity-70" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Columnas visibles</DropdownMenuLabel>
+            {COLUMNS.map((c) => (
+              <DropdownMenuCheckboxItem key={c.key} checked={c.fixed || visibleCols.includes(c.key)} disabled={c.fixed} onCheckedChange={() => toggleCol(c.key)} onSelect={(e) => e.preventDefault()}>
+                {c.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {totalCount > 0 && !inServerSearch && (
-          <Button
-            variant="destructive"
-            size="sm"
-            className="gap-1.5 h-8 text-xs sm:ml-auto"
-            onClick={handleDeleteAll}
-            disabled={deleting}
-          >
-            {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+          <Button variant="destructive" className="h-12 gap-2 rounded-xl px-5 text-[15px] font-semibold shadow-md shadow-destructive/20" onClick={handleDeleteAll} disabled={deleting}>
+            {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-[18px] w-[18px]" />}
             Eliminar todos
           </Button>
         )}
@@ -988,10 +1024,10 @@ export default function Leads() {
           </CardContent>
         </Card>
       ) : (
-        <Card>
+        <Card className="overflow-hidden rounded-2xl border-border/60 shadow-rest">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <ContactsTable rows={filtered} activity={activity} selected={selectedLeads}
+              <ContactsTable rows={filtered} activity={activity} selected={selectedLeads} visible={visibleCols}
                 onToggle={(id, on) => setSelectedLeads(prev => { const next = new Set(prev); on ? next.add(id) : next.delete(id); return next; })}
                 onToggleAll={toggleSelectAll}
                 onDelete={(row) => handleDelete(row.id, row.email)} />
