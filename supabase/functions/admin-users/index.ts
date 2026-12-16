@@ -80,7 +80,7 @@ serve(async (req) => {
       }
 
       const [{ data: profiles }, { data: roles }, { data: ents }, { data: clientRows }, { data: campRows }] = await Promise.all([
-        supabase.from("profiles").select("user_id, full_name, company_name, contact_email, allowed_routes, is_client_manager, client_password"),
+        supabase.from("profiles").select("user_id, full_name, company_name, contact_email, allowed_routes, is_client_manager, client_password, lead_finder_enabled"),
         supabase.from("user_roles").select("user_id, role"),
         supabase.from("user_entitlements").select("*"), // «*»: granted_free puede no existir aún
         supabase.from("clients").select("owner_user_id").is("archived_at", null),
@@ -136,6 +136,7 @@ serve(async (req) => {
           // Sólo la tienen las cuentas que creó la agencia: la de un registro propio la eligió
           // esa persona y Supabase sólo guarda su huella cifrada, no se puede leer.
           client_password: p.client_password || null,
+          lead_finder_enabled: !!p.lead_finder_enabled,
           leads_count: leadCountMap.get(u.id) || 0,
           accounts_count: accountCountMap.get(u.id) || 0,
           clients_count: clientCount.get(u.id) || 0,
@@ -269,6 +270,16 @@ serve(async (req) => {
       return new Response(JSON.stringify({ success: true, user_id: uid, tier, until }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Buscador de contactos (16-12-2026): activarlo o quitarlo a una cuenta. Solo admin (no está en
+    // MANAGER_ACTIONS); la columna la protege un disparador, así que el usuario no se lo pone solo.
+    if (action === "set_lead_finder") {
+      const uid = String(body.user_id || "");
+      if (!uid) throw new Error("user_id required");
+      const { error } = await supabase.from("profiles").update({ lead_finder_enabled: !!body.enabled }).eq("user_id", uid);
+      if (error) throw new Error(`No se pudo guardar: ${error.message}`);
+      return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Dar o quitar un plan gratis a una cuenta que ya existe. Nunca toca a quien paga por Stripe.

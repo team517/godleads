@@ -3,6 +3,7 @@ import { Eye, EyeOff, Gift, Loader2, RefreshCw, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -168,6 +169,31 @@ export function FreePlanControl({ userId, plan, onChanged }: {
           <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive" onClick={() => run("free")} disabled={busy}>Quitar</Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** En la ficha de una cuenta: activar o quitar el Buscador de contactos (Instantly). */
+export function LeadFinderControl({ userId, enabled, onChanged }: { userId: string; enabled: boolean; onChanged: () => void }) {
+  const [on, setOn] = useState(enabled);
+  const [busy, setBusy] = useState(false);
+  const toggle = async (v: boolean) => {
+    setBusy(true);
+    try {
+      await adminCall({ action: "set_lead_finder", user_id: userId, enabled: v });
+      setOn(v);
+      toast.success(v ? "Buscador activado en esta cuenta" : "Buscador quitado de esta cuenta");
+      onChanged();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+      <div>
+        <p className="text-[12px] font-medium text-foreground">Buscador de contactos</p>
+        <p className="text-[11.5px] text-muted-foreground">Buscar y ver contactos (sin correos ni exportar).</p>
+      </div>
+      <Switch checked={on} disabled={busy} onCheckedChange={toggle} aria-label="Buscador de contactos" />
     </div>
   );
 }

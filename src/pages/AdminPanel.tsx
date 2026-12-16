@@ -13,7 +13,7 @@ import {
 import { Search, Users, Trash2, RefreshCw, Mail, Building2, Calendar, CreditCard, Shield, Loader2, KeyRound, Eye, EyeOff, Copy, Send } from "lucide-react";
 import { toast } from "sonner";
 import { PLAN_CONFIG } from "@/contexts/SubscriptionContext";
-import { CreateTrialAccountButton, FreePlanControl } from "@/components/admin/TrialAccounts";
+import { CreateTrialAccountButton, FreePlanControl, LeadFinderControl } from "@/components/admin/TrialAccounts";
 import {
   type AdminUserRaw, type TipoUsuario, type EstadoPanel, TIPO_LABEL,
   tipoDeUsuario, estadoPanel, coincideBusqueda, accesoDe, campanasActivas, ESTADO_CAMPANA,
@@ -607,6 +607,7 @@ function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSe
               </p>
             )}
             <FreePlanControl key={`${user.plan.tier}-${user.plan.current_period_end}`} userId={user.id} plan={user.plan} onChanged={onReload} />
+            <LeadFinderControl key={`lf-${user.id}-${!!user.lead_finder_enabled}`} userId={user.id} enabled={!!user.lead_finder_enabled} onChanged={onReload} />
           </div>
 
           <div className="rounded-lg border p-4 space-y-2 col-span-2">

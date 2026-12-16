@@ -24,6 +24,8 @@ interface ProfileData {
   /** Cuenta pausada por el administrador (Portal de Clientes): no entra a nada. */
   paused_by_admin_at: string | null;
   paused_by_admin_reason: string | null;
+  /** Buscador de contactos (Instantly): lo activa un admin por cuenta. */
+  lead_finder_enabled: boolean;
 }
 
 interface ProfileContextType {
@@ -39,7 +41,7 @@ const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [profile, setProfile] = useState<ProfileData>({ full_name: null, avatar_url: null, company_name: null, contact_email: null, allowed_routes: null, birthday: null, coins: 0, infiniteCoins: false, logo_url: null, brand_color: null, is_client_manager: false, client_login_of: null, paused_by_admin_at: null, paused_by_admin_reason: null });
+  const [profile, setProfile] = useState<ProfileData>({ full_name: null, avatar_url: null, company_name: null, contact_email: null, allowed_routes: null, birthday: null, coins: 0, infiniteCoins: false, logo_url: null, brand_color: null, is_client_manager: false, client_login_of: null, paused_by_admin_at: null, paused_by_admin_reason: null, lead_finder_enabled: false });
   const [loading, setLoading] = useState(true);
 
   // `shared`: the boot read is shared with SubscriptionContext (same row, one request — see
@@ -84,6 +86,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         brand_color: (data as any).brand_color ?? null,
         is_client_manager: (data as any).is_client_manager ?? false,
         client_login_of: (data as any).client_login_of ?? null,
+        lead_finder_enabled: !!(data as any).lead_finder_enabled,
       });
     }
   }, [user]);

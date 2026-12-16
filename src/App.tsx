@@ -32,10 +32,12 @@ const FunnyPro = lazyWithRetry(() => import("./pages/FunnyPro"));
 const EmailAccounts = lazyWithRetry(() => import("./pages/EmailAccounts"));
 const Campaigns = lazyWithRetry(() => import("./pages/Campaigns"));
 const Leads = lazyWithRetry(() => import("./pages/Leads"));
+const LeadFinder = lazyWithRetry(() => import("./pages/LeadFinder"));
 const LeadsProcesamiento = lazyWithRetry(() => import("./pages/LeadsProcesamiento"));
 // Solo en desarrollo: vista para comparar la tabla de Contactos con la referencia de diseño.
 const ContactosDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/ContactosDiseno")) : null;
 const UniboxContactoDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/UniboxContactoDiseno")) : null;
+const BuscadorDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/BuscadorDiseno")) : null;
 const Clientes = lazyWithRetry(() => import("./pages/Clientes"));
 const Unibox = lazyWithRetry(() => import("./pages/Unibox"));
 const Stats = lazyWithRetry(() => import("./pages/Stats"));
@@ -110,6 +112,7 @@ const App = () => (
               <Route path="/acceso/:slug" element={<AccesoCliente />} />
               {ContactosDiseno && <Route path="/_diseno/contactos" element={<ContactosDiseno />} />}
               {UniboxContactoDiseno && <Route path="/_diseno/unibox-contacto" element={<UniboxContactoDiseno />} />}
+              {BuscadorDiseno && <Route path="/_diseno/buscador" element={<BuscadorDiseno />} />}
               {/* Bienvenida del primer acceso: ocupa toda la pantalla, sin menú ni barra. */}
               <Route path="/bienvenida" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
               {/* La app del móvil: sólo la Unibox y la cuenta, a pantalla completa (sin menú). */}
@@ -120,6 +123,7 @@ const App = () => (
                 <Route path="/campaigns" element={<Campaigns />} />
                 <Route path="/leads" element={<LeadsProcesamiento />} />
                 <Route path="/leads/contactos" element={<Leads />} />
+                <Route path="/leads/buscador" element={<LeadFinder />} />
                 <Route path="/clientes" element={<Clientes />} />
                 <Route path="/unibox" element={<Unibox />} />
                 <Route path="/stats" element={<Stats />} />

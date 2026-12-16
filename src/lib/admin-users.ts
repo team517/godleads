@@ -35,6 +35,7 @@ export interface AdminUserRaw {
   clients_count: number;
   /** Activas primero. sent_today sólo viene en las activas (correos mandados hoy, hora de Madrid). */
   campaigns?: AdminCampaign[];
+  lead_finder_enabled?: boolean;
   plan: { tier: string; status: string; current_period_end: string | null; stripe_customer_id: string | null; granted_free?: boolean };
 }
 
