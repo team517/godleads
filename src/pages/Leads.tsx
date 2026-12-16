@@ -23,6 +23,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { parseCSVToObjects } from "@/lib/csv-parser";
 import { useVerification } from "@/contexts/VerificationContext";
 import { useSearchParams } from "react-router-dom";
+import { useSubscription } from "@/contexts/SubscriptionContext";
+import { LeadFinderInner } from "@/pages/LeadFinder";
 import { cacheGet, cacheSet } from "@/lib/instant-cache";
 import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
@@ -62,7 +64,18 @@ export default function Leads() {
   const [leads, setLeads] = useState<any[]>(() => cacheGet<any>("leads:first")?.leads || []);
   const [lists, setLists] = useState<any[]>(() => cacheGet<any>("leads:first")?.lists || []);
   const [loading, setLoading] = useState(() => !cacheGet<any>("leads:first"));
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Pestañas (17-12-2026): «Mis contactos» y «Buscar» (buscador de Instantly). «Buscar» solo la
+  // ven los admins y las cuentas con el buscador activado; la pestaña va en la URL (?tab=buscar).
+  const { isAdmin } = useSubscription();
+  // En desarrollo, ?dev_buscador=1 enseña la pestaña sin sesión (vista /_diseno/contactos-pagina); en producción no existe.
+  const canFind = isAdmin || !!profile.lead_finder_enabled || (import.meta.env.DEV && searchParams.get("dev_buscador") === "1");
+  const tab: "mis" | "buscar" = canFind && searchParams.get("tab") === "buscar" ? "buscar" : "mis";
+  const setTab = (t: "mis" | "buscar") => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (t === "buscar") next.set("tab", "buscar"); else next.delete("tab");
+    return next;
+  }, { replace: true });
   const [search, setSearch] = useState(searchParams.get("q") || "");
   // Búsqueda en el SERVIDOR, en toda la cuenta: también los leads que sólo viven dentro de una
   // campaña (is_campaign_only); desde el 15-12-2026 esta pantalla los lista también. null = no se está buscando.
@@ -596,7 +609,6 @@ export default function Leads() {
     }
   };
 
-  if (loading) return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>;
 
   return (
     <div className="space-y-5">
@@ -605,10 +617,10 @@ export default function Leads() {
           <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden><Users className="h-8 w-8" strokeWidth={1.8} /></span>
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[28px]">Contactos</h1>
-            <p className="text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas.</p>
+            <p className="text-[15px] text-muted-foreground">{tab === "buscar" ? "Encuentra nuevos contactos por cargo, sector, ubicación y empresa." : "Gestiona tus contactos y carpetas."}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2.5">
+        {tab === "mis" && <div className="flex flex-wrap gap-2.5">
           <label className="cursor-pointer">
             <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
             <Button variant="outline" className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold" asChild><span><Upload className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>
@@ -656,8 +668,33 @@ export default function Leads() {
           <Button variant="outline" className="h-11 gap-2 rounded-xl border-destructive/40 px-4 text-[15px] font-semibold text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={() => setShowRemove(true)}>
             <ShieldBan className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Eliminar/bloquear</span>
           </Button>
-        </div>
+        </div>}
       </div>
+
+      {canFind && (
+        <div role="tablist" aria-label="Contactos" className="inline-flex rounded-xl border border-border/60 bg-muted/40 p-1">
+          {([
+            { id: "mis" as const, icon: Users, label: "Mis contactos", count: totalCount },
+            { id: "buscar" as const, icon: Search, label: "Buscar", count: null },
+          ]).map((t) => {
+            const active = tab === t.id;
+            return (
+              <button key={t.id} type="button" role="tab" aria-selected={active} onClick={() => setTab(t.id)}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-[14.5px] font-semibold transition-all ${active ? "bg-card text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground"}`}>
+                <t.icon className={`h-[17px] w-[17px] ${active ? "text-primary" : ""}`} />
+                {t.label}
+                {t.count != null && t.count > 0 && (
+                  <span className={`rounded-full px-2 py-px text-[11.5px] font-bold ${active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{fmtNum(t.count)}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === "buscar" ? <LeadFinderInner embedded /> : loading ? (
+        <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>
+      ) : (<>
 
       {/* Tarjetas */}
       {(kpis || totalCount > 0) && (() => {
@@ -1052,6 +1089,7 @@ export default function Leads() {
           </div>
         </div>
       )}
+      </>)}
     </div>
   );
 }

@@ -4,8 +4,6 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Briefcase, Building2, ChevronDown, Globe2, Layers, Linkedin, Loader2, MapPin, Search, SlidersHorizontal, Tags, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useProfile } from "@/contexts/ProfileContext";
-import { useSubscription } from "@/contexts/SubscriptionContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -114,22 +112,8 @@ function MultiPick({ options, values, onChange, label, placeholder }: { options:
   );
 }
 
-export default function LeadFinder() {
-  const { profile } = useProfile();
-  const { isAdmin } = useSubscription();
-  if (!isAdmin && !profile.lead_finder_enabled) {
-    return (
-      <Card className="mx-auto mt-10 max-w-md rounded-2xl border-border/60 p-8 text-center shadow-rest">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Search className="h-7 w-7" /></span>
-        <h1 className="mt-4 font-display text-xl font-semibold tracking-[-0.02em]">Buscador no disponible</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">El buscador de contactos no está activado en tu cuenta. Pídeselo a tu gestor.</p>
-      </Card>
-    );
-  }
-  return <LeadFinderInner />;
-}
-
-export function LeadFinderInner({ initialResult }: { initialResult?: FinderResult } = {}) {
+/** El buscador. `embedded`: dentro de la pestaña «Buscar» de Contactos, sin cabecera propia. */
+export function LeadFinderInner({ initialResult, embedded = false }: { initialResult?: FinderResult; embedded?: boolean } = {}) {
   const [titles, setTitles] = useState<string[]>(initialResult ? ["CEO", "Director comercial"] : []);
   const [countries, setCountries] = useState<string[]>(initialResult ? ["Spain"] : []);
   const [cities, setCities] = useState<string[]>([]);
@@ -187,7 +171,7 @@ export function LeadFinderInner({ initialResult }: { initialResult?: FinderResul
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {!embedded && <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-4">
           <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden><Search className="h-8 w-8" strokeWidth={1.8} /></span>
           <div>
@@ -195,7 +179,7 @@ export function LeadFinderInner({ initialResult }: { initialResult?: FinderResul
             <p className="text-[15px] text-muted-foreground">Encuentra contactos por cargo, sector, ubicación y empresa.</p>
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <Card className="h-fit overflow-hidden rounded-2xl border-border/60 shadow-rest lg:sticky lg:top-4">

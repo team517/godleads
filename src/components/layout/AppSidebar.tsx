@@ -5,7 +5,7 @@ import { openCreditStore, useCreditStatus } from "@/lib/credits";
 import { fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
 import coinSmImg from "@/assets/coin-funny-sm.webp";
 import {
-  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle, Search } from "lucide-react";
+  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { SparkMark } from "@/components/SparkMark";
 import { CoBrand } from "@/components/clients/CoBrand";
@@ -39,7 +39,6 @@ const NAV_GROUPS: NavGroup[] = [
     { icon: Mail, label: "Cuentas Email", path: "/email-accounts" },
     { icon: Users, label: "Leads", path: "/leads", exact: true },
     { icon: Contact, label: "Contactos", path: "/leads/contactos" },
-    { icon: Search, label: "Buscador", path: "/leads/buscador" },
   ] },
   { id: "ai", title: "Equipo IA", items: [
     { icon: Sparkles, label: "Personalización", path: "/personalizacion" },
@@ -124,8 +123,6 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
     if (path === "/peticiones") return isAgency;
     // Funny Team (reservar reunión con el equipo): clientes nuevos con suscripción activa o en prueba,
     // y el equipo. Los clientes del portal de la agencia no.
-    // Buscador de contactos (Instantly): admins y las cuentas a las que un admin se lo activa.
-    if (path === "/leads/buscador") return isAdmin || !!profileData.lead_finder_enabled;
     if (path === "/funny-team") return canUseFunnyTeam(subStatus, isAgency);
     // Funny Pro (formación 1:1 de pago): quien ve Funny Team.
     if (path === "/funny-pro") return canUseFunnyTeam(subStatus, isAgency);
