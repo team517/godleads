@@ -107,10 +107,14 @@ describe("bounce / noise senders", () => {
     "billing@ionos.es", "noreply@ionos.com", "support@ionos.de",
     "outreach@1stcontact.ai", "anything@1stcontact.ai",
     "support@instantly.ai", "billing@instantly.ai",
+    "workspace-noreply@google.com", "calendar-notification@google.com", "no-reply@accounts.google.com",
+    "drive-shares-dm-noreply@google.com", "meet-recordings-noreply@google.com", "forms-receipts-noreply@google.com",
+    "googlealerts-noreply@google.com", "noreply-dmarc-support@google.com",
   ];
   const kept = [
     "cliente@empresa.es", "juan.perez@gmail.com", "ventas@miempresa.com",
     "info@empresacliente.es", // info@ only blocked for ionos/instantly, not generic
+    "julia.park@google.com", "sundar@google.com", // personas de Google siguen siendo leads
   ];
   it("hides known bounce/noise senders", () => {
     for (const e of hidden) expect(isBounceOrFailure(e)).toBe(true);

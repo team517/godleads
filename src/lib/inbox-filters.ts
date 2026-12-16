@@ -279,6 +279,14 @@ const IONOS_LOCALS = new Set([
   "sistema", "system", "billing", "admin", "soporte", "support", "atencion", "contacto",
 ]);
 const INSTANTLY_LOCALS = new Set(["support", "noreply", "notification", "billing", "info"]);
+// Avisos de Google (Workspace, Calendar, Drive, Meet, cuentas…): «workspace-noreply@google.com»,
+// «calendar-notification@google.com», «no-reply@accounts.google.com»… Son del sistema, no de una
+// persona: van sólo a «Todos» (16-12-2026). Un lead con @google.com de verdad tiene nombre y apellido.
+const GOOGLE_NOISE_LOCAL = /(^|[-_.])(no-?reply|noreply|donotreply|notifications?|alerts?|news|workspace|drive-shares|calendar|meet|forms)([-_.]|$)/i;
+function isGoogleSystemSender(local: string, domain: string): boolean {
+  if (domain !== "google.com" && !domain.endsWith(".google.com") && domain !== "googlemail.com") return false;
+  return GOOGLE_NOISE_LOCAL.test(local);
+}
 
 /** Bounce / delivery-failure / known automated-noise senders. Always hidden. */
 export function isBounceOrFailure(fromEmail: string | null): boolean {
@@ -292,6 +300,7 @@ export function isBounceOrFailure(fromEmail: string | null): boolean {
   if (domain === "calendly.com" || domain.endsWith(".calendly.com")) return true;
   if (domain === "1stcontact.ai" || domain.endsWith(".1stcontact.ai")) return true;
   if (IONOS_DOMAINS.has(domain) && IONOS_LOCALS.has(local)) return true;
+  if (isGoogleSystemSender(local, domain)) return true;
   if ((domain === "instantly.ai" || domain.endsWith(".instantly.ai")) && INSTANTLY_LOCALS.has(local)) return true;
 
   return false;
