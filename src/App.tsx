@@ -35,6 +35,7 @@ const Leads = lazyWithRetry(() => import("./pages/Leads"));
 const LeadsProcesamiento = lazyWithRetry(() => import("./pages/LeadsProcesamiento"));
 // Solo en desarrollo: vista para comparar la tabla de Contactos con la referencia de diseño.
 const ContactosDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/ContactosDiseno")) : null;
+const UniboxContactoDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/UniboxContactoDiseno")) : null;
 const Clientes = lazyWithRetry(() => import("./pages/Clientes"));
 const Unibox = lazyWithRetry(() => import("./pages/Unibox"));
 const Stats = lazyWithRetry(() => import("./pages/Stats"));
@@ -108,6 +109,7 @@ const App = () => (
               <Route path="/acceso-cliente" element={<AccesoCliente />} />
               <Route path="/acceso/:slug" element={<AccesoCliente />} />
               {ContactosDiseno && <Route path="/_diseno/contactos" element={<ContactosDiseno />} />}
+              {UniboxContactoDiseno && <Route path="/_diseno/unibox-contacto" element={<UniboxContactoDiseno />} />}
               {/* Bienvenida del primer acceso: ocupa toda la pantalla, sin menú ni barra. */}
               <Route path="/bienvenida" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
               {/* La app del móvil: sólo la Unibox y la cuenta, a pantalla completa (sin menú). */}

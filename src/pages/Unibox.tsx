@@ -30,6 +30,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import EmptyShowcase from "@/components/EmptyShowcase";
 import { useNavigate } from "react-router-dom";
+import { ContactCard, ContactMark, companyLabel, type UniboxContact } from "@/components/unibox/ContactIdentity";
 import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMonday } from "date-fns";
 import { es } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -87,7 +88,6 @@ import {
   extractAttachmentNames,
   extractAttachments,
   findQuoteStart,
-  getInitials,
   getMessageDeduplicationKey,
   isBounceOrNoise,
   isRelevantInboxItem,
@@ -2022,6 +2022,46 @@ export default function Unibox() {
   const [listLimit, setListLimit] = useState(LIST_CHUNK);
   useEffect(() => { setListLimit(LIST_CHUNK); }, [viewTab, categoryFilter, search, folderFilter]);
   const visibleRows = useMemo(() => (filtered.length > listLimit ? filtered.slice(0, listLimit) : filtered), [filtered, listLimit]);
+
+  // ── Ficha del contacto (16-12-2026): empresa, lead y actividad por correo del remitente, para
+  //    el logo de la lista y la ficha al abrir. Se pide solo lo que falta, por lotes, y se guarda
+  //    en memoria para la sesión (null = ya preguntado y no hay nada más que el dominio).
+  const [contacts, setContacts] = useState<Map<string, UniboxContact | null>>(() => new Map());
+  const contactsAskedRef = useRef<Set<string>>(new Set());
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const wantedContactEmails = useMemo(() => {
+    const out = new Set<string>();
+    const add = (e?: string | null) => { const v = String(e || "").trim().toLowerCase(); if (v.includes("@")) out.add(v); };
+    for (const m of visibleRows) add(m.from_email);
+    if (selected) add(selected.from_email);
+    return Array.from(out);
+  }, [visibleRows, selected]);
+  useEffect(() => {
+    const missing = wantedContactEmails.filter((e) => !contactsAskedRef.current.has(e));
+    if (missing.length === 0) return;
+    for (const e of missing) contactsAskedRef.current.add(e);
+    let cancelled = false;
+    setContactsLoading(true);
+    (async () => {
+      try {
+        for (let i = 0; i < missing.length; i += 150) {
+          const chunk = missing.slice(i, i + 150);
+          const { data, error } = await (supabase as any).rpc("unibox_contacts", { p_emails: chunk });
+          if (cancelled) return;
+          if (error) { for (const e of chunk) contactsAskedRef.current.delete(e); continue; }
+          const rows = (data || []) as UniboxContact[];
+          setContacts((prev) => {
+            const next = new Map(prev);
+            for (const e of chunk) next.set(e, null);
+            for (const r of rows) next.set(String(r.email).toLowerCase(), { ...r, campaign_names: r.campaign_names || [] });
+            return next;
+          });
+        }
+      } finally { if (!cancelled) setContactsLoading(false); }
+    })();
+    return () => { cancelled = true; };
+  }, [wantedContactEmails]);
+  const contactOf = useCallback((email?: string | null) => contacts.get(String(email || "").trim().toLowerCase()) ?? null, [contacts]);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = listEndRef.current;
@@ -3100,10 +3140,8 @@ export default function Unibox() {
                       >
                         {isChecked && <Check className="h-3 w-3" strokeWidth={3} />}
                       </button>
-                      {/* Avatar */}
-                      <div className={`h-9 w-9 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0 ${catCfg.bg || "bg-muted"} ${catCfg.text}`}>
-                        {getInitials(msg.from_name, msg.from_email)}
-                      </div>
+                      {/* Avatar: logo de la empresa del remitente (iniciales si es correo personal) */}
+                      <ContactMark email={msg.from_email} fromName={msg.from_name} contact={contactOf(msg.from_email)} size={36} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           {isUnread && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-primary" title="Nueva respuesta" />}
@@ -3114,6 +3152,9 @@ export default function Unibox() {
                           <span className={`min-w-0 truncate text-[15px] ${isUnread ? "font-semibold text-foreground" : "font-medium text-foreground/85"}`}>
                             {msg.from_name || msg.from_email?.split("@")[0]}
                           </span>
+                          {(() => { const co = companyLabel(msg.from_email, contactOf(msg.from_email)); return co && co !== (msg.from_name || "") ? (
+                            <span className="hidden min-w-0 truncate text-[12.5px] text-muted-foreground sm:inline">· {co}</span>
+                          ) : null; })()}
                         </div>
                         <p className={`text-[13px] truncate mt-0.5 ${isUnread ? "text-foreground/85 font-semibold" : "text-muted-foreground"}`}>
                           {decodeSubject(msg.subject)}
@@ -3278,6 +3319,16 @@ export default function Unibox() {
                           </span>
                         )}
                       </h2>
+                      {selected.from_email && (
+                        <ContactCard email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} loading={contactsLoading}>
+                          <button type="button" className="mt-2 inline-flex max-w-full items-center gap-2 rounded-lg border border-border/60 bg-card py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-muted/60" title="Ver la ficha del contacto">
+                            <ContactMark email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} size={26} />
+                            <span className="min-w-0 truncate text-[13px] font-medium text-foreground">{selected.from_name || selected.from_email.split("@")[0]}</span>
+                            {(() => { const co = companyLabel(selected.from_email, contactOf(selected.from_email)); return co ? <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">· {co}</span> : null; })()}
+                            <span className="hidden truncate text-[12px] text-muted-foreground/80 md:inline">{selected.from_email}</span>
+                          </button>
+                        </ContactCard>
+                      )}
                     </div>
                     </div>
                     <div className="flex items-center gap-0.5 flex-shrink-0 overflow-x-auto no-scrollbar -mx-1 px-1 sm:mx-0 sm:px-0 [&_button]:h-9 [&_button]:w-9 sm:[&_button]:h-8 sm:[&_button]:w-8">
@@ -3446,11 +3497,11 @@ export default function Unibox() {
                         return (
                           <div key={tm.id + "-" + idx} className={`rounded-md border shadow-rest ${isSent ? "border-primary/20 bg-primary/5" : "border-border/60 bg-card"}`}>
                             <div className="flex items-center gap-2.5 border-b border-border/40 dark:border-border/80 px-3 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
-                              <div className={`h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
-                                isSent ? "bg-primary/10 text-primary" : (selectedCatConfig?.bg || "bg-muted") + " " + (selectedCatConfig?.text || "text-muted-foreground")
-                              }`}>
-                                {isSent ? <Send className="h-3.5 w-3.5" /> : getInitials(tm.from_name, tm.from_email)}
-                              </div>
+                              {isSent ? (
+                                <div className="h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 bg-primary/10 text-primary"><Send className="h-3.5 w-3.5" /></div>
+                              ) : (
+                                <ContactMark email={tm.from_email} fromName={tm.from_name} contact={contactOf(tm.from_email)} size={36} />
+                              )}
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-semibold text-sm text-foreground">
@@ -3516,9 +3567,7 @@ export default function Unibox() {
                     ) : (
                       <div className="rounded-md border border-border/50 bg-card dark:border-border">
                         <div className="flex items-center gap-3 px-4 py-3">
-                          <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${selectedCatConfig?.bg || "bg-muted"} ${selectedCatConfig?.text || "text-muted-foreground"}`}>
-                            {getInitials(selected.from_name, selected.from_email)}
-                          </div>
+                          <ContactMark email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} size={32} />
                           <div className="flex-1 min-w-0">
                             <span className="font-semibold text-sm text-foreground">{selected.from_name || selected.from_email?.split("@")[0]}</span>
                             <span className="text-xs text-muted-foreground ml-2">&lt;{selected.from_email}&gt;</span>
