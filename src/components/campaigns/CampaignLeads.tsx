@@ -22,6 +22,8 @@ import { splitRows } from "@/lib/lead-merge";
 import { chunk } from "@/lib/bulk-apply";
 import { Plus, Trash2, Users, Upload, UserPlus, Send, Loader2, AlertTriangle, X, FileSpreadsheet, Zap, Download, ShieldCheck, Columns3 } from "lucide-react";
 import { parseCSVToObjects } from "@/lib/csv-parser";
+import { CompanyLogo } from "@/components/leads/CompanyLogo";
+import { companyOf, isCompanyKey } from "@/lib/lead-score";
 import { esperasPorLead, textoVuelta, tooltipVuelta, type EsperaOoo } from "@/lib/ooo-chip";
 import { COSTE_VERIFICAR, alcanza, costePersonalizar, fmtNum, notifyCoinsChanged, openCoinStore, parseCoinStatus, textoSinMonedas, useCoinStatus } from "@/lib/coins";
 
@@ -1492,6 +1494,11 @@ export default function CampaignLeads({ campaignId }: Props) {
                     const lead = cl.leads as any;
                     const fields = lead?.custom_fields || {};
                     const globalIdx = tablePage * TABLE_PAGE_SIZE + idx;
+                    // Logo de la empresa (16-12-2026), como en Contactos: va en la columna de empresa;
+                    // si la lista no trae empresa, junto al email.
+                    const co = lead?.email ? companyOf({ email: lead.email, custom_fields: fields }) : null;
+                    const logoCol = fieldCols.find((c) => isCompanyKey(c));
+                    const logo = co ? <CompanyLogo name={co.name || lead.email} domain={co.domain} personal={co.personal} size={22} /> : null;
                     return (
                       <tr key={cl.id} className="border-t hover:bg-muted/30">
                         <td className="px-3 py-2">
@@ -1507,9 +1514,19 @@ export default function CampaignLeads({ campaignId }: Props) {
                           />
                         </td>
                         <td className="px-2 py-2 text-xs text-muted-foreground">{globalIdx + 1}</td>
-                        <td className="px-3 py-2 font-medium">{lead?.email || "—"}</td>
+                        <td className="px-3 py-2 font-medium">
+                          {!logoCol && logo ? (
+                            <span className="flex items-center gap-2.5">{logo}<span className="truncate">{lead?.email}</span></span>
+                          ) : (lead?.email || "—")}
+                        </td>
                         {fieldCols.map(col => (
-                          <td key={col} className="px-3 py-2 text-muted-foreground truncate max-w-[180px]">{fields[col] || "—"}</td>
+                          col === logoCol && logo ? (
+                            <td key={col} className="px-3 py-2 text-muted-foreground max-w-[220px]">
+                              <span className="flex min-w-0 items-center gap-2.5">{logo}<span className="truncate">{fields[col] || co?.name || "—"}</span></span>
+                            </td>
+                          ) : (
+                            <td key={col} className="px-3 py-2 text-muted-foreground truncate max-w-[180px]">{fields[col] || "—"}</td>
+                          )
                         ))}
                         <td className="px-3 py-2 text-muted-foreground">{cl.current_step + 1} / {steps.length || "?"}</td>
                         <td className="px-3 py-2">
