@@ -104,8 +104,8 @@ export default function PortalBuilding({ pasos, onDone, minMs = PASO_MIN_MS }: {
         ))}
         <Anillo progreso={progreso} />
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="pb-breathe flex items-center justify-center rounded-[30px] shadow-[0_18px_40px_rgba(98,86,255,.18)]">
-            <SparkMark size={132} />
+          <span className="pb-breathe flex items-center justify-center rounded-[37px]">
+            <SparkMark size={132} boxed />
           </span>
         </div>
       </div>

@@ -7,9 +7,12 @@ export type LandingRequest = {
   name: string;
   email: string;
   company: string;
-  site: string;
+  /** A quién vende (opcional). */
+  audience: string;
+  /** Lo que más quiere (beneficios marcados). */
   goals: string[];
-  volume: string;
+  /** Clientes nuevos que quiere al mes (1–5, 5–10…). */
+  clients: string;
   message: string;
   /** Campo trampa: los bots lo rellenan, las personas no lo ven. */
   trap: string;
@@ -24,9 +27,9 @@ export function leerFormulario(form: HTMLFormElement): LandingRequest {
     name: limpio(fd.get("name"), 120),
     email: limpio(fd.get("email"), 200).toLowerCase(),
     company: limpio(fd.get("company"), 160),
-    site: limpio(fd.get("site"), 200),
+    audience: limpio(fd.get("audience"), 200),
     goals: fd.getAll("goal").map((g) => limpio(g, 60)).filter(Boolean),
-    volume: limpio(fd.get("volume"), 40),
+    clients: limpio(fd.get("clients"), 40),
     message: String(fd.get("message") ?? "").trim().slice(0, 1500),
     trap: limpio(fd.get("fax"), 200),
   };
@@ -43,9 +46,9 @@ export function validarSolicitud(r: LandingRequest): { field: "name" | "email"; 
 export function mensajeSolicitud(r: LandingRequest): string {
   const lineas = [
     "Solicitud desde el formulario de la landing (Get started).",
-    r.goals.length ? `Quiere: ${r.goals.join(", ")}` : "",
-    r.volume ? `Correos al mes: ${r.volume}` : "",
-    r.site ? `Web: ${r.site}` : "",
+    r.clients ? `Clientes nuevos que quiere al mes: ${r.clients}` : "",
+    r.goals.length ? `Lo que más quiere: ${r.goals.join(", ")}` : "",
+    r.audience ? `Vende a: ${r.audience}` : "",
     r.message ? `\nMensaje:\n${r.message}` : "",
   ];
   return lineas.filter(Boolean).join("\n");
@@ -112,6 +115,7 @@ export function engancharFormulario(doc: Document, enviar: Enviar, visitorId: ()
     };
     if (r.trap) { hecho(); return; } // bot: se le da por enviado y no se guarda nada
     if (btn) btn.disabled = true;
+    const textoBoton = label?.textContent || "";
     if (label) label.textContent = "Sending…";
     try {
       const cfg = d.__flRequest!;
@@ -121,7 +125,7 @@ export function engancharFormulario(doc: Document, enviar: Enviar, visitorId: ()
       if (err) err.textContent = "We couldn't send it right now. Try again in a moment or book a demo below.";
     } finally {
       if (btn) btn.disabled = false;
-      if (label) label.textContent = "Send request";
+      if (label) label.textContent = textoBoton;
     }
   }, true);
 }

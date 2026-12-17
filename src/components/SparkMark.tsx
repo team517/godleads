@@ -26,10 +26,14 @@ const BOX_BG =
 export function SparkMark({ size = 32, boxed = false, className }: Props) {
   if (boxed) {
     const radius = typeof size === "number" ? Math.round(size * 0.28) : "28%";
+    // En grande (vacíos, pantallas de bienvenida) el cuadrado flota: sombra lila más amplia.
+    const big = typeof size === "number" && size >= 56;
     return (
       <span
         className={cn("flex shrink-0 select-none items-center justify-center", className)}
-        style={{ width: size, height: size, borderRadius: radius, background: BOX_BG, boxShadow: "0 0 0 1px #EAE7F4, 0 2px 4px rgba(0,0,0,.06)" }}
+        style={{ width: size, height: size, borderRadius: radius, background: BOX_BG, boxShadow: big
+          ? "0 0 0 1px #EAE7F4, inset 0 1px 0 #fff, 0 2px 4px rgba(0,0,0,.04), 0 22px 40px -16px rgba(98,86,255,.38)"
+          : "0 0 0 1px #EAE7F4, 0 2px 4px rgba(0,0,0,.06)" }}
         role="img"
         aria-label="Funnyleads"
       >

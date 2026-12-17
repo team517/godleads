@@ -114,7 +114,7 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
           <HeroArt />
 
           <div className="relative flex items-center gap-2">
-            <SparkMark size={30} />
+            <SparkMark size={30} boxed />
             <span className="text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground">Funnyleads</span>
           </div>
 

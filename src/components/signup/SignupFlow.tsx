@@ -115,7 +115,7 @@ export function SignupFlow({ mode = "alta" }: { mode?: "alta" | "activar" }) {
           {mode === "alta"
             ? <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Volver</Link>
             : <span />}
-          <span className="inline-flex items-center gap-2"><SparkMark size={28} /><Wordmark className="h-6" colorClassName="text-[#0F172B]" /></span>
+          <span className="inline-flex items-center gap-2"><SparkMark size={30} boxed /><Wordmark className="h-6" colorClassName="text-[#0F172B]" /></span>
           {user
             ? <button type="button" onClick={() => void signOut()} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><LogOut className="h-4 w-4" /> Salir</button>
             : <Link to="/auth" className="text-sm font-medium text-primary hover:underline">Iniciar sesión</Link>}

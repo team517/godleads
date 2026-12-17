@@ -123,13 +123,13 @@ function Center({ variant }: { variant: EmptyVariant }) {
       )}
       {variant === "unibox" ? (
         <div className="relative flex flex-col items-center">
-          <span className="relative z-[1] -mb-10"><SparkMark size={110} className="drop-shadow-[0_14px_22px_rgba(98,86,255,.28)]" /></span>
+          <span className="relative z-[1] -mb-10"><SparkMark size={110} boxed className="drop-shadow-[0_14px_22px_rgba(98,86,255,.28)]" /></span>
           <span className="relative h-[92px] w-[150px] rounded-[22px] border border-white bg-gradient-to-b from-white to-[#f3f1fc] shadow-[0_20px_40px_rgba(82,78,200,.14)] dark:border-border dark:from-card dark:to-card">
             <span className="absolute inset-x-3 top-0 h-[46px] rounded-b-[40px] border-b border-[#ebe8fb] dark:border-border" />
           </span>
         </div>
       ) : (
-        <span className="pb-breathe relative"><SparkMark size={126} className="drop-shadow-[0_16px_24px_rgba(98,86,255,.28)]" /></span>
+        <span className="pb-breathe relative"><SparkMark size={126} boxed className="drop-shadow-[0_16px_24px_rgba(98,86,255,.28)]" /></span>
       )}
     </div>
   );

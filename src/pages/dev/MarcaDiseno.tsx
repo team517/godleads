@@ -3,6 +3,7 @@ import { FunnyMark, FunnyMascot } from "@/components/brand/FunnyMark";
 import { FunnyGuide } from "@/components/tour/FunnyGuide";
 import { FunnyBotMark, FunnyBotTile } from "@/components/reply-agent/FunnyBotMark";
 import { SparkMark } from "@/components/SparkMark";
+import EmptyShowcase from "@/components/EmptyShowcase";
 
 export default function MarcaDiseno() {
   return (
@@ -22,6 +23,10 @@ export default function MarcaDiseno() {
         <span className="flex items-center gap-2.5"><SparkMark size={28} variant="star" /><b className="text-xl">Funnyleads</b></span>
         <SparkMark size={58} />
         <div className="flex items-center gap-2 rounded-xl bg-[#0b1040] p-3 text-white"><SparkMark size={28} variant="star" /> Funnyleads</div>
+      </div>
+      <div className="grid grid-cols-2 gap-6">
+        <EmptyShowcase variant="campaigns" title="Aún no tienes campañas" text="Crea la primera." />
+        <EmptyShowcase variant="unibox" title="Unibox vacío" text="Aquí llegan las respuestas." />
       </div>
     </div>
   );

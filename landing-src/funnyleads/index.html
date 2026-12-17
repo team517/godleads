@@ -248,30 +248,45 @@
 .hv19:hover{background: #7F6BFF !important}
 </style>
 <style>
-/* Formulario «Get started» (17-12-2026): sustituye a la tabla de planes. */
-  .fl-rq { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); border: 1px solid #E6E3F0; border-radius: 20px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(21,17,60,.04), 0 24px 48px -28px rgba(49,42,99,.35); text-align: left; }
-  .fl-rq-side { position: relative; padding: 36px 34px; color: #fff; background: #312A63; background-image: radial-gradient(90% 70% at 100% 0%, rgba(203,0,252,.35) 0%, transparent 60%), radial-gradient(80% 60% at 0% 100%, rgba(0,200,254,.28) 0%, transparent 60%); display: flex; flex-direction: column; gap: 22px; }
-  .fl-rq-kicker { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); padding: 5px 12px; border-radius: 999px; }
-  .fl-rq-h3 { font-family: 'Schibsted Grotesk', sans-serif; font-size: clamp(22px, 2.4vw, 28px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; margin: 0; color: #fff; text-wrap: balance; }
-  .fl-rq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
-  .fl-rq-list li { display: flex; gap: 13px; align-items: flex-start; opacity: 0; transform: translateY(8px); animation: flRqIn .5s cubic-bezier(.2,.8,.2,1) forwards; }
-  .fl-rq-list li:nth-child(2) { animation-delay: .06s } .fl-rq-list li:nth-child(3) { animation-delay: .12s } .fl-rq-list li:nth-child(4) { animation-delay: .18s } .fl-rq-list li:nth-child(5) { animation-delay: .24s } .fl-rq-list li:nth-child(6) { animation-delay: .3s }
-  @keyframes flRqIn { to { opacity: 1; transform: none; } }
-  .fl-rq-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, rgba(255,255,255,.2), rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.2); }
-  .fl-rq-list b, .fl-rq-team b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: #fff; }
-  .fl-rq-list i, .fl-rq-team i { display: block; font-style: normal; font-size: 13.5px; line-height: 1.45; color: rgba(237,234,250,.78); margin-top: 2px; }
-  .fl-rq-team { margin-top: auto; display: flex; align-items: center; gap: 12px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.14); }
-  .fl-rq-faces { display: flex; flex: none; }
-  .fl-rq-faces img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid #312A63; display: block; }
-  .fl-rq-faces img + img { margin-left: -9px; }
-  .fl-rq-main { position: relative; padding: 34px 36px; }
+  /* Formulario «Get started» (17-12-2026): sustituye a la tabla de planes. Panel en vivo + objetivo. */
+  .fl-rq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); border: 1px solid #E6E3F0; border-radius: 20px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(21,17,60,.04), 0 24px 48px -28px rgba(49,42,99,.35); text-align: left; }
+  .fl-rq-side { position: relative; padding: 32px 30px; color: #fff; background: #241E52; background-image: radial-gradient(90% 60% at 100% 0%, rgba(203,0,252,.32) 0%, transparent 60%), radial-gradient(80% 55% at 0% 100%, rgba(0,200,254,.26) 0%, transparent 60%); display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
+  .fl-rq-head { display: flex; flex-direction: column; gap: 12px; }
+  .fl-rq-kicker { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); padding: 5px 12px; border-radius: 999px; }
+  .fl-rq-live { width: 7px; height: 7px; border-radius: 50%; background: #3BE39A; box-shadow: 0 0 0 0 rgba(59,227,154,.6); animation: flRqLive 1.8s ease-out infinite; }
+  @keyframes flRqLive { 0% { box-shadow: 0 0 0 0 rgba(59,227,154,.55); } 100% { box-shadow: 0 0 0 9px rgba(59,227,154,0); } }
+  .fl-rq-h3 { font-family: 'Schibsted Grotesk', sans-serif; font-size: clamp(21px, 2.2vw, 26px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.18; margin: 0; color: #fff; text-wrap: balance; }
+  .fl-rq-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .fl-rq-stats > div { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.13); border-radius: 12px; padding: 10px 12px; }
+  .fl-rq-stats b { display: block; font-family: 'Schibsted Grotesk', sans-serif; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; color: #fff; font-variant-numeric: tabular-nums; }
+  .fl-rq-stats b.fl-bump { animation: flRqBump .5s cubic-bezier(.2,1.4,.4,1); color: #8CF5C9; }
+  @keyframes flRqBump { 0% { transform: translateY(6px) scale(.9); } 100% { transform: none; } }
+  .fl-rq-stats i { display: block; font-style: normal; font-size: 12px; color: rgba(237,234,250,.72); margin-top: 1px; }
+  .fl-rq-feed { position: relative; display: flex; flex-direction: column; gap: 8px; height: 262px; overflow: hidden; -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
+  .fl-ev { flex: none; display: flex; align-items: center; gap: 11px; background: rgba(255,255,255,.96); color: #0F172B; border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 20px -10px rgba(0,0,0,.45); animation: flEvIn .55s cubic-bezier(.2,.9,.25,1) both; }
+  .fl-ev.fl-ev-out { animation: flEvOut .35s ease-in forwards; }
+  @keyframes flEvIn { from { opacity: 0; transform: translateY(-14px) scale(.97); max-height: 0; margin-bottom: -8px; } to { opacity: 1; transform: none; max-height: 80px; margin-bottom: 0; } }
+  @keyframes flEvOut { to { opacity: 0; transform: translateY(8px); } }
+  .fl-ev-av { flex: none; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; display: block; }
+  .fl-ev-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+  .fl-ev-tx { flex: 1; min-width: 0; }
+  .fl-ev-tx b { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fl-ev-tx i { display: block; font-style: normal; font-size: 12.5px; color: #5A5670; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .fl-ev-tag { flex: none; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .fl-rq-goal { margin-top: auto; background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 14px 16px; }
+  .fl-rq-goal-k { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8CF5C9; margin-bottom: 6px; }
+  .fl-rq-goal p { margin: 0; font-size: 14.5px; line-height: 1.5; color: rgba(255,255,255,.86); }
+  .fl-rq-goal b { color: #fff; font-weight: 700; white-space: nowrap; display: inline-block; }
+  .fl-rq-goal b.fl-bump { animation: flRqBump .45s cubic-bezier(.2,1.4,.4,1); }
+  .fl-rq-goal-n { display: block; margin-top: 6px; font-size: 11.5px; color: rgba(237,234,250,.55); }
+  .fl-rq-main { position: relative; padding: 32px 34px; }
   .fl-rq form { display: flex; flex-direction: column; gap: 16px; margin: 0; }
   .fl-rq-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .fl-rq-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .fl-rq-field > span, .fl-rq-set legend { font-size: 13.5px; font-weight: 600; color: #1D293D; }
   .fl-rq-field em { font-style: normal; font-weight: 500; color: #8A86A0; margin-left: 4px; }
   .fl-rq-field input, .fl-rq-field textarea { width: 100%; font: inherit; font-size: 15px; color: #0F172B; background: #FBFAFE; border: 1px solid #DCD8EA; border-radius: 10px; padding: 11px 13px; outline: none; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
-  .fl-rq-field textarea { resize: vertical; min-height: 84px; line-height: 1.45; }
+  .fl-rq-field textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
   .fl-rq-field input::placeholder, .fl-rq-field textarea::placeholder { color: #A4A0B8; }
   .fl-rq-field input:focus, .fl-rq-field textarea:focus { background: #fff; border-color: #8B7BFF; box-shadow: 0 0 0 4px rgba(110,88,241,.14); }
   .fl-rq-field input[aria-invalid="true"] { border-color: #E5484D; box-shadow: 0 0 0 4px rgba(229,72,77,.12); }
@@ -286,10 +301,10 @@
   .fl-rq-chips input[type="checkbox"]:checked + span::before { content: ""; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat; }
   .fl-rq-chips input:focus-visible + span { outline: 2px solid #8B7BFF; outline-offset: 2px; }
   .fl-rq-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; background: #F4F2FA; border: 1px solid #E6E3F0; border-radius: 12px; padding: 4px; }
-  .fl-rq-seg span { width: 100%; justify-content: center; border-color: transparent; background: transparent; border-radius: 9px; padding: 8px 6px; white-space: nowrap; }
+  .fl-rq-seg span { width: 100%; justify-content: center; border-color: transparent; background: transparent; border-radius: 9px; padding: 10px 6px; white-space: nowrap; font-size: 15px; }
   .fl-rq-seg input:checked + span { background: #fff; border-color: #E0DAFB; color: #4B32E6; box-shadow: 0 1px 2px rgba(21,17,60,.08); }
   .fl-rq-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
-  .fl-rq-err { margin: -4px 0 0; font-size: 14px; font-weight: 500; color: #D23B40; min-height: 0; }
+  .fl-rq-err { margin: -4px 0 0; font-size: 14px; font-weight: 500; color: #D23B40; }
   .fl-rq-err:empty { display: none; }
   .fl-rq-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; font: inherit; font-size: 16px; font-weight: 600; color: #fff; background: #6E58F1; border: 0; border-radius: 10px; padding: 14px 20px; cursor: pointer; box-shadow: 0 6px 18px rgba(110,88,241,.35); transition: background .15s ease, transform .15s ease, opacity .15s ease; }
   .fl-rq-btn:hover { background: #7F6BFF; color: #fff; }
@@ -297,11 +312,14 @@
   .fl-rq-btn[disabled] { opacity: .7; cursor: progress; }
   .fl-rq-btn svg { transition: transform .15s ease; }
   .fl-rq-btn:hover svg { transform: translateX(3px); }
-  .fl-rq-foot { margin: 0; font-size: 13.5px; color: #65768D; text-align: center; }
+  .fl-rq-foot { margin: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 8px; font-size: 13.5px; color: #65768D; text-align: center; }
   .fl-rq-foot a { font-weight: 600; }
+  .fl-rq-faces { display: inline-flex; flex: none; }
+  .fl-rq-faces img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; display: block; }
+  .fl-rq-faces img + img { margin-left: -7px; }
   .fl-rq-done { display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; min-height: 100%; padding: 24px 8px; }
   .fl-rq-done h3 { font-family: 'Schibsted Grotesk', sans-serif; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; margin: 4px 0 0; color: #0F172B; }
-  .fl-rq-done p { margin: 0 0 8px; max-width: 360px; font-size: 16px; line-height: 1.55; color: #45556C; }
+  .fl-rq-done p { margin: 0 0 8px; max-width: 380px; font-size: 16px; line-height: 1.55; color: #45556C; }
   .fl-rq-done b { color: #0F172B; font-weight: 600; word-break: break-word; }
   .fl-rq-done-ic { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #00C8FE, #5B40FB 55%, #CB00FC); box-shadow: 0 12px 28px -8px rgba(91,64,251,.55); animation: flRqPop .45s cubic-bezier(.2,1.4,.4,1); }
   @keyframes flRqPop { from { transform: scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -309,9 +327,9 @@
   .fl-rq-btn-ghost:hover { background: #F7F6FC; color: #0F172B; }
   .fl-rq[data-state="done"] form { display: none; }
   .fl-rq[data-state="done"] .fl-rq-done { display: flex; }
-  @media (prefers-reduced-motion: reduce) { .fl-rq-list li { animation: none; opacity: 1; transform: none; } .fl-rq-done-ic { animation: none; } }
-  @media (max-width: 900px) { .fl-rq { grid-template-columns: 1fr; } .fl-rq-side { padding: 28px 22px; } .fl-rq-main { padding: 26px 22px; } }
-  @media (max-width: 560px) { .fl-rq-row { grid-template-columns: 1fr; } .fl-rq-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (prefers-reduced-motion: reduce) { .fl-ev, .fl-rq-live, .fl-rq-done-ic, .fl-bump { animation: none !important; } }
+  @media (max-width: 900px) { .fl-rq { grid-template-columns: 1fr; } .fl-rq-side { padding: 26px 20px; } .fl-rq-main { padding: 26px 20px; } .fl-rq-feed { height: 200px; } }
+  @media (max-width: 560px) { .fl-rq-row { grid-template-columns: 1fr; } .fl-rq-stats b { font-size: 20px; } .fl-rq-stats i { font-size: 11px; } }
   @media (max-width: 640px) { [data-rot-wrap] { flex: 1 1 100%; justify-content: center; } [data-rot-wrap] > span:first-child { display: none; } [data-rot] { font-size: 13px; line-height: 1.35; white-space: normal; text-align: center; min-height: 2.7em; display: flex !important; align-items: center; justify-content: center; } }
 </style>
 <link rel="stylesheet" href="/brand/loader.css">
@@ -1447,65 +1465,66 @@
   <div style="max-width: 1440px; margin: 0 auto; padding: 0 24px;">
     <div style="display: flex; flex-direction: column; align-items: center; gap: 18px; margin-bottom: 36px;">
       <span style="background: #fff; border: 1px solid #E6E3F0; color: #6E58F1; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 4px rgba(0,0,0,.05);">Get started</span>
-      <h2 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.03em; color: #0F172B; margin: 0; text-align: center; text-wrap: balance;">Tell us about your outreach</h2>
-      <p style="max-width: 620px; margin: 0; font-size: 17.5px; line-height: 1.55; color: #45556C; text-align: center; text-wrap: balance;">Leave your details and we'll come back within 24 hours with a setup built around your volume and your team.</p>
+      <h2 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.03em; color: #0F172B; margin: 0; text-align: center; text-wrap: balance;">How many new clients do you want next month?</h2>
+      <p style="max-width: 640px; margin: 0; font-size: 17.5px; line-height: 1.55; color: #45556C; text-align: center; text-wrap: balance;">Tell us your goal. Within 24 hours we come back with the setup to reach it: mailboxes, lists, sequences and the AI that answers for you.</p>
     </div>
     <div class="fl-rq" data-fl-request-box="1">
       <div class="fl-rq-side">
-        <span class="fl-rq-kicker">What you get</span>
-        <h3 class="fl-rq-h3">Everything to book more meetings, from day one</h3>
-        <ul class="fl-rq-list">
-          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span><b>Unlimited mailboxes &amp; warmup</b><i>Connect Gmail, Outlook or SMTP. Warmup and ramp-up run on their own.</i></span></li>
-          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span><span><b>Email + LinkedIn sequences</b><i>Flows that switch channel when someone doesn't answer.</i></span></li>
-          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span><span><b>AI replies that book calls</b><i>The agent answers in your voice and puts the meeting on your calendar.</i></span></li>
-          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span><span><b>One inbox for every reply</b><i>Email and LinkedIn replies together, sorted by intent.</i></span></li>
-          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="m8.5 11 2 2 3.5-3.5"/></svg></span><span><b>Leads found &amp; verified</b><i>Build lists and check every address before it's sent.</i></span></li>
-          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></span><span><b>Analytics &amp; A/B tests</b><i>Opens, replies and meetings for every campaign and variant.</i></span></li>
-        </ul>
-        <div class="fl-rq-team">
-          <span class="fl-rq-faces" aria-hidden="true"><img loading="lazy" decoding="async" src="assets/media/8c7bb3300766e4cc.jpg" alt="" width="34" height="34"><img loading="lazy" decoding="async" src="assets/media/a80d6ea59727f288.jpg" alt="" width="34" height="34"><img loading="lazy" decoding="async" src="assets/media/753e5ed386f86f7b.jpg" alt="" width="34" height="34"></span>
-          <span><b>Funny Pro Team</b><i>A real person replies within 24h</i></span>
+        <div class="fl-rq-head">
+          <span class="fl-rq-kicker"><span class="fl-rq-live" aria-hidden="true"></span>Live pipeline</span>
+          <h3 class="fl-rq-h3">Replies come in. Meetings get booked. Clients close.</h3>
+        </div>
+        <div class="fl-rq-stats" aria-hidden="true">
+          <div><b data-fl-count="reply">128</b><i>Interested replies</i></div>
+          <div><b data-fl-count="meet">37</b><i>Meetings booked</i></div>
+          <div><b data-fl-count="won">9</b><i>New clients</i></div>
+        </div>
+        <div class="fl-rq-feed" data-fl-feed aria-hidden="true"></div>
+        <div class="fl-rq-goal" aria-live="polite">
+          <span class="fl-rq-goal-k">Your goal</span>
+          <p>To win <b data-fl-goal="clients">~8 clients</b> a month you need about <b data-fl-goal="meet">24 meetings</b>, <b data-fl-goal="reply">48 interested replies</b> and <b data-fl-goal="emails">4,800 emails</b>. We build the machine that gets you there.</p>
+          <span class="fl-rq-goal-n">Estimate based on typical cold email results.</span>
         </div>
       </div>
       <div class="fl-rq-main">
         <form data-fl-request="1" novalidate>
+          <fieldset class="fl-rq-set">
+            <legend>New clients you want per month</legend>
+            <div class="fl-rq-chips fl-rq-seg">
+              <label><input type="radio" name="clients" value="1–5"><span>1–5</span></label>
+              <label><input type="radio" name="clients" value="5–10" checked><span>5–10</span></label>
+              <label><input type="radio" name="clients" value="10–25"><span>10–25</span></label>
+              <label><input type="radio" name="clients" value="25+"><span>25+</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="fl-rq-set">
+            <legend>What do you want most?</legend>
+            <div class="fl-rq-chips">
+              <label><input type="checkbox" name="goal" value="More meetings in my calendar" checked><span>More meetings in my calendar</span></label>
+              <label><input type="checkbox" name="goal" value="A full pipeline every month"><span>A full pipeline every month</span></label>
+              <label><input type="checkbox" name="goal" value="Replies answered for me"><span>Replies answered for me</span></label>
+              <label><input type="checkbox" name="goal" value="Clients for my agency"><span>Clients for my agency</span></label>
+              <label><input type="checkbox" name="goal" value="Land in the inbox, not spam"><span>Land in the inbox, not spam</span></label>
+            </div>
+          </fieldset>
           <div class="fl-rq-row">
             <label class="fl-rq-field"><span>Name</span><input name="name" type="text" autocomplete="name" placeholder="Emma Carter" required maxlength="120"></label>
             <label class="fl-rq-field"><span>Work email</span><input name="email" type="email" autocomplete="email" placeholder="emma@company.com" required maxlength="200"></label>
           </div>
           <div class="fl-rq-row">
             <label class="fl-rq-field"><span>Company</span><input name="company" type="text" autocomplete="organization" placeholder="Voltera" maxlength="160"></label>
-            <label class="fl-rq-field"><span>Website <em>optional</em></span><input name="site" type="text" inputmode="url" autocomplete="url" placeholder="voltera.com" maxlength="200"></label>
+            <label class="fl-rq-field"><span>Who do you sell to? <em>optional</em></span><input name="audience" type="text" placeholder="SaaS founders in Spain" maxlength="200"></label>
           </div>
-          <fieldset class="fl-rq-set">
-            <legend>What do you want to do?</legend>
-            <div class="fl-rq-chips">
-              <label><input type="checkbox" name="goal" value="Cold email" checked><span>Cold email</span></label>
-              <label><input type="checkbox" name="goal" value="LinkedIn outreach"><span>LinkedIn outreach</span></label>
-              <label><input type="checkbox" name="goal" value="AI replies & booking"><span>AI replies &amp; booking</span></label>
-              <label><input type="checkbox" name="goal" value="Find & verify leads"><span>Find &amp; verify leads</span></label>
-              <label><input type="checkbox" name="goal" value="Agency with clients"><span>Agency with clients</span></label>
-            </div>
-          </fieldset>
-          <fieldset class="fl-rq-set">
-            <legend>Emails per month</legend>
-            <div class="fl-rq-chips fl-rq-seg">
-              <label><input type="radio" name="volume" value="Up to 10k"><span>Up to 10k</span></label>
-              <label><input type="radio" name="volume" value="10k–50k" checked><span>10k–50k</span></label>
-              <label><input type="radio" name="volume" value="50k–200k"><span>50k–200k</span></label>
-              <label><input type="radio" name="volume" value="200k+"><span>200k+</span></label>
-            </div>
-          </fieldset>
-          <label class="fl-rq-field"><span>Anything else? <em>optional</em></span><textarea name="message" rows="3" maxlength="1500" placeholder="Who you sell to, how many mailboxes you have, what isn't working today…"></textarea></label>
+          <label class="fl-rq-field"><span>Anything else? <em>optional</em></span><textarea name="message" rows="2" maxlength="1500" placeholder="What you sell, your average deal, what isn't working today…"></textarea></label>
           <input class="fl-rq-hp" type="text" name="fax" tabindex="-1" autocomplete="off" aria-hidden="true">
           <p class="fl-rq-err" data-fl-request-error role="alert"></p>
-          <button type="submit" class="fl-rq-btn"><span data-fl-request-label>Send request</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-          <p class="fl-rq-foot">Prefer to talk now? <a href="#demo">Book a 15 min demo</a> · We only use your details to reply to you.</p>
+          <button type="submit" class="fl-rq-btn"><span data-fl-request-label>Get my growth plan</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <p class="fl-rq-foot"><span class="fl-rq-faces" aria-hidden="true"><img loading="lazy" decoding="async" src="assets/media/8c7bb3300766e4cc.jpg" alt="" width="24" height="24"><img loading="lazy" decoding="async" src="assets/media/a80d6ea59727f288.jpg" alt="" width="24" height="24"><img loading="lazy" decoding="async" src="assets/media/753e5ed386f86f7b.jpg" alt="" width="24" height="24"></span>A real person replies within 24h · <a href="#demo">or book a 15 min demo</a></p>
         </form>
         <div class="fl-rq-done" data-fl-request-done aria-live="polite">
           <span class="fl-rq-done-ic"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>
-          <h3>Request sent</h3>
-          <p>Thanks, <b data-fl-request-name>there</b>. We'll write to <b data-fl-request-email></b> within 24 hours with your setup.</p>
+          <h3>Your plan is on its way</h3>
+          <p>Thanks, <b data-fl-request-name>there</b>. We'll write to <b data-fl-request-email></b> within 24 hours with the setup to reach your goal.</p>
           <a href="#demo" class="fl-rq-btn fl-rq-btn-ghost">Book a demo now</a>
         </div>
       </div>
@@ -1528,32 +1547,6 @@
       <a href="#demo" style="flex: none; display: block; text-align: center; font-size: 16px; font-weight: 600; color: #0F172B; background: #fff; border: 1px solid #D4D0E2; padding: 14px 24px; border-radius: 8px; white-space: nowrap;" class="hv16">Talk with sales</a>
     </div>
 
-    <div data-training="1" style="margin-top: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px 40px; background: #312A63; background-image: radial-gradient(120% 120% at 0% 0%, rgba(160,138,255,.45) 0%, rgba(49,42,99,0) 60%); border: 1px solid #463C85; border-radius: 16px; padding: 36px 36px; color: #FFFFFF; box-shadow: 0 14px 36px rgba(21,17,60,.14);">
-      <div style="flex: 1 1 420px; min-width: 0;">
-        <span style="display: inline-block; font-size: 12.5px; font-weight: 600; color: #FFFFFF; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); padding: 5px 12px; border-radius: 999px; margin-bottom: 14px;">1:1 Training · one-time</span>
-        <h3 style="font-family: 'Schibsted Grotesk', sans-serif; font-size: clamp(24px, 3vw, 32px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 10px; color: #FFFFFF;">Learn to run cold email like a pro</h3>
-        <p style="font-size: 16px; line-height: 1.55; color: #E0DCFA; margin: 0 0 18px; max-width: 560px;">We sit down with you and teach everything, from setting up your account to launching campaigns that book meetings.</p>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px 20px; font-size: 15px; color: #FFFFFF;">
-          <span style="display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="color: #7DE3FF; font-weight: 700;">✓</span>Account &amp; mailbox setup</span>
-          <span style="display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="color: #7DE3FF; font-weight: 700;">✓</span>Creating your first campaigns</span>
-          <span style="display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="color: #7DE3FF; font-weight: 700;">✓</span>Sequences, copy &amp; personalization</span>
-          <span style="display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="color: #7DE3FF; font-weight: 700;">✓</span>Warmup, deliverability &amp; inbox</span>
-        </div>
-      </div>
-      <div data-trainbuy="1" style="flex: 0 1 260px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; text-align: center;">
-        <div style="display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px;">
-          <span data-team="1" style="display: flex; align-items: center; flex: none;">
-            <img loading="lazy" decoding="async" src="assets/media/8c7bb3300766e4cc.jpg" alt="" width="38" height="38" style="position: relative; z-index: 4; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; flex: none; border: 2px solid #312A63; box-shadow: 0 3px 8px rgba(10,6,40,.3);">
-            <img loading="lazy" decoding="async" src="assets/media/a80d6ea59727f288.jpg" alt="" width="38" height="38" style="position: relative; z-index: 3; margin-left: -10px; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; flex: none; border: 2px solid #312A63; box-shadow: 0 3px 8px rgba(10,6,40,.3);">
-            <img loading="lazy" decoding="async" src="assets/media/753e5ed386f86f7b.jpg" alt="" width="38" height="38" style="position: relative; z-index: 2; margin-left: -10px; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; flex: none; border: 2px solid #312A63; box-shadow: 0 3px 8px rgba(10,6,40,.3);">
-          </span>
-          <span style="text-align: left; line-height: 1.25;"><span style="display: block; font-size: 14px; font-weight: 600; color: #FFFFFF;">Funny Pro Team</span><span style="display: block; font-size: 12.5px; color: #CCC7EF;">Your trainers</span></span>
-        </div>
-        <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 48px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: #FFFFFF;">350€</span>
-        <span style="font-size: 13.5px; color: #CCC7EF;">One-time payment · VAT included</span>
-        <a href="https://buy.stripe.com/14AeV64rQgBSbWN03K2ZO0m" style="display: block; font-size: 16px; font-weight: 600; color: #FFFFFF; background: #6E58F1; padding: 14px 20px; border-radius: 8px; box-shadow: 0 6px 18px rgba(110,88,241,.38);" class="hv17">Book your training</a>
-      </div>
-    </div>
   </div>
 </section>
 
@@ -1841,6 +1834,75 @@
       };
     }, 3400);
   })();
+  // «Get started» (17-12-2026): panel en vivo (respuestas, reuniones y clientes que van entrando)
+  // y el objetivo que se recalcula al elegir cuántos clientes quiere.
+  (function(){
+    var feed=document.querySelector('[data-fl-feed]'); if(!feed) return;
+    var M=['assets','media',''].join('/'); // carpeta de las imágenes de la página
+    var TAG={ int:['Interested','#E5F8EE','#0A7A52'], auto:['AI · auto','#F1EEFD','#5B40FB'], book:['Booked','#E8F1FE','#1A5FD0'], won:['Won','#FFF4DB','#A86500'] };
+    var EURO='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#A86500" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7a6.5 6.5 0 1 0 0 10"/><path d="M4 10.5h9M4 13.5h9"/></svg>';
+    var EV=[
+      { av:'6bdd952cb9b8ed49.png', t:'Laura M. · Nexa Logistics', s:'“Sounds good, send me some times”', tag:'int', c:'reply' },
+      { ic:'381e4c17abc226b0.png', bg:'#F1EEFD', t:'AI replied in 2 min', s:'Offered 3 slots for Thursday', tag:'auto' },
+      { ic:'cc57be04484187ab.png', bg:'#E8F1FE', t:'Meeting booked with Laura', s:'Thu 10:00 – 10:30 · Google Meet', tag:'book', c:'meet' },
+      { av:'44c5ba122d3252c5.png', t:'Tom B. · Kraftwerk Labs', s:'LinkedIn: “Happy to chat next week”', tag:'int', c:'reply' },
+      { svg:EURO, bg:'#FFF4DB', t:'New client won', s:'Nexa Logistics · €2,400 / month', tag:'won', c:'won' },
+      { av:'7f6dbdfb3608a0f3.png', t:'Javier O. · Brightdesk', s:'“Can you send me a proposal?”', tag:'int', c:'reply' },
+      { ic:'cc57be04484187ab.png', bg:'#E8F1FE', t:'Meeting booked with Tom', s:'Tue 16:00 – 16:30 · Zoom', tag:'book', c:'meet' },
+      { av:'21d9d35d5d30f06e.png', t:'Sofia R. · Lumen Health', s:'“Let’s talk, I’m free on Friday”', tag:'int', c:'reply' },
+      { ic:'381e4c17abc226b0.png', bg:'#F1EEFD', t:'AI replied in 1 min', s:'Sent the case study and two time slots', tag:'auto' },
+      { svg:EURO, bg:'#FFF4DB', t:'New client won', s:'Kraftwerk Labs · €1,800 / month', tag:'won', c:'won' }
+    ];
+    function card(e){
+      var d=document.createElement('div'); d.className='fl-ev';
+      var lead = e.av ? '<img class="fl-ev-av" src="'+M+e.av+'" alt="">'
+        : '<span class="fl-ev-ic" style="background:'+e.bg+'">'+(e.svg || '<img src="'+M+e.ic+'" alt="" width="20" height="20" style="display:block">')+'</span>';
+      var tg=TAG[e.tag];
+      d.innerHTML=lead+'<span class="fl-ev-tx"><b></b><i></i></span><span class="fl-ev-tag" style="background:'+tg[1]+';color:'+tg[2]+'">'+tg[0]+'</span>';
+      d.querySelector('b').textContent=e.t; d.querySelector('i').textContent=e.s;
+      return d;
+    }
+    function bump(k){
+      var el=document.querySelector('[data-fl-count="'+k+'"]'); if(!el) return;
+      el.textContent=String((parseInt(el.textContent,10)||0)+1);
+      el.classList.remove('fl-bump'); void el.offsetWidth; el.classList.add('fl-bump');
+    }
+    var still=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var i=0, MAX=5;
+    function push(count){
+      var e=EV[i%EV.length]; i++;
+      feed.insertBefore(card(e), feed.firstChild);
+      while (feed.children.length>MAX) feed.removeChild(feed.lastChild);
+      if (count && e.c) bump(e.c);
+    }
+    // Arranca con unas cuantas ya puestas (sin sumar), y luego van entrando.
+    for (var k=0;k<4;k++) push(false);
+    [].forEach.call(feed.children, function(c){ c.style.animation='none'; });
+    if (still) return;
+    var visible=false;
+    if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ visible=es[0].isIntersecting; }).observe(feed); else visible=true;
+    setInterval(function(){ if (visible && !document.hidden) push(true); }, 2300);
+  })();
+  (function(){
+    var form=document.querySelector('form[data-fl-request]'); if(!form) return;
+    var MID={ '1–5':3, '5–10':8, '10–25':18, '25+':30 };
+    function fmt(n){ return n.toLocaleString('en-US'); }
+    function set(k, txt){
+      var el=document.querySelector('[data-fl-goal="'+k+'"]'); if(!el || el.textContent===txt) return;
+      el.textContent=txt; el.classList.remove('fl-bump'); void el.offsetWidth; el.classList.add('fl-bump');
+    }
+    function goal(){
+      var r=form.querySelector('input[name="clients"]:checked'); var n=MID[r ? r.value : '5–10'] || 8;
+      var meet=n*3, reply=meet*2, emails=Math.round(reply*100/500)*500;
+      set('clients', '~'+n+' client'+(n===1?'':'s'));
+      set('meet', fmt(meet)+' meetings');
+      set('reply', fmt(reply)+' interested replies');
+      set('emails', fmt(emails)+' emails');
+    }
+    form.addEventListener('change', function(e){ if (e.target && e.target.name==='clients') goal(); });
+    goal();
+  })();
+
   // loader
   function hideLoader(){ var l=document.getElementById('fl-loader'); if(!l) return; l.style.opacity='0'; l.style.visibility='hidden'; setTimeout(function(){ l.remove(); }, 600); }
   var hero=[].slice.call(document.querySelectorAll('header img, #top img')).map(function(i){ return i.decode ? i.decode().catch(function(){}) : null; });
