@@ -24,6 +24,7 @@ import { AccountAvatar } from "./LinkedInAccountCard";
 import { MailboxSelect, type Mailbox } from "./MailboxSelect";
 import { LinkedInLogo } from "./LinkedInLogo";
 import { MailMark, SparkMark } from "./BrandMarks";
+import { SparkMark as AppMark } from "@/components/SparkMark";
 
 /** Ilustración de la cabecera: LinkedIn, correo y el destello de Funnyleads sobre una órbita. */
 function HeroArt() {
@@ -114,7 +115,7 @@ export function NewCampaignDialog({ open, onOpenChange, accounts, mailboxes, onC
           <HeroArt />
 
           <div className="relative flex items-center gap-2">
-            <SparkMark size={30} boxed />
+            <AppMark size={30} boxed />
             <span className="text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground">Funnyleads</span>
           </div>
 

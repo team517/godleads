@@ -11,6 +11,7 @@ import { PaymentProgress } from "@/components/pricing/PaymentProgress";
 import { type PaymentStage } from "@/hooks/usePaymentConfirmation";
 import { toast } from "sonner";
 import { SparkMark } from "@/components/linkedin/BrandMarks";
+import { SparkMark as AppMark } from "@/components/SparkMark";
 import { PACKS_CREDITOS, PACK_PRUEBA_CREDITOS, creditPackUrl, esCuentaPruebas, fmtUsd, precioPorMil, type CreditStatus, type PackCreditos } from "@/lib/credits";
 import { fmtNum } from "@/lib/coins";
 import { cn } from "@/lib/utils";
@@ -178,7 +179,7 @@ export function CreditStore({ open, onOpenChange, status, refresh, waitingFromRe
             <X className="h-5 w-5" />
           </button>
 
-          <div className="relative flex items-center gap-2"><SparkMark size={30} boxed /><span className="text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground">Funnyleads</span></div>
+          <div className="relative flex items-center gap-2"><AppMark size={30} boxed /><span className="text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground">Funnyleads</span></div>
           <div className="relative mt-5 max-w-[620px]">
             <DialogTitle className="text-[28px] font-extrabold leading-tight tracking-tight text-[#16122e] dark:text-foreground sm:text-[34px]">Consigue créditos</DialogTitle>
             <DialogDescription className="mt-1.5 text-[15px] leading-relaxed text-slate-600 dark:text-muted-foreground sm:text-base">
