@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import star from "@/assets/onepulso-spark-star.png";
+import { FunnyMark } from "@/components/brand/FunnyMark";
 
 /* La barra del plan a medida (11-11-2026), calcada de la referencia del dueño: tres píldoras con la
-   estrella (Básico · Profesional · Empresarial) y la de la zona elegida rellena con degradado y una
+   marca (Básico · Profesional · Empresarial) y la de la zona elegida rellena con degradado y una
    flecha; una barra gruesa cian → azul → violeta con brillo a la izquierda; marcas debajo (una grande
-   por nivel y pequeñas entre medias); el pomo blanco grande con la estrella de la marca y halo violeta;
+   por nivel y pequeñas entre medias); el pomo blanco grande con la marca y halo violeta;
    y debajo las cifras de referencia en píldoras lavanda con la elegida resaltada.
    Todo con estilos en línea + un <style> con prefijo: así sirve igual en la app (con modo oscuro) y
    dentro del marco de la landing, que no carga Tailwind. 10 niveles, se ajusta a cada uno. */
@@ -31,19 +31,9 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){ .${PREFIX}-pill{transition:none} }
 `;
 
-/** La estrella de cuatro puntas de la marca, en SVG (para las píldoras). */
+/** La marca de Funnyleads (la «F») para las píldoras; blanca sobre la píldora activa. */
 export function StarGlyph({ size = 18, white = false }: { size?: number; white?: boolean }) {
-  const id = white ? "fl-ps-star-w" : "fl-ps-star-g";
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
-      {!white && (
-        <defs>
-          <linearGradient id={id} x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stopColor="#00C8F0" /><stop offset="55%" stopColor="#3B5BFF" /><stop offset="100%" stopColor="#B23BFF" /></linearGradient>
-        </defs>
-      )}
-      <path d="M12 1.5c.6 4.9 2.5 7.9 9.5 10.5-7 2.6-8.9 5.6-9.5 10.5-.6-4.9-2.5-7.9-9.5-10.5 7-2.6 8.9-5.6 9.5-10.5Z" fill={white ? "#fff" : `url(#${id})`} />
-    </svg>
-  );
+  return <FunnyMark size={size} mono={white ? "#fff" : undefined} />;
 }
 
 export function PlanSlider({
@@ -183,7 +173,7 @@ export function PlanSlider({
               display: "flex", alignItems: "center", justifyContent: "center", cursor: drag ? "grabbing" : "grab", zIndex: 2,
               boxShadow: "0 0 0 8px rgba(138,28,255,.12), 0 12px 30px rgba(138,28,255,.38), inset 0 -2px 6px rgba(91,59,255,.08)" }}
           >
-            <img src={star} alt="" draggable={false} style={{ width: 30, height: 30, pointerEvents: "none" }} />
+            <FunnyMark size={30} style={{ pointerEvents: "none" }} />
           </motion.div>
         </div>
       </div>

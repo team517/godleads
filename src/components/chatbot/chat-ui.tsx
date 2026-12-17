@@ -17,7 +17,7 @@ export const HEADER_GRADIENT =
   "radial-gradient(90% 80% at 105% 30%, rgba(146,92,255,.9) 0%, rgba(146,92,255,0) 60%), " +
   "linear-gradient(140deg, #2F1FCB 0%, #4B2FE0 42%, #6A45F0 100%)";
 
-/** Baldosa blanca con la estrella (cabecera). */
+/** Baldosa blanca con la marca (cabecera). */
 export function HeaderTile({ size = 44 }: { size?: number }) {
   return (
     <span className="flex shrink-0 items-center justify-center bg-white shadow-[0_4px_14px_rgba(20,10,80,.18)]"
@@ -27,7 +27,7 @@ export function HeaderTile({ size = 44 }: { size?: number }) {
   );
 }
 
-/** Cuadrado lila con la estrella (avatar del Asistente IA en las burbujas y en Mensajes). */
+/** Cuadrado lila con la marca (avatar del Asistente IA en las burbujas y en Mensajes). */
 export function AiTile({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <span className={cn("flex shrink-0 items-center justify-center bg-[#F0EDFE] dark:bg-primary/15", className)}

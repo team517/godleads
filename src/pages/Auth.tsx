@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
+import { SparkMark } from "@/components/SparkMark";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { isSessionKept, markJustLoggedIn } from "@/components/KeepSessionBanner";
@@ -82,8 +83,9 @@ export default function Auth() {
         </Link>
 
         <div className="mx-auto w-full max-w-sm">
-          <div className="mb-8">
-            <Wordmark className="h-8" colorClassName="text-primary" />
+          <div className="mb-8 flex items-center gap-2.5">
+            <SparkMark size={40} boxed />
+            <Wordmark className="h-8" colorClassName="text-foreground" />
           </div>
 
           <h1 className="font-display text-2xl font-semibold tracking-[-0.03em]">

@@ -136,7 +136,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
       {/* Barra de la campaña */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] border border-[#e8eaf5] bg-card/90 px-3 py-2.5 shadow-[0_8px_24px_rgba(82,94,170,.05)] backdrop-blur dark:border-border sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:flex-none">
-          <span className="hidden rounded-[14px] shadow-[0_6px_16px_rgba(98,86,255,.16)] sm:block"><SparkMark size={44} className="rounded-[14px]" /></span>
+          <span className="hidden sm:block"><SparkMark size={44} className="drop-shadow-[0_8px_14px_rgba(98,64,255,.28)]" /></span>
           <button type="button" onClick={onBack} aria-label="Volver a campañas" title="Volver a campañas"
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#2a3052] transition-colors hover:bg-muted dark:text-foreground">
             <ArrowLeft className="h-5 w-5" />

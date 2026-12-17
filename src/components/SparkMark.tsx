@@ -1,35 +1,47 @@
 import { cn } from "@/lib/utils";
-import tile from "@/assets/onepulso-spark-tile.png";
-import star from "@/assets/onepulso-spark-star.png";
+import { FunnyMark } from "@/components/brand/FunnyMark";
 
-/* La marca de OnePulso, sacada del archivo que pasó el propietario (src/assets/onepulso-spark.png).
- *
- * Dos versiones, las dos con fondo transparente y a tamaño de pantalla (el original era un
- * cuadrado blanco de 1254 px y 190 KB que se veía como una caja blanca en la barra morada):
- *  · "tile": la baldosa clara con las esquinas redondeadas y la estrella. Para los sitios donde la
- *    marca va como icono de app (botón del chat, pantallas vacías, PulseBot). 320 px, 49 KB.
- *  · "star": sólo la estrella con su degradado cian → violeta, sin baldosa. Para ir junto al
- *    nombre (barra superior, menú del móvil). 128 px, 10 KB.
+/* La marca de Funnyleads. Desde el 17-12-2026 es la «F» con degradado que pasó el dueño (antes una
+ * estrella), en vector: se ve igual de nítida en 16 px que en 200 px.
+ * Por defecto va SIN fondo. Con `boxed` va dentro del cuadrado blanco de la app (el icono de la app,
+ * con su aura cian/rosa y el filo lila), que es como sale arriba junto a «Funnyleads»: barra superior,
+ * menú lateral, acceso y cabecera de la landing.
+ * `variant` se mantiene por compatibilidad: "tile" y "star" pintan ya la misma marca.
  * Las cuentas de CLIENTE con su propio logo siguen viendo el suyo. */
 
 interface Props {
   /** Lado en píxeles, o un valor CSS (p. ej. "clamp(52px, 10dvh, 100px)") para que se adapte. */
   size?: number | string;
-  /** "tile" (por defecto) = icono con baldosa; "star" = sólo la estrella, sin fondo. */
   variant?: "tile" | "star";
+  /** Dentro del cuadrado blanco de la app. */
+  boxed?: boolean;
   className?: string;
 }
 
-export function SparkMark({ size = 32, variant = "tile", className }: Props) {
+const BOX_BG =
+  "radial-gradient(70% 70% at 82% 14%, rgba(236,120,255,.16) 0%, rgba(236,120,255,0) 70%), " +
+  "radial-gradient(70% 70% at 14% 88%, rgba(56,214,255,.18) 0%, rgba(56,214,255,0) 70%), " +
+  "linear-gradient(150deg, #ffffff 0%, #f7f5ff 100%)";
+
+export function SparkMark({ size = 32, boxed = false, className }: Props) {
+  if (boxed) {
+    const radius = typeof size === "number" ? Math.round(size * 0.28) : "28%";
+    return (
+      <span
+        className={cn("flex shrink-0 select-none items-center justify-center", className)}
+        style={{ width: size, height: size, borderRadius: radius, background: BOX_BG, boxShadow: "0 0 0 1px #EAE7F4, 0 2px 4px rgba(0,0,0,.06)" }}
+        role="img"
+        aria-label="Funnyleads"
+      >
+        <FunnyMark size="62%" style={{ width: "62%", height: "62%" }} />
+      </span>
+    );
+  }
   return (
-    <img
-      src={variant === "star" ? star : tile}
-      alt="Funnyleads"
-      width={typeof size === "number" ? size : undefined}
-      height={typeof size === "number" ? size : undefined}
-      draggable={false}
-      decoding="async"
-      className={cn("block shrink-0 select-none object-contain", className)}
+    <FunnyMark
+      size={size}
+      title="Funnyleads"
+      className={cn("block shrink-0 select-none", className)}
       style={{ width: size, height: size }}
     />
   );

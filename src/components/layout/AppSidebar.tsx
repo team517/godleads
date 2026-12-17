@@ -269,7 +269,7 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed }: AppSidebarP
             ? <CoBrand tone="dark" agency={agencyBrand} client={{ name: profileData.company_name || "Tu empresa", logo: profileData.logo_url, color: profileData.brand_color }} />
             : profileData.logo_url
               ? <span className="flex h-8 items-center rounded-md bg-white px-2"><img src={profileData.logo_url} alt={profileData.company_name || "Logo"} className="h-5 max-w-[130px] object-contain" /></span>
-              : <span className="flex items-center gap-2.5"><SparkMark size={28} variant="star" /><Wordmark className="h-[20px]" colorClassName="text-[#0b1040] dark:text-white" /></span>}
+              : <span className="flex items-center gap-2.5"><SparkMark size={32} boxed /><Wordmark className="h-[20px]" colorClassName="text-[#0b1040] dark:text-white" /></span>}
           <button onClick={onClose} aria-label="Cerrar menú" className="flex h-9 w-9 items-center justify-center rounded-full text-[#3b3f6b] hover:bg-[#f3f1fd] hover:text-primary dark:text-white/80 dark:hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>

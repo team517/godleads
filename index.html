@@ -12,9 +12,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Funnyleads" />
     <!-- The op monogram, not the pulse wave: at tab size the wave reads as a lightning bolt. -->
-    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png?v=3" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png?v=6" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=6" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="Funnyleads" />
     <!-- Matches --topbar (#ffffff): the white house top bar continues into the status bar. -->
@@ -28,8 +28,8 @@
     <link rel="preconnect" href="https://iqhhybmhlkmulwhizpzi.supabase.co" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <!-- Pantalla de carga con el logo (01-12-2026): se pinta antes de que llegue el JS. -->
-    <link rel="stylesheet" href="/brand/loader.css" />
-    <link rel="preload" as="image" href="/brand/funnyleads-logo.webp" type="image/webp" fetchpriority="high" />
+    <link rel="stylesheet" href="/brand/loader.css?v=4" />
+    <link rel="preload" as="image" href="/brand/funnyleads-logo.webp?v=4" type="image/webp" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Las mismas fuentes, sin bloquear el primer pintado: se precargan y se activan al llegar
          (con un <noscript> para navegadores sin JS). -->
@@ -46,12 +46,12 @@
     <meta property="og:url" content="https://www.funnyleads.com/" />
     <meta property="og:title" content="Funnyleads — Cold email que llega a la bandeja principal">
     <meta property="og:description" content="Funnyleads: plataforma de cold email para equipos de ventas B2B. Buzones y warm-up ilimitados, respuestas con IA y bandeja unificada para que tus correos lleguen a la bandeja principal y consigas más reuniones. Prueba gratis 14 días.">
-    <meta property="og:image" content="https://www.funnyleads.com/pwa-512x512.png">
+    <meta property="og:image" content="https://www.funnyleads.com/og-image.png?v=4">
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Funnyleads — Cold email que llega a la bandeja principal">
     <meta name="twitter:description" content="Funnyleads: plataforma de cold email para equipos de ventas B2B. Buzones y warm-up ilimitados, respuestas con IA y bandeja unificada para que tus correos lleguen a la bandeja principal y consigas más reuniones. Prueba gratis 14 días.">
-    <meta name="twitter:image" content="https://www.funnyleads.com/pwa-512x512.png">
+    <meta name="twitter:image" content="https://www.funnyleads.com/og-image.png?v=4">
 
     <!-- Datos de empresa para Google: el nombre del sitio es "Funnyleads" (no "funny leads"). -->
     <script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Funnyleads", "alternateName": ["Funny Leads", "funnyleads.com"], "url": "https://www.funnyleads.com/"}, {"@context": "https://schema.org", "@type": "Organization", "name": "Funnyleads", "url": "https://www.funnyleads.com/", "logo": "https://www.funnyleads.com/pwa-512x512.png"}, {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Funnyleads", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://www.funnyleads.com/", "description": "Funnyleads: plataforma de cold email para equipos de ventas B2B. Buzones y warm-up ilimitados, respuestas con IA y bandeja unificada para que tus correos lleguen a la bandeja principal y consigas más reuniones. Prueba gratis 14 días.", "offers": {"@type": "AggregateOffer", "priceCurrency": "EUR", "lowPrice": "26", "highPrice": "170", "offerCount": "3"}}]</script>
@@ -59,7 +59,7 @@
 
   <body>
     <!-- Lo de dentro de #root se ve mientras carga la app; React lo sustituye al arrancar. -->
-    <div id="root"><div class="fl-ld-screen" aria-hidden="true"><div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width="92" height="92" /></div><div class="fl-ld-name">Funnyleads</div><div class="fl-ld-sub" id="fl-boot-sub">Loading…</div></div></div></div>
+    <div id="root"><div class="fl-ld-screen" aria-hidden="true"><div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp?v=4" alt="" width="92" height="92" /></div><div class="fl-ld-name">Funnyleads</div><div class="fl-ld-sub" id="fl-boot-sub">Loading…</div></div></div></div>
     <script>if (location.pathname !== "/") document.getElementById("fl-boot-sub").textContent = "Cargando…";</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

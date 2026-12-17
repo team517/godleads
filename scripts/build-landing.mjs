@@ -75,7 +75,7 @@ const MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", 
 /* Lo único que se cambia del diseño al importarlo (01-12-2026). Si un diseño futuro ya no trae alguna de
    estas piezas, se avisa y se sigue: la landing se publica igual, sólo sin ese retoque. */
 const LOADER_HTML = '<div id="fl-loader" class="fl-ld-screen" aria-hidden="true" style="transition:opacity .35s ease, visibility .35s ease;">'
-  + '<div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width="92" height="92" fetchpriority="high"></div>'
+  + '<div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp?v=4" alt="" width="92" height="92" fetchpriority="high"></div>'
   + '<div class="fl-ld-name">Funnyleads</div><div class="fl-ld-sub">Loading…</div></div></div>';
 const DASH = '<span style="display: block; width: 12px; height: 2px; border-radius: 1px; background: #C9C4DC;"></span>';
 
@@ -83,7 +83,7 @@ export function patchFunnyleadsHtml(html) {
   let s = html;
   const step = (name, fn) => { const before = s; s = fn(s); if (s === before) console.warn(`funnyleads: retoque "${name}" no aplicado (el diseño ha cambiado)`); };
   // 1. Pantalla de carga: el logo de Funnyleads, la misma que al abrir la web (public/brand/loader.css).
-  step("estilo de la carga", (h) => h.replace("</head>", '<link rel="stylesheet" href="/brand/loader.css">\n</head>'));
+  step("estilo de la carga", (h) => h.replace("</head>", '<link rel="stylesheet" href="/brand/loader.css?v=4">\n</head>'));
   step("pantalla de carga", (h) => h.replace(/<div id="fl-loader"[\s\S]*?<\/svg><\/div>\s*<\/div>/, LOADER_HTML));
   // 2. Se quita en cuanto la portada está lista (máx. 0,9 s), no al acabar de bajar TODAS las imágenes
   //    de la página (6 MB, hasta 4 s). Lo de más abajo sigue cargando detrás.

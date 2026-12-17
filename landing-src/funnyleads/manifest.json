@@ -40,13 +40,13 @@
     },
     {
       "path": "index.html",
-      "size": 270280,
-      "sha256": "b60ca352461c9f08419f1e00d1dee3d80ac61193ee8d91c1c9f3cad91cdee973"
+      "size": 270272,
+      "sha256": "cb642d6cc2ab01b67460b68a9c3edf7add939595b31c563a33247e7fe7b4775d"
     },
     {
-      "path": "assets/media/bd316c3d288f6cb9.png",
-      "size": 33644,
-      "sha256": "bd316c3d288f6cb9b3578ba5fe74745404ba801ca254de2537ee400ecbc6adcc"
+      "path": "assets/media/381e4c17abc226b0.png",
+      "size": 24266,
+      "sha256": "381e4c17abc226b05ed73e690b0962b7bc1161b96c806783f39468e514a26310"
     },
     {
       "path": "assets/media/08860a99e2c751dc.png",
@@ -174,15 +174,15 @@
       "sha256": "ea76c0134f781f0606686755797cbbaae08c87ce3c7693071508af537100b24f"
     },
     {
-      "path": "assets/media/1aebf35c9b71697a.mp4",
-      "size": 6603658,
-      "sha256": "1aebf35c9b71697ad57ef113ca5b7477ff7cd978ee7d3d968daba5e58d3f43b7",
-      "parts": 5
+      "path": "assets/media/b10f3ae03673a76a.mp4",
+      "size": 7052655,
+      "sha256": "b10f3ae03673a76a9e8d0fae66d07796c01bcd41a70ef31cfcae551086cd33af",
+      "parts": 6
     },
     {
-      "path": "assets/media/366c4272f81e158a.jpg",
-      "size": 69639,
-      "sha256": "366c4272f81e158a2d4060377550e8cd69fad7173cfb46615d8ea5ea825609df"
+      "path": "assets/media/5e223ffe93edd5ec.jpg",
+      "size": 90635,
+      "sha256": "5e223ffe93edd5ecc3f8a2a0945f9cbe42c885036a7337da25e054024b9feb3e"
     },
     {
       "path": "assets/media/24e671d0f15f5068.png",
@@ -260,9 +260,9 @@
       "sha256": "4b23d7b500c7c9c60ace018fec221a429132bdab8848d235da76e08597c42164"
     },
     {
-      "path": "assets/media/ac6d702436a85bfe.png",
-      "size": 817599,
-      "sha256": "ac6d702436a85bfe2e8946269a22ee89111a7b3bd1deeda5d9bab61101405ace"
+      "path": "assets/media/b58bfb76de1b90d0.png",
+      "size": 506586,
+      "sha256": "b58bfb76de1b90d060b3f20e01d2de6d2eb38499a8427762642a859013f03b87"
     },
     {
       "path": "assets/media/9d78f7781c2b9262.png",

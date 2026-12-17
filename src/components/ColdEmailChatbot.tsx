@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect, useCallback, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { User, X, Send, Loader2, Maximize2, Minimize2, Paperclip, BarChart3, UsersRound, PencilLine, Mail, ChevronLeft, ChevronRight, MoreHorizontal, MessageSquare, Sparkle, CircleHelp, Plus } from "lucide-react";
+import { User, X, Send, Loader2, Maximize2, Minimize2, Paperclip, BarChart3, UsersRound, PencilLine, Mail, ChevronLeft, ChevronRight, MoreHorizontal, MessageSquare, CircleHelp, Plus } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { lazyWithRetry } from "@/lib/lazy-retry";
 import type { ChartData } from "@/components/chatbot/ChatbotCharts";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { FunnyMark } from "@/components/brand/FunnyMark";
 import { SparkMark } from "@/components/SparkMark";
 import { useLocation } from "react-router-dom";
 import { isMobileAppPath } from "@/lib/mobile-app";
@@ -789,7 +790,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
     setIsLoading(false);
   };
 
-  /** Avatar del asistente en las burbujas: el cuadrado lila con la estrella, o las personas del equipo. */
+  /** Avatar del asistente en las burbujas: el cuadrado lila con la marca, o las personas del equipo. */
   const BotAvatar = ({ team }: { team: boolean }) =>
     team ? <TeamAvatars size={22} className="mt-1" /> : <AiTile size={36} />;
 
@@ -851,7 +852,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
       </div>
       <div className="relative -mt-[42px] space-y-[5px] px-3">
         {tarjetaInicio(<MessageSquare className="h-5 w-5" strokeWidth={1.9} />, "Habla con nuestro equipo", "Te respondemos en menos de 10 minutos", abrirEquipo)}
-        {tarjetaInicio(<Sparkle className="h-5 w-5" fill="currentColor" strokeWidth={1.4} />, "Descubre la plataforma", "Conoce todo lo que puedes hacer",
+        {tarjetaInicio(<FunnyMark size={20} mono="currentColor" />, "Descubre la plataforma", "Conoce todo lo que puedes hacer",
           () => preguntarIA(isVisitor ? "¿Qué es Funnyleads y qué puedo hacer con la plataforma?" : "¿Qué puedo hacer con Funnyleads? Explícame la plataforma paso a paso"))}
         {tarjetaInicio(<CircleHelp className="h-5 w-5" strokeWidth={1.9} />, "Centro de ayuda", "Encuentra respuestas rápidas", () => irA("help"))}
       </div>
@@ -904,7 +905,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
             {!isVisitor && !teamOpen && itemMenu(<PencilLine className="h-4 w-4" />, mode === "edicion" ? "Salir del Modo edición" : "Modo edición", () => setMode(mode === "edicion" ? "chat" : "edicion"))}
             {!isVisitor && itemMenu(analyticsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <BarChart3 className="h-4 w-4" />, "Analizar mis campañas con gráficos", analizarCampanas)}
             {teamOpen
-              ? itemMenu(<Sparkle className="h-4 w-4" />, "Volver al Asistente IA", () => setTeamOpen(false))
+              ? itemMenu(<FunnyMark size={16} mono="currentColor" />, "Volver al Asistente IA", () => setTeamOpen(false))
               : itemMenu(<UsersRound className="h-4 w-4" />, "Hablar con el equipo", () => setTeamOpen(true))}
             {itemMenu(expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />, expanded ? "Reducir" : "Ampliar", () => setExpanded(!expanded))}
             {itemMenu(<Plus className="h-4 w-4" />, "Nueva conversación", () => { nuevaConversacion(); setMode("chat"); })}
@@ -1123,7 +1124,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 
   return (
     <>
-      {/* Botón flotante: la baldosa con la estrella */}
+      {/* Botón flotante: la marca de Funnyleads */}
       <AnimatePresence>
         {!open && (
           <motion.div
@@ -1136,9 +1137,9 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
               type="button"
               onClick={() => { setOpen(true); if (teamUnreadCount > 0) { setTeamOpen(true); setScreen("chat"); } }}
               aria-label={teamUnreadCount > 0 ? `Abrir el chat: ${teamUnreadCount} respuesta(s) nueva(s) del equipo` : "Abrir el Asistente IA"}
-              className="relative block rounded-[18px] shadow-[0_12px_28px_rgba(98,64,255,.28)] transition-transform hover:-translate-y-[2px]"
+              className="relative block rounded-[16px] shadow-[0_10px_24px_rgba(98,64,255,.22)] transition-transform hover:-translate-y-[2px]"
             >
-              <SparkMark size={58} className="rounded-[18px]" />
+              <SparkMark size={58} boxed />
               {teamUnreadCount > 0 && (
                 <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white ring-2 ring-background">
                   {teamUnreadCount > 9 ? "9+" : teamUnreadCount}

@@ -18,7 +18,7 @@ import { PaymentProgress } from "@/components/pricing/PaymentProgress";
 import { PlanSlider, StarGlyph, type PlanSliderZone } from "@/components/pricing/PlanSlider";
 
 /* Plan a medida (11-11-2026). Barra de 10 niveles con el diseño de la referencia del dueño (píldoras
-   Básico · Profesional · Empresarial, barra cian → violeta y pomo con la estrella). Al subirla crecen
+   Básico · Profesional · Empresarial, barra cian → violeta y pomo con la marca). Al subirla crecen
    los envíos al mes, los contactos y, poco a poco, los clientes; el precio sube, pero cada 1.000
    envíos salen más baratos. Elegir → confirmar → "Creando tu enlace de pago…" → Stripe → "Esperando tu
    pago…" → (el servidor confirma) "Pago recibido · Procesando tu plan…" → "¡Listo!". No hay botón de

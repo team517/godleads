@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { FunnyMark } from "@/components/brand/FunnyMark";
 
 /** Icono de correo a color (sobre con "M"), para los pasos de correo. `size` en px. */
 export function MailMark({ size = 24, className = "" }: { size?: number; className?: string }) {
@@ -13,19 +14,7 @@ export function MailMark({ size = 24, className = "" }: { size?: number; classNa
   );
 }
 
-/** Destello de cuatro puntas con degradado (marca de Funnyleads en el diálogo). */
+/** La marca de Funnyleads en el diálogo (17-12-2026: la «F», antes un destello de cuatro puntas). */
 export function SparkMark({ size = 28, className = "" }: { size?: number; className?: string }) {
-  const id = useId().replace(/:/g, "");
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className={className}>
-      <defs>
-        <linearGradient id={`spark-${id}`} x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#38BDF8" />
-          <stop offset="0.5" stopColor="#6366F1" />
-          <stop offset="1" stopColor="#A855F7" />
-        </linearGradient>
-      </defs>
-      <path d="M16 1.5c.9 7.6 6.9 13.6 14.5 14.5-7.6.9-13.6 6.9-14.5 14.5C15.1 22.9 9.1 16.9 1.5 16 9.1 15.1 15.1 9.1 16 1.5Z" fill={`url(#spark-${id})`} />
-    </svg>
-  );
+  return <FunnyMark size={size} className={className} />;
 }

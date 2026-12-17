@@ -34,7 +34,9 @@ const cors = {
 // deno-lint-ignore no-explicit-any
 type Any = any;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const MAX_OPEN_PER_USER = 5;
+// Pedidos abiertos (en cola o procesándose) a la vez por cuenta. Cada uno se cobra al crearlo; esto solo
+// frena avalanchas. Antes 5 (el dueño pidió poder poner más, 17-12-2026).
+const MAX_OPEN_PER_USER = 50;
 type Admin = Any;
 const BY = "bomleads";
 const RUN_BUDGET_MS = 50_000;

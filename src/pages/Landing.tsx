@@ -111,7 +111,7 @@ export default function Landing() {
         className={`absolute inset-0 flex items-center justify-center bg-[#FBFAFE] transition-opacity duration-300 ${ready ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
         <div className="fl-ld">
-          <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width={92} height={92} /></div>
+          <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp?v=4" alt="" width={92} height={92} /></div>
           <div className="fl-ld-name">Funnyleads</div>
           <div className="fl-ld-sub">Loading…</div>
         </div>

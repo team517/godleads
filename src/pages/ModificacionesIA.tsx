@@ -256,8 +256,8 @@ export default function ModificacionesIA() {
           className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#ECE8F7] bg-card/90 shadow-[0_8px_30px_-12px_rgba(49,42,99,0.18)] backdrop-blur dark:border-border">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0EDF8] px-4 py-3 sm:px-5 sm:py-4 dark:border-border">
             <div className="flex items-center gap-4 min-w-0">
-              <span className="sm:hidden"><SparkMark size={44} className="rounded-xl shadow-[0_6px_20px_-8px_rgba(110,88,241,0.55)]" /></span>
-              <span className="hidden sm:block"><SparkMark size={60} className="rounded-2xl shadow-[0_6px_20px_-8px_rgba(110,88,241,0.55)]" /></span>
+              <span className="sm:hidden"><SparkMark size={44} className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
+              <span className="hidden sm:block"><SparkMark size={60} className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
               <div className="min-w-0">
                 <h1 className="font-display text-[22px] sm:text-[26px] font-bold leading-tight tracking-[-0.03em] flex items-center gap-1.5">
                   PulseBot <Sparkles className="h-5 w-5 text-[#8B5CF6] fill-[#8B5CF6]" />
@@ -303,7 +303,7 @@ export default function ModificacionesIA() {
             ))}
             {pensando && (
               <div className="flex items-start gap-3">
-                <SparkMark size={40} className="rounded-xl" />
+                <SparkMark size={40} />
                 <div className="rounded-2xl bg-[#F5F3FC] px-4 py-3 text-[15px] text-muted-foreground flex items-center gap-2 dark:bg-muted">
                   <span className="flex gap-1">
                     {[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary/60" style={{ animationDelay: `${d}ms` }} />)}
@@ -485,8 +485,8 @@ function PantallaClientes({ clientes, recientes, onElegir }: { clientes: IaClien
     <div className="flex h-[calc(100dvh-var(--topbar-h)-64px)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-[#ECE8F7] bg-card/90 shadow-[0_8px_30px_-12px_rgba(49,42,99,0.18)] backdrop-blur dark:border-border">
       <div className="border-b border-[#F0EDF8] px-5 pb-5 pt-6 sm:px-8 dark:border-border">
         <div className="flex items-center gap-4 sm:gap-5">
-          <span className="sm:hidden"><SparkMark size={52} className="rounded-2xl shadow-[0_6px_20px_-8px_rgba(110,88,241,0.55)]" /></span>
-          <span className="hidden sm:block"><SparkMark size={76} className="rounded-2xl shadow-[0_8px_24px_-8px_rgba(110,88,241,0.55)]" /></span>
+          <span className="sm:hidden"><SparkMark size={52} className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
+          <span className="hidden sm:block"><SparkMark size={76} className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
           <div className="min-w-0">
             <h1 className="font-display text-[24px] sm:text-[32px] font-bold leading-tight tracking-[-0.03em] flex items-center gap-2">
               PulseBot <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-[#8B5CF6] fill-[#8B5CF6]" />
@@ -582,7 +582,7 @@ function PantallaClientes({ clientes, recientes, onElegir }: { clientes: IaClien
 function Bienvenida({ cliente, onSugerencia }: { cliente: IaCliente; onSugerencia: (t: string) => void }) {
   return (
     <div className="flex items-start gap-3">
-      <SparkMark size={40} className="rounded-xl" />
+      <SparkMark size={40} />
       <div className="min-w-0 max-w-2xl space-y-3">
         <div className="rounded-2xl bg-[#F5F3FC] px-5 py-4 text-[15px] leading-relaxed dark:bg-muted">
           <p>Hola, soy <strong className="font-bold">PulseBot</strong>. Ya estoy dentro de la cuenta de <strong className="font-bold">{nombreCliente(cliente)}</strong>.</p>
@@ -631,7 +631,7 @@ function Burbuja({ m, cambios, onCambio, onPedir, ultimo = false }: {
   }
   return (
     <div className="flex items-start gap-3">
-      <SparkMark size={40} className="rounded-xl" />
+      <SparkMark size={40} />
       <div className="min-w-0 flex-1 space-y-3">
         {m.content && (
           <div className="w-fit max-w-full rounded-2xl rounded-tl-md bg-[#F5F3FC] px-5 py-3.5 text-[15px] leading-relaxed dark:bg-muted">
@@ -1132,7 +1132,7 @@ function TarjetaMetricas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "metric
             <p className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.02em]">{t.titulo}</p>
             <p className="text-[13px] text-[#6B6485]">{t.subtitulo}</p>
           </div>
-          <span className="flex items-center gap-1.5 text-[14px] font-bold text-[#1B1535]"><SparkMark size={24} className="rounded-md" /> Funnyleads</span>
+          <span className="flex items-center gap-1.5 text-[14px] font-bold text-[#1B1535]"><SparkMark size={24} /> Funnyleads</span>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

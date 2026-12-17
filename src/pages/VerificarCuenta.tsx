@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/Wordmark";
+import { SparkMark } from "@/components/SparkMark";
 import { supabase } from "@/integrations/supabase/client";
 
 /* /empezar/verificar?t=… (11-11-2026): el botón "Verificar mi cuenta" del correo que manda team@.
@@ -63,7 +64,7 @@ export default function VerificarCuenta() {
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-[#FBFAFE] px-5 py-6">
-      <Wordmark className="h-6" colorClassName="text-[#0F172B]" />
+      <span className="inline-flex items-center gap-2"><SparkMark size={28} /><Wordmark className="h-6" colorClassName="text-[#0F172B]" /></span>
       <div className="mt-16 w-full max-w-[480px]">
         {estado === "verificando" && (
           <section className="rounded-[16px] border border-[#E6E3F0] bg-white p-8 text-center" aria-live="polite">

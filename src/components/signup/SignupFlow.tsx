@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Wordmark } from "@/components/Wordmark";
+import { SparkMark } from "@/components/SparkMark";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription, PLAN_CONFIG } from "@/contexts/SubscriptionContext";
@@ -114,7 +115,7 @@ export function SignupFlow({ mode = "alta" }: { mode?: "alta" | "activar" }) {
           {mode === "alta"
             ? <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Volver</Link>
             : <span />}
-          <Wordmark className="h-6" colorClassName="text-[#0F172B]" />
+          <span className="inline-flex items-center gap-2"><SparkMark size={28} /><Wordmark className="h-6" colorClassName="text-[#0F172B]" /></span>
           {user
             ? <button type="button" onClick={() => void signOut()} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><LogOut className="h-4 w-4" /> Salir</button>
             : <Link to="/auth" className="text-sm font-medium text-primary hover:underline">Iniciar sesión</Link>}

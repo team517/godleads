@@ -53,11 +53,11 @@ function Backdrop() {
   );
 }
 
-/** El logo de Funnyleads (baldosa con la estrella), el mismo que en el resto de la app. */
+/** El logo de Funnyleads (la «F», sin fondo), el mismo que en el resto de la app. */
 function SparkBadge({ compactHide = false }: { compactHide?: boolean }) {
   return (
-    <span className={cn("wv-badge mx-auto flex w-fit rounded-[22%] shadow-[0_15px_35px_rgba(82,78,200,.14)]", compactHide && "wv-badge-optional")} data-testid="welcome-logo">
-      <SparkMark size="var(--wv-badge)" className="rounded-[22%]" />
+    <span className={cn("wv-badge mx-auto flex w-fit drop-shadow-[0_12px_20px_rgba(82,78,200,.22)]", compactHide && "wv-badge-optional")} data-testid="welcome-logo">
+      <SparkMark size="var(--wv-badge)" />
     </span>
   );
 }

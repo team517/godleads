@@ -245,9 +245,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
             </span>
           ) : (
             <>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#ebe8f8] bg-white shadow-[0_2px_6px_rgba(110,88,241,.12)] dark:border-border dark:bg-background">
-                <SparkMark size={24} variant="star" />
-              </span>
+              <SparkMark size={40} boxed />
               <Wordmark className="hidden h-[22px] sm:inline-block" colorClassName="text-[#0b1040] dark:text-white" />
             </>
           )}

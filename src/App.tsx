@@ -37,6 +37,7 @@ const LeadsProcesamiento = lazyWithRetry(() => import("./pages/LeadsProcesamient
 const ContactosDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/ContactosDiseno")) : null;
 const UniboxContactoDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/UniboxContactoDiseno")) : null;
 const BuscadorDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/BuscadorDiseno")) : null;
+const MarcaDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/MarcaDiseno")) : null;
 const ContactosPaginaDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/Leads")) : null;
 const Clientes = lazyWithRetry(() => import("./pages/Clientes"));
 const Unibox = lazyWithRetry(() => import("./pages/Unibox"));
@@ -71,7 +72,7 @@ const Welcome = lazyWithRetry(() => import("./pages/Welcome"));
 const PageLoader = () => (typeof window !== "undefined" && window.location.pathname === "/" ? (
   <div className="fl-ld-screen" aria-hidden="true">
     <div className="fl-ld">
-      <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width={92} height={92} /></div>
+      <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp?v=4" alt="" width={92} height={92} /></div>
       <div className="fl-ld-name">Funnyleads</div>
       <div className="fl-ld-sub">Loading…</div>
     </div>
@@ -113,6 +114,7 @@ const App = () => (
               {ContactosDiseno && <Route path="/_diseno/contactos" element={<ContactosDiseno />} />}
               {UniboxContactoDiseno && <Route path="/_diseno/unibox-contacto" element={<UniboxContactoDiseno />} />}
               {BuscadorDiseno && <Route path="/_diseno/buscador" element={<BuscadorDiseno />} />}
+              {MarcaDiseno && <Route path="/_diseno/marca" element={<MarcaDiseno />} />}
               {ContactosPaginaDiseno && <Route path="/_diseno/contactos-pagina" element={<ContactosPaginaDiseno />} />}
               {/* Bienvenida del primer acceso: ocupa toda la pantalla, sin menú ni barra. */}
               <Route path="/bienvenida" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
