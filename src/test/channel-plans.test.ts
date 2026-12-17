@@ -48,13 +48,10 @@ describe("LinkedIn y WhatsApp según el plan", () => {
     };
     expect(await channelsAllowedForUser(roleDb, "u5")).toBe(true);
   });
-  it("la tabla de precios de la landing no promete LinkedIn ni WhatsApp en Starter", () => {
+  it("la landing no enseña planes de pago ni WhatsApp (17-12-2026: formulario en su lugar)", () => {
     const html = readFileSync("landing-src/funnyleads/index.html", "utf-8");
-    const starter = html.slice(html.indexOf(">Starter<"), html.indexOf(">Growth<", html.indexOf(">Starter<")));
-    expect(starter).not.toContain(">100 / mo<");
-    expect(starter).not.toContain(">50 / mo<");
-    // Growth y Scale siguen con sus cifras.
-    expect(html).toContain(">1,000 / mo<");
-    expect(html).toContain(">2,500 / mo<");
+    expect(html.toLowerCase()).not.toContain("whatsapp");
+    for (const precio of [">26€<", ">65€<", ">420€<", "'26€'", "'65€'", "'420€'", "Compare the plans"]) expect(html).not.toContain(precio);
+    expect(html).toContain("data-fl-request");
   });
 });

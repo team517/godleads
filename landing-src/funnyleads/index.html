@@ -247,12 +247,79 @@
 .hv18:hover{background: rgba(255,255,255,.12) !important;border-color: rgba(167,139,250,.55) !important}
 .hv19:hover{background: #7F6BFF !important}
 </style>
+<style>
+/* Formulario «Get started» (17-12-2026): sustituye a la tabla de planes. */
+  .fl-rq { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); border: 1px solid #E6E3F0; border-radius: 20px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(21,17,60,.04), 0 24px 48px -28px rgba(49,42,99,.35); text-align: left; }
+  .fl-rq-side { position: relative; padding: 36px 34px; color: #fff; background: #312A63; background-image: radial-gradient(90% 70% at 100% 0%, rgba(203,0,252,.35) 0%, transparent 60%), radial-gradient(80% 60% at 0% 100%, rgba(0,200,254,.28) 0%, transparent 60%); display: flex; flex-direction: column; gap: 22px; }
+  .fl-rq-kicker { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); padding: 5px 12px; border-radius: 999px; }
+  .fl-rq-h3 { font-family: 'Schibsted Grotesk', sans-serif; font-size: clamp(22px, 2.4vw, 28px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; margin: 0; color: #fff; text-wrap: balance; }
+  .fl-rq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+  .fl-rq-list li { display: flex; gap: 13px; align-items: flex-start; opacity: 0; transform: translateY(8px); animation: flRqIn .5s cubic-bezier(.2,.8,.2,1) forwards; }
+  .fl-rq-list li:nth-child(2) { animation-delay: .06s } .fl-rq-list li:nth-child(3) { animation-delay: .12s } .fl-rq-list li:nth-child(4) { animation-delay: .18s } .fl-rq-list li:nth-child(5) { animation-delay: .24s } .fl-rq-list li:nth-child(6) { animation-delay: .3s }
+  @keyframes flRqIn { to { opacity: 1; transform: none; } }
+  .fl-rq-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, rgba(255,255,255,.2), rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.2); }
+  .fl-rq-list b, .fl-rq-team b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: #fff; }
+  .fl-rq-list i, .fl-rq-team i { display: block; font-style: normal; font-size: 13.5px; line-height: 1.45; color: rgba(237,234,250,.78); margin-top: 2px; }
+  .fl-rq-team { margin-top: auto; display: flex; align-items: center; gap: 12px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.14); }
+  .fl-rq-faces { display: flex; flex: none; }
+  .fl-rq-faces img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid #312A63; display: block; }
+  .fl-rq-faces img + img { margin-left: -9px; }
+  .fl-rq-main { position: relative; padding: 34px 36px; }
+  .fl-rq form { display: flex; flex-direction: column; gap: 16px; margin: 0; }
+  .fl-rq-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .fl-rq-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .fl-rq-field > span, .fl-rq-set legend { font-size: 13.5px; font-weight: 600; color: #1D293D; }
+  .fl-rq-field em { font-style: normal; font-weight: 500; color: #8A86A0; margin-left: 4px; }
+  .fl-rq-field input, .fl-rq-field textarea { width: 100%; font: inherit; font-size: 15px; color: #0F172B; background: #FBFAFE; border: 1px solid #DCD8EA; border-radius: 10px; padding: 11px 13px; outline: none; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+  .fl-rq-field textarea { resize: vertical; min-height: 84px; line-height: 1.45; }
+  .fl-rq-field input::placeholder, .fl-rq-field textarea::placeholder { color: #A4A0B8; }
+  .fl-rq-field input:focus, .fl-rq-field textarea:focus { background: #fff; border-color: #8B7BFF; box-shadow: 0 0 0 4px rgba(110,88,241,.14); }
+  .fl-rq-field input[aria-invalid="true"] { border-color: #E5484D; box-shadow: 0 0 0 4px rgba(229,72,77,.12); }
+  .fl-rq-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .fl-rq-set legend { padding: 0; margin-bottom: 8px; }
+  .fl-rq-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fl-rq-chips label { position: relative; cursor: pointer; }
+  .fl-rq-chips input { position: absolute; opacity: 0; pointer-events: none; }
+  .fl-rq-chips span { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: #45556C; background: #fff; border: 1px solid #DCD8EA; padding: 8px 14px; border-radius: 999px; transition: all .15s ease; user-select: none; }
+  .fl-rq-chips label:hover span { border-color: #B9AEF9; color: #1D293D; }
+  .fl-rq-chips input:checked + span { color: #4B32E6; background: #F1EEFD; border-color: #8B7BFF; box-shadow: inset 0 -6px 10px rgba(151,127,255,.18); }
+  .fl-rq-chips input[type="checkbox"]:checked + span::before { content: ""; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .fl-rq-chips input:focus-visible + span { outline: 2px solid #8B7BFF; outline-offset: 2px; }
+  .fl-rq-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; background: #F4F2FA; border: 1px solid #E6E3F0; border-radius: 12px; padding: 4px; }
+  .fl-rq-seg span { width: 100%; justify-content: center; border-color: transparent; background: transparent; border-radius: 9px; padding: 8px 6px; white-space: nowrap; }
+  .fl-rq-seg input:checked + span { background: #fff; border-color: #E0DAFB; color: #4B32E6; box-shadow: 0 1px 2px rgba(21,17,60,.08); }
+  .fl-rq-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+  .fl-rq-err { margin: -4px 0 0; font-size: 14px; font-weight: 500; color: #D23B40; min-height: 0; }
+  .fl-rq-err:empty { display: none; }
+  .fl-rq-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; font: inherit; font-size: 16px; font-weight: 600; color: #fff; background: #6E58F1; border: 0; border-radius: 10px; padding: 14px 20px; cursor: pointer; box-shadow: 0 6px 18px rgba(110,88,241,.35); transition: background .15s ease, transform .15s ease, opacity .15s ease; }
+  .fl-rq-btn:hover { background: #7F6BFF; color: #fff; }
+  .fl-rq-btn:active { transform: scale(.99); }
+  .fl-rq-btn[disabled] { opacity: .7; cursor: progress; }
+  .fl-rq-btn svg { transition: transform .15s ease; }
+  .fl-rq-btn:hover svg { transform: translateX(3px); }
+  .fl-rq-foot { margin: 0; font-size: 13.5px; color: #65768D; text-align: center; }
+  .fl-rq-foot a { font-weight: 600; }
+  .fl-rq-done { display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; min-height: 100%; padding: 24px 8px; }
+  .fl-rq-done h3 { font-family: 'Schibsted Grotesk', sans-serif; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; margin: 4px 0 0; color: #0F172B; }
+  .fl-rq-done p { margin: 0 0 8px; max-width: 360px; font-size: 16px; line-height: 1.55; color: #45556C; }
+  .fl-rq-done b { color: #0F172B; font-weight: 600; word-break: break-word; }
+  .fl-rq-done-ic { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #00C8FE, #5B40FB 55%, #CB00FC); box-shadow: 0 12px 28px -8px rgba(91,64,251,.55); animation: flRqPop .45s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes flRqPop { from { transform: scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+  .fl-rq-btn-ghost { width: auto; color: #0F172B; background: #fff; border: 1px solid #D4D0E2; box-shadow: none; }
+  .fl-rq-btn-ghost:hover { background: #F7F6FC; color: #0F172B; }
+  .fl-rq[data-state="done"] form { display: none; }
+  .fl-rq[data-state="done"] .fl-rq-done { display: flex; }
+  @media (prefers-reduced-motion: reduce) { .fl-rq-list li { animation: none; opacity: 1; transform: none; } .fl-rq-done-ic { animation: none; } }
+  @media (max-width: 900px) { .fl-rq { grid-template-columns: 1fr; } .fl-rq-side { padding: 28px 22px; } .fl-rq-main { padding: 26px 22px; } }
+  @media (max-width: 560px) { .fl-rq-row { grid-template-columns: 1fr; } .fl-rq-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { [data-rot-wrap] { flex: 1 1 100%; justify-content: center; } [data-rot-wrap] > span:first-child { display: none; } [data-rot] { font-size: 13px; line-height: 1.35; white-space: normal; text-align: center; min-height: 2.7em; display: flex !important; align-items: center; justify-content: center; } }
+</style>
 <link rel="stylesheet" href="/brand/loader.css">
 </head>
 <body>
 <div id="fl-loader" class="fl-ld-screen" aria-hidden="true" style="transition:opacity .35s ease, visibility .35s ease;"><div class="fl-ld"><div class="fl-ld-ring"><img src="/brand/funnyleads-logo.webp" alt="" width="92" height="92" fetchpriority="high"></div><div class="fl-ld-name">Funnyleads</div><div class="fl-ld-sub">Loading…</div></div></div>
 <div style="background: linear-gradient(270deg,#6B4FE0 0%,#33298F 22%,#33298F 78%,#6B4FE0 100%); color: #fff; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 11px 24px; font-size: 14px; font-weight: 500; letter-spacing: -0.01em;">
-  <span>Warmup is now unlimited on every plan. No per-mailbox fees.</span>
+  <span data-rot-wrap="1" style="display: inline-flex; align-items: center; gap: 10px; min-width: 0;"><span aria-hidden="true" style="flex: none; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.24); padding: 2px 8px; border-radius: 999px;">New</span><span data-rot="1" aria-live="polite" style="display: inline-block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Warmup is now unlimited on every plan. No per-mailbox fees.</span></span>
   <a href="#pricing" style="color: #fff; font-weight: 600; white-space: nowrap;">Start now →</a>
 </div>
 
@@ -269,7 +336,7 @@
       <a href="#scale" style="color: #1D293D; padding: 6px 10px; border-radius: 4px;" class="hv0">Product</a>
       <a href="#deliverability" style="color: #1D293D; padding: 6px 10px; border-radius: 4px;" class="hv1">AI replies</a>
       <a href="#channels" style="color: #1D293D; padding: 6px 10px; border-radius: 4px;" class="hv2">Channels</a>
-      <a href="#pricing" style="color: #1D293D; padding: 6px 10px; border-radius: 4px;" class="hv3">Pricing</a>
+      <a href="#pricing" style="color: #1D293D; padding: 6px 10px; border-radius: 4px;" class="hv3">Get started</a>
       <a href="#faq" style="color: #1D293D; padding: 6px 10px; border-radius: 4px;" class="hv4">Resources</a>
     </nav>
     <div data-hactions="1" style="display: flex; align-items: center; gap: 12px;">
@@ -287,7 +354,7 @@
         <a href="#scale" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 600; color: #0F172B; border-bottom: 1px solid #EAE7F4;">Product</a>
         <a href="#deliverability" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 600; color: #0F172B; border-bottom: 1px solid #EAE7F4;">AI replies</a>
         <a href="#channels" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 600; color: #0F172B; border-bottom: 1px solid #EAE7F4;">Channels</a>
-        <a href="#pricing" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 600; color: #0F172B; border-bottom: 1px solid #EAE7F4;">Pricing</a>
+        <a href="#pricing" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 600; color: #0F172B; border-bottom: 1px solid #EAE7F4;">Get started</a>
         <a href="#faq" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 600; color: #0F172B; border-bottom: 1px solid #EAE7F4;">Resources</a>
         <a href="#login" data-act="closeMenu" style="display: block; padding: 14px 4px; font-size: 17px; font-weight: 500; color: #45556C;">Log in</a>
       </nav>
@@ -372,7 +439,7 @@
     <a href="#infra" data-nav="infra" data-act="goInfra" data-bind-style="navInfra"><span class="nv-l">Infrastructure</span><span class="nv-s">Infra</span></a>
     <a href="#deliverability" data-nav="deliverability" data-act="goDeliverability" data-bind-style="navDeliverability"><span class="nv-l">AI replies</span><span class="nv-s">AI</span></a>
     <a href="#inbox" data-nav="inbox" data-act="goInbox" data-bind-style="navInbox"><span class="nv-l">Master Inbox</span><span class="nv-s">Inbox</span></a>
-    <a href="#pricing" data-nav="pricing" data-act="goPricing" data-bind-style="navPricing">Pricing</a>
+    <a href="#pricing" data-nav="pricing" data-act="goPricing" data-bind-style="navPricing">Get started</a>
     </div>
   </div>
 </div>
@@ -989,7 +1056,7 @@
       <div style="position: absolute; inset: 0; border-radius: 16px; background: radial-gradient(80% 70% at 50% 20%, rgba(255,255,255,.94) 0%, rgba(250,249,255,.55) 62%, rgba(250,249,255,0) 100%); pointer-events: none;"></div>
 
       <div style="position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px;">
-        <span style="display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 600; color: #0F172B;"><img loading="lazy" decoding="async" src="assets/media/a5f87a71a2e621b2.png" alt="" style="width: 22px; height: 22px; border-radius: 6px; display: block;">Autopilot</span>
+        <span style="display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 600; color: #0F172B;"><img loading="lazy" decoding="async" src="assets/media/381e4c17abc226b0.png" alt="" style="width: 24px; height: 24px; display: block;">Autopilot</span>
         <span style="flex: 1; height: 3px; border-radius: 2px; background: #E6E1D5; overflow: hidden; min-width: 40px;"><span style="display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg,#2FC6EE 0%,#8B6BFF 52%,#FF6FC5 100%); animation: railFill 13s linear infinite both;"></span></span>
         <span style="display: flex; align-items: center; gap: 6px; flex: none; font-size: 11.5px; font-weight: 600; color: #05A063; background: #F1EEF8; border: 1px solid #CDF1E3; padding: 4px 10px; border-radius: 999px;"><span style="width: 6px; height: 6px; border-radius: 50%; background: #05D17F; display: block; animation: pulseDot 1.5s ease-in-out infinite;"></span>Live · 63s average</span>
       </div>
@@ -1121,10 +1188,9 @@
       <div data-mclogos="1" aria-hidden="true" style="display: flex; align-items: center; gap: 14px;">
         <span style="width: 56px; height: 56px; border-radius: 16px; background: #fff; border: 1px solid #EAE7F4; box-shadow: 0 10px 24px rgba(21,17,60,.08); display: flex; align-items: center; justify-content: center; animation: floatY 4s ease-in-out infinite;"><img loading="lazy" decoding="async" src="assets/media/24e671d0f15f5068.png" alt="" style="width: 28px; height: 28px; display: block;" /></span>
         <span style="width: 64px; height: 64px; border-radius: 18px; background: #fff; border: 1px solid #EAE7F4; box-shadow: 0 12px 28px rgba(21,17,60,.10); display: flex; align-items: center; justify-content: center; animation: floatY 4s ease-in-out .6s infinite;"><img loading="lazy" decoding="async" src="assets/media/5c0974496ce6c407.png" alt="" style="width: 34px; height: 34px; display: block; border-radius: 6px;" /></span>
-        <span style="width: 56px; height: 56px; border-radius: 16px; background: #fff; border: 1px solid #EAE7F4; box-shadow: 0 10px 24px rgba(21,17,60,.08); display: flex; align-items: center; justify-content: center; animation: floatY 4s ease-in-out 1.2s infinite;"><img loading="lazy" decoding="async" src="assets/media/4b23d7b500c7c9c6.png" alt="" style="width: 32px; height: 32px; display: block;" /></span>
       </div>
-      <h2 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.03em; color: #0F172B; margin: 0; text-align: center; text-wrap: balance;">Email, LinkedIn and WhatsApp in one flow</h2>
-      <p style="max-width: 680px; margin: 0; font-size: 17.5px; line-height: 1.55; color: #45556C; text-align: center;">Build sequences that move across channels on their own. If the email goes unanswered, the flow connects on LinkedIn and follows up on WhatsApp, and every reply lands in the same inbox.</p>
+      <h2 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.03em; color: #0F172B; margin: 0; text-align: center; text-wrap: balance;">Email and LinkedIn in one flow</h2>
+      <p style="max-width: 680px; margin: 0; font-size: 17.5px; line-height: 1.55; color: #45556C; text-align: center;">Build sequences that move across channels on their own. If the email goes unanswered, the flow connects on LinkedIn and follows up there, and every reply lands in the same inbox.</p>
     </div>
 
     <div style="position: relative; margin: 44px 0 0; padding: 30px 26px 26px; border: 1px solid #E3DFF2; border-radius: 16px; background-color: #FAF9FF; background-image: radial-gradient(rgba(110,88,241,.17) 1px, transparent 1.3px), radial-gradient(rgba(47,198,238,.14) 1px, transparent 1.3px), radial-gradient(rgba(255,111,197,.11) 1px, transparent 1.3px); background-size: 22px 22px, 34px 34px, 46px 46px; background-position: 0 0, 11px 7px, 5px 17px;">
@@ -1157,12 +1223,12 @@
 
         <div data-stage="1" style="flex: 1 1 230px; min-width: 220px; display: flex; flex-direction: column; gap: 12px; background: #fff; border: 1px solid #E8E5F2; border-radius: 12px; padding: 16px; animation: stageOn 13s ease-in-out 6.5s infinite;">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <span style="width: 40px; height: 40px; border-radius: 10px; background: #EAF8EF; border: 1px solid #C8EED6; display: flex; align-items: center; justify-content: center; flex: none;"><img loading="lazy" decoding="async" src="assets/media/4b23d7b500c7c9c6.png" alt="" style="width: 24px; height: 24px; display: block;" /></span>
-            <span style="min-width: 0;"><span style="display: block; font-size: 12px; font-weight: 600; color: #128C4B;">Day 5 · WhatsApp</span><span style="display: block; font-size: 15px; font-weight: 600; color: #0F172B;">Friendly follow-up</span></span>
+            <span style="width: 40px; height: 40px; border-radius: 10px; background: #EAF3FB; border: 1px solid #D3E4FA; display: flex; align-items: center; justify-content: center; flex: none;"><img loading="lazy" decoding="async" src="assets/media/5c0974496ce6c407.png" alt="" style="width: 22px; height: 22px; display: block; border-radius: 4px;" /></span>
+            <span style="min-width: 0;"><span style="display: block; font-size: 12px; font-weight: 600; color: #0A66C2;">Day 5 · LinkedIn</span><span style="display: block; font-size: 15px; font-weight: 600; color: #0F172B;">Friendly follow-up</span></span>
             <span style="margin-left: auto; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 700; flex: none; animation: numOn 13s ease-in-out 6.5s infinite;">3</span>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px;">
-            <span style="align-self: flex-end; max-width: 88%; background: #DCF8C6; border-radius: 10px 10px 2px 10px; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: #1F2D24;">Hi Emma! Does Thursday at 10:00 work for a 15 min call?</span>
+            <span style="align-self: flex-end; max-width: 88%; background: #EAF3FB; border-radius: 10px 10px 2px 10px; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: #0F172B;">Hi Emma! Does Thursday at 10:00 work for a 15 min call?</span>
             <span style="align-self: flex-start; max-width: 88%; background: #fff; border: 1px solid #E6E3F0; border-radius: 10px 10px 10px 2px; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: #1F2D24; animation: threadIn 13s ease-in-out 6.5s infinite;">Sure, Thursday works 👍</span>
           </div>
           <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #65768D;"><span style="width: 6px; height: 6px; border-radius: 50%; background: #25D366; display: block; animation: pulseDot 1.6s ease-in-out infinite;"></span>Replied in 4 min</span>
@@ -1205,9 +1271,9 @@
         <p style="font-size: 15px; line-height: 1.5; color: #45556C; margin: 0;">Profile visits, connection requests and messages that follow up the email, paced to stay within safe daily limits.</p>
       </div>
       <div style="background: #fff; border: 1px solid #E6E3F0; border-radius: 12px; padding: 24px; box-shadow: 0 2px 4px rgba(0,0,0,.04); display: flex; flex-direction: column; gap: 14px;">
-        <span style="width: 48px; height: 48px; border-radius: 12px; background: #EAF8EF; border: 1px solid #C8EED6; display: flex; align-items: center; justify-content: center;"><img loading="lazy" decoding="async" src="assets/media/4b23d7b500c7c9c6.png" alt="WhatsApp" style="width: 28px; height: 28px; display: block;" /></span>
-        <h3 style="font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: #0F172B; margin: 0;">WhatsApp that feels personal</h3>
-        <p style="font-size: 15px; line-height: 1.5; color: #45556C; margin: 0;">Short follow-ups where people actually answer. Replies come back to the same inbox and the AI books the call.</p>
+        <span style="width: 48px; height: 48px; border-radius: 12px; background: #F1EEFD; border: 1px solid #E0DAFB; display: flex; align-items: center; justify-content: center;"><img loading="lazy" decoding="async" src="assets/media/cc57be04484187ab.png" alt="Calendar" style="width: 26px; height: 26px; display: block;" /></span>
+        <h3 style="font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: #0F172B; margin: 0;">Meetings booked for you</h3>
+        <p style="font-size: 15px; line-height: 1.5; color: #45556C; margin: 0;">Replies from email and LinkedIn land in the same inbox. The AI answers, offers times and puts the call on your calendar.</p>
       </div>
     </div>
   </div>
@@ -1379,115 +1445,77 @@
 
 <section id="pricing" data-sec="pricing" style="padding: 40px 0 96px;">
   <div style="max-width: 1440px; margin: 0 auto; padding: 0 24px;">
-    <div style="display: flex; flex-direction: column; align-items: center; gap: 20px; margin-bottom: 32px;">
-      <span style="background: #fff; border: 1px solid #E6E3F0; color: #6E58F1; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 4px rgba(0,0,0,.05);">Pricing</span>
-      <h2 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.03em; color: #0F172B; margin: 0; text-align: center;">Compare the plans</h2>
-      <div style="display: flex; align-items: center; gap: 6px; background: #E6F4EE; border: 1px solid #E6E3F0; border-radius: 999px; padding: 5px;">
-        <span data-act="setMonthly" data-bind-style="monthlyPill">Monthly</span>
-        <span data-act="setYearly" data-bind-style="yearlyPill">Yearly <span style="font-size: 10.5px; font-weight: 600; color: #0A7A52;">up to 17% off</span></span>
-      </div>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 18px; margin-bottom: 36px;">
+      <span style="background: #fff; border: 1px solid #E6E3F0; color: #6E58F1; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; box-shadow: 0 2px 4px rgba(0,0,0,.05);">Get started</span>
+      <h2 style="font-family: 'Schibsted Grotesk', sans-serif; font-weight: 600; font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.03em; color: #0F172B; margin: 0; text-align: center; text-wrap: balance;">Tell us about your outreach</h2>
+      <p style="max-width: 620px; margin: 0; font-size: 17.5px; line-height: 1.55; color: #45556C; text-align: center; text-wrap: balance;">Leave your details and we'll come back within 24 hours with a setup built around your volume and your team.</p>
     </div>
-    <div style="overflow-x: auto; border: 1px solid #E6E3F0; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px rgba(21,17,60,.04);">
-      <div style="min-width: 760px; display: flex; align-items: stretch;">
-        <div style="flex: 1.15 1 230px; min-width: 210px; display: flex; flex-direction: column;">
-          <div style="height: 224px; padding: 24px 20px; display: flex; flex-direction: column; justify-content: flex-end;">
-            <span style="display: block; font-family: 'Schibsted Grotesk', sans-serif; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B;">Features</span>
-            <span style="display: block; font-size: 13.5px; color: #5A5670; margin-top: 6px;"><span data-bind-text="billingNote"></span></span>
-          </div>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Emails per month</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Contacts stored</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Connected mailboxes</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Automated warmup</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">AI Agent replies</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">AI personalization</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Unibox</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">AI booking agent</span>
-          <span style="height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;"><img loading="lazy" decoding="async" src="assets/media/5c0974496ce6c407.png" alt="" style="width: 16px; height: 16px; display: block; border-radius: 3px; flex: none;" />LinkedIn actions</span>
-          <span style="height: 62px; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;"><img loading="lazy" decoding="async" src="assets/media/4b23d7b500c7c9c6.png" alt="" style="width: 16px; height: 16px; display: block; flex: none;" />WhatsApp messages</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Analytics</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Sending speed</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Client workspaces</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">White label</span>
-          <span style="height: 62px; display: flex; align-items: center; padding: 0 20px; border-top: 1px solid #EAE7F4; font-size: 15.5px; color: #45556C;">Support</span>
+    <div class="fl-rq" data-fl-request-box="1">
+      <div class="fl-rq-side">
+        <span class="fl-rq-kicker">What you get</span>
+        <h3 class="fl-rq-h3">Everything to book more meetings, from day one</h3>
+        <ul class="fl-rq-list">
+          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span><b>Unlimited mailboxes &amp; warmup</b><i>Connect Gmail, Outlook or SMTP. Warmup and ramp-up run on their own.</i></span></li>
+          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span><span><b>Email + LinkedIn sequences</b><i>Flows that switch channel when someone doesn't answer.</i></span></li>
+          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span><span><b>AI replies that book calls</b><i>The agent answers in your voice and puts the meeting on your calendar.</i></span></li>
+          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span><span><b>One inbox for every reply</b><i>Email and LinkedIn replies together, sorted by intent.</i></span></li>
+          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="m8.5 11 2 2 3.5-3.5"/></svg></span><span><b>Leads found &amp; verified</b><i>Build lists and check every address before it's sent.</i></span></li>
+          <li><span class="fl-rq-ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></span><span><b>Analytics &amp; A/B tests</b><i>Opens, replies and meetings for every campaign and variant.</i></span></li>
+        </ul>
+        <div class="fl-rq-team">
+          <span class="fl-rq-faces" aria-hidden="true"><img loading="lazy" decoding="async" src="assets/media/8c7bb3300766e4cc.jpg" alt="" width="34" height="34"><img loading="lazy" decoding="async" src="assets/media/a80d6ea59727f288.jpg" alt="" width="34" height="34"><img loading="lazy" decoding="async" src="assets/media/753e5ed386f86f7b.jpg" alt="" width="34" height="34"></span>
+          <span><b>Funny Pro Team</b><i>A real person replies within 24h</i></span>
         </div>
-        <div data-plan="1" style="flex: 1 1 0; min-width: 168px; display: flex; flex-direction: column; position: relative; border-left: 1px solid #EAE7F4; background: transparent; transition: background .18s ease, box-shadow .22s ease;" class="hv9">
-          <div style="height: 224px; padding: 0 16px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; text-align: center; align-items: stretch;">
-            <span style="display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 600; color: transparent; padding: 4px 10px;">&nbsp;</span>
-            <span style="font-size: 16px; font-weight: 600; color: #6E58F1;">Starter</span>
-            <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B; line-height: 1; white-space: nowrap;"><span data-bind-text="pStarter"></span><span style="font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #5A5670;">/mo</span></span>
-            <a href="#pricing" data-bind-href="linkStarter" style="display: block; text-align: center; font-size: 15px; font-weight: 600; color: #6E58F1; background: #fff; border: 1px solid #BFE0D2; padding: 10px 14px; border-radius: 8px; white-space: nowrap;" class="hv10">Choose</a>
+      </div>
+      <div class="fl-rq-main">
+        <form data-fl-request="1" novalidate>
+          <div class="fl-rq-row">
+            <label class="fl-rq-field"><span>Name</span><input name="name" type="text" autocomplete="name" placeholder="Emma Carter" required maxlength="120"></label>
+            <label class="fl-rq-field"><span>Work email</span><input name="email" type="email" autocomplete="email" placeholder="emma@company.com" required maxlength="200"></label>
           </div>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">15,000</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">5,000</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Shared pool</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">200 / mo</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Custom variables</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unibox</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Suggested replies</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="display: block; width: 12px; height: 2px; border-radius: 1px; background: #C9C4DC;"></span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="display: block; width: 12px; height: 2px; border-radius: 1px; background: #C9C4DC;"></span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Core</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">1× pacing</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="display: block; width: 12px; height: 2px; border-radius: 1px; background: #C9C4DC;"></span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="display: block; width: 12px; height: 2px; border-radius: 1px; background: #C9C4DC;"></span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Email</span></span>
-        </div>
-        <div data-plan="1" style="flex: 1 1 0; min-width: 168px; display: flex; flex-direction: column; position: relative; border-left: 1px solid #EAE7F4; background: #FBFAFF; transition: background .18s ease, box-shadow .22s ease;" class="hv11">
-          <div style="height: 224px; padding: 0 16px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; text-align: center; align-items: stretch;">
-            <span style="display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 600; color: #fff; background: #05D17F; padding: 4px 10px; border-radius: 999px;">Most popular</span>
-            <span style="font-size: 16px; font-weight: 600; color: #6E58F1;">Growth</span>
-            <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B; line-height: 1; white-space: nowrap;"><span data-bind-text="pGrowth"></span><span style="font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #5A5670;">/mo</span></span>
-            <a href="#pricing" data-bind-href="linkGrowth" style="display: block; text-align: center; font-size: 15px; font-weight: 600; color: #fff; background: #6E58F1; padding: 11px 14px; border-radius: 8px; white-space: nowrap; box-shadow: 0 2px 4px rgba(110,88,241,.24);" class="hv12">Choose</a>
+          <div class="fl-rq-row">
+            <label class="fl-rq-field"><span>Company</span><input name="company" type="text" autocomplete="organization" placeholder="Voltera" maxlength="160"></label>
+            <label class="fl-rq-field"><span>Website <em>optional</em></span><input name="site" type="text" inputmode="url" autocomplete="url" placeholder="voltera.com" maxlength="200"></label>
           </div>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">180,000</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">60,000</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Priority pool</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">5,000 / mo</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">AI icebreakers</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unibox Pro</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Auto-reply + booking</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">1,000 / mo</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">500 / mo</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Advanced</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">3× pacing</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">4 clients</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#05A063" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"></path></svg></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Priority · 12h</span></span>
-        </div>
-        <div data-plan="1" style="flex: 1 1 0; min-width: 168px; display: flex; flex-direction: column; position: relative; border-left: 1px solid #EAE7F4; background: transparent; transition: background .18s ease, box-shadow .22s ease;" class="hv13">
-          <div style="height: 224px; padding: 0 16px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; text-align: center; align-items: stretch;">
-            <span style="display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 600; color: #5B40FB; background: #F1EEF8; border: 1px solid #DCD4FB; padding: 3px 9px; border-radius: 999px; white-space: nowrap;">+ 1:1 training</span>
-            <span style="font-size: 16px; font-weight: 600; color: #6E58F1;">Business</span>
-            <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; color: #0F172B; line-height: 1; white-space: nowrap;"><span data-bind-text="pScale"></span><span style="font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #5A5670;">/mo</span></span>
-            <a href="#pricing" data-bind-href="linkScale" style="display: block; text-align: center; font-size: 15px; font-weight: 600; color: #6E58F1; background: #fff; border: 1px solid #BFE0D2; padding: 10px 14px; border-radius: 8px; white-space: nowrap;" class="hv14">Choose</a>
-          </div>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">500,000</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">190,000</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Private pool</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unlimited</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">AI research per lead</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Unibox Pro</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Multichannel AI agent</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">5,000 / mo</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">2,500 / mo</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">Revenue attribution</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">6× pacing</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">7 clients</span></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#05A063" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"></path></svg></span>
-          <span style="height: 62px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; border-top: 1px solid #EAE7F4;"><span style="font-size: 14.5px; font-weight: 600; color: #0F172B; line-height: 1.25;">1:1 support · 4h</span></span>
+          <fieldset class="fl-rq-set">
+            <legend>What do you want to do?</legend>
+            <div class="fl-rq-chips">
+              <label><input type="checkbox" name="goal" value="Cold email" checked><span>Cold email</span></label>
+              <label><input type="checkbox" name="goal" value="LinkedIn outreach"><span>LinkedIn outreach</span></label>
+              <label><input type="checkbox" name="goal" value="AI replies & booking"><span>AI replies &amp; booking</span></label>
+              <label><input type="checkbox" name="goal" value="Find & verify leads"><span>Find &amp; verify leads</span></label>
+              <label><input type="checkbox" name="goal" value="Agency with clients"><span>Agency with clients</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="fl-rq-set">
+            <legend>Emails per month</legend>
+            <div class="fl-rq-chips fl-rq-seg">
+              <label><input type="radio" name="volume" value="Up to 10k"><span>Up to 10k</span></label>
+              <label><input type="radio" name="volume" value="10k–50k" checked><span>10k–50k</span></label>
+              <label><input type="radio" name="volume" value="50k–200k"><span>50k–200k</span></label>
+              <label><input type="radio" name="volume" value="200k+"><span>200k+</span></label>
+            </div>
+          </fieldset>
+          <label class="fl-rq-field"><span>Anything else? <em>optional</em></span><textarea name="message" rows="3" maxlength="1500" placeholder="Who you sell to, how many mailboxes you have, what isn't working today…"></textarea></label>
+          <input class="fl-rq-hp" type="text" name="fax" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="fl-rq-err" data-fl-request-error role="alert"></p>
+          <button type="submit" class="fl-rq-btn"><span data-fl-request-label>Send request</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <p class="fl-rq-foot">Prefer to talk now? <a href="#demo">Book a 15 min demo</a> · We only use your details to reply to you.</p>
+        </form>
+        <div class="fl-rq-done" data-fl-request-done aria-live="polite">
+          <span class="fl-rq-done-ic"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>
+          <h3>Request sent</h3>
+          <p>Thanks, <b data-fl-request-name>there</b>. We'll write to <b data-fl-request-email></b> within 24 hours with your setup.</p>
+          <a href="#demo" class="fl-rq-btn fl-rq-btn-ghost">Book a demo now</a>
         </div>
       </div>
     </div>
-    <p style="margin: 16px 0 0; font-size: 14px; color: #5A5670; text-align: center;">Every plan includes unlimited mailboxes, automated warmup and the AI Agent. 14 days free, cancel anytime.</p>
 
     <div data-sales="1" style="margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; background: #fff; border: 1px solid #EAE7F4; border-radius: 16px; padding: 28px 32px; box-shadow: 0 2px 8px rgba(21,17,60,.05);">
       <div style="flex: 1 1 440px; min-width: 0;">
         <span style="display: block; font-size: 15px; font-weight: 600; color: #6E58F1; margin-bottom: 6px;">Enterprise · Custom</span>
         <h3 style="font-family: 'Schibsted Grotesk', sans-serif; font-size: clamp(22px, 2.6vw, 28px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 8px; color: #0F172B;">Need something custom? Talk with sales</h3>
-        <p style="font-size: 15.5px; line-height: 1.55; color: #5A5670; margin: 0 0 16px; max-width: 620px;">More volume than Business, a dedicated sending pool or white label for your agency. We build the plan around your team.</p>
+        <p style="font-size: 15.5px; line-height: 1.55; color: #5A5670; margin: 0 0 16px; max-width: 620px;">Very high volume, a dedicated sending pool or white label for your agency. We build the plan around your team.</p>
         <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">Custom volume</span>
           <span style="display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: #45556C; background: #F7F6FC; border: 1px solid #EAE7F4; padding: 5px 11px; border-radius: 999px;">Dedicated pool</span>
@@ -1523,7 +1551,6 @@
         </div>
         <span style="font-family: 'Schibsted Grotesk', sans-serif; font-size: 48px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: #FFFFFF;">350€</span>
         <span style="font-size: 13.5px; color: #CCC7EF;">One-time payment · VAT included</span>
-        <span style="font-size: 12.5px; font-weight: 600; color: #B9ACFF;">Included free with the Business plan</span>
         <a href="https://buy.stripe.com/14AeV64rQgBSbWN03K2ZO0m" style="display: block; font-size: 16px; font-weight: 600; color: #FFFFFF; background: #6E58F1; padding: 14px 20px; border-radius: 8px; box-shadow: 0 6px 18px rgba(110,88,241,.38);" class="hv17">Book your training</a>
       </div>
     </div>
@@ -1708,10 +1735,6 @@
 <script>
 (function(){
   var S = { tab: 0, tp: 0, yearly: false, active: null, menu: false };
-  var LINKS = {
-    m: { linkStarter: 'https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N', linkGrowth: 'https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i', linkScale: 'https://buy.stripe.com/4gM00c8I6clC9OFeYE2ZO0Y' },
-    y: { linkStarter: 'https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O', linkGrowth: 'https://buy.stripe.com/00w7sE7E299q6Ct17O2ZO0j', linkScale: 'https://buy.stripe.com/6oU4gs0bAfxObWNg2I2ZO0Z' }
-  };
   var AUTOPLAY = 6000;
   function css(o){ var s=''; for (var k in o) s += k.replace(/[A-Z]/g, function(c){return '-'+c.toLowerCase();}) + ':' + o[k] + ';'; return s; }
   function navPill(on){ return { fontSize:'14px', fontWeight:600, padding:'9px 18px', borderRadius:'999px', whiteSpace:'nowrap', cursor:'pointer', userSelect:'none',
@@ -1723,14 +1746,11 @@
     boxShadow: on?'0 2px 4px rgba(0,0,0,.06)':'none', transition:'all .2s ease' }; }
   function vals(){
     var y = S.yearly, v = {
-      pStarter: y?'22€':'26€', pGrowth: y?'54€':'65€', pScale: y?'349€':'420€',
-      billingNote: y?'Billed yearly, up to 17% off':'Billed monthly',
       monthlyPill: pill(!y), yearlyPill: pill(y),
       navScale: navPill(S.active==='scale'), navInfra: navPill(S.active==='infra'), navDeliverability: navPill(S.active==='deliverability'),
       navInbox: navPill(S.active==='inbox'), navPricing: navPill(S.active==='pricing'),
       menuOpen: S.menu, menuClosed: !S.menu, menuExpanded: S.menu?'true':'false', menuLabel: S.menu?'Close menu':'Open menu'
     };
-    var L = y?LINKS.y:LINKS.m; for (var k in L) v[k]=L[k];
     for (var i=0;i<3;i++){
       v['ta'+i] = { opacity: S.tab===i?1:0.45, transition:'opacity .35s ease' };
       v['tw'+i] = { display:'block', height:'100%', background:'#6E58F1', borderRadius:'2px', width: (S.tab===i?S.tp:0)+'%' };
@@ -1799,6 +1819,28 @@
   render(); spy();
   var step=(60/AUTOPLAY)*100;
   setInterval(function(){ S.tp+=step; if(S.tp>=100){ S.tp=0; S.tab=(S.tab+1)%3; } renderTabs(); }, 60);
+
+  // Banner de arriba (17-12-2026): las funcionalidades van saliendo una tras otra.
+  (function(){
+    var el=document.querySelector('[data-rot]'); if(!el) return;
+    var items=['Warmup is now unlimited on every plan. No per-mailbox fees.',
+      'AI replies answer your leads and book the meeting for you.',
+      'Email and LinkedIn sequences in one single flow.',
+      'Every reply from every mailbox in one Master Inbox.',
+      'Emails go out at 9am in each contact\'s own timezone.',
+      'Find and verify leads without leaving Funnyleads.',
+      'Connect Gmail, Outlook or your own SMTP servers.'];
+    var i=0, still=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setInterval(function(){
+      if (document.hidden) return;
+      i=(i+1)%items.length;
+      if (still || !el.animate){ el.textContent=items[i]; return; }
+      el.animate([{opacity:1,transform:'translateY(0)',filter:'blur(0)'},{opacity:0,transform:'translateY(-9px)',filter:'blur(3px)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=function(){
+        el.textContent=items[i];
+        el.animate([{opacity:0,transform:'translateY(9px)',filter:'blur(3px)'},{opacity:1,transform:'translateY(0)',filter:'blur(0)'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});
+      };
+    }, 3400);
+  })();
   // loader
   function hideLoader(){ var l=document.getElementById('fl-loader'); if(!l) return; l.style.opacity='0'; l.style.visibility='hidden'; setTimeout(function(){ l.remove(); }, 600); }
   var hero=[].slice.call(document.querySelectorAll('header img, #top img')).map(function(i){ return i.decode ? i.decode().catch(function(){}) : null; });

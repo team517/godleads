@@ -82,7 +82,7 @@ describe("la landing de Funnyleads (landing-src/funnyleads)", () => {
     : readFileSync(`${base}/${f.path}`);
 
   it("todos los archivos del manifiesto existen y coinciden en tamaño y huella", () => {
-    expect(manifest.files.length).toBe(65); // 01-12-2026: página + 56 imágenes + vídeo; 03-12-2026: +7 respuestas reales
+    expect(manifest.files.length).toBe(63); // 01-12-2026: página + 56 imágenes + vídeo; 03-12-2026: +7 respuestas reales; 17-12-2026: −2 (logo OP y WhatsApp)
     for (const f of manifest.files) {
       const buf = fileOf(f);
       expect(buf.length, f.path).toBe(f.size);
@@ -94,9 +94,9 @@ describe("la landing de Funnyleads (landing-src/funnyleads)", () => {
     expect(html).toContain("Turn cold email into booked revenue");
     expect(html).not.toMatch(/data:(image|video)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{2000}/);
     expect(html).toMatch(/src="assets\/media\/[0-9a-f]{16}\.mp4"/);
-    // Los Choose llevan los enlaces de pago vigentes (Starter 26 € / 264 €).
-    expect(html).toContain("https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N");
-    expect(html).toContain("https://buy.stripe.com/8x228kaQegBS7GxdUA2ZO0O");
+    // 17-12-2026: sin planes de suscripción (ni sus enlaces de pago); en su sitio, el formulario.
+    expect(html).not.toContain("https://buy.stripe.com/bJeeV68I699q4ul7wc2ZO0N");
+    expect(html).toContain("data-fl-request");
     // Todo recurso que la página referencia está en el manifiesto.
     const refs = new Set([...html.matchAll(/["'(](?:\.\/)?(assets\/[^"')\s]+)/g)].map((m) => m[1]));
     const paths = new Set(manifest.files.map((f: any) => f.path));

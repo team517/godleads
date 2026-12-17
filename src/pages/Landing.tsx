@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { destinoChoose, landingIsPainted, landingTarget, textoDeTarjeta } from "@/lib/landing-links";
-import { LandingCustomPlan } from "@/components/pricing/LandingCustomPlan";
-import { useAuth } from "@/contexts/AuthContext";
-import { useSubscription } from "@/contexts/SubscriptionContext";
+import { engancharFormulario } from "@/lib/landing-request";
+import { callChatHub, visitorId } from "@/lib/chat-hub-client";
 import landingManifest from "../../landing-src/funnyleads/manifest.json";
 
 /* =============================================================================
@@ -36,14 +35,6 @@ export default function Landing() {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
-  const { user } = useAuth();
-  const { subscribed } = useSubscription();
-  // Plan a medida (11-11-2026): quien ya tiene plan lo cambia en Ajustes → Plan; el resto, al alta.
-  const elegirAMedida = useCallback((level: number, interval: "month" | "year") => {
-    if (user && subscribed) navigate("/settings?tab=plan");
-    else navigate(`/empezar?plan=custom&nivel=${level}&periodo=${interval}`);
-  }, [user, subscribed, navigate]);
-
   useEffect(() => {
     const prev = document.title;
     document.title = "Funnyleads — Turn cold email into booked revenue";
@@ -89,6 +80,8 @@ export default function Landing() {
       if (target.kind === "route") navigate(target.to);
       else window.location.href = target.to;
     }, true);
+    // Formulario «Get started» (17-12-2026): va al equipo como «Hablar con el equipo» del chat.
+    engancharFormulario(doc, (body) => callChatHub(body), visitorId);
   }, [navigate]);
 
   return (
@@ -100,8 +93,10 @@ export default function Landing() {
         <p>Your emails reach the primary inbox instead of spam, and the replies get answered and booked for you. More meetings from the same list, without hiring anyone. 14 days free, cancel anytime.</p>
         <h2>A sending engine built for cold outreach</h2>
         <p>Unlimited mailboxes and warmup, slow ramp handled for you, AI replies drafted the moment they land, one Master Inbox for every reply, and every email sent at 9am in each contact's own timezone. Send from Gmail, Outlook or your own servers.</p>
-        <h2>Pricing</h2>
-        <p>Starter 26 € per month, Growth 65 € per month, Business 420 € per month with 1:1 training included, Enterprise on request (talk with sales), or a custom plan from 250,000 to 5,000,000 emails per month (99 € to 1,229 € per month). Up to 17% off with yearly billing (22 €, 54 € and 349 € per month).</p>
+        <h2>Email and LinkedIn in one flow</h2>
+        <p>Sequences that move from email to LinkedIn on their own, and every reply lands in the same inbox where the AI answers and books the call.</p>
+        <h2>Get started</h2>
+        <p>Tell us about your outreach (what you want to do and how many emails a month) and the team comes back within 24 hours with a setup built around your volume. Enterprise and 1:1 training available.</p>
         <p><a href="/auth">Log in</a> · <a href="/auth?mode=signup">Start free trial</a></p>
       </section>
       {/* Espera (01-12-2026): la misma pantalla de carga con el logo que se ve al abrir la web y dentro de
@@ -123,8 +118,6 @@ export default function Landing() {
         onLoad={wire}
         className={`absolute inset-0 block h-[100dvh] w-full border-0 bg-[#FBFAFE] transition-opacity duration-500 ${ready ? "opacity-100" : "opacity-0"}`}
       />
-      {/* Plan a medida con la barra, dentro del marco bajo la tabla de precios. */}
-      <LandingCustomPlan frame={frameRef.current} ready={ready} onChoose={elegirAMedida} />
     </div>
   );
 }

@@ -40,8 +40,8 @@
     },
     {
       "path": "index.html",
-      "size": 270272,
-      "sha256": "cb642d6cc2ab01b67460b68a9c3edf7add939595b31c563a33247e7fe7b4775d"
+      "size": 265813,
+      "sha256": "5f24baec9d06f857eff7a9f8e5e8cc0c16e7a0dd668dc17e118fdfb7e764f901"
     },
     {
       "path": "assets/media/381e4c17abc226b0.png",
@@ -245,19 +245,9 @@
       "sha256": "22166bcf474fe79a154420cd46deedee34015c9843c02ed800557bbe456980c9"
     },
     {
-      "path": "assets/media/a5f87a71a2e621b2.png",
-      "size": 236881,
-      "sha256": "a5f87a71a2e621b237e16f22f0c96e61bdec55f0c9bee9e2a7816586fc6b6532"
-    },
-    {
       "path": "assets/media/5c0974496ce6c407.png",
       "size": 3651,
       "sha256": "5c0974496ce6c4076e6ed53fb2745328951b339b39dbed644b0a2ca02c6e6472"
-    },
-    {
-      "path": "assets/media/4b23d7b500c7c9c6.png",
-      "size": 15213,
-      "sha256": "4b23d7b500c7c9c60ace018fec221a429132bdab8848d235da76e08597c42164"
     },
     {
       "path": "assets/media/b58bfb76de1b90d0.png",
