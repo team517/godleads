@@ -1,11 +1,17 @@
-// Buscador de contactos (16-12-2026) sobre Instantly SuperSearch: buscar y ver, nada más.
-//   search  (usuario con el buscador activado, o admin) { filters } → { total, leads, cached, remaining }
-//   probe   (cron/servicio) → comprueba que la clave de Instantly tiene permiso (sin datos)
-// Sin correos, sin exportar, sin paginar; límite de búsquedas por hora y día; caché de 24 h por filtros.
+// Buscador de contactos (16/17-12-2026) sobre Instantly SuperSearch: buscar y ver, nada más.
+//   home     (usuario con acceso) → { suggestions: [{ label, subtitle, filters, total, names }], history }
+//   search   (usuario con acceso) { filters, batch? } → { total, leads, batch, has_more, cached, remaining }
+//            batch 0..9: tandas de 50; cada tanda quita las empresas de las anteriores (Instantly no pagina).
+//   ai       (usuario con acceso) { query } → { filters, label }   (DeepSeek convierte la frase en filtros)
+//   probe    (cron/servicio) { filters? } → comprueba la clave de Instantly (sin datos)
+// Sin correos, sin exportar, sin paginar; límites por hora y día; caché de 24 h por filtros.
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest } from "../_shared/cron-auth.ts";
 import { call } from "../_shared/instantly.ts";
-import { canonicalFilters, cleanFilters, hasAnyFilter, searchLimits, toFinderLeads, toSearchFilters } from "../_shared/lead-finder.ts";
+import {
+  BATCH_SIZE, DISCOVER_PRESETS, MAX_BATCHES, aiSystemPrompt, batchCompanies, aiToFilters, canonicalFilters, relaxSteps, cleanFilters, describeFilters, hasAnyFilter,
+  searchLimits, shuffled, toFinderLeads, toSearchFilters, type FinderFilters,
+} from "../_shared/lead-finder.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -14,6 +20,9 @@ const cors = {
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const PREVIEW = "/supersearch-enrichment/preview-leads-from-supersearch";
 const CACHE_MS = 24 * 60 * 60_000;
+const AI_LIMITS = (isAdmin: boolean) => (isAdmin ? { perHour: 100, perDay: 500 } : { perHour: 20, perDay: 60 });
+// deno-lint-ignore no-explicit-any
+type Any = any;
 
 async function sha256(s: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -28,6 +37,72 @@ function instantlyError(status: number): string {
   return "No se pudo buscar en este momento. Prueba en un rato.";
 }
 
+type Payload = { total: number; redacted: number; raw: unknown };
+
+/** Instantly con caché de 24 h por filtros. */
+async function previewCached(admin: Any, filters: FinderFilters, exclude: string[] = []): Promise<{ payload?: Payload; cached: boolean; hash: string; error?: number }> {
+  const hash = await sha256(canonicalFilters(filters) + (exclude.length ? `|ex:${exclude.map((x) => x.toLowerCase()).sort().join("\u0001")}` : ""));
+  const { data: hit } = await admin.from("lead_finder_cache").select("payload, created_at").eq("filters_hash", hash).maybeSingle();
+  if (hit && Date.now() - Date.parse(hit.created_at) < CACHE_MS) return { payload: hit.payload, cached: true, hash };
+  const r = await call(PREVIEW, "POST", { search_filters: toSearchFilters(filters, exclude) }, 25000).catch(() => null);
+  if (!r || r.status >= 400) {
+    console.error("lead-finder instantly", r?.status, String(r?.text || "").slice(0, 300));
+    return { cached: false, hash, error: r?.status || 0 };
+  }
+  const payload: Payload = { total: Number(r.json?.number_of_leads) || 0, redacted: Number(r.json?.number_of_redacted_results) || 0, raw: { leads: Array.isArray(r.json?.leads) ? r.json.leads.slice(0, BATCH_SIZE) : [] } };
+  await admin.from("lead_finder_cache").upsert({ filters_hash: hash, payload, created_at: new Date().toISOString() });
+  return { payload, cached: false, hash };
+}
+
+async function countSince(admin: Any, userId: string, kind: string, ms: number): Promise<number> {
+  const { count } = await admin.from("lead_finder_searches").select("id", { count: "exact", head: true })
+    .eq("user_id", userId).eq("kind", kind).gte("created_at", new Date(Date.now() - ms).toISOString());
+  return count || 0;
+}
+
+/** Tanda `batch` de una búsqueda: repite quitando las empresas ya vistas (las tandas previas salen de caché). */
+async function loadBatch(admin: Any, filters: FinderFilters, batch: number) {
+  const exclude: string[] = [];
+  let got = await previewCached(admin, filters);
+  const first = got;
+  for (let b = 1; b <= batch && got.payload; b++) {
+    const prev = got.payload.raw as Any;
+    const more = batchCompanies(prev).filter((c) => !exclude.some((x) => x.toLowerCase() === c.toLowerCase()));
+    if (!more.length || (prev?.leads?.length || 0) < BATCH_SIZE) return { got: { ...got, payload: { ...got.payload, raw: { leads: [] } } }, first, end: true };
+    exclude.push(...more);
+    got = await previewCached(admin, filters, exclude);
+  }
+  return { got, first, end: false };
+}
+
+/** Frase → filtros con DeepSeek (respuesta JSON validada con las listas cerradas). */
+async function aiParse(query: string): Promise<FinderFilters> {
+  const key = Deno.env.get("DEEPSEEK_API_KEY") || "";
+  if (!key) throw new Error("no-key");
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const res = await fetch("https://api.deepseek.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "deepseek-chat", temperature: 0, max_tokens: 500, response_format: { type: "json_object" },
+        messages: [{ role: "system", content: aiSystemPrompt() }, { role: "user", content: query }],
+      }),
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`deepseek ${res.status}`);
+    const out = await res.json();
+    return aiToFilters(JSON.parse(out?.choices?.[0]?.message?.content || "{}"));
+  } finally { clearTimeout(t); }
+}
+
+/** Tres nombres visibles de la vista previa, para los avatares de las tarjetas. */
+function namesOf(p: Payload | undefined): string[] {
+  const leads = toFinderLeads(p?.raw, false).filter((l) => !l.hidden && l.name);
+  return shuffled(leads).slice(0, 3).map((l) => l.name);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
@@ -36,20 +111,40 @@ Deno.serve(async (req) => {
 
   if (body?.action === "probe") {
     if (!cronOrServiceAuthorised(req, body)) return json({ error: "No autorizado" }, 401);
+    if (typeof body.query === "string") {
+      const f = await aiParse(body.query.slice(0, 300)).catch((e) => ({ error: String((e as Error).message) }));
+      if ("error" in f) return json({ ai: f });
+      const steps = [];
+      for (const step of relaxSteps(f as FinderFilters)) {
+        const got = await previewCached(admin, step);
+        steps.push({ label: describeFilters(step), total: got.payload?.total ?? null });
+        if (!got.payload || got.payload.total > 0) break;
+      }
+      return json({ ai: f, steps });
+    }
     const pf = cleanFilters(body.filters);
+    if (Number(body.pages) > 1 && hasAnyFilter(pf)) {
+      const seen = new Set<string>();
+      const out: Any[] = [];
+      for (let b = 0; b < Math.min(Number(body.pages), 4); b++) {
+        const { got } = await loadBatch(admin, pf, b);
+        const cos = batchCompanies(got.payload?.raw);
+        out.push({ batch: b, error: got.error ?? null, total: got.payload?.total ?? null, leads: (got.payload?.raw as Any)?.leads?.length ?? 0, companies: cos.length, repeated: cos.filter((c) => seen.has(c.toLowerCase())).length });
+        cos.forEach((c) => seen.add(c.toLowerCase()));
+      }
+      return json({ pages: out });
+    }
     const r = await call(PREVIEW, "POST", { search_filters: toSearchFilters(hasAnyFilter(pf) ? pf : { titles: ["CEO"], locations: [{ country: "Spain" }] }) }, 20000);
     const leads = Array.isArray(r.json?.leads) ? r.json.leads : [];
     return json({
-      status: r.status,
-      total: r.json?.number_of_leads ?? null,
-      redacted: r.json?.number_of_redacted_results ?? null,
-      leads: leads.length,
-      lead_keys: leads[0] ? Object.keys(leads[0]) : [],
+      status: r.status, total: r.json?.number_of_leads ?? null, redacted: r.json?.number_of_redacted_results ?? null,
+      leads: leads.length, companies: new Set(leads.map((l: Any) => String(l?.companyName || "").toLowerCase())).size, lead_keys: leads[0] ? Object.keys(leads[0]) : [],
       error: r.status >= 400 ? String(r.json?.message || r.json?.error || r.text || "").slice(0, 300) : null,
     });
   }
 
-  if (body?.action !== "search") return json({ error: "Acción no válida" }, 400);
+  const action = String(body?.action || "");
+  if (!["home", "search", "ai"].includes(action)) return json({ error: "Acción no válida" }, 400);
   const user = await userFromRequest(req);
   if (!user) return json({ error: "Inicia sesión" }, 401);
 
@@ -61,41 +156,82 @@ Deno.serve(async (req) => {
   if (prof?.paused_by_admin_at) return json({ error: "Tu cuenta está en pausa." }, 403);
   if (!isAdmin && !prof?.lead_finder_enabled) return json({ error: "El buscador no está activado en tu cuenta." }, 403);
 
-  const filters = cleanFilters(body.filters);
-  if (!hasAnyFilter(filters)) return json({ error: "Pon al menos un filtro." }, 400);
-
-  // Límite de búsquedas (cuentan también las que salen de caché: es lo que frena la copia masiva).
-  const lim = searchLimits(isAdmin);
-  const now = Date.now();
-  const [{ count: lastHour }, { count: lastDay }] = await Promise.all([
-    admin.from("lead_finder_searches").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", new Date(now - 3600_000).toISOString()),
-    admin.from("lead_finder_searches").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", new Date(now - 86400_000).toISOString()),
-  ]);
-  if ((lastHour || 0) >= lim.perHour) return json({ error: `Has llegado al límite de ${lim.perHour} búsquedas por hora. Prueba más tarde.`, limit: true }, 429);
-  if ((lastDay || 0) >= lim.perDay) return json({ error: `Has llegado al límite de ${lim.perDay} búsquedas al día. Prueba mañana.`, limit: true }, 429);
-
-  const hash = await sha256(canonicalFilters(filters));
-  let payload: { total: number; redacted: number; raw: unknown } | null = null;
-  let cached = false;
-  const { data: hit } = await admin.from("lead_finder_cache").select("payload, created_at").eq("filters_hash", hash).maybeSingle();
-  if (hit && now - Date.parse(hit.created_at) < CACHE_MS) { payload = hit.payload; cached = true; }
-  if (!payload) {
-    const r = await call(PREVIEW, "POST", { search_filters: toSearchFilters(filters) }, 25000).catch(() => null);
-    if (!r || r.status >= 400) {
-      console.error("lead-finder instantly", r?.status, String(r?.text || "").slice(0, 300));
-      return json({ error: instantlyError(r?.status || 0) }, 502);
+  // ── Portada: tres búsquedas para empezar (la última del usuario + populares) y su historial ──
+  if (action === "home") {
+    const companies = body.mode === "companies";
+    const { data: rows } = await admin.from("lead_finder_searches").select("filters, total, created_at")
+      .eq("user_id", user.id).eq("kind", "search").order("created_at", { ascending: false }).limit(40);
+    const seen = new Set<string>();
+    const history: { label: string; filters: FinderFilters; total: number; created_at: string }[] = [];
+    for (const r of rows || []) {
+      const f = cleanFilters(r.filters);
+      if (!hasAnyFilter(f)) continue;
+      const key = canonicalFilters(f);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      history.push({ label: describeFilters(f), filters: f, total: Number(r.total) || 0, created_at: r.created_at });
+      if (history.length >= 10) break;
     }
-    payload = { total: Number(r.json?.number_of_leads) || 0, redacted: Number(r.json?.number_of_redacted_results) || 0, raw: { leads: Array.isArray(r.json?.leads) ? r.json.leads.slice(0, 50) : [] } };
-    await admin.from("lead_finder_cache").upsert({ filters_hash: hash, payload, created_at: new Date().toISOString() });
+    const picks: { label: string; subtitle: string; filters: FinderFilters }[] = [];
+    if (history[0]) picks.push({ label: history[0].label, subtitle: "Basado en tus búsquedas recientes", filters: history[0].filters });
+    for (const p of shuffled(DISCOVER_PRESETS)) {
+      if (picks.length >= 3) break;
+      if (picks.some((x) => canonicalFilters(x.filters) === canonicalFilters(p.filters))) continue;
+      picks.push({ label: p.label, subtitle: "Desde tu ICP", filters: p.filters });
+    }
+    const suggestions = await Promise.all(picks.map(async (p) => {
+      const filters: FinderFilters = companies ? { ...p.filters, onePerCompany: true } : p.filters;
+      const got = await previewCached(admin, filters);
+      return { label: p.label, subtitle: p.subtitle, filters: p.filters, total: got.payload?.total ?? null, names: namesOf(got.payload) };
+    }));
+    return json({ suggestions, history });
   }
 
-  const leads = toFinderLeads(payload.raw, isAdmin);
-  await admin.from("lead_finder_searches").insert({ user_id: user.id, filters_hash: hash, filters, results: leads.length, total: payload.total, cached });
+  // ── Búsqueda con IA: frase → filtros (no gasta búsquedas; tiene su propio límite) ──
+  if (action === "ai") {
+    const query = String(body.query || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    if (query.length < 3) return json({ error: "Escribe a quién quieres contactar." }, 400);
+    const lim = AI_LIMITS(isAdmin);
+    const [h, d] = await Promise.all([countSince(admin, user.id, "ai", 3600_000), countSince(admin, user.id, "ai", 86400_000)]);
+    if (h >= lim.perHour || d >= lim.perDay) return json({ error: "Has usado muchas búsquedas con IA seguidas. Prueba más tarde o usa los filtros.", limit: true }, 429);
+    let filters: FinderFilters;
+    try { filters = await aiParse(query); } catch (e) {
+      console.error("lead-finder ai", (e as Error).message);
+      return json({ error: (e as Error).message === "no-key" ? "La búsqueda con IA no está configurada." : "La IA no ha podido entender la búsqueda. Prueba a escribirla de otra forma." }, 502);
+    }
+    await admin.from("lead_finder_searches").insert({ user_id: user.id, kind: "ai", filters_hash: "ai", filters: { query }, results: 0, total: 0 });
+    if (!hasAnyFilter(filters)) return json({ error: "No he sacado filtros de esa frase. Prueba con un cargo, un sector o un país." }, 422);
+    // Si con todo no sale nadie, se va quitando lo más restrictivo (las consultas quedan en caché para la búsqueda).
+    let relaxed = false;
+    for (const [i, step] of relaxSteps(filters).entries()) {
+      const got = await previewCached(admin, step);
+      if (got.payload && got.payload.total > 0) { relaxed = i > 0; filters = step; break; }
+      if (!got.payload) break;
+    }
+    return json({ filters, label: describeFilters(filters), relaxed });
+  }
+
+  // ── Búsqueda (tanda 0) y paso de página (tandas 1..9) ──
+  const filters = cleanFilters(body.filters);
+  if (!hasAnyFilter(filters)) return json({ error: "Pon al menos un filtro." }, 400);
+  const batch = Math.min(MAX_BATCHES - 1, Math.max(0, Math.floor(Number(body.batch) || 0)));
+  const kind = batch === 0 ? "search" : "page";
+  const lim = batch === 0 ? searchLimits(isAdmin) : (isAdmin ? { perHour: 1000, perDay: 5000 } : { perHour: 120, perDay: 600 });
+  const [lastHour, lastDay] = await Promise.all([countSince(admin, user.id, kind, 3600_000), countSince(admin, user.id, kind, 86400_000)]);
+  const what = batch === 0 ? "búsquedas" : "páginas";
+  if (lastHour >= lim.perHour) return json({ error: `Has llegado al límite de ${lim.perHour} ${what} por hora. Prueba más tarde.`, limit: true }, 429);
+  if (lastDay >= lim.perDay) return json({ error: `Has llegado al límite de ${lim.perDay} ${what} al día. Prueba mañana.`, limit: true }, 429);
+
+  const { got, first, end } = await loadBatch(admin, filters, batch);
+  if (!got.payload) return json({ error: instantlyError(got.error || 0) }, 502);
+  const leads = toFinderLeads(got.payload.raw, isAdmin);
+  await admin.from("lead_finder_searches").insert({ user_id: user.id, kind, filters_hash: got.hash, filters, results: leads.length, total: first.payload?.total ?? got.payload.total, cached: got.cached });
+  const searchesLeft = batch === 0
+    ? { hour: Math.max(0, lim.perHour - lastHour - 1), day: Math.max(0, lim.perDay - lastDay - 1) }
+    : null;
   return json({
-    total: payload.total,
-    redacted: payload.redacted,
-    leads,
-    cached,
-    remaining: { hour: Math.max(0, lim.perHour - (lastHour || 0) - 1), day: Math.max(0, lim.perDay - (lastDay || 0) - 1) },
+    total: first.payload?.total ?? got.payload.total, redacted: got.payload.redacted, leads, cached: got.cached, label: describeFilters(filters),
+    batch, has_more: !end && leads.length >= BATCH_SIZE && batch < MAX_BATCHES - 1,
+    remaining: searchesLeft,
   });
 });

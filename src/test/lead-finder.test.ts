@@ -77,3 +77,94 @@ describe("searchLimits", () => {
     expect(searchLimits(false).perHour).toBeLessThan(searchLimits(true).perHour);
   });
 });
+
+import { DISCOVER_PRESETS, aiToFilters, describeFilters, shuffled, toSearchFilters as toSF } from "../../supabase/functions/_shared/lead-finder";
+
+describe("sugerencias", () => {
+  it("todas las sugerencias son filtros válidos", () => {
+    for (const p of DISCOVER_PRESETS) expect(cleanFilters(p.filters)).toEqual(p.filters);
+  });
+  it("mezclar no pierde ni repite elementos", () => {
+    const a = Array.from({ length: 20 }, (_, i) => i);
+    const b = shuffled(a);
+    expect([...b].sort((x, y) => x - y)).toEqual(a);
+    expect(a).toEqual(Array.from({ length: 20 }, (_, i) => i));
+  });
+});
+
+describe("tipo de empresa y modo Empresas", () => {
+  it("acepta tipos válidos y descarta los inventados", () => {
+    expect(cleanFilters({ businessTypes: ["agency", "banco", "manufacturer"] }).businessTypes).toEqual(["agency", "manufacturer"]);
+  });
+  it("modo Empresas: un contacto por empresa, pero no cuenta como filtro", () => {
+    const f = cleanFilters({ onePerCompany: true });
+    expect(f.onePerCompany).toBe(true);
+    expect(hasAnyFilter(f)).toBe(false);
+    expect(toSF({ titles: ["CEO"], onePerCompany: true, businessTypes: ["consulting"] })).toMatchObject({
+      show_one_lead_per_company: true, businessType: { include: ["consulting"] },
+    });
+  });
+});
+
+describe("búsqueda con IA", () => {
+  it("convierte la respuesta de la IA en filtros válidos", () => {
+    const f = aiToFilters({
+      titles: ["Director de Compras", "Procurement Manager"], countries: ["Spain"], cities: ["Madrid", "Barcelona"],
+      industries: ["Manufacturing", "Inventada"], levels: ["Director-Level"], sizes: ["250 - 1000"], businessTypes: ["manufacturer"], keywords: "maquinaria",
+    });
+    expect(f.titles).toEqual(["Director de Compras", "Procurement Manager"]);
+    expect(f.locations).toEqual([{ city: "Madrid", country: "Spain" }, { city: "Barcelona", country: "Spain" }]);
+    expect(f.industries).toEqual(["Manufacturing"]);
+    expect(f.businessTypes).toEqual(["manufacturer"]);
+    expect(f.keywords).toBe("maquinaria");
+  });
+  it("solo países si no hay ciudades; nada si la IA devuelve basura", () => {
+    expect(aiToFilters({ countries: ["Spain", "Portugal"] }).locations).toEqual([{ country: "Spain" }, { country: "Portugal" }]);
+    expect(aiToFilters("hola")).toEqual({});
+    expect(aiToFilters(null)).toEqual({});
+  });
+  it("título legible de una búsqueda", () => {
+    expect(describeFilters({ titles: ["CEO"], locations: [{ country: "Spain" }] })).toBe("CEO · España");
+    expect(describeFilters({ levels: ["Owner"], sizes: ["0 - 25"], industries: ["Software & Internet"] })).toBe("Propietario · Software e internet · 1 a 25 empleados");
+    expect(describeFilters({})).toBe("Búsqueda");
+  });
+});
+
+import { batchCompanies, pageCount, pageToBatch, relaxSteps } from "../../supabase/functions/_shared/lead-finder";
+
+describe("páginas", () => {
+  it("página → tanda de 50 y posición", () => {
+    expect(pageToBatch(1)).toEqual({ batch: 0, offset: 0 });
+    expect(pageToBatch(2)).toEqual({ batch: 0, offset: 25 });
+    expect(pageToBatch(3)).toEqual({ batch: 1, offset: 0 });
+    expect(pageToBatch(20)).toEqual({ batch: 9, offset: 25 });
+  });
+  it("cuántas páginas se ofrecen", () => {
+    expect(pageCount(119329, [50], true)).toBe(20);   // tope: 10 tandas de 50
+    expect(pageCount(60, [50], true)).toBe(3);
+    expect(pageCount(30, [30], false)).toBe(2);
+    expect(pageCount(0, [0], false)).toBe(1);
+    expect(pageCount(5000, [50, 50, 12], false)).toBe(5);
+  });
+  it("empresas de una tanda, sin repetir", () => {
+    expect(batchCompanies({ leads: [{ companyName: "Acme" }, { companyName: "acme" }, { companyName: "" }, { companyName: "Beta" }] })).toEqual(["Acme", "Beta"]);
+    expect(batchCompanies(null)).toEqual([]);
+  });
+  it("la exclusión de empresas va en company_name", () => {
+    expect(toSF({ titles: ["CEO"] }, ["Acme"])).toMatchObject({ company_name: { exclude: ["Acme"] } });
+    expect(toSF({ companies: ["Beta"] }, ["Acme"])).toMatchObject({ company_name: { include: ["Beta"], exclude: ["Acme"] } });
+  });
+});
+
+describe("IA: menos filtros y ampliar si no hay nadie", () => {
+  it("con cargos quita nivel y departamento", () => {
+    const f = aiToFilters({ titles: ["CMO"], levels: ["C-Level"], departments: ["Marketing"], countries: ["Spain"] });
+    expect(f).toEqual({ titles: ["CMO"], locations: [{ country: "Spain" }] });
+  });
+  it("amplía quitando primero lo más restrictivo", () => {
+    const steps = relaxSteps({ titles: ["CEO"], keywords: "dental", sizes: ["0 - 25"], industries: ["Retail"] });
+    expect(steps.map((s) => Object.keys(s).sort().join(","))).toEqual([
+      "industries,keywords,sizes,titles", "industries,sizes,titles", "industries,titles", "titles",
+    ]);
+  });
+});

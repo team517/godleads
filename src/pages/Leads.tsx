@@ -612,15 +612,15 @@ export default function Leads() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {tab === "mis" && <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-4">
           <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden><Users className="h-8 w-8" strokeWidth={1.8} /></span>
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[28px]">Contactos</h1>
-            <p className="text-[15px] text-muted-foreground">{tab === "buscar" ? "Encuentra nuevos contactos por cargo, sector, ubicación y empresa." : "Gestiona tus contactos y carpetas."}</p>
+            <p className="text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas.</p>
           </div>
         </div>
-        {tab === "mis" && <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-2.5">
           <label className="cursor-pointer">
             <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
             <Button variant="outline" className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold" asChild><span><Upload className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>
@@ -668,14 +668,14 @@ export default function Leads() {
           <Button variant="outline" className="h-11 gap-2 rounded-xl border-destructive/40 px-4 text-[15px] font-semibold text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={() => setShowRemove(true)}>
             <ShieldBan className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Eliminar/bloquear</span>
           </Button>
-        </div>}
-      </div>
+        </div>
+      </div>}
 
       {canFind && (
         <div role="tablist" aria-label="Contactos" className="inline-flex rounded-xl border border-border/60 bg-muted/40 p-1">
           {([
             { id: "mis" as const, icon: Users, label: "Mis contactos", count: totalCount },
-            { id: "buscar" as const, icon: Search, label: "Buscar", count: null },
+            { id: "buscar" as const, icon: Search, label: "Lead Finder", count: null },
           ]).map((t) => {
             const active = tab === t.id;
             return (
