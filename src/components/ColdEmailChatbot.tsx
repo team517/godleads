@@ -184,7 +184,7 @@ export function ColdEmailChatbot({ initialOpen = false, initialUnread = 0 }: { i
   // Web pública: el botón de Funny lo pinta la propia página (el del diseño); aquí sólo el chat abierto.
   const onWeb = chatbotWithoutFab(location.pathname);
   useEffect(() => { announceChatState(open); }, [open]);
-  const hideHere = location.pathname.startsWith("/unibox") || location.pathname.startsWith("/bienvenida") || location.pathname.startsWith("/modificaciones-ia") || isMobileAppPath(location.pathname);
+  const hideHere = location.pathname.startsWith("/unibox") || location.pathname.startsWith("/bienvenida") || location.pathname.startsWith("/modificaciones-ia") || /^\/(_diseno\/app\/)?ia(\/|$)/.test(location.pathname) || isMobileAppPath(location.pathname);
 
   useEffect(() => {
     if (scrollRef.current) {

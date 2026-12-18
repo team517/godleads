@@ -45,6 +45,7 @@ const Clientes = lazyWithRetry(() => import("./pages/Clientes"));
 const Unibox = lazyWithRetry(() => import("./pages/Unibox"));
 const Stats = lazyWithRetry(() => import("./pages/Stats"));
 const Actividad = lazyWithRetry(() => import("./pages/Actividad"));
+const FunnyIA = lazyWithRetry(() => import("./pages/FunnyIA"));
 const Empresas = lazyWithRetry(() => import("./pages/Empresas"));
 const Personalizacion = lazyWithRetry(() => import("./pages/Personalizacion"));
 const DeliverabilityTest = lazyWithRetry(() => import("./pages/DeliverabilityTest"));
@@ -134,6 +135,7 @@ const App = () => (
                 <Route path="/_diseno/app" element={<AppLayout />}>
                   <Route path="dashboard" element={<Dashboard />} />
                   <Route path="actividad" element={<Actividad />} />
+                  <Route path="ia" element={<FunnyIA />} />
                   <Route path="empresas" element={<Empresas />} />
                   <Route path="campaigns" element={<Campaigns />} />
                   <Route path="leads" element={<LeadsProcesamiento />} />
@@ -154,6 +156,7 @@ const App = () => (
               <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/actividad" element={<Actividad />} />
+                <Route path="/ia" element={<FunnyIA />} />
                 <Route path="/empresas" element={<Empresas />} />
                 <Route path="/email-accounts" element={<EmailAccounts />} />
                 <Route path="/campaigns" element={<Campaigns />} />

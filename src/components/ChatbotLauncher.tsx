@@ -27,6 +27,8 @@ export function chatbotHiddenAt(pathname: string): boolean {
   return pathname.startsWith("/unibox")
     || pathname.startsWith("/bienvenida")
     || pathname.startsWith("/modificaciones-ia")
+    // Funny IA ya ES el chat (y el botón taparía «Enviar»).
+    || /^\/(_diseno\/app\/)?ia(\/|$)/.test(pathname)
     // Entrada de clientes de una agencia: es SU página, sin el asistente de Funnyleads.
     || pathname.startsWith("/acceso")
     || isMobileAppPath(pathname);
