@@ -21,6 +21,11 @@ import { esPagoFunnyPro } from "../_shared/funny-pro.ts";
 import { monedasDeSesion } from "../_shared/coins.ts";
 import { creditosDeSesion } from "../_shared/credits.ts";
 
+// Pedidos de buzones (Cuentas de correo, 18-12-2026): suscripción aparte, sin plan ni tier en la metadata,
+// así que leerSuscripcion la ignora; aquí solo se marca el pedido como pagado y se sigue su estado.
+const MAILBOX_APP = "funnyleads-mailboxes";
+const esPedidoBuzones = (md: any) => md?.app === MAILBOX_APP && typeof md?.mailbox_order_id === "string";
+
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async (req) => {
@@ -169,15 +174,61 @@ Deno.serve(async (req) => {
     return { email, userId, row };
   };
 
+  const nowIso = () => new Date().toISOString();
+  const eventoPedido = async (orderId: string, kind: string, message: string) => {
+    await db.from("mailbox_order_events").insert({ order_id: orderId, kind, message, actor: "stripe" });
+  };
+
+  // Pago del pedido confirmado: pasa a revisión del equipo, o directo a montarse si la compra automática está activa.
+  const pedidoBuzonesPagado = async (ses: Stripe.Checkout.Session) => {
+    const id = String((ses.metadata as any).mailbox_order_id);
+    if (ses.payment_status !== "paid" && ses.payment_status !== "no_payment_required") {
+      console.log(`pedido de buzones ${id}: pago aún no confirmado (${ses.payment_status})`);
+      return;
+    }
+    const { data: ajustes } = await db.from("mailbox_shop_settings").select("auto_fulfil").eq("id", 1).maybeSingle();
+    const siguiente = ajustes?.auto_fulfil ? "queued" : "review";
+    const subId = ses.subscription ? String(typeof ses.subscription === "string" ? ses.subscription : (ses.subscription as any).id) : null;
+    const cust = ses.customer ? String(typeof ses.customer === "string" ? ses.customer : (ses.customer as any).id) : null;
+    // También si ya se había dado por caducado o cancelado: ha pagado, así que el pedido sigue.
+    const { data: upd, error } = await db.from("mailbox_orders").update({
+      status: siguiente, paid_at: nowIso(), stripe_subscription_id: subId, stripe_customer_id: cust, subscription_status: "active",
+      next_run_at: nowIso(), last_error: null, updated_at: nowIso(),
+    }).eq("id", id).eq("stripe_session_id", ses.id).in("status", ["awaiting_payment", "expired", "cancelled"]).select("id, user_id");
+    if (error) throw new Error(`mailbox_orders: ${error.message}`);
+    if (upd?.length) {
+      await eventoPedido(id, "paid", `Pagado (${((ses.amount_total ?? 0) / 100).toFixed(2)} ${String(ses.currency || "").toUpperCase()}) → ${siguiente === "queued" ? "se monta solo" : "espera aprobación del equipo"}`);
+      if (cust) await db.from("user_stripe_customers").upsert({ user_id: upd[0].user_id, customer_id: cust }, { onConflict: "user_id,customer_id", ignoreDuplicates: true });
+    }
+  };
+
+  const suscripcionPedido = async (sub: Stripe.Subscription, deleted: boolean) => {
+    const id = String((sub.metadata as any).mailbox_order_id);
+    const estado = deleted ? "canceled" : sub.status;
+    await db.from("mailbox_orders").update({ subscription_status: estado, stripe_subscription_id: sub.id, updated_at: nowIso() }).eq("id", id);
+    if (deleted) await eventoPedido(id, "attention", "El cliente se ha dado de baja en Stripe: da de baja sus buzones en Zapmail («Dar de baja»)");
+    else if (estado === "past_due" || estado === "unpaid") await eventoPedido(id, "attention", `Cuota de buzones sin cobrar (${estado})`);
+  };
+
   try {
     switch (event.type) {
       case "customer.subscription.created":
       case "customer.subscription.updated": {
+        if (esPedidoBuzones((event.data.object as any).metadata)) {
+          await suscripcionPedido(event.data.object as Stripe.Subscription, false);
+          await registrar({ status: (event.data.object as any).status ?? null });
+          break;
+        }
         const r = await applySubscription(event.data.object as Stripe.Subscription);
         await registrar({ user_id: r?.userId ?? null, email: r?.email ?? null, tier: r?.row.tier ?? null, status: r?.row.status ?? null });
         break;
       }
       case "customer.subscription.deleted": {
+        if (esPedidoBuzones((event.data.object as any).metadata)) {
+          await suscripcionPedido(event.data.object as Stripe.Subscription, true);
+          await registrar({ status: "canceled" });
+          break;
+        }
         const r = await applySubscription(event.data.object as Stripe.Subscription, { deleted: true });
         await registrar({ user_id: r?.userId ?? null, email: r?.email ?? null, tier: r?.row.tier ?? null, status: "canceled" });
         break;
@@ -187,6 +238,11 @@ Deno.serve(async (req) => {
       case "checkout.session.completed": {
         const ses = event.data.object as Stripe.Checkout.Session;
         const email = (ses.customer_details?.email || ses.customer_email || "").toLowerCase() || null;
+        if (esPedidoBuzones(ses.metadata)) {
+          await pedidoBuzonesPagado(ses);
+          await registrar({ email, status: ses.payment_status ?? null, amount_cents: ses.amount_total ?? null, currency: ses.currency ?? null });
+          break;
+        }
         if (ses.mode === "subscription" && ses.subscription) {
           // Enlace de pago de la landing o checkout de la app: la suscripción ya existe al completar.
           let sub: Stripe.Subscription | null = null;

@@ -43,6 +43,7 @@ const D = {
   linkedin: "M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z",
   seguimiento: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v3l2 1",
   analitica: "M3 3v18h18M8 17V10M13 17V6M18 17v-4",
+  correo: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 7l9 6 9-6",
 };
 
 /** «Buscar leads» lleva al buscador si la cuenta lo tiene; si no, a pedir leads (Procesar). */
@@ -65,6 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
     { d: D.agentes, label: "Agentes IA", path: "/ai-prompts" },
     { d: D.linkedin, label: "LinkedIn", path: "/linkedin" },
     { d: D.seguimiento, label: "Seguimiento", path: "/seguimiento" },
+    { d: D.correo, label: "Cuentas de correo", path: "/buzones" },
     { d: D.analitica, label: "Analítica", path: "/stats" },
   ] },
   { id: "more", title: "Más", collapsible: true, items: [

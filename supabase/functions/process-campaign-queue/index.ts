@@ -1569,6 +1569,8 @@ serve(async (req) => {
       if (ionosPaused()) accounts = accounts.filter((a: any) => !isIonosHost(a.smtp_host));
       // Pausa automática por fallos del servidor (02-11-2026): el buzón vuelve solo cuando se cumple.
       accounts = accounts.filter((a: any) => !inBackoff(a));
+      // «Activa» apagado en Cuentas de correo (18-12-2026): el buzón no envía campañas (sí recibe y calienta).
+      accounts = accounts.filter((a: any) => !a.sending_paused_at);
       accounts = sortBySentToday(accounts);
 
       if (!accounts?.length) continue;
@@ -2312,7 +2314,7 @@ serve(async (req) => {
               .eq("id", boundId)
               .eq("status", "connected")
               .maybeSingle();
-            account = origAcc && !inBackoff(origAcc) ? origAcc : null;
+            account = origAcc && !inBackoff(origAcc) && !origAcc.sending_paused_at ? origAcc : null;
           }
           if (!account) {
             // Bound account is DISCONNECTED (auth_failed / paused). Preserving the original

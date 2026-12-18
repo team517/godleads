@@ -31,6 +31,7 @@ const LinkedIn = lazyWithRetry(() => import("./pages/LinkedIn"));
 const FunnyTeam = lazyWithRetry(() => import("./pages/FunnyTeam"));
 const FunnyPro = lazyWithRetry(() => import("./pages/FunnyPro"));
 const EmailAccounts = lazyWithRetry(() => import("./pages/EmailAccounts"));
+const CuentasCorreo = lazyWithRetry(() => import("./pages/CuentasCorreo"));
 const Campaigns = lazyWithRetry(() => import("./pages/Campaigns"));
 const Leads = lazyWithRetry(() => import("./pages/Leads"));
 const LeadsProcesamiento = lazyWithRetry(() => import("./pages/LeadsProcesamiento"));
@@ -146,6 +147,7 @@ const App = () => (
                   <Route path="stats" element={<Stats />} />
                   <Route path="ai-prompts" element={<AIPrompts />} />
                   <Route path="seguimiento" element={<Seguimiento />} />
+                  <Route path="buzones" element={<CuentasCorreo />} />
                   <Route path="linkedin" element={<LinkedIn />} />
                   <Route path="settings" element={<SettingsPage />} />
                 </Route>
@@ -161,6 +163,7 @@ const App = () => (
                 <Route path="/ia" element={<FunnyIA />} />
                 <Route path="/empresas" element={<Empresas />} />
                 <Route path="/email-accounts" element={<EmailAccounts />} />
+                <Route path="/buzones" element={<CuentasCorreo />} />
                 <Route path="/campaigns" element={<Campaigns />} />
                 <Route path="/leads" element={<LeadsProcesamiento />} />
                 <Route path="/leads/contactos" element={<Leads />} />

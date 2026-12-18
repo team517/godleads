@@ -122,3 +122,6 @@ verify_jwt = false
 
 [functions.plan-usage-alerts]
 verify_jwt = false
+
+[functions.mailbox-shop]
+verify_jwt = false
