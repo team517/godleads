@@ -12,7 +12,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/contexts/ProfileContext";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CompanyLogo, ContactAvatar } from "@/components/leads/CompanyLogo";
-import { PhotoStack } from "@/components/leads/LeadsChrome";
 import { DetailGrid, LeadSheet, LinkedinButton, SheetSection } from "@/components/leads/LeadDrawer";
 import { shortLinkedin } from "@/components/leads/lead-fields";
 import {
@@ -65,6 +64,33 @@ async function callFinder<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 // ── Controles de filtro (dentro del «+») ────────────────────────────────────
+
+/* Tres círculos con las iniciales de personas reales del resultado (s.names). Antes del 18-12 se
+   ponían fotos de stock del diseño, y sobre resultados reales parecían personas de la búsqueda. */
+const NAME_TONES = [["#EEF0FF", "#1D33FD"], ["#F3E8FF", "#6A1BFD"], ["#E7F6EE", "#0C7A4B"], ["#FFF4E5", "#B45309"], ["#FDECEF", "#BE123C"]];
+function iniciales(n: string): string {
+  const p = n.trim().split(/\s+/).filter(Boolean);
+  return ((p[0]?.[0] || "") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase() || "·";
+}
+function NameStack({ names }: { names: string[] }) {
+  const list = (names || []).filter((n) => n && n.trim()).slice(0, 3);
+  const show = list.length ? list : ["", "", ""];
+  return (
+    <div className="flex flex-shrink-0" aria-hidden>
+      {show.map((n, i) => {
+        let h = 0;
+        for (let k = 0; k < n.length; k++) h = (h * 31 + n.charCodeAt(k)) >>> 0;
+        const [bg, fg] = NAME_TONES[(n ? h : i) % NAME_TONES.length];
+        return (
+          <span key={i} className="flex items-center justify-center rounded-full text-[13px] font-bold"
+            style={{ width: 40, height: 40, background: bg, color: fg, border: "2px solid #F4F4F5", marginLeft: i ? -12 : 0 }}>
+            {n ? iniciales(n) : ""}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
 
 function Chips({ items, onRemove, label }: { items: string[]; onRemove: (v: string) => void; label?: (v: string) => string }) {
   if (!items.length) return null;
@@ -587,7 +613,7 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
       <div className="mt-3.5 flex flex-col gap-2.5">
         {home?.suggestions?.length ? home.suggestions.map((s, i) => (
           <div key={i} className={`lds-sugg lds-rise lds-rise-${Math.min(4, i + 2)} flex flex-wrap items-center gap-5 rounded-[18px] bg-[#F4F4F5] px-[22px] py-[18px]`}>
-            <PhotoStack index={i} />
+            <NameStack names={s.names} />
             <div className="min-w-[220px] flex-1">
               <div className="text-[18px] font-semibold leading-[1.35]">{s.label}</div>
               <div className="mt-0.5 text-[15px] text-[#71717A]">{s.subtitle}</div>

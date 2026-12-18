@@ -59,6 +59,8 @@ export default function LinkedIn() {
   const selectedId = params.get("c");
   const paso = Number(params.get("paso")) || 0;
 
+  // Ya se han leído las campañas al menos una vez (para no girar sin fin con ?c= de una borrada).
+  const [dataLoaded, setDataLoaded] = useState(false);
   const loadData = useCallback(async () => {
     const [{ data: camps }, { data: st }, { data: rows }] = await Promise.all([
       (supabase as any).from("linkedin_campaigns").select("*").order("created_at", { ascending: false }),
@@ -66,6 +68,7 @@ export default function LinkedIn() {
       (supabase as any).from("linkedin_steps").select("campaign_id, kind, body, step_order").order("step_order").limit(5000),
     ]);
     setCampaigns((camps || []) as LiCampaign[]);
+    setDataLoaded(true);
     setStepRows((rows || []) as StepRow[]);
     const m = new Map<string, LiStats>();
     for (const r of (st || []) as Record<string, unknown>[]) {
@@ -117,8 +120,9 @@ export default function LinkedIn() {
 
   // Plantillas guardadas: al ir a elegir plantilla o a crear desde una.
   useEffect(() => {
-    if ((view === "plantillas" || view === "nueva") && saved === null) listSavedFlows("linkedin").then(setSaved).catch(() => setSaved([]));
-  }, [view, saved]);
+    // Se vuelve a leer cada vez que se entra: así sale la que acabas de «Guardar como plantilla».
+    if (view === "plantillas" || view === "nueva") listSavedFlows("linkedin").then(setSaved).catch(() => setSaved((cur) => cur ?? []));
+  }, [view]);
 
   // Vuelta del inicio de sesión en LinkedIn: /linkedin?unipile=1&account_id=…&state=… (o error_*).
   // El vale (state) es de un solo uso y de quien pulsó "Conectar": así la cuenta queda a su nombre.
@@ -293,7 +297,7 @@ export default function LinkedIn() {
       );
   } else if (selectedId && !selected) {
     body = <div style={{ display: "flex", justifyContent: "center", padding: 80 }}><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-    if (campaigns.length || stats.size) body = (
+    if (campaigns.length || stats.size || dataLoaded) body = (
       <div className="lkd-view lkd-pad" style={{ padding: "28px 36px" }}>
         <BackBtn label="LinkedIn" onClick={() => nav({})} />
         <p style={{ marginTop: 18, fontSize: 15, color: "#71717A" }}>Esta campaña ya no existe.</p>
@@ -421,7 +425,7 @@ export default function LinkedIn() {
       <LinkedInList accounts={accounts} usage={usage} campaigns={campaigns} stats={stats} flows={flows.m} followIds={followIds}
         connecting={connecting || syncing} notice={adminNotice}
         onCreate={() => nav({ v: "plantillas" })} onOpen={openCampaign}
-        onConnect={() => connect(undefined, accounts.length > 0)} onAccounts={() => nav({ v: "cuentas" })}
+        onConnect={() => connect(undefined, accounts.length > 0)} onAccounts={() => nav({ v: "cuentas" })} onFollowers={() => nav({ v: "seguidores" })}
         onPause={(c) => void pauseCampaign(c)} onDelete={setRemoveCamp} />
     );
   }

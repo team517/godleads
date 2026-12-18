@@ -92,6 +92,19 @@ function AssistantDialog({ open, onOpenChange, editing, availableTags, onSaved }
 }
 
 /* ── Página ───────────────────────────────────────────────────────────────────────────── */
+/** Lee una consulta por páginas de 1000 (el tope del servidor), hasta `max` filas. */
+async function todasLasFilas<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, max = 20000): Promise<{ data: T[]; error: { message: string } | null }> {
+  const out: T[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) return { data: out, error };
+    const rows = (data || []) as T[];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return { data: out, error: null };
+}
+
 export default function AIPrompts() {
   const { user } = useAuth();
   const confirm = useConfirm();
@@ -127,8 +140,13 @@ export default function AIPrompts() {
     const [r, p, l, d, a, c] = await Promise.all([
       supabase.from("auto_reply_rules").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
       supabase.from("ai_prompts").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("auto_reply_log").select("rule_id, status, created_at").eq("user_id", user.id).gte("created_at", desde.toISOString()).limit(10000),
-      supabase.from("auto_reply_log").select("rule_id").eq("user_id", user.id).eq("status", "draft").limit(5000),
+      // El servidor devuelve como mucho 1000 filas por consulta: se pide por páginas, las más recientes primero.
+      todasLasFilas<{ rule_id: string | null; status: string; created_at: string }>((from, to) =>
+        supabase.from("auto_reply_log").select("rule_id, status, created_at").eq("user_id", user.id).gte("created_at", desde.toISOString())
+          .order("created_at", { ascending: false }).range(from, to)),
+      todasLasFilas<{ rule_id: string | null }>((from, to) =>
+        supabase.from("auto_reply_log").select("rule_id").eq("user_id", user.id).eq("status", "draft")
+          .order("created_at", { ascending: false }).range(from, to)),
       supabase.from("email_accounts").select("tags").eq("user_id", user.id),
       supabase.from("campaigns").select("id, name, status").eq("user_id", user.id).order("created_at", { ascending: false }),
     ]);
@@ -157,10 +175,10 @@ export default function AIPrompts() {
     if (!user || !detailId) { setDetailLogs([]); return; }
     setDetailLoading(true);
     const desde = new Date(); desde.setDate(desde.getDate() - DIAS_DETALLE); desde.setHours(0, 0, 0, 0);
-    const { data, error } = await supabase.from("auto_reply_log")
+    const { data, error } = await todasLasFilas<AgentLogRow>((from, to) => supabase.from("auto_reply_log")
       .select("id, rule_id, status, mode, to_email, created_at, error_message")
       .eq("user_id", user.id).eq("rule_id", detailId).gte("created_at", desde.toISOString())
-      .order("created_at", { ascending: false }).limit(3000);
+      .order("created_at", { ascending: false }).range(from, to), 3000);
     if (error) toast.error(`No se pudo cargar la actividad: ${error.message}`);
     setDetailLogs((data || []) as AgentLogRow[]);
     setDetailLoading(false);
@@ -230,8 +248,9 @@ export default function AIPrompts() {
         mailboxes={mailboxes}
         onPickAssistant={newAssistant}
         onClose={() => (configId ? go({ agente: configId }) : toList())}
-        onSaved={(id, active) => {
-          void load();
+        onSaved={async (id, active) => {
+          // Primero se recarga: si no, la ficha del agente recién creado aún no existe y se ve la lista un instante.
+          await load();
           if (id) go(configRule ? { agente: id } : { agente: id, nuevo: active ? "1" : "pausa" });
           else toList();
         }}

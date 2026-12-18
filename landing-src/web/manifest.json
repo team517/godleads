@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 55249,
-      "sha256": "a7e230baca93482b4d22dc72268b3f23a3543691b443448ef4f3d68a68b99a31"
+      "size": 55275,
+      "sha256": "31c1bb30257c01e30424f7816a1b1d3689f95240ea321218ac46dbc10ae9ed5a"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -149,18 +149,18 @@
     },
     {
       "path": "buscar-leads.html",
-      "size": 65304,
-      "sha256": "5ead84cd6ab06152f08f1cacb872877c7f6e6328794811c05a46153cee4d851b"
+      "size": 65338,
+      "sha256": "4b45f701e525318ff4f50c4d82f99c894e1043ee5e38064f5a1413b87df25153"
     },
     {
       "path": "campanas.html",
-      "size": 94054,
-      "sha256": "19f7a4df25bc72f698ab226295c7594948d5c3223da4c050063f96654170d1f8"
+      "size": 94083,
+      "sha256": "49c4b16e1c5beec39889a7c8a609f334567286d5be99ba197f45314e28911567"
     },
     {
       "path": "formacion.html",
-      "size": 90307,
-      "sha256": "602508785eb68b0a49a9c684602b2793b446b214c8d06e18c2f5ac7706ce7f98"
+      "size": 90330,
+      "sha256": "d10077402c86356ee20dda32f4b659a3bf08d1ad9877b6c91c17a1a6f6204880"
     },
     {
       "path": "funny-runtime.js",
@@ -169,23 +169,23 @@
     },
     {
       "path": "index.html",
-      "size": 85701,
-      "sha256": "c10ff205f7a8119862def02a8273ef3fb5a5db7fae765264821c7f2a6c4bcb0b"
+      "size": 85739,
+      "sha256": "e3c39e8705a41dbcf034da2b5dc1222ba668adbc22394a273c5cd8074fac2efb"
     },
     {
       "path": "partners.html",
-      "size": 79892,
-      "sha256": "b13b28e07c0dc3afa3b04ee52557272d0697094ef4f93c58b83d85cb841ff2c0"
+      "size": 79905,
+      "sha256": "e41ff90b6aa11c373b5f452def65e5f5669a518fb76d8330ce51d8617194cbe8"
     },
     {
       "path": "precios.html",
-      "size": 56503,
-      "sha256": "49d61d448ab34977fc91f75136a0b5d927cc0710f08dcdb377efde485f1993c8"
+      "size": 56528,
+      "sha256": "543b2a054f6f12b7f552c46f79b775f083966895e9701b6b791ce719e3723ecd"
     },
     {
       "path": "web.js",
-      "size": 27037,
-      "sha256": "290ec5f0fae930c26e27a73e0d1ad319b216c86819448f6c21d2da11c3eae107"
+      "size": 28483,
+      "sha256": "128614a735c6d6cd91930e29acecfa68378565c636c382ba08d61ba87908eb27"
     }
   ]
 }

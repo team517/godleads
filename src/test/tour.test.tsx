@@ -72,7 +72,7 @@ describe("los pasos: grande, completo y sólo con la lista cerrada", () => {
 
   it("enseña haciendo: crea la campaña, escribe asunto y cuerpo, añade seguimiento y variante B, la apaga y la enciende", () => {
     const safes = TOUR_STEPS.flatMap((s) => [...actionsOf(s).map((a) => ("safe" in a ? a.safe : null)), s.user?.safe ?? null]);
-    for (const s of ["create-open", "create-name", "create-submit", "seq-first-step", "seq-subject", "seq-body", "seq-add-step", "seq-delay",
+    for (const s of ["create-open", "create-kind", "create-name", "create-submit", "seq-first-step", "seq-subject", "seq-body", "seq-add-step", "seq-delay",
       "seq-add-variant", "seq-variant-off", "seq-variant-on", "settings-subtab" as const, "leads-import-open", "accounts-add-open", "agent-create-open", "chat-open"]) {
       if (s === "settings-subtab") continue; // las sub-pestañas las abre el propio paso (campaign.sub)
       expect(safes, s).toContain(s);
@@ -183,15 +183,22 @@ describe("encontrar y comprobar en la página", () => {
     expect(isAllowed(document.getElementById("mia"), "seq-body", ctx)).toBe(false); // otra clave, otro elemento
   });
 
-  it("«Crear» sólo en la ventana «Crear campaña»; nada de type=submit; Lanzar nunca", () => {
+  it("«Escribir manualmente» sólo en la ventana «¿Cómo quieres crear tu campaña?»; nada de type=submit; Lanzar nunca", () => {
     document.body.innerHTML = `
-      <main><button id="abrir">Crear campaña</button><button id="lanzar" data-tour="campaign-launch">Lanzar</button></main>
-      <div role="dialog"><h2>Crear campaña</h2><input id="nombre"><button id="crear">Crear</button></div>
-      <div role="dialog"><h2>Añadir lead</h2><button id="crear2">Crear</button><button id="cerrar"><span>Close</span></button><button id="enviar" type="submit">Close</button></div>`;
+      <main><button id="abrir">Crear campaña</button><button id="lanzar" data-tour="campaign-launch">Lanzar</button>
+        <button id="cold" class="fc-type" data-kind="cold">Cold email</button><button id="li" class="fc-type" data-kind="linkedin">LinkedIn</button></main>
+      <div role="dialog"><div>¿Cómo quieres crear tu campaña?</div><input id="nombre" aria-label="Nombre de la campaña">
+        <button id="crear" class="fc-mode">Escribir manualmente<span>Empiezas con los pasos vacíos.</span></button>
+        <button id="ia" class="fc-mode reco">Que Funny la escriba</button></div>
+      <div role="dialog"><h2>Añadir lead</h2><input id="nombre2" aria-label="Nombre de la campaña"><button id="crear2" class="fc-mode">Escribir manualmente</button><button id="cerrar"><span>Close</span></button><button id="enviar" type="submit">Close</button></div>`;
     const ctx = { campaignId: CAMP };
     expect(isAllowed(document.getElementById("abrir"), "create-open", ctx)).toBe(true);
+    expect(isAllowed(document.getElementById("cold"), "create-kind", ctx)).toBe(true);
+    expect(isAllowed(document.getElementById("li"), "create-kind", ctx)).toBe(false);
     expect(isAllowed(document.getElementById("nombre"), "create-name", ctx)).toBe(true);
+    expect(isAllowed(document.getElementById("nombre2"), "create-name", ctx)).toBe(false);
     expect(isAllowed(document.getElementById("crear"), "create-submit", ctx)).toBe(true);
+    expect(isAllowed(document.getElementById("ia"), "create-submit", ctx)).toBe(false); // la IA no la escribe el guía
     expect(isAllowed(document.getElementById("crear2"), "create-submit", ctx)).toBe(false);
     expect(isAllowed(document.getElementById("cerrar"), "dialog-close", ctx)).toBe(true);
     expect(isAllowed(document.getElementById("enviar"), "dialog-close", ctx)).toBe(false);

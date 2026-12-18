@@ -2,7 +2,7 @@ import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { FL_TABLE, FlCard, FlKpi, FlPageHeader, FlSegment } from "@/components/fl/kit";
 import { FlLineChart } from "@/components/fl/FlLineChart";
 import { supabase } from "@/integrations/supabase/client";
-import { cachedOr } from "@/lib/campaign-metrics";
+import { bounceRatePct, cachedOr } from "@/lib/campaign-metrics";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import EmptyShowcase from "@/components/EmptyShowcase";
@@ -127,7 +127,7 @@ export default function Stats() {
     { label: "Respuestas", value: fmt(stats.replied), dot: "#16A34A", note: "recibidas" },
     { label: "Tasa de respuesta", value: pct(replyRate), dot: "#22C55E", note: t && t.ratedCampaigns ? `media de ${t.ratedCampaigns} ${t.ratedCampaigns === 1 ? "campaña" : "campañas"}` : "por lead contactado", title: "Media de la columna «Respondidos» de Campañas" },
     { label: "Entregados", value: fmt(stats.delivered), dot: "#06B6D4", note: stats.sent ? `${pct((stats.delivered / stats.sent) * 100)} de los enviados` : "de los enviados" },
-    { label: "Rebotes", value: fmt(stats.bounced), dot: "#7C3AED", note: stats.sent ? `${pct((stats.bounced / stats.sent) * 100)} de los enviados` : "de los enviados" },
+    { label: "Rebotes", value: fmt(stats.bounced), dot: "#7C3AED", note: stats.sent + stats.bounced ? `${pct(bounceRatePct(stats.bounced, stats.sent))} de los intentos` : "de los intentos" },
     { label: "Fallidos", value: fmt(stats.failed), dot: "#EAB308", note: "no salieron del buzón" },
   ];
   const [tab, setTab] = useState<"campanas" | "distribucion">("campanas");

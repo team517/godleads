@@ -180,7 +180,7 @@ const KNOWN = new Set([...LOCATION_KEYS, ...CITY_KEYS, ...STATE_KEYS, ...COUNTRY
   "first_name", "first name", "nombre", "firstname", "name", "last_name", "last name", "apellido", "apellidos", "lastname",
   "title", "cargo", "job_title", "job title", "puesto", "position", "headline", "role", "email"]);
 
-export function ContactDrawer({ lead, activity, onClose, onAddToCampaign, onDelete, onOpenLead, onOpenCompany }: {
+export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCampaign, onDelete, onOpenLead, onOpenCompany }: {
   lead: DrawerLead | null;
   activity?: Omit<LeadActivity, "lead_id">;
   onClose: () => void;
@@ -198,6 +198,23 @@ export function ContactDrawer({ lead, activity, onClose, onAddToCampaign, onDele
   const company = lead ? companyOf(lead) : null;
 
   useEffect(() => { setTab("resumen"); }, [id]);
+  // La lista sólo trae la actividad de los leads de la página. Si abres otro (un compañero de la
+  // empresa, por ejemplo), se pide la suya aquí: si no, saldría «Aún no le has escrito» sin serlo.
+  const [ownActivity, setOwnActivity] = useState<{ id: string; act: Omit<LeadActivity, "lead_id"> } | null>(null);
+  useEffect(() => {
+    if (!user || !id || activityProp) return;
+    let off = false;
+    (async () => {
+      const { data, error } = await (supabase as any).rpc("lead_activity", { p_ids: [id] });
+      if (off || error) return;
+      const a = ((data || []) as LeadActivity[])[0];
+      if (!a) { setOwnActivity({ id, act: EMPTY_ACTIVITY }); return; }
+      const { lead_id: _omit, ...rest } = a;
+      setOwnActivity({ id, act: { ...rest, sent: +rest.sent, opened: +rest.opened, replied: +rest.replied, bounced: +rest.bounced, failed: +rest.failed, campaigns: +rest.campaigns } });
+    })();
+    return () => { off = true; };
+  }, [user, id, activityProp]);
+  const activity = activityProp ?? (ownActivity && ownActivity.id === id ? ownActivity.act : undefined);
 
   // Historial real de correos a este contacto.
   useEffect(() => {

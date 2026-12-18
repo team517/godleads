@@ -17,6 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
 import CampaignDetail, { type CampaignTab } from "@/components/campaigns/CampaignDetail";
+import { useLocation } from "react-router-dom";
 import CampaignCreateChooser, { type CreateMode, type CreateKind } from "@/components/campaigns/CampaignCreateChooser";
 import "@/components/campaigns/campaigns-design.css";
 import CampaignMetricsInline from "@/components/campaigns/CampaignMetricsInline";
@@ -101,7 +102,9 @@ export default function Campaigns() {
   // Progress per campaign = leads already emailed / total leads (count-only queries).
   const [progressMap, setProgressMap] = useState<Record<string, { sent: number; total: number }>>(() => cacheGet<Record<string, { sent: number; total: number }>>("campaigns:progress") || {});
   // «Crear campaña» abre el selector del diseño («¿Qué quieres crear?»).
-  const [showCreate, setShowCreate] = useState(false);
+  // Desde Inicio («Nueva campaña») se llega con el selector ya abierto.
+  const location = useLocation();
+  const [showCreate, setShowCreate] = useState(() => !!(location.state as { crear?: boolean } | null)?.crear);
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Al abrir una campaña recién creada: en la Secuencia y, si la escribe Funny, con la IA lanzada.

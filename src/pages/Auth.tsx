@@ -119,7 +119,7 @@ export default function Auth() {
     setTimeout(() => emailRef.current?.focus(), 0);
   };
 
-  // Alta con prueba gratuita (11-11-2026): crear cuenta se hace en /empezar (plan, cuenta y tarjeta).
+  // Alta (11-11-2026; sin prueba desde el 18-12-2026): crear cuenta se hace en /empezar (plan, cuenta y pago).
   if (searchParams.get("mode") === "signup") {
     const q = new URLSearchParams();
     for (const k of ["plan", "periodo"]) { const v = searchParams.get(k); if (v) q.set(k, v); }
@@ -177,8 +177,11 @@ export default function Auth() {
               </div>
 
               {paso === "password" && (
-                <label className="lgn-reveal" style={{ display: "block", marginTop: 14 }}>
-                  <span className="lgn-label">Contraseña</span>
+                <div className="lgn-reveal" style={{ display: "block", marginTop: 14 }}>
+                  <span className="lgn-label">
+                    <label htmlFor="password">Contraseña</label>
+                    <Link to="/restablecer" state={{ email: email.trim() }} className="lgn-link">¿La has olvidado?</Link>
+                  </span>
                   <span className="lgn-pw" style={{ display: "block" }}>
                     <input ref={passwordRef} id="password" className="lgn-in" type={verPassword ? "text" : "password"} placeholder="Tu contraseña"
                       autoComplete="current-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -189,7 +192,7 @@ export default function Auth() {
                         : ico("M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", 18)}
                     </button>
                   </span>
-                </label>
+                </div>
               )}
 
               <button type="submit" className="lgn-go" style={{ marginTop: 14 }} disabled={loading}>
@@ -198,7 +201,7 @@ export default function Auth() {
             </form>
 
             <p style={{ margin: "22px 0 0", textAlign: "center", fontSize: 14.5, color: "#52525B" }}>
-              ¿Aún no tienes cuenta? <Link to="/empezar" style={{ color: "#1D33FD", fontWeight: 700 }}>Pruébalo 14 días gratis</Link>
+              ¿Aún no tienes cuenta? <Link to="/precios#propuesta" style={{ color: "#1D33FD", fontWeight: 700 }}>Pide tu propuesta</Link>
             </p>
           </div>
         </div>

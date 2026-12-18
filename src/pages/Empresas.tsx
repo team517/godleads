@@ -180,18 +180,21 @@ export default function Empresas() {
   const [rows, setRows] = useState<ContactRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [truncated, setTruncated] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!user) { setLoading(false); return; }
     let off = false;
     setLoading(true);
+    setFailed(false);
     (async () => {
       const all: ContactRow[] = [];
       for (let from = 0; from < MAX_ROWS; from += 1000) {
         const { data, error } = await supabase.from("leads").select("id, email, status, verification_status, custom_fields")
           .eq("user_id", user.id).order("created_at", { ascending: false }).range(from, from + 999);
         if (off) return;
-        if (error) break;
+        if (error) { if (!all.length) setFailed(true); break; }
         all.push(...((data || []) as ContactRow[]));
         setRows(all.slice());
         if (!data || data.length < 1000) { setTruncated(false); break; }
@@ -200,9 +203,16 @@ export default function Empresas() {
       if (!off) setLoading(false);
     })();
     return () => { off = true; };
-  }, [user]);
+  }, [user, retry]);
 
   const companies = useMemo(() => groupCompanies(rows), [rows]);
+  if (failed && !loading && !rows.length) return (
+    <div className="mx-auto max-w-[520px] rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-14 text-center" role="alert">
+      <h3 className="text-[18px] font-semibold">No se pudieron cargar tus empresas</h3>
+      <p className="mt-1.5 text-[14.5px] text-[#71717A]">Puede ser un corte momentáneo de conexión.</p>
+      <button type="button" className="lds-btn mt-5 px-4 py-2 text-[15px]" onClick={() => setRetry((n) => n + 1)}>Reintentar</button>
+    </div>
+  );
   return (
     <EmpresasView companies={companies} total={rows.length} loading={loading} truncated={truncated}
       onOpen={(c) => navigate(href(`/leads/contactos?q=${encodeURIComponent(`@${c.domain}`)}`))} />

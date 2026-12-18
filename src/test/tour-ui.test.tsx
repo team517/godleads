@@ -134,6 +134,7 @@ const pulsados: string[] = [];
 function Pantallas() {
   const loc = useLocation();
   const navigate = useNavigate();
+  const [elegir, setElegir] = useState(false);
   const [abierta, setAbierta] = useState(false);
   const [nombre, setNombre] = useState("");
   return (
@@ -143,7 +144,8 @@ function Pantallas() {
         <h1>{loc.pathname}</h1>
         {loc.pathname === "/campaigns" && (
           <>
-            <button onClick={() => { pulsados.push("crear-campaña"); setAbierta(true); }}>Crear campaña</button>
+            <button onClick={() => { pulsados.push("crear-campaña"); setElegir(true); }}>Crear campaña</button>
+            {elegir && <button className="fc-type" data-kind="cold" onClick={() => { pulsados.push("cold"); setAbierta(true); }}>Cold email</button>}
             <button data-tour="campaign-launch" onClick={() => pulsados.push("LANZAR")}>Lanzar</button>
             <button onClick={() => navigate("/dashboard")}>Salir de aquí</button>
           </>
@@ -151,9 +153,9 @@ function Pantallas() {
       </main>
       {abierta && (
         <div role="dialog">
-          <h2>Crear campaña</h2>
-          <input placeholder="Prospección Q1" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-          <button onClick={() => { pulsados.push(`crear:${nombre}`); setAbierta(false); }}>Crear</button>
+          <h2>¿Cómo quieres crear tu campaña?</h2>
+          <input aria-label="Nombre de la campaña" placeholder="Nombre de la campaña" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+          <button className="fc-mode" onClick={() => { pulsados.push(`crear:${nombre}`); setAbierta(false); setElegir(false); }}>Escribir manualmente<span>Empiezas con los pasos vacíos.</span></button>
           <button onClick={() => setAbierta(false)}><span>Close</span></button>
         </div>
       )}
@@ -170,13 +172,16 @@ const STEPS: TourStep[] = [
   },
   {
     id: "nombre", chapter: "crear", route: "/campaigns",
-    actions: [{ do: "type", target: [{ sel: '[role="dialog"]:not([data-testid="guided-tour"]) input[placeholder="Prospección Q1"]' }], safe: "create-name", text: "Ejemplo", cps: 0 }],
+    actions: [
+      { do: "click", target: [{ sel: 'main button.fc-type[data-kind="cold"]' }], safe: "create-kind" },
+      { do: "type", target: [{ sel: '[role="dialog"]:not([data-testid="guided-tour"]) input[aria-label="Nombre de la campaña"]' }], safe: "create-name", text: "Ejemplo", cps: 0 },
+    ],
     point: [{ sel: '[role="dialog"]:not([data-testid="guided-tour"])' }], title: "Ponle un nombre", text: "Un nombre que te diga para quién es; tus leads no lo ven.",
   },
   {
     id: "crear", chapter: "crear", route: "/campaigns", captureCampaign: true,
     actions: [
-      { do: "click", target: [{ sel: '[role="dialog"]:not([data-testid="guided-tour"]) button', text: /^Crear$/ }], safe: "create-submit", skipIfCampaign: true },
+      { do: "click", target: [{ sel: '[role="dialog"]:not([data-testid="guided-tour"]) button.fc-mode', text: /^Escribir manualmente/ }], safe: "create-submit", skipIfCampaign: true },
       // Una acción con una clave que NO es la suya: nunca se ejecuta.
       { do: "click", target: [{ sel: "main button", text: /^Lanzar$/ }], safe: "create-open" },
     ],
@@ -213,7 +218,8 @@ describe("el recorrido práctico", () => {
     expect(pulsados).toContain("crear-campaña");
     await dice("Un nombre que te diga para quién es; tus leads no lo ven.");
     await listo();
-    expect((screen.getByPlaceholderText("Prospección Q1") as HTMLInputElement).value).toBe("Ejemplo");
+    expect(pulsados).toContain("cold");
+    expect((screen.getByLabelText("Nombre de la campaña") as HTMLInputElement).value).toBe("Ejemplo");
     fireEvent.click(screen.getByRole("button", { name: "Paso siguiente" }));
     await dice("Ya tienes la campaña de ejemplo, en borrador: no envía nada.");
     await listo();

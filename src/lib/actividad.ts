@@ -45,6 +45,8 @@ export function campaignTag(status: string): { tag: string; tone: ActItem["tone"
 export function buildFeed(
   replies: ActReply[], meetings: ActMeeting[], campaigns: ActCampaign[],
   campaignName: (id: string | null) => string | null = () => null,
+  /** Adónde lleva una reunión. Seguimiento sólo lo abre el dueño; el resto va al Unibox. */
+  meetingTo = "/seguimiento",
 ): ActItem[] {
   const items: ActItem[] = [];
   for (const r of replies) {
@@ -63,7 +65,7 @@ export function buildFeed(
     items.push({
       id: `m-${m.id}`, kind: "meeting", at: m.created_at,
       title: `Reunión con ${who}`, detail: [m.summary, fechaHora(m.start_at)].filter(Boolean).join(" · "),
-      tag: t.tag, tone: t.tone, email: m.attendee_email, to: "/seguimiento",
+      tag: t.tag, tone: t.tone, email: m.attendee_email, to: meetingTo,
     });
   }
   for (const c of campaigns) {

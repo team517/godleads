@@ -48,7 +48,7 @@ export function LeadsTopTabs({ active, canFind }: { active: "buscar" | "listas" 
   const tabs = [
     { id: "buscar", label: "Buscar", to: canFind ? "/leads/contactos?tab=buscar" : "/leads" },
     { id: "listas", label: "Listas", to: "/leads/contactos" },
-    ...(canFind && active === "pedidos" ? [{ id: "pedidos", label: "Pedidos", to: "/leads" }] : []),
+    ...(canFind ? [{ id: "pedidos", label: "Pedidos", to: "/leads" }] : []),
   ];
   return (
     <nav className="lds-tabs flex-wrap" aria-label="Leads">

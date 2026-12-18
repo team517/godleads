@@ -28,6 +28,8 @@ interface Props {
   onPreviewChange?: (v: boolean) => void;
   /** Órdenes del menú ⋮ de la campaña (cada una con su número para repetirla). */
   command?: { type: "undo" | "redo" | "fix" | "generate" | "test" | "save"; n: number } | null;
+  /** Se llama al ejecutar un mando: el padre lo borra para que no se repita al volver a esta pestaña. */
+  onCommandHandled?: () => void;
 }
 interface Variant { subject: string; body: string; tag_filter?: string }
 
@@ -95,7 +97,7 @@ function SeqTool({ Icon, label, onClick, disabled, spin, badge, danger }: {
   );
 }
 
-export default function CampaignSequences({ campaignId, preview, onPreviewChange, command }: Props) {
+export default function CampaignSequences({ campaignId, preview, onPreviewChange, command, onCommandHandled }: Props) {
   const { user } = useAuth();
   const confirm = useConfirm();
   const [steps, setSteps] = useState<any[]>([]);
@@ -1030,6 +1032,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
   useEffect(() => { if (preview !== undefined) setShowPreview(preview); }, [preview]);
   useEffect(() => {
     if (!command) return;
+    onCommandHandled?.();
     if (command.type === "undo") void undo();
     else if (command.type === "redo") void redo();
     else if (command.type === "fix") void correctAllVariables();
@@ -1182,7 +1185,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     </button>
                   </div>
 
-                  <div onClick={() => openStep(step)} style={{ display: "flex", gap: 28, alignItems: "flex-start", flexWrap: "wrap", cursor: isSel ? undefined : "pointer" }}>
+                  <div data-tour="step-card" onClick={() => openStep(step)} style={{ display: "flex", gap: 28, alignItems: "flex-start", flexWrap: "wrap", cursor: isSel ? undefined : "pointer" }}>
                     {/* Asunto + cuerpo */}
                     <div style={{ flex: "1 1 560px", maxWidth: 860, minWidth: 0 }}>
                       <div className={`fc-subject ${isSel ? "sel" : ""}`}>

@@ -58,7 +58,9 @@ export default function Actividad() {
   const feed = useMemo(() => buildFeed(
     replies.data || [], meetings.data || [], (campaigns.data || []).filter((c) => c.created_at >= since),
     (id) => (id ? names.get(id) ?? null : null),
-  ), [replies.data, meetings.data, campaigns.data, names, since]);
+    // Seguimiento es sólo del dueño (Seguimiento.tsx): a los demás, su reunión los lleva al Unibox.
+    (user?.email || "").toLowerCase() === "hello@onepulso.blog" ? "/seguimiento" : "/unibox",
+  ), [replies.data, meetings.data, campaigns.data, names, since, user?.email]);
   const counts = useMemo(() => ({
     reply: feed.filter((f) => f.kind === "reply").length,
     meeting: feed.filter((f) => f.kind === "meeting").length,

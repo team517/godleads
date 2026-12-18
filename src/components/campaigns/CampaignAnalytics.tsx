@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { Send, Download, Loader2, X, RotateCcw, History, Check } from "lucide-react";
 import { useConfirm } from "@/hooks/useConfirm";
-import { fetchCampaignMetrics, fetchBounceBreakdown, formatResetAt, type BounceBreakdown } from "@/lib/campaign-metrics";
+import { fetchCampaignMetrics, fetchBounceBreakdown, formatResetAt, bounceRatePct, type BounceBreakdown } from "@/lib/campaign-metrics";
 import { errorText, isMissingRpc } from "@/lib/widget-state";
 import { toDayPoints, type DailyRpcRow, type DayPoint } from "@/lib/daily-rows";
 import { buildStepRows, totalsFromRpcRow, type StepRow, type StepStatRow, type Totals } from "@/lib/campaign-analytics-rows";
@@ -526,13 +526,13 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
   const dash = "—";
   const kpis: Kpi[] = [
     { label: "Secuencias iniciadas", info: "Personas a las que esta campaña ya ha escrito.", value: totalsPending ? dash : fmt(stats.contacted), dot: "#1D33FD", note: progress && progress.total > 0 ? `de ${fmt(progress.total)} leads en la campaña` : "leads en la campaña" },
-    { label: "Enviados", info: "Emails enviados por la campaña (todos los pasos).", value: totalsPending ? dash : fmt(stats.sent), dot: "#2563EB", delta: dSent?.txt, deltaColor: dSent?.up ? "#0C7A4B" : "#B91C1C", note: dSent ? "vs. periodo anterior" : undefined },
+    { label: "Enviados", info: "Emails enviados por la campaña (todos los pasos).", value: totalsPending ? dash : fmt(stats.sent), dot: "#2563EB", delta: dSent?.txt, deltaColor: dSent?.up ? "#0C7A4B" : "#B91C1C", note: dSent ? `total · ${fmt(curSent)} en ${periodDays} días vs. los ${periodDays} anteriores` : "total de la campaña" },
     opened > 0
       ? { label: "Tasa de apertura", info: "Personas que abrieron el email.", value: pct1(stats.sent > 0 ? (opened / stats.sent) * 100 : 0), dot: "#EAB308", note: `${fmt(opened)} aperturas` }
       : { label: "Tasa de apertura", info: "Sin píxel de seguimiento: los emails llegan mejor a la bandeja principal.", value: "Desactivada", dot: "#EAB308", size: 24, color: "#71717A", note: "mejor entregabilidad" },
-    { label: "Respuestas únicas", info: "Personas que han respondido (una por persona).", value: totalsPending ? dash : fmt(stats.replied), dot: "#16A34A", delta: dRep?.txt ?? (stats.contacted > 0 ? `${pct1(replyRate)} de los contactados` : undefined), deltaColor: dRep ? (dRep.up ? "#0C7A4B" : "#B91C1C") : "#52525B", note: dRep ? "vs. periodo anterior" : undefined },
+    { label: "Respuestas únicas", info: "Personas que han respondido (una por persona).", value: totalsPending ? dash : fmt(stats.replied), dot: "#16A34A", delta: dRep?.txt ?? (stats.contacted > 0 ? `${pct1(replyRate)} de los contactados` : undefined), deltaColor: dRep ? (dRep.up ? "#0C7A4B" : "#B91C1C") : "#52525B", note: dRep ? `total · ${fmt(curRep)} en ${periodDays} días vs. los ${periodDays} anteriores` : undefined },
     { label: "Positivas", info: "Respuestas marcadas como interesadas.", value: hasList ? fmt(positive) : dash, dot: "#22C55E", delta: hasList && stats.replied > 0 ? `${pct1((positive / stats.replied) * 100)} de las respuestas` : undefined, deltaColor: "#52525B" },
-    { label: "Rebotados", info: "Emails que no se pudieron entregar por la dirección del lead.", value: hasList ? fmt(bounced) : dash, dot: "#EF4444", delta: hasList && stats.sent > 0 ? `${pct1((bounced / stats.sent) * 100)} de los enviados` : undefined, deltaColor: hasList && stats.sent > 0 && bounced / stats.sent > 0.03 ? "#B91C1C" : "#52525B" },
+    { label: "Rebotados", info: "Emails que no se pudieron entregar por la dirección del lead.", value: hasList ? fmt(bounced) : dash, dot: "#EF4444", delta: hasList && stats.sent + bounced > 0 ? `${pct1(bounceRatePct(bounced, stats.sent))} de los intentos` : undefined, deltaColor: hasList && bounceRatePct(bounced, stats.sent) > 3 ? "#B91C1C" : "#52525B" },
   ];
 
   const periodLabel = ANALYTICS_PERIODS.find((p) => p.days === periodDays)?.label || `Últimos ${periodDays} días`;

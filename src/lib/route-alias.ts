@@ -2,7 +2,9 @@
    allowed_routes (clientes): Actividad va con Inicio y Empresas con Leads. */
 const ALIAS: Record<string, string> = { "/actividad": "/dashboard", "/empresas": "/leads" };
 
-export function permisoDe(path: string): string {
+export function permisoDe(rawPath: string): string {
+  // Sin ?query ni #: «/leads/contactos?tab=buscar» se permite como «/leads/contactos».
+  const path = rawPath.split(/[?#]/)[0];
   for (const [k, v] of Object.entries(ALIAS)) if (path === k || path.startsWith(`${k}/`)) return v + path.slice(k.length);
   return path;
 }

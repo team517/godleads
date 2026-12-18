@@ -85,40 +85,34 @@ describe("paso de la tarjeta", () => {
 
   const pintar = () => render(<MemoryRouter initialEntries={["/empezar?paso=tarjeta&plan=growth&periodo=month"]}><SignupFlow mode="alta" /></MemoryRouter>);
 
-  it("Stripe no deja crear el checkout → abre el enlace del plan en otra pestaña y, al pagar, entra solo", async () => {
+  // 18-12-2026: sin prueba gratuita. Los enlaces de pago de los planes normales llevan 14 días gratis
+  // dentro de Stripe, así que ya NO se usan de reserva: si el checkout falla, se avisa y no se abre nada.
+  it("Stripe no deja crear el checkout en un plan normal → aviso, sin abrir el enlace con prueba", async () => {
     sb.invoke.mockResolvedValue({ data: null, error: { message: "non-2xx", context: { json: async () => ({ error: "El pago no está disponible", stripe_unavailable: true }) } } });
     const open = vi.spyOn(window, "open").mockReturnValue({ opener: {} } as any);
     pintar();
-    const boton = await screen.findByRole("button", { name: /Añadir tarjeta y empezar/ });
+    const boton = await screen.findByRole("button", { name: /Pagar .* y empezar/ });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    expect(boton.getAttribute("data-via")).toBe("enlace");
-    // Nunca se enseña el error de la clave: el cliente sólo ve el pago.
-    expect(screen.queryByText(/no está disponible/)).toBeNull();
-
-    fireEvent.click(boton);
-    const url = String(open.mock.calls[0][0]);
-    expect(url).toContain("https://buy.stripe.com/dRm14ggaydpG7Gx6s82ZO0i?");
-    expect(url).toContain(`client_reference_id=${USER.id}`);
-    expect(await screen.findByText("Esperando tu pago en Stripe…")).toBeTruthy();
-    // Nunca hay un botón para darse el plan uno mismo.
-    expect(screen.queryByRole("button", { name: /ya he (pagado|añadido)|comprobar/i })).toBeNull();
-
-    // El webhook guarda la prueba de esta cuenta → la pantalla lo detecta (al volver a la pestaña).
-    sb.entStatus.value = "trialing";
-    await act(async () => { window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, 10)); });
-    expect(await screen.findByText(/Pago recibido · Procesando tu plan…|Tu prueba de 14 días ha empezado/, {}, { timeout: 4000 })).toBeTruthy();
-    expect(await screen.findByText(/¡Listo! Tu prueba de 14 días ha empezado/, {}, { timeout: 4000 })).toBeTruthy();
+    expect(boton.getAttribute("data-via")).toBe("sin_pago");
+    await act(async () => { fireEvent.click(boton); await new Promise((r) => setTimeout(r, 0)); });
+    expect(open).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/no está disponible en este momento/);
+    expect(screen.queryByText("Esperando tu pago en Stripe…")).toBeNull();
     open.mockRestore();
   });
 
-  it("sin confirmación del servidor no hay botón de 'ya he pagado' y la pantalla sigue esperando", async () => {
+  it("plan a medida con el checkout caído: abre su enlace (cobra hoy) y sin confirmación del servidor sigue esperando", async () => {
     sb.invoke.mockResolvedValue({ data: null, error: { message: "non-2xx", context: { json: async () => ({ error: "x" }) } } });
     const open = vi.spyOn(window, "open").mockReturnValue({ opener: {} } as any);
-    pintar();
-    const boton = await screen.findByRole("button", { name: /Añadir tarjeta y empezar/ });
+    render(<MemoryRouter initialEntries={["/empezar?paso=tarjeta&plan=custom&nivel=3&periodo=month"]}><SignupFlow mode="alta" /></MemoryRouter>);
+    const boton = await screen.findByRole("button", { name: /Pagar .* y empezar/ });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(boton.getAttribute("data-via")).toBe("enlace");
     fireEvent.click(boton);
+    expect(String(open.mock.calls[0][0])).toContain(`client_reference_id=${USER.id}`);
     expect(await screen.findByText("Esperando tu pago en Stripe…")).toBeTruthy();
+    // Nunca hay un botón para darse el plan uno mismo.
     expect(screen.queryByRole("button", { name: /ya he (pagado|añadido)|comprobar/i })).toBeNull();
     await act(async () => { window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, 30)); });
     expect(screen.getByTestId("payment-progress").getAttribute("data-stage")).toBe("esperando");
@@ -130,10 +124,10 @@ describe("paso de la tarjeta", () => {
     sb.invoke.mockResolvedValue({ data: { url: "https://checkout.stripe.com/c/pay/cs_test_1" }, error: null });
     const open = vi.spyOn(window, "open");
     pintar();
-    const boton = await screen.findByRole("button", { name: /Añadir tarjeta y empezar/ });
+    const boton = await screen.findByRole("button", { name: /Pagar .* y empezar/ });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(boton.getAttribute("data-via")).toBe("checkout");
-    expect(sb.invoke).toHaveBeenCalledWith("create-checkout", { body: { price_id: expect.any(String), trial: true, return_to: "empezar" } });
+    expect(sb.invoke).toHaveBeenCalledWith("create-checkout", { body: { price_id: expect.any(String), trial: false, return_to: "empezar" } });
     expect(open).not.toHaveBeenCalled();
     open.mockRestore();
   });

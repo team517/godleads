@@ -113,7 +113,9 @@ export function FollowupsView(p: FollowupsViewProps) {
 
   const open = (f: SegFollowup) => { const d = new Date(f.scheduled_at); p.onSelect(f.id); setPicking(false); p.onMonth({ y: d.getFullYear(), m: d.getMonth() }); };
   const openThread = (t: SegThread) => {
-    const f = scheduled.filter((x) => byEmail(x.contact_email) === byEmail(t.contact_email)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at))[0];
+    // Mismo contacto Y misma conversación (asunto sin «Re:»): otro hilo con otro asunto abre el suyo.
+    const asunto = (x?: string | null) => (x || "").replace(/^\s*((re|rv|fw|fwd)\s*:\s*)+/i, "").trim().toLowerCase();
+    const f = scheduled.filter((x) => byEmail(x.contact_email) === byEmail(t.contact_email) && asunto(x.subject) === asunto(t.subject)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at))[0];
     if (f) open(f); else p.onOpenThread(t);
   };
 
@@ -259,9 +261,9 @@ export function FollowupsView(p: FollowupsViewProps) {
           <span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.cal} size={20} /></span>
           <b style={{ fontSize: 17 }}>Calendario de follow-ups</b>
           <span className="seg-chip" style={{ background: "#F1EEFF", color: "#6A1BFD" }}>{scheduled.length} programados</span>
-          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className="seg-ghost" onClick={() => shift(-1)} style={{ padding: "7px 10px" }} aria-label="Mes anterior"><Ic d={D.prev} /></button>
-            <b style={{ fontSize: 17, minWidth: 170, textAlign: "center" }}>{monthTitle}</b>
+            <b style={{ fontSize: 17, minWidth: "min(170px, 34vw)", textAlign: "center" }}>{monthTitle}</b>
             <button type="button" className="seg-ghost" onClick={() => shift(1)} style={{ padding: "7px 10px" }} aria-label="Mes siguiente"><Ic d={D.next} /></button>
             <button type="button" className="seg-ghost" onClick={() => p.onMonth({ y: now.getFullYear(), m: now.getMonth() })} style={{ padding: "7px 14px" }}>Hoy</button>
             <button type="button" className="seg-ghost" onClick={p.onRefresh} style={{ padding: "7px 10px" }} aria-label="Actualizar" title="Actualizar"><Ic d={D.sync} /></button>
@@ -413,7 +415,7 @@ function FollowupDetail({ f, kind, p, picking, onPick }: { f: SegFollowup; kind:
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", borderTop: "1px solid #F0F0F5", paddingTop: 10 }}>
           <button type="button" onClick={() => p.onConversation(f)} style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 13.5, fontWeight: 600, color: "#6A1BFD", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}><Ic d={D.mail} size={14} />Ver conversación</button>
           {editable && (
-            <button type="button" disabled={p.fuTesting} onClick={() => p.onTest(f)} title="Te llega a ti para ver cómo queda: no se envía al cliente y el follow-up sigue programado" style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 13.5, fontWeight: 600, color: "#6A1BFD", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <button type="button" disabled={p.fuTesting} onClick={() => p.onTest(dirty ? { ...f, body: draft } : f)} title="Te llega a ti para ver cómo queda: no se envía al cliente y el follow-up sigue programado" style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 13.5, fontWeight: 600, color: "#6A1BFD", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
               {p.fuTesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ic d={D.send} size={14} />}Enviar prueba
             </button>
           )}

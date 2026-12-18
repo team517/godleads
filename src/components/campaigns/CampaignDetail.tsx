@@ -190,7 +190,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
         {/* Pestañas */}
         <nav className="fc-tabs" aria-label="Secciones de la campaña">
           {tabs.map((t) => (
-            <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? "page" : undefined} className={cn("fc-tab", tab === t.id && "on")}>
+            <button key={t.id} type="button" data-tour-tab={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? "page" : undefined} className={cn("fc-tab", tab === t.id && "on")}>
               {t.label}
             </button>
           ))}
@@ -204,7 +204,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
         </div></div>
       )}
 
-      <div key={tab} className="fc-view">
+      <div key={tab} className="fc-view" data-tour="campaign-body">
         {tab === "analytics" && (
           <div className="fc-px" style={{ paddingTop: 18, paddingBottom: 32 }}>
             <Suspense fallback={<Loading />}>
@@ -231,7 +231,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
         {tab === "editor" && (
           <div className="fc-px" style={{ paddingTop: 28 }}>
             <Suspense fallback={<Loading />}>
-              <CampaignSequences campaignId={campaignId} preview={preview} onPreviewChange={setPreview} command={command} />
+              <CampaignSequences campaignId={campaignId} preview={preview} onPreviewChange={setPreview} command={command} onCommandHandled={() => setCommand(null)} />
             </Suspense>
           </div>
         )}

@@ -179,6 +179,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
   const confirm = useConfirm();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [loaded, setLoaded] = useState(false);
   const [accounts, setAccounts] = useState<any[]>([]);
   // Buzón → nombres de las OTRAS campañas donde ya envía (directo o por etiqueta), para no
   // repetir un buzón en dos campañas sin darse cuenta.
@@ -474,6 +475,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
         setClientId(d.client_id ?? null);
       }
       setSaved(true);
+      setLoaded(true); // ya hay datos reales: a partir de aquí «Guardar» no pisa nada con valores por defecto
       // Recuentos para el resumen (sólo COUNT, sin bajar filas).
       const cnt = (q: any) => q.then((r: any) => (r.error ? null : r.count ?? 0));
       const base = () => supabase.from("campaign_leads").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId);
@@ -512,6 +514,8 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
   const markDirty = () => setSaved(false);
 
   const save = async () => {
+    // Antes de cargar la campaña, el estado tiene valores por defecto: guardar ahí la pisaría.
+    if (!loaded) { toast.message("Espera un momento: aún se están cargando las opciones."); return; }
     const { error } = await supabase.from("campaigns").update({
       // Persist as-is: >0 = manual ceiling, 0 = AUTO (backend tracks account capacity).
       daily_limit: dailyLimit > 0 ? dailyLimit : 0,
@@ -854,7 +858,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
         {/* ── HORARIO Y LÍMITES ── */}
         <Section id="horario" open={open.horario} onToggle={() => toggleSec("horario")} icon={ICONS.clock} grad="linear-gradient(135deg,#F59E0B,#FBBF24)"
           title="Horario y límites" sub="Cuándo y a qué ritmo se envían">
-          <div className="fc-card">
+          <div className="fc-card" data-tour="opt-schedule">
             <div>
               <span className="fc-lbl">Enviar</span>
               <Seg value={sendMode} label="Cuándo enviar" onChange={pickMode} options={[{ v: "office", t: "Horario de oficina" }, { v: "all", t: "Todo el día" }, { v: "custom", t: "Personalizado" }]} />
@@ -878,7 +882,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                 </div>
               )}
             </div>
-            <div>
+            <div data-tour="opt-days">
               <span className="fc-lbl">Días</span>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {DAYS.map((d) => {
@@ -905,7 +909,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
 
           <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>Límites de envío</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))", gap: 16 }}>
-            <div>
+            <div data-tour="opt-daily-limit">
               <span className="fc-lbl">Límite diario de la campaña</span>
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 {autoLimit
@@ -935,7 +939,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
             </div>
           </div>
 
-          <div className="fc-tog" style={{ display: "block" }}>
+          <div className="fc-tog" style={{ display: "block" }} data-tour="opt-mix">
             <b>Leads nuevos y seguimientos</b>
             <span className="d">Qué parte de los envíos de cada día son primeros correos y qué parte seguimientos. El total del día no cambia.</span>
             <div style={{ marginTop: 12 }}>

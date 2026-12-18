@@ -497,7 +497,7 @@ export function ReplyAgentEditor({
                     ) : cal.connected ? (
                       <>
                         {cal.scheduling_url && !calResource ? (
-                          <button type="button" className="ag-btn" onClick={() => { addResource("Calendly", cal.scheduling_url || ""); toast.success("El agente ofrecerá tu enlace de Calendly"); }}>
+                          <button type="button" className="ag-btn" onClick={() => { addResource("Calendly", cal.scheduling_url || ""); toast.success("Calendly añadido", { description: "Guarda el agente para que empiece a ofrecerlo." }); }}>
                             <Glyph d={P.plus} size={16} sw={2.4} />Ofrecer mi Calendly
                           </button>
                         ) : (

@@ -117,6 +117,14 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
   }, [campaignId]);
   useEffect(() => { void loadSteps(); }, [loadSteps]);
   const stepsDirty = !!campaign && steps !== null && stepsKey(steps) !== savedKey;
+  // Cerrar o recargar la pestaña con el workflow sin guardar: el navegador pregunta antes.
+  const unsaved = !sample && step === 3 && !!campaign && (stepsDirty || withdraw !== campaign.withdraw_after_days);
+  useEffect(() => {
+    if (!unsaved) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [unsaved]);
   const hasEmail = (steps || []).some((s) => s.kind === "email");
   const hasInvite = (steps || []).some((s) => s.kind === "invite");
 
@@ -169,6 +177,13 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
         }
       }
       if (step === 3 && steps) {
+        // Si el workflow ahora tiene emails y la campaña no tiene buzón guardado, se guarda el elegido
+        // (el de por defecto): sin él, el motor no puede mandar ningún email (no_mailbox).
+        if (steps.some((s) => s.kind === "email") && !campaign.email_account_id && mailbox) {
+          const { error } = await (supabase as any).from("linkedin_campaigns").update({ email_account_id: mailbox, updated_at: new Date().toISOString() }).eq("id", campaign.id);
+          if (error) throw new Error(error.message);
+          await onChanged();
+        }
         if (stepsDirty) {
           if (!locked) {
             const { error: delErr } = await (supabase as any).from("linkedin_steps").delete().eq("campaign_id", campaign.id);
@@ -250,7 +265,8 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
   };
 
   const daysCount = lim ? lim.days.length : account?.send_days.length || 5;
-  const mb = mailboxes?.find((b) => b.id === (campaign?.email_account_id || mailbox)) || null;
+  // Campaña ya creada: sólo cuenta el buzón GUARDADO (el elegido por defecto en pantalla no lo usa el motor).
+  const mb = mailboxes?.find((b) => b.id === (campaign ? campaign.email_account_id : mailbox)) || null;
   const problems = useMemo(() => (campaign ? launchProblems({ account: campaign.account_id ? accounts.find((a) => a.id === campaign.account_id) || null : null, accounts, steps: steps || [], mailbox: mb, total: leadCount || 0 }) : []), [campaign, accounts, steps, mb, leadCount]);
   const followOnly = (steps || []).some((s) => s.kind === "follow") && !hasInvite;
   const perDay = Math.max(1, Math.min(dailyNew ?? Infinity, account ? (hasInvite ? (lim?.inv ?? account.daily_invites) : followOnly ? followsPerDay(account) : (lim?.msgs ?? account.daily_messages)) : 20));
@@ -327,7 +343,17 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                 <button type="button" className="lkd-wf-tb" onClick={() => { setFlowNameInput(campaign?.name || ""); setSaveFlowOpen(true); }}><Ico d={IC.bookmark} size={14} />Guardar como plantilla</button>
               )} />
           )}
-          {steps && hasEmail && !mb && (
+          {!sample && campaign && (stepsDirty || withdraw !== campaign.withdraw_after_days) && (
+            <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "12px 0 0", padding: "10px 14px", borderRadius: 12, background: "#F5F6FF", border: "1px solid #DDE0FF", fontSize: 14 }}>
+              <span style={{ fontWeight: 600, color: "#1D33FD" }}>Cambios sin guardar en el workflow</span>
+              <span style={{ color: "#52525B" }}>Se guardan al pasar de paso o con este botón.</span>
+              <button type="button" className="lkd-btn" style={{ marginLeft: "auto", padding: "7px 14px", fontSize: 14 }} disabled={busy}
+                onClick={async () => { setBusy(true); await saveCurrent(); setBusy(false); }}>
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}Guardar
+              </button>
+            </div>
+          )}
+          {steps && hasEmail && !mb && !mailbox && (
             <p style={{ margin: "10px 0 0", fontSize: 13.5, color: "#B45309" }}>El workflow tiene emails: elige el buzón desde el que salen en el paso «Cuenta».</p>
           )}
           {nav}

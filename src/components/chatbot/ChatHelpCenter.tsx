@@ -27,8 +27,8 @@ export const HELP_FAQ: { q: string; a: string }[] = [
     a: "Dentro de la campaña, pestaña Leads → Importar CSV. Basta una columna con el email; el resto (nombre, empresa, ciudad…) se convierte en variables para personalizar los correos. Los duplicados y los bloqueados se descartan solos.",
   },
   {
-    q: "¿Cómo funciona la prueba de 14 días?",
-    a: "Al darte de alta eliges plan y añades una tarjeta, pero no se cobra nada durante 14 días. Si cancelas antes de que terminen, no pagas nada.",
+    q: "¿Puedo probar Funnyleads antes de contratar?",
+    a: "Reserva una demo de 15 minutos con el equipo y lo ves funcionando con leads de tu sector. No hay prueba gratuita: el plan se paga desde el primer día, sin permanencia, y lo cancelas cuando quieras desde Ajustes.",
   },
   {
     q: "¿Cuánto cuesta Funnyleads?",

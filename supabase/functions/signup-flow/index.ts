@@ -7,12 +7,18 @@
 //   verify → el botón: confirma el correo, devuelve un token de sesión de un solo uso (magiclink,
 //            como el cambio de cuenta) y el plan elegido, y la página pasa directa a la tarjeta.
 //   resend → reenvía el botón (con límite).
+// 18-12-2026, contraseña olvidada (mismo sistema):
+//   reset_request → si hay una cuenta confirmada con ese correo, team@ le manda «Elegir contraseña
+//                   nueva» → /restablecer?t=… (1 hora, un solo uso). Responde lo mismo exista o no.
+//   reset_verify  → el botón: gasta el enlace y devuelve un token de sesión de un solo uso; la
+//                   página pide la contraseña nueva y la guarda con esa sesión.
 // La cuenta no cuenta como registrada hasta que tiene suscripción (is_pending_signup en SQL).
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { sendSmtpReply } from "../_shared/smtp.ts";
 import {
-  SIGNUP_LINK_TTL_MS, SIGNUP_MAX_SENDS_PER_HOUR, normalizeSignup, pickAppOrigin, verificationEmailHtml,
+  RESET_LINK_TTL_MS, RESET_MAX_SENDS_PER_HOUR, SIGNUP_LINK_TTL_MS, SIGNUP_MAX_SENDS_PER_HOUR, normalizeSignup, pickAppOrigin,
+  resetEmailHtml, verificationEmailHtml,
 } from "./rules.ts";
 
 const corsHeaders = {
@@ -146,6 +152,58 @@ serve(async (req) => {
       const hashed = (link as any)?.properties?.hashed_token;
       if (linkErr || !hashed) return json({ verified: true, email: user.email, plan: (row as any).plan, period: (row as any).period });
       return json({ verified: true, email: user.email, token_hash: hashed, plan: (row as any).plan, period: (row as any).period });
+    }
+
+    if (action === "reset_request") {
+      const email = String(body.email || "").trim().toLowerCase();
+      // Misma respuesta exista o no la cuenta (no se revela quién está registrado).
+      const ok = json({ ok: true });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return json({ error: "Escribe un email válido." }, 400);
+      const { data: found } = await db.rpc("signup_user_by_email", { p_email: email });
+      const existing = Array.isArray(found) ? found[0] : null;
+      if (!existing?.id || !existing.email_confirmed_at) return ok;
+      const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { count } = await db.from("password_resets").select("id", { count: "exact", head: true })
+        .eq("user_id", existing.id).gte("created_at", since);
+      if ((count ?? 0) >= RESET_MAX_SENDS_PER_HOUR) return ok;
+      const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const { error: insErr } = await db.from("password_resets").insert({
+        user_id: existing.id, token_hash: await sha256Hex(token), expires_at: new Date(Date.now() + RESET_LINK_TTL_MS).toISOString(),
+      });
+      if (insErr) { console.error("[signup-flow] reset insert:", insErr.message); return json({ error: "mail_unavailable" }, 500); }
+      const { data: acc } = await db.from("email_accounts")
+        .select("email, smtp_host, smtp_port, smtp_username, smtp_password")
+        .eq("email", FROM_EMAIL).eq("status", "connected").not("smtp_host", "is", null)
+        .limit(1).maybeSingle();
+      if (!acc) { console.error("[signup-flow] buzón team@ no conectado"); return json({ error: "mail_unavailable" }, 503); }
+      const { data: u } = await db.auth.admin.getUserById(existing.id);
+      const name = String((u?.user?.user_metadata as any)?.full_name || "");
+      const r = await sendSmtpReply((acc as any).smtp_host, (acc as any).smtp_port || 587, (acc as any).smtp_username || (acc as any).email,
+        (acc as any).smtp_password, (acc as any).email, email, "Restablece tu contraseña de Funnyleads",
+        resetEmailHtml({ name, link: `${origin}/restablecer?t=${token}` }), null, null, "Funnyleads");
+      if (!r.ok) { console.error("[signup-flow] reset envío fallido:", r.error); return json({ error: "mail_unavailable" }, 502); }
+      return ok;
+    }
+
+    if (action === "reset_verify") {
+      const token = String(body.token || "");
+      if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return json({ error: "invalid_link" }, 400);
+      const { data: row } = await db.from("password_resets")
+        .select("id, user_id, expires_at, used_at").eq("token_hash", await sha256Hex(token)).maybeSingle();
+      if (!row) return json({ error: "invalid_link" }, 404);
+      if ((row as any).used_at) return json({ error: "used_link" }, 409);
+      if (Date.parse((row as any).expires_at) < Date.now()) return json({ error: "expired_link" }, 410);
+      // Se gasta ANTES de dar la sesión: un enlace no sirve dos veces aunque se reenvíe.
+      const { data: spent } = await db.from("password_resets").update({ used_at: new Date().toISOString() })
+        .eq("id", (row as any).id).is("used_at", null).select("id");
+      if (!spent || (spent as unknown[]).length === 0) return json({ error: "used_link" }, 409);
+      const { data: u } = await db.auth.admin.getUserById((row as any).user_id);
+      const user = u?.user;
+      if (!user?.email) return json({ error: "invalid_link" }, 404);
+      const { data: link, error: linkErr } = await db.auth.admin.generateLink({ type: "magiclink", email: user.email });
+      const hashed = (link as any)?.properties?.hashed_token;
+      if (linkErr || !hashed) return json({ error: "Error inesperado. Inténtalo de nuevo." }, 500);
+      return json({ email: user.email, token_hash: hashed });
     }
 
     return json({ error: "Acción no válida" }, 400);

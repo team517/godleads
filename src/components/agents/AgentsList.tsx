@@ -53,7 +53,7 @@ function CardMenu({ card, onEdit, onToggle, onDelete }: { card: AgentCard; onEdi
           <Glyph d={P.dots} size={20} sw={3} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuContent align="end" className="w-44" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <DropdownMenuItem onClick={onEdit}><Glyph d={P.pen} size={15} className="mr-2" /> Configurar</DropdownMenuItem>
         {card.kind === "reply" && (
           <DropdownMenuItem onClick={onToggle}>

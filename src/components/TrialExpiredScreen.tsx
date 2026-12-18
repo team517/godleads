@@ -23,7 +23,7 @@ export function TrialExpiredScreen() {
               <ShieldAlert className="h-8 w-8 text-destructive" />
             </div>
           </div>
-          <h1 className="font-display text-3xl font-bold">Tu prueba de 14 días ha terminado</h1>
+          <h1 className="font-display text-3xl font-bold">Tu prueba gratuita ha terminado</h1>
           <p className="text-muted-foreground text-lg max-w-md mx-auto">
             Para seguir usando la plataforma, elige un plan y continúa donde lo dejaste.
           </p>

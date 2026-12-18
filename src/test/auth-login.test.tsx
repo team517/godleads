@@ -33,7 +33,9 @@ describe("Entrar — como el diseño", () => {
     expect(screen.getByText("Funny te estaba esperando")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Bienvenido de nuevo" })).toBeTruthy();
     expect(screen.getByText("Entra para ver tus campañas, tus leads y las respuestas de hoy.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Pruébalo 14 días gratis" }).getAttribute("href")).toBe("/empezar");
+    // 18-12-2026: sin prueba de 14 días; quien no tiene cuenta pide su propuesta.
+    expect(screen.getByRole("link", { name: "Pide tu propuesta" }).getAttribute("href")).toBe("/precios#propuesta");
+    expect(screen.queryByText(/14 días/)).toBeNull();
     expect(screen.getByText("© 2026 Funnyleads")).toBeTruthy();
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByText("Continuar con Google")).toBeNull();

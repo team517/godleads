@@ -18,11 +18,11 @@ import { PaymentProgress } from "@/components/pricing/PaymentProgress";
 import {
   SIGNUP_PLANS, SIGNUP_STORAGE_KEY, SIGNUP_TRIAL_DAYS, accountErrors, choiceFromParams, fmtDay, fmtEur, parseSavedChoice,
   passwordStrength, paymentLinkFor, priceIdFor, priceInfo, signupErrorMessage, stepFromParams, trialEndDate,
-  choiceHasTrial, choiceLabel, choicePlanParam,
+  choiceHasTrial, choiceLabel, choicePlanParam, hasFallbackPaymentLink,
   type AccountForm, type SignupChoice, type SignupPlan, type SignupStep,
 } from "@/lib/signup-flow";
 
-/* Alta con prueba gratuita de 14 días (11-11-2026). Tres pasos —plan, cuenta, tarjeta— y la vuelta
+/* Alta de /empezar (11-11-2026; sin prueba gratuita desde el 18-12-2026: se paga desde el primer día). Tres pasos —plan, cuenta, tarjeta— y la vuelta
    de Stripe. "activar" = una cuenta ya creada sin prueba con tarjeta (sólo plan y tarjeta). El acceso
    NUNCA lo da esta pantalla: lo da la suscripción que el webhook de Stripe guarda en el servidor. */
 
@@ -40,13 +40,13 @@ function planLines(c: SignupChoice): string[] {
 }
 
 const STEPS_ALTA: { id: SignupStep; label: string }[] = [
-  { id: "plan", label: "Tu prueba" },
+  { id: "plan", label: "Tu plan" },
   { id: "cuenta", label: "Tu cuenta" },
-  { id: "tarjeta", label: "Tu tarjeta" },
+  { id: "tarjeta", label: "Pago" },
 ];
 const STEPS_ACTIVAR: { id: SignupStep; label: string }[] = [
-  { id: "plan", label: "Tu prueba" },
-  { id: "tarjeta", label: "Tu tarjeta" },
+  { id: "plan", label: "Tu plan" },
+  { id: "tarjeta", label: "Pago" },
 ];
 
 function saveChoice(c: SignupChoice) {
@@ -161,7 +161,7 @@ export function SignupFlow({ mode = "alta" }: { mode?: "alta" | "activar" }) {
       <aside className="relative m-3 hidden w-[420px] shrink-0 overflow-hidden rounded-[20px] bg-[#312A63] p-9 text-white lg:block [background-image:radial-gradient(120%_90%_at_50%_0%,rgba(160,138,255,.52)_0%,rgba(12,21,18,0)_62%)]">
         <div className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(rgba(255,255,255,.10)_1px,transparent_1.3px)] [background-size:22px_22px] [mask-image:radial-gradient(circle_at_50%_30%,#000_0%,transparent_72%)]" />
         <div className="relative">
-          {!choiceHasTrial(choice) ? (
+          {choice.plan === "custom" ? (
             <>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold text-[#E0DCFA]"><Sparkles className="h-3.5 w-3.5" /> Plan a medida</span>
               <h2 className="mt-5 font-display text-[34px] font-semibold leading-[1.08] tracking-[-0.035em]">Tu volumen.<br />Tu precio.</h2>
@@ -172,12 +172,12 @@ export function SignupFlow({ mode = "alta" }: { mode?: "alta" | "activar" }) {
               </ol>
             </>
           ) : (<>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold text-[#E0DCFA]"><Sparkles className="h-3.5 w-3.5" /> Prueba gratuita</span>
-          <h2 className="mt-5 font-display text-[34px] font-semibold leading-[1.08] tracking-[-0.035em]">{SIGNUP_TRIAL_DAYS} días gratis.<br />Hoy no te cobramos nada.</h2>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold text-[#E0DCFA]"><Sparkles className="h-3.5 w-3.5" /> Plan {choiceLabel(choice)}</span>
+          <h2 className="mt-5 font-display text-[34px] font-semibold leading-[1.08] tracking-[-0.035em]">Empieza hoy.<br />Sin permanencia.</h2>
           <ol className="mt-8 space-y-5 text-[14.5px] text-[#E0DCFA]">
-            <li className="flex gap-3"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[12px] font-semibold text-white">1</span><span><strong className="text-white">Hoy:</strong> acceso completo al plan {choiceLabel(choice)}. Pagas 0 €.</span></li>
-            <li className="flex gap-3"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[12px] font-semibold text-white">2</span><span><strong className="text-white">Durante la prueba:</strong> conecta buzones, lanza campañas y responde desde el Unibox.</span></li>
-            <li className="flex gap-3"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[12px] font-semibold text-white">3</span><span><strong className="text-white">El {fmtDay(fin)}:</strong> empieza tu plan a {precio.chargeLabel}. Si cancelas antes desde Ajustes, no se cobra nada.</span></li>
+            <li className="flex gap-3"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[12px] font-semibold text-white">1</span><span><strong className="text-white">Hoy:</strong> pagas {precio.chargeLabel} y tienes acceso completo al plan {choiceLabel(choice)}.</span></li>
+            <li className="flex gap-3"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[12px] font-semibold text-white">2</span><span><strong className="text-white">Desde el primer día:</strong> conecta buzones, lanza campañas y responde desde el Unibox.</span></li>
+            <li className="flex gap-3"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[12px] font-semibold text-white">3</span><span><strong className="text-white">Cuando quieras:</strong> cambia de plan o cancela desde Ajustes.</span></li>
           </ol>
           </>)}
           <div className="mt-10 flex items-center gap-2 text-[12.5px] text-[#C9C2F2]"><Lock className="h-3.5 w-3.5" /> Pago seguro con Stripe. Tu tarjeta no pasa por nuestros servidores.</div>
@@ -198,7 +198,7 @@ function PasoPlanAMedida({ choice, setChoice, onNext }: { choice: SignupChoice; 
     <section>
       <p className="text-[13px] font-semibold uppercase tracking-wider text-[#6E58F1]">Plan a medida</p>
       <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight tracking-[-0.03em] text-[#0F172B] sm:text-[34px]">Tu plan, a tu volumen</h1>
-      <p className="mt-3 text-[15.5px] leading-relaxed text-[#45556C]">Todo lo de Business con los límites de tu nivel. <strong className="text-[#0F172B]">Se paga hoy</strong>: el plan a medida no tiene prueba gratuita.</p>
+      <p className="mt-3 text-[15.5px] leading-relaxed text-[#45556C]">Todo lo de Business con los límites de tu nivel. <strong className="text-[#0F172B]">Se paga hoy</strong> y empieza al momento.</p>
 
       <div className="mt-6 inline-flex rounded-full border border-[#E6E3F0] bg-white p-1" role="radiogroup" aria-label="Facturación">
         {(["month", "year"] as const).map((p) => (
@@ -235,7 +235,7 @@ function PasoPlanAMedida({ choice, setChoice, onNext }: { choice: SignupChoice; 
         <span className="font-display text-[22px] font-semibold tracking-[-0.02em] text-[#0F172B]" data-testid="hoy-pagas">{fmtEur(info.charge)}</span>
       </div>
       <button type="button" onClick={() => setChoice({ plan: "starter", period: choice.period })} className="mt-3 text-[13px] font-medium text-[#5B40FB] hover:underline">
-        Prefiero un plan con 14 días gratis
+        Prefiero un plan estándar
       </button>
 
       <Button className="mt-5 h-12 w-full gap-2 text-[15px]" onClick={onNext}>
@@ -249,10 +249,10 @@ function PasoPlan({ choice, setChoice, fin, mode, onNext }: { choice: SignupChoi
   if (choice.plan === "custom") return <PasoPlanAMedida choice={choice} setChoice={setChoice} onNext={onNext} />;
   return (
     <section>
-      <p className="text-[13px] font-semibold uppercase tracking-wider text-[#6E58F1]">{mode === "activar" ? "Activa tu prueba gratuita" : "Empieza gratis"}</p>
-      <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight tracking-[-0.03em] text-[#0F172B] sm:text-[34px]">{SIGNUP_TRIAL_DAYS} días gratis, hoy no te cobramos nada</h1>
+      <p className="text-[13px] font-semibold uppercase tracking-wider text-[#6E58F1]">{mode === "activar" ? "Activa tu plan" : "Empieza hoy"}</p>
+      <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight tracking-[-0.03em] text-[#0F172B] sm:text-[34px]">Elige tu plan</h1>
       <p className="mt-3 text-[15.5px] leading-relaxed text-[#45556C]">
-        Te pedimos una tarjeta para activar la prueba, pero no se cobra nada hasta el <strong className="text-[#0F172B]">{fmtDay(fin)}</strong>. Cancela cuando quieras desde Ajustes.
+        Se cobra hoy y empieza al momento. <strong className="text-[#0F172B]">Sin permanencia</strong>: cancela cuando quieras desde Ajustes.
       </p>
 
       <div className="mt-6 inline-flex rounded-full border border-[#E6E3F0] bg-white p-1" role="radiogroup" aria-label="Facturación">
@@ -287,16 +287,16 @@ function PasoPlan({ choice, setChoice, fin, mode, onNext }: { choice: SignupChoi
               </span>
               <span className="shrink-0 text-right">
                 <span className="block font-display text-[20px] font-semibold tracking-[-0.02em] text-[#0F172B]">{fmtEur(info.perMonth)}<span className="text-[12.5px] font-medium text-[#65768D]">/mes</span></span>
-                <span className="block text-[11.5px] text-[#65768D]">tras la prueba{choice.period === "year" ? " · anual" : ""}</span>
+                <span className="block text-[11.5px] text-[#65768D]">{choice.period === "year" ? "facturación anual" : "facturación mensual"}</span>
               </span>
             </button>
           );
         })}
       </div>
 
-      <div className="mt-6 flex items-center justify-between gap-3 rounded-[14px] border border-[#CDEBDD] bg-[#F3FBF7] px-4 py-3">
-        <span className="text-[14px] text-[#0F3D2B]">Hoy pagas</span>
-        <span className="font-display text-[22px] font-semibold tracking-[-0.02em] text-[#0A7A52]">0 €</span>
+      <div className="mt-6 flex items-center justify-between gap-3 rounded-[14px] border border-[#E6E3F0] bg-white px-4 py-3">
+        <span className="text-[14px] text-[#0F172B]">Hoy pagas</span>
+        <span className="font-display text-[22px] font-semibold tracking-[-0.02em] text-[#0F172B]" data-testid="hoy-pagas-plan">{fmtEur(priceInfo(choice).charge)}</span>
       </div>
 
       <Button className="mt-6 h-12 w-full gap-2 text-[15px]" onClick={onNext}>
@@ -387,10 +387,10 @@ export function ConfirmaCorreo({ email, userId, password, choice, mailFailed = f
         </motion.span>
         <h1 className="mt-4 font-display text-[24px] font-semibold tracking-[-0.03em] text-[#0F172B]">¡Cuenta verificada!</h1>
         {estado === "verificado" ? (
-          <p className="mt-2 inline-flex items-center gap-2 text-[15px] text-[#45556C]"><Loader2 className="h-4 w-4 animate-spin" /> Te llevamos al último paso: tu tarjeta…</p>
+          <p className="mt-2 inline-flex items-center gap-2 text-[15px] text-[#45556C]"><Loader2 className="h-4 w-4 animate-spin" /> Te llevamos al último paso: el pago…</p>
         ) : (
           <>
-            <p className="mt-2 text-[15px] text-[#45556C]">Tu correo ya está confirmado. Inicia sesión para añadir la tarjeta y empezar tu prueba.</p>
+            <p className="mt-2 text-[15px] text-[#45556C]">Tu correo ya está confirmado. Inicia sesión para elegir tu plan y pagar.</p>
             <Button asChild className="mt-4"><Link to="/auth">Iniciar sesión <ArrowRight className="ml-1 h-4 w-4" /></Link></Button>
           </>
         )}
@@ -472,7 +472,7 @@ function PasoCuenta({ choice, onBack, onDone }: { choice: SignupChoice; onBack: 
   return (
     <section>
       <h1 className="font-display text-[28px] font-semibold tracking-[-0.03em] text-[#0F172B]">Crea tu cuenta</h1>
-      <p className="mt-2 text-[15px] text-[#45556C]">Un minuto y estás dentro. {choiceHasTrial(choice) ? `Prueba del plan ${choiceLabel(choice)}.` : `Plan ${choiceLabel(choice)}.`}</p>
+      <p className="mt-2 text-[15px] text-[#45556C]">Un minuto y estás dentro. Plan {choiceLabel(choice)}.</p>
 
       <form className="mt-6 space-y-4" onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -548,7 +548,7 @@ function Campo({ id, label, hint, error, children }: { id: string; label: string
 
 /** Cómo se abre el pago: el checkout de la app (vuelve solo) o, si Stripe no deja crearlo, el enlace
  *  de pago del plan en otra pestaña mientras esta espera a que el webhook active la prueba. */
-type ViaPago = { kind: "cargando" } | { kind: "checkout"; url: string } | { kind: "enlace"; url: string } | { kind: "ya" };
+type ViaPago = { kind: "cargando" } | { kind: "checkout"; url: string } | { kind: "enlace"; url: string } | { kind: "ya" } | { kind: "sin_pago" };
 
 /** Qué confirma el pago de esta elección: el nivel a medida o, en los planes normales, la prueba. */
 const quePago = (c: SignupChoice) => (c.plan === "custom"
@@ -577,7 +577,9 @@ function PasoTarjeta({ choice, fin, cancelado, onBack, onPaid }: { choice: Signu
   // siempre funciona a la primera y la pestaña nueva no la bloquea el navegador.
   useEffect(() => {
     if (!user) return;
-    const enlace: ViaPago = { kind: "enlace", url: paymentLinkFor(choice, { id: user.id, email: user.email }) };
+    // Sin prueba (18-12-2026) sólo queda de reserva el enlace del plan a medida: los de los planes
+    // normales darían 14 días gratis desde Stripe.
+    const enlace: ViaPago = hasFallbackPaymentLink(choice) ? { kind: "enlace", url: paymentLinkFor(choice, { id: user.id, email: user.email }) } : { kind: "sin_pago" };
     const p = (async (): Promise<ViaPago> => {
       try {
         const { data, error } = await supabase.functions.invoke("create-checkout", { body: { price_id: priceIdFor(choice), trial: choiceHasTrial(choice), return_to: "empezar" } });
@@ -629,13 +631,13 @@ function PasoTarjeta({ choice, fin, cancelado, onBack, onPaid }: { choice: Signu
   };
 
   if (esperando) {
-    const url = via.kind === "enlace" ? via.url : user ? paymentLinkFor(choice, { id: user.id, email: user.email }) : "";
+    const url = via.kind === "enlace" ? via.url : user && hasFallbackPaymentLink(choice) ? paymentLinkFor(choice, { id: user.id, email: user.email }) : "";
     return (
       <section className="pt-2">
         <PaymentProgress
           tone="light" stage={pago.stage} slow={pago.slow} reopenUrl={url || null}
           waitingText={<>Hemos abierto el pago seguro de Stripe en otra pestaña. {conPrueba ? "Hoy no se cobra nada. " : ""}Cuando termines, <strong className="text-[#0F172B]">esta pantalla pasará sola</strong> a tu cuenta.</>}
-          doneTitle={conPrueba ? `¡Listo! Tu prueba de ${SIGNUP_TRIAL_DAYS} días ha empezado` : "¡Listo! Tu plan a medida está activo"}
+          doneTitle={conPrueba ? `¡Listo! Tu prueba de ${SIGNUP_TRIAL_DAYS} días ha empezado` : choice.plan === "custom" ? "¡Listo! Tu plan a medida está activo" : "¡Listo! Tu plan está activo"}
         />
         <div className="mt-6 text-center">
           <button type="button" onClick={() => { setEsperando(false); setErr(null); }} className="text-[13px] text-[#65768D] hover:text-[#0F172B]">Cambiar de plan</button>
@@ -648,19 +650,19 @@ function PasoTarjeta({ choice, fin, cancelado, onBack, onPaid }: { choice: Signu
     <section>
       {verificado && (
         <p className="mb-4 flex items-center gap-2 rounded-xl border border-[#CDEFD9] bg-[#F0FBF4] px-3.5 py-2.5 text-[14px] font-medium text-[#15803D]" role="status">
-          <Check className="h-4 w-4" strokeWidth={3} /> Cuenta verificada. Ya solo falta tu tarjeta.
+          <Check className="h-4 w-4" strokeWidth={3} /> Cuenta verificada. Ya solo falta el pago.
         </p>
       )}
       {conPrueba ? (<>
         <h1 className="font-display text-[28px] font-semibold tracking-[-0.03em] text-[#0F172B]">Añade tu tarjeta para activar la prueba</h1>
         <p className="mt-2 text-[15px] text-[#45556C]">Es sólo para activar la prueba. <strong className="text-[#0F172B]">Hoy no se cobra nada.</strong></p>
       </>) : (<>
-        <h1 className="font-display text-[28px] font-semibold tracking-[-0.03em] text-[#0F172B]">Paga tu plan a medida</h1>
-        <p className="mt-2 text-[15px] text-[#45556C]">El plan a medida no tiene prueba: <strong className="text-[#0F172B]">se cobra hoy</strong> y empieza al momento.</p>
+        <h1 className="font-display text-[28px] font-semibold tracking-[-0.03em] text-[#0F172B]">{choice.plan === "custom" ? "Paga tu plan a medida" : "Paga tu plan"}</h1>
+        <p className="mt-2 text-[15px] text-[#45556C]"><strong className="text-[#0F172B]">Se cobra hoy</strong> y empieza al momento.</p>
       </>)}
 
       {cancelado && (
-        <p className="mt-4 rounded-[10px] border border-[#F2D9B8] bg-[#FFF8EE] px-3 py-2.5 text-[13.5px] text-[#7A4A12]">No se completó el alta de la tarjeta. Puedes intentarlo de nuevo cuando quieras.</p>
+        <p className="mt-4 rounded-[10px] border border-[#F2D9B8] bg-[#FFF8EE] px-3 py-2.5 text-[13.5px] text-[#7A4A12]">No se completó el pago. Puedes intentarlo de nuevo cuando quieras.</p>
       )}
 
       <div className="mt-6 overflow-hidden rounded-[16px] border border-[#E6E3F0] bg-white">
@@ -725,9 +727,9 @@ function PasoListo({ refresh, choice }: { refresh: () => Promise<void>; choice: 
     <section className="pt-6">
       <PaymentProgress
         tone="light" stage={pago.stage} slow={pago.slow}
-        waitingTitle={custom ? "Confirmando tu pago con Stripe…" : "Confirmando tu tarjeta con Stripe…"}
+        waitingTitle="Confirmando tu pago con Stripe…"
         waitingText="Suele tardar unos segundos. No cierres esta pestaña."
-        doneTitle={custom ? "¡Listo! Tu plan a medida está activo" : `¡Listo! Tu prueba de ${SIGNUP_TRIAL_DAYS} días ha empezado`}
+        doneTitle={custom ? "¡Listo! Tu plan a medida está activo" : "¡Listo! Tu plan está activo"}
         doneText={l ? <>{fmtNum(l.emails)} envíos al mes · {fmtNum(l.contacts)} contactos · {l.clients} clientes</> : "Ya tienes acceso completo. Conecta tus buzones y lanza tu primera campaña."}
         doneAction={<Button className="h-12 gap-2 px-8 text-[15px]" onClick={() => { void refresh().finally(() => navigate("/dashboard", { replace: true })); }}>Entrar en Funnyleads <ArrowRight className="h-4 w-4" /></Button>}
       />

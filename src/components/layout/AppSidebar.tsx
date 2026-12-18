@@ -296,7 +296,7 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed, onToggleColla
       </div>
 
       {!collapsed && (
-        <div className="mt-3.5 shrink-0 px-3">
+        <div className="mt-3.5 shrink-0 px-3" data-tour="sidebar-search">
           <GlobalSearch variant="sidebar" />
         </div>
       )}

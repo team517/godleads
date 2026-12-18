@@ -49,10 +49,13 @@ export function precioAMedida(priceId: string): { level: CustomLevel; interval: 
   return customByPriceId(priceId);
 }
 
-/** ¿Lleva prueba gratuita este checkout? Sólo si se pide, es un plan normal y nunca tuvo suscripción.
- *  El plan a medida se paga siempre desde el primer día. */
+/** 18-12-2026 (decisión del dueño): se quita la prueba gratuita. Ningún checkout la lleva, aunque la
+ *  pida un cliente antiguo de la app; todo se paga desde el primer día. */
+export const PRUEBA_GRATUITA_ACTIVA = false;
+/** ¿Lleva prueba gratuita este checkout? Con la prueba activa: sólo si se pide, es un plan normal y
+ *  nunca tuvo suscripción (el plan a medida se paga siempre desde el primer día). */
 export function checkoutConPrueba(priceId: string, pedida: boolean, yaTuvoSuscripcion: boolean): boolean {
-  return pedida && !customByPriceId(priceId) && !yaTuvoSuscripcion;
+  return PRUEBA_GRATUITA_ACTIVA && pedida && !customByPriceId(priceId) && !yaTuvoSuscripcion;
 }
 
 const RANGO: Record<Plan, number> = { starter: 1, growth: 2, scale: 3 };

@@ -60,14 +60,18 @@ export function isOwnClientAccount(p: { allowed_routes?: string[] | null; client
  * campaña de ejemplo del propio tutorial). Lo único que CREA algo es «create-submit» (la campaña de
  * ejemplo, en borrador). Lo que cambia algo lo cambia SOLO en esa campaña de ejemplo. Lo demás abre,
  * enseña o cierra sin guardar. Nunca: Lanzar, Enviar prueba, Añadir cuenta (guardar), Importar,
- * Guardar un agente, pagar, cerrar sesión. */
+ * Guardar un agente, pagar, cerrar sesión.
+ * 18-12-2026 (rediseño): las pestañas de la campaña son Analítica · Leads · Secuencia · Opciones y
+ * se buscan por data-tour-tab (no por su texto); Opciones ya no tiene sub-pestañas (secciones con
+ * data-section y data-tour); crear es «Crear campaña» → «Cold email» → nombre → «Escribir manualmente». */
 export const SAFE_IDS = [
   "nav",                // enlace del menú lateral
-  "create-open",        // «Crear campaña» (abre la ventana)
+  "create-open",        // «Crear campaña» (abre «¿Qué quieres crear?»)
+  "create-kind",        // la tarjeta «Cold email» (abre la ventana del nombre; no crea nada)
   "create-name",        // el nombre en esa ventana (escribir)
-  "create-submit",      // «Crear» → campaña de ejemplo en BORRADOR (lo único que crea)
+  "create-submit",      // «Escribir manualmente» → campaña de ejemplo en BORRADOR (lo único que crea)
   "campaign-row",       // abrir la campaña de ejemplo desde la lista
-  "campaign-tab",       // Analítica · Editor · Leads · Ajustes (de la campaña de ejemplo)
+  "campaign-tab",       // Analítica · Leads · Secuencia · Opciones (de la campaña de ejemplo)
   "campaign-back",      // volver a la lista de campañas
   "seq-first-step",     // «Crear primer paso» (campaña de ejemplo)
   "seq-add-step",       // «Añadir paso» (campaña de ejemplo)
@@ -81,7 +85,7 @@ export const SAFE_IDS = [
   "seq-variant-on",     // encenderla otra vez (campaña de ejemplo)
   "seq-preview",        // vista previa (sólo mirar)
   "seq-insert-var",     // abrir la lista de variables (sólo mirar)
-  "settings-subtab",    // Cuentas · Horario · Opciones · Bajas (campaña de ejemplo, sólo mirar)
+  "settings-subtab",    // Leads · CRM · Bajas dentro de la pestaña Leads (campaña de ejemplo, sólo mirar)
   "leads-import-open",  // abrir «Importar CSV» de la campaña (y cerrarla sin importar)
   "dialog-close",       // la X de una ventana (cerrar sin guardar)
   "accounts-add-open",  // «Añadir cuenta» (abre la ventana; nunca se guarda)
@@ -91,9 +95,9 @@ export const SAFE_IDS = [
   "leads-add-open",     // «Añadir lead» (abre la ventana; nunca se guarda)
   "leads-email",        // escribir un correo de ejemplo en esa ventana (no se guarda)
   "unibox-filter",      // filtros del Unibox (sólo cambian lo que se ve)
-  "agent-create-open",  // «Crear agente» (abre el editor o su menú; nunca se guarda)
-  "agent-kind",         // en ese menú, «Agente de respuestas» (abre el editor)
-  "agent-section",      // apartados del editor del agente
+  "agent-create-open",  // «Crear agente» (abre el asistente; nunca se guarda)
+  "agent-kind",         // (antiguo menú «Agente de respuestas»; el asistente ya empieza en él)
+  "agent-section",      // pasos del asistente del agente (Tipo · Comportamiento · Conocimiento · Integraciones)
   "agent-back",         // salir del editor sin guardar
   "deliv-mode",         // modo de la prueba de entregabilidad (sólo cambia lo que se ve)
   "settings-tab",       // Perfil · Plan · Envío · Conexiones
@@ -146,7 +150,7 @@ export const TOUR_CHAPTERS: TourChapter[] = [
   { id: "crear", label: "Crear una campaña" },
   { id: "secuencia", label: "La secuencia" },
   { id: "variantes", label: "Variantes A/B" },
-  { id: "ajustes", label: "Ajustes de la campaña" },
+  { id: "ajustes", label: "Opciones de la campaña" },
   { id: "leads-campana", label: "Leads de la campaña" },
   { id: "lanzar", label: "Analítica y lanzar" },
   { id: "buzones", label: "Buzones y warm-up" },
@@ -171,8 +175,9 @@ export interface TourStep {
   text: string;
   /** Pantalla del paso (se entra con un clic en el menú). null = se queda donde está. */
   route: string | null;
-  /** Dentro de la campaña de ejemplo: con qué pestaña y sub-pestaña abierta. "list" = en la lista. */
-  campaign?: "list" | { tab?: "analytics" | "editor" | "leads" | "settings"; sub?: "Cuentas" | "Horario" | "Opciones" | "Bajas" };
+  /** Dentro de la campaña de ejemplo: con qué pestaña abierta (ids de CampaignDetail: analytics ·
+   *  leads · editor = «Secuencia» · settings = «Opciones»). "list" = en la lista. */
+  campaign?: "list" | { tab?: "analytics" | "editor" | "leads" | "settings" };
   /** Lo que hace el guía, por orden, antes de señalar. */
   actions?: TourAction[];
   /** «Ahora tú»: el cliente pulsa esto (sólo esto queda libre); si no, «Hazlo tú por mí». */
@@ -196,10 +201,23 @@ const H1: TourTarget = { sel: "main h1" };
 /** Una ventana de la app (nunca el propio tutorial, que también es un role="dialog"). */
 const DIALOG = '[role="dialog"]:not([data-testid="guided-tour"])';
 const CAMPAIGN_ROOT = '[data-tour-campaign="{campaign}"]';
-const CAMPAIGN_BODY: TourTarget = { sel: `${CAMPAIGN_ROOT} > div:nth-of-type(2)` };
-const tab = (label: string): TourTarget => ({ sel: 'nav[aria-label="Secciones de la campaña"] button', text: new RegExp(`^${label}$`) });
-const subtab = (label: string): TourTarget => ({ sel: `${CAMPAIGN_ROOT} button`, text: new RegExp(`^${label}$`) });
-const row = (title: string): TourTarget => ({ sel: `[data-tour-row="${title}"]` });
+const CAMPAIGN_BODY: TourTarget = { sel: `${CAMPAIGN_ROOT} [data-tour="campaign-body"]` };
+/** Pestaña de la campaña por su id (el texto cambia con el diseño; el id no). */
+const tab = (id: "analytics" | "leads" | "editor" | "settings"): TourTarget => ({ sel: `${CAMPAIGN_ROOT} nav[aria-label="Secciones de la campaña"] button[data-tour-tab="${id}"]` });
+/** Una sección de Opciones (Cuentas de envío, Horario y límites…). */
+const section = (id: string): TourTarget => ({ sel: `${CAMPAIGN_ROOT} [data-section="${id}"]` });
+const row = (title: string): TourTarget => ({ sel: `${CAMPAIGN_ROOT} [data-tour-row="${title}"]` });
+const STEP_CARD = `${CAMPAIGN_ROOT} [data-step-row] [data-tour="step-card"]`;
+const TOOL = (label: string) => `${CAMPAIGN_ROOT} button.fc-tool[aria-label="${label}"]`;
+const VERSION_B = `${CAMPAIGN_ROOT} button.fc-ver-h[aria-label="Versión B"]`;
+const VERSION_B_BOX: TourTarget = { sel: `${CAMPAIGN_ROOT} .fc-ver`, text: /^Versión B/ };
+/** «¿Qué quieres crear?» (lo que abre «Crear campaña») y su ventana del nombre. */
+const CHOOSER: TourTarget = { sel: "main h1", text: /^¿Qué quieres crear\?$/ };
+const COLD_CARD = 'main button.fc-type[data-kind="cold"]';
+const CREATE_DIALOG: TourTarget = { sel: DIALOG, text: /crear tu campaña/i };
+const SEARCH: TourTarget[] = [{ sel: '[data-tour="sidebar-search"] input' }, { sel: 'input[placeholder="Buscar campañas, leads, correos..."]' }];
+const CHAT_OPEN = "button.flc-btn";
+const CHAT_PANEL = ".flc-panel";
 const CLOSE_DIALOG: TourAction = { do: "click", target: [{ sel: `${DIALOG} button`, text: /^Close$/ }], safe: "dialog-close", optional: true };
 
 const SIN_CAMPANA = "Para esta parte necesito la campaña de ejemplo y no he podido crearla. Te lo cuento igual: ";
@@ -230,18 +248,32 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "crear-abrir", chapter: "crear", route: "/campaigns", campaign: "list",
-    user: { target: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }], safe: "create-open", skipIfCampaign: true },
-    point: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }],
+    user: { target: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }], safe: "create-open", skipIfCampaign: true, skipIf: [CHOOSER] },
+    point: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }, CHOOSER],
     title: "Ahora tú: crea una campaña",
     text: "Pulsa «Crear campaña». Vamos a crear una de ejemplo para que veas todo por dentro. Se queda en borrador: no envía nada hasta que tú la lances.",
   },
   {
+    id: "crear-tipo", chapter: "crear", route: "/campaigns", campaign: "list",
+    actions: [
+      { do: "click", target: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }], safe: "create-open", skipIf: [CHOOSER, CREATE_DIALOG], skipIfCampaign: true },
+      { do: "wait", ms: 500 },
+    ],
+    point: [{ sel: COLD_CARD }, CHOOSER],
+    title: "¿Qué quieres crear?",
+    text: "Aquí eliges el tipo: Cold email, LinkedIn, reactivar leads, un agente de IA… Y si dudas, le cuentas tu objetivo a Funny y te recomienda uno. Para el ejemplo, Cold email.",
+    missing: "Al pulsar «Crear campaña» eliges el tipo (Cold email, LinkedIn, reactivar leads…) o le cuentas tu objetivo a Funny.",
+  },
+  {
     id: "crear-nombre", chapter: "crear", route: "/campaigns", campaign: "list",
     actions: [
-      { do: "click", target: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }], safe: "create-open", skipIf: [{ sel: DIALOG, text: /Crear campaña/ }], skipIfCampaign: true },
-      { do: "type", target: [{ sel: `${DIALOG} input[placeholder="Prospección Q1"]` }], safe: "create-name", text: TOUR_CAMPAIGN_NAME, cps: 30 },
+      { do: "click", target: [{ sel: "main button", text: /^\s*Crear campaña\s*$/ }], safe: "create-open", skipIf: [CHOOSER, CREATE_DIALOG], skipIfCampaign: true },
+      { do: "wait", ms: 400 },
+      { do: "click", target: [{ sel: COLD_CARD }], safe: "create-kind", skipIf: [CREATE_DIALOG], skipIfCampaign: true },
+      { do: "wait", ms: 400 },
+      { do: "type", target: [{ sel: `${DIALOG} input[aria-label="Nombre de la campaña"]` }], safe: "create-name", text: TOUR_CAMPAIGN_NAME, cps: 30 },
     ],
-    point: [{ sel: DIALOG, text: /Crear campaña/ }],
+    point: [CREATE_DIALOG],
     title: "Ponle un nombre",
     text: "Un nombre que te diga qué es y para quién: «Agencias Madrid · enero», «Clínicas dentales · demo»… Solo lo ves tú; tus leads nunca lo ven.",
     missing: "Ya tienes la campaña de ejemplo creada, así que seguimos con ella.",
@@ -249,22 +281,22 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "crear-ok", chapter: "crear", route: "/campaigns", campaign: "list", captureCampaign: true,
     actions: [
-      { do: "click", target: [{ sel: `${DIALOG} button`, text: /^Crear$/ }], safe: "create-submit", skipIfCampaign: true },
+      { do: "click", target: [{ sel: `${DIALOG} button.fc-mode`, text: /^Escribir manualmente/ }], safe: "create-submit", skipIfCampaign: true },
       { do: "wait", ms: 900 },
     ],
-    point: [{ sel: '[data-tour="campaign-row"][data-campaign-id="{campaign}"]' }],
+    point: [{ sel: `${CAMPAIGN_ROOT} .fc-crumb` }, { sel: '[data-tour="campaign-row"][data-campaign-id="{campaign}"]' }],
     title: "¡Campaña creada!",
-    text: "Ahí la tienes, en borrador. Una campaña en borrador nunca envía nada: el motor solo trabaja con las campañas que tú lanzas. Ahora la abro para que veas su interior.",
+    text: "Elijo «Escribir manualmente» y se abre sola, en borrador. Una campaña en borrador nunca envía nada: el motor solo trabaja con las campañas que tú lanzas. Con «Que Funny la escriba», la IA te prepara la secuencia.",
     missing: "Ya está creada, en borrador. Una campaña en borrador nunca envía nada: el motor solo trabaja con las campañas que tú lanzas.",
   },
 
   /* ── La secuencia ── */
   {
     id: "editor", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
-    point: [tab("Editor")],
+    point: [tab("editor")],
     title: "Dentro de la campaña",
-    text: "Arriba tienes sus cuatro partes: Analítica (cómo va), Editor (los correos), Leads (a quién) y Ajustes (desde qué buzones, cuándo y cuántos). Empezamos por el Editor.",
-    missing: SIN_CAMPANA + "dentro de cada campaña tienes Analítica, Editor (los correos), Leads (a quién) y Ajustes (desde qué buzones, cuándo y cuántos).",
+    text: "Arriba tienes sus partes: Analítica (cómo va), Leads (a quién), Secuencia (los correos) y Opciones (desde qué buzones, cuándo y cuántos). Empezamos por la Secuencia.",
+    missing: SIN_CAMPANA + "dentro de cada campaña tienes Analítica, Leads (a quién), Secuencia (los correos) y Opciones (desde qué buzones, cuándo y cuántos).",
   },
   {
     id: "primer-paso", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
@@ -274,8 +306,8 @@ export const TOUR_STEPS: TourStep[] = [
     ],
     point: [{ sel: `${CAMPAIGN_ROOT} [data-step-row]`, nth: 0 }],
     title: "El primer correo",
-    text: "Cada campaña empieza con un correo. Lo creo con «Crear primer paso». También podrías pedirle a la IA que te escriba la secuencia entera con «Generar con IA».",
-    missing: SIN_CAMPANA + "cada campaña empieza con un primer correo; lo creas con «Crear primer paso» o pides a la IA la secuencia entera.",
+    text: "Cada campaña empieza con un correo. Lo creo con «Crear primer paso». También podrías pedirle a Funny que te escriba la secuencia entera con «Que Funny la escriba».",
+    missing: SIN_CAMPANA + "cada campaña empieza con un primer correo; lo creas con «Crear primer paso» o pides a Funny la secuencia entera.",
   },
   {
     id: "asunto", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
@@ -303,10 +335,10 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "variables", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
     actions: [
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button.seq2-tool[aria-label="Insertar variable"]` }], safe: "seq-insert-var" },
+      { do: "click", target: [{ sel: TOOL("Insertar variable") }], safe: "seq-insert-var" },
       { do: "wait", ms: 400 },
     ],
-    point: [{ sel: "[data-radix-popper-content-wrapper]" }, { sel: `${CAMPAIGN_ROOT} button.seq2-tool[aria-label="Insertar variable"]` }],
+    point: [{ sel: "[data-radix-popper-content-wrapper]" }, { sel: TOOL("Insertar variable") }],
     title: "La barra de herramientas",
     text: "Desde aquí insertas variables sin escribirlas a mano: las de tus leads aparecen en cuanto importas tu lista, y siempre tienes las del buzón que envía. También hay formato, enlaces, adjuntos y un enlace para reservar llamada.",
     missing: "En la barra del editor insertas variables, das formato, añades enlaces, adjuntos y un enlace para reservar llamada.",
@@ -322,13 +354,13 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "seguimiento", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
     actions: [
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button`, text: /^\s*Añadir paso\s*$/ }], safe: "seq-add-step", skipIfCount: { sel: `${CAMPAIGN_ROOT} [data-step-row]`, min: 2 } },
+      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button[aria-label="Añadir paso"]` }], safe: "seq-add-step", skipIfCount: { sel: `${CAMPAIGN_ROOT} [data-step-row]`, min: 2 } },
       { do: "wait", ms: 800 },
     ],
     point: [{ sel: `${CAMPAIGN_ROOT} [data-step-row]`, nth: 1 }],
     title: "Un seguimiento",
-    text: "Con «Añadir paso» creo el segundo correo: un seguimiento para quien no ha contestado. La mayoría de respuestas llegan en el segundo o tercer correo, así que merece la pena.",
-    missing: SIN_CAMPANA + "con «Añadir paso» creas seguimientos para quien no contesta; la mayoría de respuestas llegan en el segundo o tercer correo.",
+    text: "Con el «+» de debajo creo el segundo correo: un seguimiento para quien no ha contestado. La mayoría de respuestas llegan en el segundo o tercer correo, así que merece la pena.",
+    missing: SIN_CAMPANA + "con el «+» de debajo de los correos creas seguimientos para quien no contesta; la mayoría de respuestas llegan en el segundo o tercer correo.",
   },
   {
     id: "espera", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
@@ -337,13 +369,13 @@ export const TOUR_STEPS: TourStep[] = [
     ],
     point: [{ sel: `${CAMPAIGN_ROOT} input[aria-label="Cuánto esperar"]`, up: 1 }],
     title: "Los días de espera",
-    text: "Este seguimiento sale 3 días después del primero, y solo en los días y horas de envío que marques en Ajustes. Y lo más importante: quien responde deja de recibir los siguientes correos automáticamente.",
+    text: "Este seguimiento sale 3 días después del primero, y solo en los días y horas de envío que marques en Opciones. Y lo más importante: quien responde deja de recibir los siguientes correos automáticamente.",
     missing: "Entre correo y correo marcas los días de espera. Quien responde deja de recibir los siguientes automáticamente.",
   },
   {
     id: "cuerpo-2", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
     actions: [
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} [data-step-row] .seq2-card`, nth: 1 }], safe: "seq-step-card" },
+      { do: "click", target: [{ sel: STEP_CARD, nth: 1 }], safe: "seq-step-card" },
       { do: "wait", ms: 300 },
       { do: "type", target: [{ sel: `${CAMPAIGN_ROOT} #seq-body-editor` }], safe: "seq-body", cps: 60, blur: true,
         text: "Hola {{first_name}}, te escribí hace unos días por si te encajaba. ¿Lo vemos en 10 minutos?\n\n{{SenderFirstName}}" },
@@ -356,14 +388,14 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "vista-previa", chapter: "secuencia", route: "/campaigns", campaign: { tab: "editor" },
     actions: [
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} [data-step-row] .seq2-card`, nth: 0 }], safe: "seq-step-card" },
+      { do: "click", target: [{ sel: STEP_CARD, nth: 0 }], safe: "seq-step-card" },
       { do: "wait", ms: 300 },
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button.seq2-tool[aria-label="Vista previa"]` }], safe: "seq-preview" },
+      { do: "click", target: [{ sel: TOOL("Vista previa") }], safe: "seq-preview" },
       { do: "wait", ms: 500 },
     ],
     point: [{ sel: `${CAMPAIGN_ROOT} [data-step-row]`, nth: 0 }],
     title: "Vista previa",
-    text: "Así lo verá tu lead: las variables se cambian por datos de ejemplo (con tus leads importados, por los suyos). Antes de lanzar, repásalo siempre aquí.",
+    text: "Así lo verá tu lead: las variables se cambian por datos de ejemplo (con tus leads importados, por los suyos). Puedes verlo en escritorio o en móvil. Antes de lanzar, repásalo siempre aquí.",
     missing: "Con la vista previa ves el correo como lo recibirá tu lead, con las variables ya cambiadas.",
   },
 
@@ -371,27 +403,27 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "variante-b", chapter: "variantes", route: "/campaigns", campaign: { tab: "editor" },
     actions: [
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button.seq2-tool[aria-label="Vista previa"]` }], safe: "seq-preview", skipIf: [{ sel: `${CAMPAIGN_ROOT} #seq-body-editor` }] },
+      { do: "click", target: [{ sel: TOOL("Vista previa") }], safe: "seq-preview", skipIf: [{ sel: `${CAMPAIGN_ROOT} #seq-body-editor` }] },
       { do: "wait", ms: 300 },
     ],
-    user: { target: [{ sel: `${CAMPAIGN_ROOT} [aria-label="Añadir variante"]`, nth: 0 }], safe: "seq-add-variant", skipIf: [{ sel: `${CAMPAIGN_ROOT} .seq2-chip button`, text: /^B$/ }] },
+    user: { target: [{ sel: `${CAMPAIGN_ROOT} [aria-label="Añadir variante"]`, nth: 0 }], safe: "seq-add-variant", skipIf: [{ sel: VERSION_B }] },
     point: [{ sel: `${CAMPAIGN_ROOT} [aria-label="Añadir variante"]`, nth: 0 }],
     title: "Ahora tú: añade una variante",
-    text: "Pulsa el «+» de la derecha del primer correo. Crea una versión B del mismo correo para probar cuál responde mejor (una prueba A/B).",
-    missing: "Con el «+» de la derecha de cada correo creas una versión B para probar cuál responde mejor.",
+    text: "Pulsa «+ Añadir versión», a la derecha del primer correo. Crea una versión B del mismo correo para probar cuál responde mejor (una prueba A/B).",
+    missing: "Con «+ Añadir versión», a la derecha de cada correo, creas una versión B para probar cuál responde mejor.",
   },
   {
     id: "variante-b-texto", chapter: "variantes", route: "/campaigns", campaign: { tab: "editor" },
     actions: [
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} [aria-label="Añadir variante"]`, nth: 0 }], safe: "seq-add-variant", skipIf: [{ sel: `${CAMPAIGN_ROOT} .seq2-chip button`, text: /^B$/ }] },
+      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} [aria-label="Añadir variante"]`, nth: 0 }], safe: "seq-add-variant", skipIf: [{ sel: VERSION_B }] },
       { do: "wait", ms: 400 },
-      { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} .seq2-chip button`, text: /^B$/ }], safe: "seq-variant-chip" },
+      { do: "click", target: [{ sel: VERSION_B }], safe: "seq-variant-chip" },
       { do: "wait", ms: 300 },
       { do: "type", target: [{ sel: `${CAMPAIGN_ROOT} #seq-subject-editor` }], safe: "seq-subject", text: "¿Hablamos, {{first_name}}?", cps: 32 },
       { do: "type", target: [{ sel: `${CAMPAIGN_ROOT} #seq-body-editor` }], safe: "seq-body", cps: 60, blur: true,
         text: "Hola {{first_name}},\n\n{{personalized_message}}\n\n¿Te cuento en 10 minutos cómo lo hacemos?\n\n{{SenderFirstName}}" },
     ],
-    point: [{ sel: `${CAMPAIGN_ROOT} .seq2-chip`, text: /^B/ }, { sel: `${CAMPAIGN_ROOT} [data-step-row]`, nth: 0 }],
+    point: [VERSION_B_BOX, { sel: `${CAMPAIGN_ROOT} [data-step-row]`, nth: 0 }],
     title: "La versión B",
     text: "Le pongo otro asunto y otro texto. Cada lead recibe una sola versión: el reparto es a partes iguales entre las que estén encendidas, y en Analítica ves cuál tiene más respuestas.",
     missing: "Cada lead recibe una sola versión; se reparten a partes iguales entre las encendidas y en Analítica ves cuál gana.",
@@ -402,7 +434,7 @@ export const TOUR_STEPS: TourStep[] = [
       { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button[role="switch"][title^="Apagar la versión B"]` }], safe: "seq-variant-off" },
       { do: "wait", ms: 500 },
     ],
-    point: [{ sel: `${CAMPAIGN_ROOT} .seq2-chip`, text: /^B/ }],
+    point: [VERSION_B_BOX],
     title: "Apagar una versión",
     text: "Cuando una versión va peor, la apagas con su interruptor: deja de enviarse al momento, pero no se borra (la tienes guardada para otra vez). Si la apagas todas menos una, ya no hay prueba A/B.",
     missing: "Con el interruptor de cada versión la apagas: deja de enviarse pero no se borra.",
@@ -413,74 +445,74 @@ export const TOUR_STEPS: TourStep[] = [
       { do: "click", target: [{ sel: `${CAMPAIGN_ROOT} button[role="switch"][title^="Encender la versión B"]` }], safe: "seq-variant-on" },
       { do: "wait", ms: 500 },
     ],
-    point: [{ sel: `${CAMPAIGN_ROOT} .seq2-chip`, text: /^B/ }],
+    point: [VERSION_B_BOX],
     title: "Y encenderla otra vez",
-    text: "La vuelvo a encender y vuelve al reparto. Con la «A/B Testing con IA» de Ajustes, la plataforma puede incluso decidir sola cuál gana cuando hay suficientes datos.",
+    text: "La vuelvo a encender y vuelve al reparto. Con «Optimizar con IA», en las Pruebas A/B de Opciones, Funny puede incluso crear mejoras a partir de la que más responde.",
     missing: "Se enciende igual que se apaga, y vuelve al reparto.",
   },
 
-  /* ── Ajustes de la campaña ── */
+  /* ── Opciones de la campaña ── */
   {
-    id: "ajustes-cuentas", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Cuentas" },
-    point: [CAMPAIGN_BODY],
+    id: "ajustes-cuentas", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [section("cuentas"), CAMPAIGN_BODY],
     title: "Desde qué buzones se envía",
-    text: "En Cuentas eliges qué buzones envían esta campaña (sueltos o por etiqueta). El envío se reparte entre ellos para que ninguno se queme. Aquí aparecerán los buzones que conectes.",
-    missing: SIN_CAMPANA + "en Ajustes → Cuentas eliges qué buzones envían la campaña; el envío se reparte entre ellos.",
+    text: "En Opciones, «Cuentas de envío» elige qué buzones envían esta campaña (sueltos o por etiqueta). El envío se reparte entre ellos para que ninguno se queme. Aquí aparecerán los buzones que conectes.",
+    missing: SIN_CAMPANA + "en Opciones → Cuentas de envío eliges qué buzones envían la campaña; el envío se reparte entre ellos.",
   },
   {
-    id: "ajustes-horario", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Horario" },
-    point: [{ sel: `${CAMPAIGN_ROOT} label`, text: /Ventana de envío/, up: 1 }, CAMPAIGN_BODY],
+    id: "ajustes-horario", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [{ sel: `${CAMPAIGN_ROOT} [data-tour="opt-schedule"]` }, section("horario"), CAMPAIGN_BODY],
     title: "Cuándo se envía",
-    text: "La ventana de envío marca las horas (por ejemplo, de 9 a 17) en la zona horaria de tus leads, y debajo eliges los días. Fuera de ahí no sale nada, ni los seguimientos.",
-    missing: "En Horario marcas las horas, la zona horaria y los días de envío; fuera de ahí no sale nada.",
+    text: "En «Horario y límites» marcas las horas (horario de oficina, todo el día o a tu medida) en la zona horaria de tus leads, y los días. Fuera de ahí no sale nada, ni los seguimientos.",
+    missing: "En Horario y límites marcas las horas, la zona horaria y los días de envío; fuera de ahí no sale nada.",
   },
   {
-    id: "ajustes-dias", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Horario" },
-    point: [{ sel: `${CAMPAIGN_ROOT} label`, text: /Días de envío/, up: 1 }, CAMPAIGN_BODY],
+    id: "ajustes-dias", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [{ sel: `${CAMPAIGN_ROOT} [data-tour="opt-days"]` }, section("horario"), CAMPAIGN_BODY],
     title: "Los días de envío",
     text: "Lo normal es de lunes a viernes. Los correos se reparten a lo largo de la ventana con esperas aleatorias entre uno y otro, como lo haría una persona.",
     missing: "Lo normal es enviar de lunes a viernes, repartido a lo largo del día.",
   },
   {
-    id: "ajustes-limite", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Opciones" },
-    point: [row("Límite diario de envíos"), CAMPAIGN_BODY],
+    id: "ajustes-limite", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [{ sel: `${CAMPAIGN_ROOT} [data-tour="opt-daily-limit"]` }, section("horario"), CAMPAIGN_BODY],
     title: "El límite diario",
-    text: "Cuántos correos manda la campaña al día. En «Auto» sube solo a medida que tus buzones calientan; con un tope fijo, al llegar para hasta el día siguiente.",
+    text: "Cuántos correos manda la campaña al día. En «Automático» sube solo a medida que tus buzones calientan; con un tope fijo, al llegar para hasta el día siguiente.",
     missing: "En Opciones fijas el límite diario de la campaña (o lo dejas en automático).",
   },
   {
-    id: "ajustes-respuesta", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Opciones" },
-    point: [row("Parar al recibir respuesta")],
+    id: "ajustes-respuesta", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [row("Parar la secuencia cuando el lead responda"), section("resp")],
     title: "Parar al recibir respuesta",
     text: "Si un lead contesta, se cancelan sus seguimientos. Así nadie recibe «¿viste mi correo?» después de haberte respondido.",
     missing: "Si un lead contesta, se cancelan sus seguimientos.",
   },
   {
-    id: "ajustes-ooo", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Opciones" },
-    point: [row("Fuera de oficina: esperar a que vuelva")],
+    id: "ajustes-ooo", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [row("Fuera de la oficina: esperar a que vuelva"), section("resp")],
     title: "Fuera de oficina",
     text: "Si alguien contesta con un «estoy fuera hasta el día 20», no le escribimos más hasta ese día, y ese mismo día recibe el siguiente correo. Lo detectamos en cualquier idioma.",
     missing: "Si alguien está fuera de la oficina, esperamos a que vuelva y ese día recibe el siguiente correo.",
   },
   {
-    id: "ajustes-reparto", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Opciones" },
-    point: [row("Reparto del día: leads nuevos y seguimientos"), row("Priorizar nuevos leads")],
+    id: "ajustes-reparto", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
+    point: [{ sel: `${CAMPAIGN_ROOT} [data-tour="opt-mix"]` }, row("Priorizar leads nuevos")],
     title: "Nuevos y seguimientos",
     text: "Decides cómo se reparte el día entre leads nuevos y seguimientos: automático, o con el porcentaje que tú quieras.",
     missing: "Puedes decidir cómo se reparte el día entre leads nuevos y seguimientos.",
   },
   {
-    id: "ajustes-rampa", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Opciones" },
+    id: "ajustes-rampa", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
     point: [row("Aumento gradual")],
     title: "Aumento gradual (slow ramp)",
     text: "La campaña empieza con pocos correos por buzón y día, y sube un poco cada día. Es la forma segura de arrancar sin que los proveedores te marquen como spam.",
     missing: "Con el aumento gradual la campaña empieza con pocos correos y sube cada día, para arrancar sin riesgo.",
   },
   {
-    id: "ajustes-baja", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings", sub: "Opciones" },
+    id: "ajustes-baja", chapter: "ajustes", route: "/campaigns", campaign: { tab: "settings" },
     point: [row("Incluir enlace de baja")],
     title: "Enlace de baja y más",
-    text: "Puedes añadir un enlace de baja; quien lo pulse no vuelve a recibir nada de ninguna campaña. Más abajo hay opciones de entrega avanzadas: límite por empresa, emparejar proveedor, rotación…",
+    text: "Puedes añadir un enlace de baja; quien lo pulse no vuelve a recibir nada de ninguna campaña. Hay más opciones de entrega: texto plano, límite por empresa, emparejar proveedor, rotación…",
     missing: "Puedes añadir un enlace de baja y opciones avanzadas de entrega.",
   },
 
@@ -489,8 +521,8 @@ export const TOUR_STEPS: TourStep[] = [
     id: "leads-tab", chapter: "leads-campana", route: "/campaigns", campaign: { tab: "leads" },
     point: [CAMPAIGN_BODY],
     title: "A quién se envía",
-    text: "En Leads metes la gente a la que escribe esta campaña: con un CSV, a mano, o desde una de tus carpetas de leads. Aquí verás a cada uno con su estado.",
-    missing: SIN_CAMPANA + "en la pestaña Leads metes a quién escribe la campaña: CSV, a mano o desde tus carpetas.",
+    text: "En Leads metes la gente a la que escribe esta campaña: con un CSV, a mano, o desde una de tus listas. Aquí verás a cada uno con su estado, y en Bajas a quien pidió no recibir más.",
+    missing: SIN_CAMPANA + "en la pestaña Leads metes a quién escribe la campaña: CSV, a mano o desde tus listas.",
   },
   {
     id: "leads-csv", chapter: "leads-campana", route: "/campaigns", campaign: { tab: "leads" },
@@ -524,7 +556,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: "lanzar", chapter: "lanzar", route: "/campaigns", campaign: { tab: "analytics" },
     point: [{ sel: `${CAMPAIGN_ROOT} [data-tour="campaign-launch"]` }],
     title: "Lanzar",
-    text: "Con buzones, leads y correos listos, pulsas «Lanzar» y la plataforma hace el resto. Yo NO la lanzo: tu campaña de ejemplo se queda en borrador. Al final te pregunto si quieres conservarla.",
+    text: "Con buzones, leads y correos listos, aceptas «Antes de lanzar» en Opciones y pulsas «Lanzar»: la plataforma hace el resto. Yo NO la lanzo: tu campaña de ejemplo se queda en borrador.",
     missing: "Con buzones, leads y correos listos, pulsas «Lanzar» y la plataforma hace el resto.",
   },
   {
@@ -593,7 +625,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "lead-anadir", chapter: "leads", route: "/leads/contactos", needsNav: true,
     actions: [
-      { do: "click", target: [{ sel: "main button", text: /Añadir\s*Lead/ }], safe: "leads-add-open", skipIf: [{ sel: DIALOG, text: /Añadir lead/ }] },
+      { do: "click", target: [{ sel: "main button.lds-btn-primary", text: /^Añadir\s*lead$/i }, { sel: "main button", text: /^Añadir\s*lead$/i }], safe: "leads-add-open", skipIf: [{ sel: DIALOG, text: /Añadir lead/ }] },
       { do: "wait", ms: 400 },
       { do: "type", target: [{ sel: `${DIALOG} input[placeholder="lead@empresa.com"]` }], safe: "leads-email", text: "ana@empresa.com", cps: 30 },
     ],
@@ -604,9 +636,9 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "lead-bloquear", chapter: "leads", route: "/leads/contactos", needsNav: true,
     actions: [CLOSE_DIALOG, { do: "wait", ms: 300 }],
-    point: [{ sel: "main button", text: /Eliminar\/bloquear|Eliminar/ }, H1],
+    point: [{ sel: "main button", text: /^Verificar$/ }, { sel: 'main button[aria-label="Más acciones"]' }, H1],
     title: "Verificar y bloquear",
-    text: "Verifica tus leads antes de enviar para no rebotar, y bloquea correos o dominios enteros (competencia, clientes actuales…): nunca recibirán nada de ninguna campaña.",
+    text: "Con «Verificar» compruebas tus leads antes de enviar para no rebotar. Y en «⋯» bloqueas correos o dominios enteros (competencia, clientes actuales…): nunca recibirán nada de ninguna campaña.",
   },
   {
     id: "leads-procesar", chapter: "leads", route: "/leads", needsNav: true, point: [H1],
@@ -615,7 +647,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "creditos", chapter: "leads", route: null, desktopOnly: true,
-    point: [{ sel: "aside button", text: /Créditos/ }, { sel: "aside" }],
+    point: [{ sel: 'aside button[aria-label^="Créditos"]' }, { sel: "aside" }],
     title: "Créditos y monedas",
     text: "Abajo en el menú ves tus saldos: los créditos (dorados) sirven para conseguir leads; las monedas, para la IA y la personalización. Pulsando en cada uno puedes recargar.",
     missing: "En el menú tienes tus saldos: créditos para conseguir leads y monedas para la IA y la personalización.",
@@ -663,7 +695,7 @@ export const TOUR_STEPS: TourStep[] = [
     point: [{ sel: 'main [role="tabpanel"]' }, H1],
     title: "Conecta Calendly y Google Calendar",
     text: "Aquí enlazas Calendly y Google Calendar. Con Calendly, si un lead interesado pide hueco, se agenda solo y te dejamos el correo listo. Con Google Calendar, a quien no acepta la invitación le pedimos que la acepte; a quien sí, le damos las gracias y le recordamos la cita el día antes y 30 minutos antes.",
-    missing: "En Ajustes › Conexiones enlazas Calendly y Google Calendar para que las reuniones se agenden y se recuerden solas.",
+    missing: "En Configuración › Conexiones enlazas Calendly y Google Calendar para que las reuniones se agenden y se recuerden solas.",
   },
   {
     id: "flujo-sin-aceptar", chapter: "reuniones", route: "/settings",
@@ -696,44 +728,41 @@ export const TOUR_STEPS: TourStep[] = [
     id: "agente-crear", chapter: "agentes", route: "/ai-prompts", needsNav: true,
     actions: [
       { do: "escape" },
-      // El botón directo (pantalla vacía o tarjeta «Crear agente»); si no, el de arriba, que abre un
-      // menú y ahí «Agente de respuestas».
       {
-        do: "click", safe: "agent-create-open", skipIf: [{ sel: "main nav button", text: /^Objetivo y alcance$/ }],
-        target: [{ sel: "main section[data-fit-scale] button", text: /Crear agente/ }, { sel: "main button.border-dashed", text: /^Crear agente/ }, { sel: "main button", text: /^Crear agente$/ }],
+        do: "click", safe: "agent-create-open", skipIf: [{ sel: 'main nav[aria-label="Pasos"]' }],
+        target: [{ sel: "main button.ag-btn", text: /^Crear agente$/ }, { sel: "main button.ag-card", text: /^Crear agente/ }, { sel: "main button", text: /^Crear agente$/ }],
       },
-      { do: "wait", ms: 400 },
-      { do: "click", target: [{ sel: '[role="menuitem"]', text: /^Agente de respuestas/ }], safe: "agent-kind", optional: true, skipIf: [{ sel: "main nav button", text: /^Objetivo y alcance$/ }] },
-      { do: "wait", ms: 600 },
+      { do: "wait", ms: 500 },
+      { do: "click", target: [{ sel: 'main [role="radiogroup"][aria-label="Tipo de agente"] [role="radio"]', text: /^Agente de respuestas/ }], safe: "agent-kind", optional: true },
+      { do: "wait", ms: 300 },
     ],
-    point: [{ sel: "main nav", up: 1 }],
-    title: "El editor del agente",
-    text: "Se configura por apartados. Primero, el objetivo: conseguir una reunión, resolver dudas, cualificar… y a qué respuestas se aplica (toda la cuenta, unas campañas o unos buzones).",
+    point: [{ sel: 'main [role="radiogroup"][aria-label="Tipo de agente"]' }, { sel: 'main nav[aria-label="Pasos"]' }],
+    title: "Crear un agente",
+    text: "Se crea en cuatro pasos: Tipo, Comportamiento, Conocimiento e Integraciones. Primero eliges qué hace: responder a tus leads, buscar leads, hacer seguimiento o agendar reuniones.",
   },
   {
     id: "agente-categorias", chapter: "agentes", route: "/ai-prompts", needsNav: true,
-    actions: [{ do: "click", target: [{ sel: "main nav button", text: /^Categorías de lead$/ }], safe: "agent-section" }, { do: "wait", ms: 300 }],
-    point: [{ sel: "main nav", up: 1 }],
-    title: "A qué categorías responde",
-    text: "Eliges a qué respuestas contesta: solo a los interesados, también a las preguntas… Las demás las deja para ti.",
+    actions: [{ do: "click", target: [{ sel: 'main nav[aria-label="Pasos"] button', text: /Comportamiento$/ }], safe: "agent-section" }, { do: "wait", ms: 300 }],
+    point: [{ sel: 'main [role="radiogroup"][aria-label="Alcance del agente"]', up: 1 }, { sel: 'main nav[aria-label="Pasos"]' }],
+    title: "Dónde y a qué responde",
+    text: "En Comportamiento eliges dónde trabaja (toda la cuenta, unas campañas o unas etiquetas) y a qué respuestas contesta: a todas, o solo a interesados, preguntas… Las demás las deja para ti.",
   },
   {
     id: "agente-modo", chapter: "agentes", route: "/ai-prompts", needsNav: true,
-    actions: [{ do: "click", target: [{ sel: "main nav button", text: /^Modo de respuesta$/ }], safe: "agent-section" }, { do: "wait", ms: 300 }],
-    point: [{ sel: "main nav", up: 1 }],
-    title: "Borrador o automático",
-    text: "En modo borrador te deja la respuesta escrita en el Unibox y tú la envías. En automático responde solo, con un retraso natural para que no parezca un robot.",
+    point: [{ sel: "main .ag-row", text: /^Piloto automático/ }, { sel: 'main nav[aria-label="Pasos"]' }],
+    title: "Borrador o piloto automático",
+    text: "Sin piloto automático te deja la respuesta escrita en el Unibox y tú la apruebas con un clic. Con él responde solo, con un retraso natural para que no parezca un robot.",
   },
   {
     id: "agente-tono", chapter: "agentes", route: "/ai-prompts", needsNav: true,
-    actions: [{ do: "click", target: [{ sel: "main nav button", text: /^Tono y longitud$/ }], safe: "agent-section" }, { do: "wait", ms: 300 }],
-    point: [{ sel: "main nav", up: 1 }],
+    actions: [{ do: "click", target: [{ sel: 'main nav[aria-label="Pasos"] button', text: /Conocimiento$/ }], safe: "agent-section" }, { do: "wait", ms: 300 }],
+    point: [{ sel: 'main nav[aria-label="Pasos"]', up: 1 }],
     title: "Tono y contexto",
-    text: "Le dices cómo hablar (cercano, formal…) y cuánto escribir, y en «Contexto y guía» le cuentas qué vendes, precios y preguntas frecuentes. Cuanto más contexto, mejores respuestas.",
+    text: "En Comportamiento le dices cómo hablar (cercano, directo…) y cuánto escribir; en Conocimiento le cuentas qué vendes, precios y objeciones, y le das enlaces. Cuanto más contexto, mejores respuestas.",
   },
   {
     id: "agente-salir", chapter: "agentes", route: "/ai-prompts", needsNav: true,
-    actions: [{ do: "click", target: [{ sel: 'main button[aria-label="Volver"]' }], safe: "agent-back" }, { do: "wait", ms: 400 }],
+    actions: [{ do: "click", target: [{ sel: "main button.ag-ghost", text: /^Agentes$/ }], safe: "agent-back" }, { do: "wait", ms: 400 }],
     point: [H1],
     title: "Salgo sin guardar",
     text: "Salgo sin guardar. Cuando crees el tuyo, con «Guardar» queda activo y aparece en esta lista, donde puedes pausarlo o ver su actividad.",
@@ -764,7 +793,7 @@ export const TOUR_STEPS: TourStep[] = [
 
   /* ── Estadísticas ── */
   {
-    id: "estadisticas", chapter: "estadisticas", route: "/stats", needsNav: true, point: [{ sel: "main section[data-fit-scale]" }, H1],
+    id: "estadisticas", chapter: "estadisticas", route: "/stats", needsNav: true, point: [{ sel: "main div[aria-busy]" }, H1],
     title: "Estadísticas",
     text: "La foto completa: envíos, respuestas, interesados y reuniones por día, por campaña y por buzón. Puedes elegir una campaña concreta o verlas todas juntas.",
   },
@@ -795,15 +824,15 @@ export const TOUR_STEPS: TourStep[] = [
   /* ── Atajos ── */
   {
     id: "buscar", chapter: "atajos", route: "/dashboard", desktopOnly: true,
-    actions: [{ do: "type", target: [{ sel: 'input[placeholder="Buscar campañas, leads, correos..."]' }], safe: "search-input", text: "ejemplo", cps: 14 }, { do: "wait", ms: 700 }],
-    point: [{ sel: 'input[placeholder="Buscar campañas, leads, correos..."]', up: 1 }],
+    actions: [{ do: "type", target: SEARCH, safe: "search-input", text: "ejemplo", cps: 14 }, { do: "wait", ms: 700 }],
+    point: [{ sel: '[data-tour="sidebar-search"]' }, { sel: 'input[placeholder="Buscar campañas, leads, correos..."]', up: 1 }],
     title: "El buscador",
     text: "Encuentra al momento cualquier campaña, lead o correo. Mira: escribo «ejemplo» y sale tu campaña de ejemplo.",
   },
   {
     id: "notificaciones", chapter: "atajos", route: "/dashboard",
     actions: [
-      { do: "type", target: [{ sel: 'input[placeholder="Buscar campañas, leads, correos..."]' }], safe: "search-input", text: "", cps: 40, blur: true },
+      { do: "type", target: SEARCH, safe: "search-input", text: "", cps: 40, blur: true },
       { do: "escape" },
       { do: "click", target: [{ sel: 'button[aria-label="Notificaciones"]' }], safe: "notifications" },
       { do: "wait", ms: 400 },
@@ -827,10 +856,10 @@ export const TOUR_STEPS: TourStep[] = [
     id: "funnybot", chapter: "atajos", route: "/dashboard",
     actions: [
       { do: "escape" },
-      { do: "click", target: [{ sel: 'button[aria-label^="Abrir el"]' }], safe: "chat-open", skipIf: [{ sel: '[role="dialog"][aria-label="Asistente IA"]' }] },
+      { do: "click", target: [{ sel: CHAT_OPEN }], safe: "chat-open", skipIf: [{ sel: CHAT_PANEL }] },
       { do: "wait", ms: 600 },
     ],
-    point: [{ sel: '[role="dialog"][aria-label="Asistente IA"]' }, { sel: 'button[aria-label^="Abrir el"]' }],
+    point: [{ sel: CHAT_PANEL }, { sel: CHAT_OPEN }],
     title: "FunnyBot, siempre a mano",
     text: "Desde este chat me preguntas lo que quieras, me pides que analice tus campañas o hablas directamente con el equipo. En modo edición puedo cambiar tus campañas, siempre enseñándote antes el cambio.",
     missing: "Desde el botón de chat de abajo a la derecha me preguntas lo que quieras o hablas con el equipo.",
@@ -839,7 +868,7 @@ export const TOUR_STEPS: TourStep[] = [
   /* ── Fin ── */
   {
     id: "fin", chapter: "fin", route: "/dashboard",
-    actions: [{ do: "click", target: [{ sel: '[aria-label="Asistente IA"] button[aria-label="Cerrar"]' }], safe: "chat-close", optional: true }],
+    actions: [{ do: "click", target: [{ sel: `${CHAT_PANEL} button[aria-label="Cerrar chat"]` }], safe: "chat-close", optional: true }],
     point: [],
     title: "¡Listo! Ya vas por libre",
     text: "Ya lo has visto todo. Tu camino: conecta un buzón, deja que caliente unos días, importa tus leads, escribe tu secuencia y lanza. Si quieres repasar algo, «Ver el tutorial» está en el menú de tu cuenta.",

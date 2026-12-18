@@ -6,10 +6,15 @@
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  height: 60px;
+  min-height: 60px;
   padding: 0 28px;
   border-bottom: 1px solid #ECECEE;
   margin: -10px -10px 0;
+}
+/* Móvil: las pestañas y la píldora de créditos en dos líneas sin pisar el contenido. */
+@media (max-width: 520px) {
+  .lds-tabs { padding: 10px 14px 0; row-gap: 8px; }
+  .lds-tab { padding: 0 8px 12px; font-size: 15px; }
 }
 @media (min-width: 768px) {
   .lds-tabs { margin: -28px -32px 0; }

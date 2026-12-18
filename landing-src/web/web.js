@@ -81,6 +81,21 @@
     btn.innerHTML = CLOSE; btn.setAttribute('aria-expanded', 'true');
   }
 
+  /* ── «Pide tu propuesta» (/precios#propuesta): baja al formulario ───────────────────────── */
+  function parentPath() {
+    try { return (window.parent.location.pathname || '/').replace(/\/+$/, '') || '/'; } catch (_) { return location.pathname; }
+  }
+  function goToForm() {
+    var form = document.querySelector('form');
+    if (!form) return false;
+    var card = closest(form, '.pf-card') || form;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var first = form.querySelector('input[type="text"]');
+    if (first) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }, 450);
+    return true;
+  }
+  var formAsked = false;
+
   /* ── Enlaces y botones ──────────────────────────────────────────────────────────────── */
   function scrollNext(from) {
     var sec = closest(from, 'section');
@@ -111,6 +126,14 @@
     if (act === 'chat') { e.preventDefault(); closeMenu(); var a1 = app(); if (a1) a1.openChat(); return; }
     if (act === 'next') { e.preventDefault(); scrollNext(a); return; }
     var href = a.getAttribute('href') || '';
+    var hashAt = href.indexOf('#');
+    if (hashAt > 0 && /^\/(?!\/)/.test(href) && (href.slice(0, hashAt).replace(/\/+$/, '') || '/') === parentPath()) {
+      e.preventDefault(); closeMenu();
+      var mn = document.querySelector('.fl-mnav'); var bb = document.querySelector('.fl-burger');
+      if (mn && bb) toggleMobile(bb);
+      goToForm();
+      return;
+    }
     if (/^\/(?!\/)/.test(href)) {
       closeMenu();
       var a2 = app();
@@ -181,6 +204,12 @@
     // el envío: la validación la hace el submit de arriba (nombre y email).
     [].forEach.call(document.querySelectorAll('form'), function (f) { f.noValidate = true; });
     mobileMenu();
+    // Llegada desde otra página con /precios#propuesta: al formulario, una vez.
+    if (!formAsked) {
+      var h = '';
+      try { h = window.parent.location.hash; } catch (_) { h = location.hash; }
+      if (h === '#propuesta' && document.querySelector('form')) { formAsked = true; setTimeout(goToForm, 250); }
+    }
     var a = app();
     if (a && a.ready) a.ready(document);
   };

@@ -2,6 +2,9 @@
 
 export const SIGNUP_LINK_TTL_MS = 48 * 60 * 60 * 1000;
 export const SIGNUP_MAX_SENDS_PER_HOUR = 5;
+/** Restablecer la contraseña (18-12-2026): el enlace vale 1 hora y se mandan como mucho 3 por hora. */
+export const RESET_LINK_TTL_MS = 60 * 60 * 1000;
+export const RESET_MAX_SENDS_PER_HOUR = 3;
 export const DEFAULT_APP_ORIGIN = "https://www.funnyleads.com";
 const ALLOWED_ORIGINS = new Set([
   "https://www.funnyleads.com",
@@ -58,7 +61,7 @@ export function verificationEmailHtml(o: { name: string; link: string }): string
 <tr><td style="padding:32px 32px 8px 32px;">
 <p style="margin:0 0 20px 0;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0F172B;">Funnyleads</p>
 <h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;font-weight:700;color:#0F172B;">${first ? `Hola ${first}, ` : ""}confirma tu cuenta</h1>
-<p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#45556C;">Pulsa el botón para verificar tu correo. Te llevamos directo al último paso para activar tus 14 días de prueba gratis.</p>
+<p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#45556C;">Pulsa el botón para verificar tu correo. Te llevamos directo al último paso para activar tu plan.</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:12px;background:#6E58F1;">
 <a href="${link}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">Verificar mi cuenta</a>
 </td></tr></table>
@@ -66,6 +69,31 @@ export function verificationEmailHtml(o: { name: string; link: string }): string
 </td></tr>
 <tr><td style="padding:20px 32px 28px 32px;">
 <p style="margin:0;font-size:12px;line-height:1.6;color:#94A0B4;">El enlace caduca en 48 horas. Si no has creado una cuenta en Funnyleads, ignora este correo.</p>
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+}
+
+/** Correo «Restablece tu contraseña» (18-12-2026), mismo estilo que el de verificación. */
+export function resetEmailHtml(o: { name: string; link: string }): string {
+  const first = esc((o.name || "").trim().split(/\s+/)[0] || "");
+  const link = esc(o.link);
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#F6F4FC;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F6F4FC;padding:32px 12px;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #E6E3F0;border-radius:16px;">
+<tr><td style="padding:32px 32px 8px 32px;">
+<p style="margin:0 0 20px 0;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0F172B;">Funnyleads</p>
+<h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;font-weight:700;color:#0F172B;">${first ? `Hola ${first}, ` : ""}restablece tu contraseña</h1>
+<p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#45556C;">Has pedido una contraseña nueva para tu cuenta de Funnyleads. Pulsa el botón y elige una.</p>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:12px;background:#1D33FD;">
+<a href="${link}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">Elegir contraseña nueva</a>
+</td></tr></table>
+<p style="margin:24px 0 0 0;font-size:13px;line-height:1.6;color:#65768D;">Si el botón no funciona, copia este enlace en tu navegador:<br><a href="${link}" style="color:#1D33FD;word-break:break-all;">${link}</a></p>
+</td></tr>
+<tr><td style="padding:20px 32px 28px 32px;">
+<p style="margin:0;font-size:12px;line-height:1.6;color:#94A0B4;">El enlace caduca en 1 hora y sólo sirve una vez. Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.</p>
 </td></tr>
 </table>
 </td></tr></table>

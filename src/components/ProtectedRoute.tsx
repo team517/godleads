@@ -50,7 +50,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   // está fijado en src/test/client-account-access.test.ts.
 
   // Alta con tarjeta (11-11-2026): un registro nuevo sin prueba con tarjeta ni plan no entra a nada
-  // (ni a /settings): sólo ve "Activa tu prueba gratuita". El acceso lo da el webhook de Stripe.
+  // (ni a /settings): sólo ve "Activa tu plan". El acceso lo da el webhook de Stripe.
   if (needsCard && !subscribed) {
     return <ActivateTrialScreen />;
   }

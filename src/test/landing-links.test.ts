@@ -40,7 +40,10 @@ describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", ()
       const html = read(`${p}.html`);
       expect(html, p).not.toMatch(/href="(Landing\w*|Login|Menu\w+)\.html"/);
       expect(html, p).toMatch(/href="\/auth"/);
-      expect(html, p).toMatch(/href="\/empezar"[^>]*>Empieza gratis</);
+      // 18-12-2026: sin prueba de 14 días; el alta por cuenta propia no se anuncia: todo va a la propuesta.
+      expect(html, p).not.toContain('href="/empezar"');
+      expect(html, p).not.toMatch(/14 días gratis|Empieza gratis|Prueba Funnyleads 14/);
+      expect(html, p).toMatch(/href="\/precios#propuesta"[^>]*>Pide tu propuesta</);
       expect(html, p).toContain('data-fl-menu="soluciones"');
       expect(html, p).toContain('data-fl-menu="agentes"');
     }

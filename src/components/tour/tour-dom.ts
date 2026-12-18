@@ -95,50 +95,54 @@ const inDialog = (el: Element, title?: RegExp) => {
 const inTourCampaign = (el: Element, ctx: TourCtx) =>
   !!ctx.campaignId && el.closest("[data-tour-campaign]")?.getAttribute("data-tour-campaign") === ctx.campaignId;
 
-const AGENT_SECTIONS = /^(Objetivo y alcance|Categorías de lead|Modo de respuesta|Tono y longitud|Contexto y guía|Integraciones)$/;
+/** Los pasos del asistente «Crear agente» (el número va delante: «1Tipo», «✓Tipo»). */
+const AGENT_SECTIONS = /^(\d|✓)?\s*(Tipo|Comportamiento|Conocimiento|Integraciones)$/;
+/** La ventana del nombre al crear (Cold email / Reactivar → «¿Cómo quieres crear tu campaña?»). */
+const CREATE_DIALOG = /crear tu campaña/i;
 
 const SAFE: Record<SafeId, (el: Element, ctx: TourCtx) => boolean> = {
   "nav": (el) => el.matches("aside a[href]"),
   "create-open": (el) => isTag(el, "BUTTON") && txt(el, /^Crear campaña$/) && !el.closest('[role="dialog"]') && !!el.closest("main"),
-  "create-name": (el) => isTag(el, "INPUT") && inDialog(el, /Crear campaña/),
-  "create-submit": (el) => isTag(el, "BUTTON") && txt(el, /^Crear$/) && inDialog(el, /Crear campaña/),
+  "create-kind": (el) => el.matches('button.fc-type[data-kind="cold"]') && !el.closest('[role="dialog"]') && !!el.closest("main"),
+  "create-name": (el) => el.matches('input[aria-label="Nombre de la campaña"]') && inDialog(el, CREATE_DIALOG),
+  "create-submit": (el) => el.matches("button.fc-mode") && txt(el, /^Escribir manualmente/) && inDialog(el, CREATE_DIALOG),
   "campaign-row": (el, ctx) => el.matches('[data-tour="campaign-row"]') && !!ctx.campaignId && el.getAttribute("data-campaign-id") === ctx.campaignId,
   "campaign-tab": (el, ctx) => isTag(el, "BUTTON") && !!el.closest('nav[aria-label="Secciones de la campaña"]') && inTourCampaign(el, ctx),
   "campaign-back": (el, ctx) => el.matches('button[aria-label="Volver a campañas"]') && inTourCampaign(el, ctx),
   "seq-first-step": (el, ctx) => isTag(el, "BUTTON") && txt(el, /^Crear primer paso$/) && inTourCampaign(el, ctx),
-  "seq-add-step": (el, ctx) => isTag(el, "BUTTON") && txt(el, /^Añadir paso$/) && inTourCampaign(el, ctx),
-  "seq-step-card": (el, ctx) => el.classList.contains("seq2-card") && !!el.closest("[data-step-row]") && inTourCampaign(el, ctx),
+  "seq-add-step": (el, ctx) => el.matches('button[aria-label="Añadir paso"]') && inTourCampaign(el, ctx),
+  "seq-step-card": (el, ctx) => el.matches('[data-tour="step-card"]') && !!el.closest("[data-step-row]") && inTourCampaign(el, ctx),
   "seq-subject": (el, ctx) => el.id === "seq-subject-editor" && inTourCampaign(el, ctx),
   "seq-body": (el, ctx) => el.id === "seq-body-editor" && inTourCampaign(el, ctx),
   "seq-delay": (el, ctx) => el.matches('input[aria-label="Cuánto esperar"]') && inTourCampaign(el, ctx),
   "seq-add-variant": (el, ctx) => el.matches('button[aria-label="Añadir variante"]') && inTourCampaign(el, ctx),
-  "seq-variant-chip": (el, ctx) => isTag(el, "BUTTON") && !!el.closest(".seq2-chip") && el.getAttribute("role") !== "switch" && inTourCampaign(el, ctx),
+  "seq-variant-chip": (el, ctx) => el.matches("button.fc-ver-h") && inTourCampaign(el, ctx),
   "seq-variant-off": (el, ctx) => el.matches('button[role="switch"][title^="Apagar la versión B"]') && inTourCampaign(el, ctx),
   "seq-variant-on": (el, ctx) => el.matches('button[role="switch"][title^="Encender la versión B"]') && inTourCampaign(el, ctx),
-  "seq-preview": (el, ctx) => el.matches('button.seq2-tool[aria-label="Vista previa"]') && inTourCampaign(el, ctx),
-  "seq-insert-var": (el, ctx) => el.matches('button.seq2-tool[aria-label="Insertar variable"]') && inTourCampaign(el, ctx),
-  "settings-subtab": (el, ctx) => isTag(el, "BUTTON") && txt(el, /^(Cuentas|Horario|Opciones|Bajas)$/) && inTourCampaign(el, ctx),
+  "seq-preview": (el, ctx) => el.matches('button.fc-tool[aria-label="Vista previa"]') && inTourCampaign(el, ctx),
+  "seq-insert-var": (el, ctx) => el.matches('button.fc-tool[aria-label="Insertar variable"]') && inTourCampaign(el, ctx),
+  "settings-subtab": (el, ctx) => el.matches('[role="tablist"][aria-label="Vista de leads"] [role="tab"]') && txt(el, /^(Leads|CRM|Bajas)/) && inTourCampaign(el, ctx),
   "leads-import-open": (el, ctx) => isTag(el, "BUTTON") && txt(el, /^Importar CSV$/) && inTourCampaign(el, ctx),
   "dialog-close": (el) => isTag(el, "BUTTON") && txt(el, /^Close$/) && inDialog(el),
   "accounts-add-open": (el) => isTag(el, "BUTTON") && el.classList.contains("soft-primary") && txt(el, /^Añadir cuenta/) && !!el.closest("main"),
   "accounts-single": (el) => el.matches("button[aria-pressed]") && txt(el, /^Conectar una cuenta/) && inDialog(el, /Añadir cuenta de email/),
   "accounts-provider": (el) => isTag(el, "BUTTON") && txt(el, /^(Gmail|Outlook|SMTP)$/) && inDialog(el, /Añadir cuenta de email/),
   "accounts-email": (el) => el.id === "acc-email" && inDialog(el, /Añadir cuenta de email/),
-  "leads-add-open": (el) => isTag(el, "BUTTON") && txt(el, /^Añadir\s*Lead$/) && !!el.closest("main"),
+  "leads-add-open": (el) => isTag(el, "BUTTON") && txt(el, /^Añadir\s*lead$/i) && !!el.closest("main"),
   "leads-email": (el) => el.matches('input[placeholder="lead@empresa.com"]') && inDialog(el, /Añadir lead/),
   "unibox-filter": (el) => isTag(el, "BUTTON") && !!el.closest('[data-tour="unibox-filters"]'),
   "agent-create-open": (el) => isTag(el, "BUTTON") && txt(el, /^Crear agente(\s|$)/) && !!el.closest("main"),
-  "agent-kind": (el) => el.getAttribute("role") === "menuitem" && txt(el, /^Agente de respuestas/),
-  "agent-section": (el) => isTag(el, "BUTTON") && !!el.closest("main nav") && txt(el, AGENT_SECTIONS),
-  "agent-back": (el) => el.matches('main button[aria-label="Volver"]'),
+  "agent-kind": (el) => el.matches('main [role="radiogroup"][aria-label="Tipo de agente"] [role="radio"]') && txt(el, /^Agente de respuestas/),
+  "agent-section": (el) => isTag(el, "BUTTON") && !!el.closest('main nav[aria-label="Pasos"]') && !(el as HTMLButtonElement).disabled && txt(el, AGENT_SECTIONS),
+  "agent-back": (el) => el.matches("main button.ag-ghost") && txt(el, /^Agentes$/),
   "deliv-mode": (el) => el.matches("main button[aria-pressed]") && txt(el, /^(Copy de una campaña|Escribir o pegar mi copy)$/),
   "settings-tab": (el) => el.getAttribute("role") === "tab" && txt(el, /^(Perfil|Plan|Envío|Conexiones)$/),
   "seguimiento-tab": (el) => el.getAttribute("role") === "tab" && !!el.closest('[role="tablist"][aria-label="Seguimiento"]') && txt(el, /^(Follow-ups|Reuniones|Embudo)$/),
-  "search-input": (el) => el.matches('input[placeholder="Buscar campañas, leads, correos..."]'),
+  "search-input": (el) => el.matches('[data-tour="sidebar-search"] input, input[placeholder="Buscar campañas, leads, correos..."]'),
   "notifications": (el) => el.matches('button[aria-label="Notificaciones"]'),
   "account-menu": (el) => el.matches('button[aria-label="Cuenta"]'),
-  "chat-open": (el) => el.matches('button[aria-label^="Abrir el"]'),
-  "chat-close": (el) => el.matches('[aria-label="Asistente IA"] button[aria-label="Cerrar"]'),
+  "chat-open": (el) => el.matches("button.flc-btn"),
+  "chat-close": (el) => el.matches('.flc-panel button[aria-label="Cerrar chat"]'),
 };
 
 /** ¿Puede el guía usar este elemento para esta acción? Nunca nada fuera de la lista. */

@@ -251,15 +251,11 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
             await waitForTarget([{ sel: rootSel }], 6000, sig, ctx(), true);
           }
           if (!alive()) return;
-          const c = step.campaign as { tab?: string; sub?: string };
-          const TABS: Record<string, string> = { analytics: "Analítica", editor: "Editor", leads: "Leads", settings: "Ajustes" };
+          // La pestaña por su id (data-tour-tab: analytics · leads · editor = «Secuencia» · settings = «Opciones»).
+          const c = step.campaign as { tab?: string };
           if (c.tab) {
-            const t = await waitForTarget([{ sel: 'nav[aria-label="Secciones de la campaña"] button', text: new RegExp(`^${TABS[c.tab]}$`) }], 4000, sig, ctx(), true);
+            const t = await waitForTarget([{ sel: `${rootSel} nav[aria-label="Secciones de la campaña"] button[data-tour-tab="${c.tab}"]` }], 4000, sig, ctx(), true);
             if (t && t.getAttribute("aria-current") !== "page" && isAllowed(t, "campaign-tab", ctx())) { await doClick(t); await sleep(300); }
-          }
-          if (c.sub) {
-            const s = await waitForTarget([{ sel: `${rootSel} button`, text: new RegExp(`^${c.sub}$`) }], 4000, sig, ctx(), true);
-            if (s && isAllowed(s, "settings-subtab", ctx())) { await doClick(s); await sleep(300); }
           }
           if (!findRaw([{ sel: rootSel }], ctx())) sinCampana = true;
         }

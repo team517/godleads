@@ -1,5 +1,6 @@
-// Alta con prueba gratuita de 14 días (11-11-2026). Parte pura del flujo de /empezar: qué plan y
-// periodo vienen preseleccionados, cuánto se cobrará al acabar la prueba, en qué paso se está y
+// Alta de /empezar (11-11-2026; SIN prueba gratuita desde el 18-12-2026, decisión del dueño: se paga
+// desde el primer día). Parte pura del flujo: qué plan y periodo vienen preseleccionados, cuánto se
+// cobra, en qué paso se está y
 // las validaciones del formulario. La interfaz está en src/components/signup/SignupFlow.tsx.
 import { PLAN_CONFIG } from "@/contexts/SubscriptionContext";
 import {
@@ -22,8 +23,13 @@ const PERIOD_ALIAS: Record<string, SignupPeriod> = { month: "month", mes: "month
 export interface SignupChoice { plan: SignupPlan | "custom"; period: SignupPeriod; level?: number }
 
 export const isCustomChoice = (c: SignupChoice): boolean => c.plan === "custom";
-/** Sólo los planes normales tienen los 14 días gratis. */
-export const choiceHasTrial = (c: SignupChoice): boolean => c.plan !== "custom";
+/** 18-12-2026: ya no hay prueba gratuita para nadie (antes, los planes normales tenían 14 días).
+ *  Se deja la función para que el flujo siga leyendo de un solo sitio si algún día vuelve. */
+export const SIGNUP_TRIAL_ENABLED = false;
+export const choiceHasTrial = (c: SignupChoice): boolean => SIGNUP_TRIAL_ENABLED && c.plan !== "custom";
+/** ¿Hay enlace de pago de reserva para esta elección? Los de los planes normales se crearon en Stripe
+ *  CON 14 días de prueba, así que sin prueba sólo se usa el del plan a medida (que cobra hoy). */
+export const hasFallbackPaymentLink = (c: SignupChoice): boolean => c.plan === "custom" || SIGNUP_TRIAL_ENABLED;
 
 /** Plan y periodo de la URL (?plan=growth&periodo=year, ?plan=custom&nivel=5); lo que no se entiende → Starter mensual. */
 export function choiceFromParams(params: URLSearchParams, saved?: SignupChoice | null): SignupChoice {
@@ -74,7 +80,7 @@ export function priceIdFor(c: SignupChoice): string {
   return c.period === "year" ? cfg.annual.priceId : cfg.monthly.priceId;
 }
 
-/** Enlaces de pago de Stripe de Funnyleads (14 días gratis, tarjeta obligatoria). 11-11-2026: si no
+/** Enlaces de pago de Stripe de Funnyleads (llevan 14 días gratis: NO se usan sin prueba). 11-11-2026: si no
  *  se puede abrir el checkout de la app (clave de Stripe mal o Stripe caído), el alta usa el enlace
  *  del plan con el usuario en client_reference_id y el webhook le da la prueba a ESA cuenta. */
 export const SIGNUP_PAYMENT_LINKS: Record<SignupPlan, Record<SignupPeriod, string>> = {
@@ -155,7 +161,7 @@ export function accountErrors(f: AccountForm): Partial<Record<keyof AccountForm,
 export function signupErrorMessage(raw: string | null | undefined): { text: string; alreadyRegistered: boolean } {
   const m = String(raw || "");
   if (/already registered|already_registered|already exists|user_already_exists/i.test(m)) {
-    return { text: "Ya hay una cuenta con este correo. Inicia sesión y activa tu prueba desde ahí.", alreadyRegistered: true };
+    return { text: "Ya hay una cuenta con este correo. Inicia sesión y activa tu plan desde ahí.", alreadyRegistered: true };
   }
   if (/password/i.test(m)) return { text: "La contraseña no es válida: usa al menos 8 caracteres con letras y números.", alreadyRegistered: false };
   if (/rate|too many/i.test(m)) return { text: "Demasiados intentos seguidos. Espera un minuto y vuelve a probar.", alreadyRegistered: false };

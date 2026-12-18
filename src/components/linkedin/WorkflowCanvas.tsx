@@ -319,6 +319,12 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
               </div>
             )}
 
+            {stepIdx !== undefined && step && node.t !== "wait" && step.delay_days === 0 && (
+              // Sin espera delante (o la quitaste): se puede volver a poner desde aquí.
+              <button type="button" className="lkd-add" onClick={() => set(stepIdx, { delay_days: 1 })} style={{ alignSelf: "flex-start", padding: "7px 11px", fontSize: 13.5 }}>
+                <Ico d={IC.clock} size={15} />Añadir espera antes
+              </button>
+            )}
             {!locked && stepIdx !== undefined && node.t !== "wait" && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" className="lkd-add" disabled={stepIdx === 0} onClick={() => move(stepIdx, -1)} style={{ padding: "7px 11px", fontSize: 13.5 }}><Ico d={IC.left} size={15} />Mover antes</button>

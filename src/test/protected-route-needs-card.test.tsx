@@ -20,10 +20,10 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 const pinta = () => render(<MemoryRouter initialEntries={["/dashboard"]}><ProtectedRoute><p>PANEL</p></ProtectedRoute></MemoryRouter>);
 
 describe("ProtectedRoute — alta con tarjeta", () => {
-  it("sin prueba con tarjeta: 'Activa tu prueba gratuita', nunca el panel", () => {
+  it("sin plan ni prueba: 'Activa tu plan' (pago desde el primer día, 18-12-2026), nunca el panel", () => {
     st.needsCard = true; st.subscribed = false;
     pinta();
-    expect(screen.getByText("Activa tu prueba gratuita")).toBeTruthy();
+    expect(screen.getByText("Activa tu plan")).toBeTruthy();
     expect(screen.queryByText("PANEL")).toBeNull();
   });
   it("con la prueba de Stripe activa: entra al panel", () => {

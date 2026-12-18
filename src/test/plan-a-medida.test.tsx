@@ -79,7 +79,8 @@ describe("servidor: Stripe → user_entitlements", () => {
   });
   it("create-checkout: el plan a medida nunca lleva prueba", () => {
     expect(checkoutConPrueba("price_1Uafnl2ObXNkJIexMwu7C1xf", true, false)).toBe(false);
-    expect(checkoutConPrueba("price_1UaCJz2ObXNkJIexLnC0KEao", true, false)).toBe(true);
+    // 18-12-2026: sin prueba gratuita para nadie.
+    expect(checkoutConPrueba("price_1UaCJz2ObXNkJIexLnC0KEao", true, false)).toBe(false);
     expect(checkoutConPrueba("price_1UaCJz2ObXNkJIexLnC0KEao", true, true)).toBe(false);
   });
   it("el alta guarda el nivel como custom-N", () => {

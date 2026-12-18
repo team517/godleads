@@ -92,7 +92,7 @@ export default function Landing() {
         <p>{page.description}</p>
         <nav>
           {WEB_PAGES.map((w) => <a key={w.path} href={w.path}>{w.title}</a>)}
-          <a href="/auth">Entrar</a> · <a href="/empezar">Empieza gratis</a>
+          <a href="/auth">Entrar</a> · <a href="/precios#propuesta">Pide tu propuesta</a>
         </nav>
       </section>
       <div

@@ -101,7 +101,7 @@ export default function Dashboard() {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5" /></svg>
               Buscar leads
             </Link>
-            <Link to="/campaigns" className={FL_BTN_PRIMARY}>
+            <Link to="/campaigns" state={{ crear: true }} className={FL_BTN_PRIMARY}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
               Nueva campaña
             </Link>

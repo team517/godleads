@@ -44,4 +44,8 @@ describe("permisos de las páginas nuevas (cuentas con allowed_routes)", () => {
     expect(permisoDe("/empresasx")).toBe("/empresasx");
     expect(permisoDe("/unibox")).toBe("/unibox");
   });
+  it("permisoDe ignora la query (Buscar leads = /leads/contactos?tab=buscar)", () => {
+    expect(permisoDe("/leads/contactos?tab=buscar")).toBe("/leads/contactos");
+    expect(permisoDe("/empresas?x=1")).toBe("/leads");
+  });
 });

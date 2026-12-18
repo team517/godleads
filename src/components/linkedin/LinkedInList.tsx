@@ -19,14 +19,14 @@ export const STATUS_VIEW: Record<LiCampaign["status"], { label: string; fg: stri
   draft: { label: "Borrador", fg: "#71717A" },
 };
 
-export function LinkedInList({ accounts, usage, campaigns, stats, flows, followIds, connecting, onCreate, onOpen, onConnect, onAccounts, onPause, onDelete, liveEvents, notice }: {
+export function LinkedInList({ accounts, usage, campaigns, stats, flows, followIds, connecting, onCreate, onOpen, onConnect, onAccounts, onFollowers, onPause, onDelete, liveEvents, notice }: {
   accounts: LiAccount[]; usage: Record<string, DayUsage>;
   campaigns: LiCampaign[]; stats: Map<string, LiStats>;
   /** Por campaña: nombre del workflow y si tiene invitación. */
   flows: Map<string, { name: string; invite: boolean }>;
   followIds: Set<string>;
   connecting?: boolean;
-  onCreate: () => void; onOpen: (c: LiCampaign) => void; onConnect: () => void; onAccounts: () => void;
+  onCreate: () => void; onOpen: (c: LiCampaign) => void; onConnect: () => void; onAccounts: () => void; onFollowers?: () => void;
   onPause: (c: LiCampaign) => void; onDelete: (c: LiCampaign) => void;
   liveEvents?: LiveEvent[] | null;
   /** Avisos de administración (clave de la plataforma, cuentas sin asignar…). */
@@ -53,7 +53,11 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}><LiImg size={28} />Campañas de LinkedIn</h1>
           <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Todas tus campañas, cuentas y resultados en un sitio</div>
         </div>
-        <button type="button" className="lkd-btn" style={{ marginLeft: "auto" }} onClick={onCreate}><Ico d={IC.plus} size={17} sw={2.4} />Crear campaña</button>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {onFollowers && <button type="button" className="lkd-ghost" onClick={onFollowers}><Ico d={IC.follow} size={16} />Seguidores</button>}
+          <button type="button" className="lkd-ghost" onClick={onAccounts}><Ico d={IC.users} size={16} />Cuentas</button>
+          <button type="button" className="lkd-btn" onClick={onCreate}><Ico d={IC.plus} size={17} sw={2.4} />Crear campaña</button>
+        </span>
       </div>
 
       {notice}
