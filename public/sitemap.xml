@@ -36,6 +36,16 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.funnyleads.com/cuentas-de-correo</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/funny-ia</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.funnyleads.com/auth</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>

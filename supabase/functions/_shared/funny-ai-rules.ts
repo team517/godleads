@@ -5,9 +5,10 @@
 // Seguridad, en corto:
 //   · la IA nunca escribe directamente: cada cambio es una ACCIÓN (ai_actions) que se aplica con los
 //     permisos del propio usuario (su sesión), al confirmar o sola con «Acceso total»;
-//   · LANZAR o REANUDAR una campaña (lo único que envía correos de verdad) SIEMPRE se confirma, con
-//     las 3 condiciones de «Antes de lanzar»; pausar sí puede ir solo;
-//   · no hay herramientas para borrar nada.
+//   · LANZAR o REANUDAR una campaña (lo único que envía correos de verdad) se confirma con las 3
+//     condiciones de «Antes de lanzar»; con el PILOTO AUTOMÁTICO puede lanzar solo, pero sólo si el
+//     usuario aceptó esas 3 condiciones al activarlo (ai_settings.autopilot_terms_at);
+//   · no hay herramientas para borrar nada ni para enviar correos sueltos.
 
 export type Autonomy = "confirm" | "full";
 
@@ -48,10 +49,11 @@ export type ActionPayload =
 /** Lo que la pantalla necesita para pintar la tarjeta de una acción. */
 export type ActionCard = { id: string; kind: ActionKind; title: string; status: "pending" | "applied" | "rejected" | "failed"; auto: boolean; payload: ActionPayload; result?: Record<string, unknown> | null; error?: string | null };
 
-/** ¿Se aplica sola? Con «Acceso total» todo menos lanzar/reanudar. */
-export function necesitaConfirmacion(kind: ActionKind, autonomy: Autonomy): boolean {
-  if (kind === "launch_campaign") return true;
-  return autonomy !== "full";
+/** ¿Se aplica sola? Con el piloto automático, sí; lanzar/reanudar, sólo si aceptó las condiciones. */
+export function necesitaConfirmacion(kind: ActionKind, autonomy: Autonomy, autopilotTerms = false): boolean {
+  if (autonomy !== "full") return true;
+  if (kind === "launch_campaign") return !autopilotTerms;
+  return false;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -251,44 +253,162 @@ export const TOOLS = [
   { type: "function", function: { name: "ver_campana", description: "Detalle de una campaña: secuencia, opciones de envío y buzones.", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
   { type: "function", function: { name: "ver_buzones", description: "Buzones de envío del usuario: cuántos hay, cuántos funcionan y sus etiquetas (para elegir desde cuáles envía una campaña).", parameters: { type: "object", properties: {} } } },
   { type: "function", function: { name: "ver_archivo", description: "Columnas, número de filas y 3 filas de ejemplo de un archivo de leads que ha adjuntado el usuario.", parameters: { type: "object", properties: { archivo_id: { type: "string" } }, required: ["archivo_id"] } } },
+  { type: "function", function: { name: "ver_respuestas", description: "Respuestas reales de los leads en los últimos días (interesados, preguntas, no interesados…) con quién, de qué campaña y un extracto. Úsala para resumir respuestas o preparar una contestación.", parameters: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 30, description: "Días hacia atrás (por defecto 7)." }, solo_interesados: { type: "boolean" }, buscar: { type: "string", description: "Opcional: nombre, email o empresa de quien respondió." } } } } },
+  { type: "function", function: { name: "buscar_leads", description: "Prepara una búsqueda de leads (cliente ideal) para el buscador de Funnyleads. No inventa leads: el usuario abre el buscador con la búsqueda ya escrita.", parameters: { type: "object", properties: { descripcion: { type: "string", description: "Búsqueda en lenguaje natural, como la escribiría el usuario (máx. 300 caracteres). Ej.: «CEOs de empresas SaaS de Madrid de 11 a 200 empleados»." }, cargos: { type: "array", items: { type: "string" } }, sectores: { type: "array", items: { type: "string" } }, ubicaciones: { type: "array", items: { type: "string" } }, cantidad: { type: "integer", minimum: 10, maximum: 5000 } }, required: ["descripcion"] } } },
+  { type: "function", function: { name: "leer_web", description: "Lee el texto de una página web pública (la del usuario, la de un lead o una empresa) para investigar.", parameters: { type: "object", properties: { url: { type: "string", description: "Dirección, p. ej. nexora.es o https://empresa.com/servicios" } }, required: ["url"] } } },
+  { type: "function", function: { name: "recordar", description: "Guarda en la memoria de Funny algo útil y duradero que has aprendido o que el usuario te pide recordar (máx. 160 caracteres). No guardes datos personales de leads.", parameters: { type: "object", properties: { texto: { type: "string" }, pedido_por_usuario: { type: "boolean" } }, required: ["texto"] } } },
   { type: "function", function: { name: "crear_campana", description: "Propone crear una campaña de cold email en BORRADOR con su secuencia, opciones y, si hay archivo, sus leads.", parameters: { type: "object", properties: { nombre: { type: "string" }, pasos: PASOS_SCHEMA, archivo_id: { type: "string", description: "Archivo de leads adjunto (opcional)." }, ...OPCIONES_PROPS }, required: ["nombre", "pasos"] } } },
   { type: "function", function: { name: "editar_secuencia", description: "Propone reemplazar la secuencia de una campaña en borrador o pausada.", parameters: { type: "object", properties: { campana_id: { type: "string" }, pasos: PASOS_SCHEMA }, required: ["campana_id", "pasos"] } } },
   { type: "function", function: { name: "editar_opciones", description: "Propone cambiar opciones de envío de una campaña (límite, horario, días, zona, parar al responder, buzones por etiqueta).", parameters: { type: "object", properties: { campana_id: { type: "string" }, ...OPCIONES_PROPS }, required: ["campana_id"] } } },
   { type: "function", function: { name: "anadir_leads", description: "Propone añadir a una campaña los leads de un archivo adjunto.", parameters: { type: "object", properties: { campana_id: { type: "string" }, archivo_id: { type: "string" } }, required: ["campana_id", "archivo_id"] } } },
   { type: "function", function: { name: "pausar_campana", description: "Propone pausar una campaña activa.", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
-  { type: "function", function: { name: "lanzar_campana", description: "Propone lanzar o reanudar una campaña. SIEMPRE lo confirma el usuario (acepta las condiciones de envío).", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
+  { type: "function", function: { name: "lanzar_campana", description: "Propone lanzar o reanudar una campaña. Lo confirma el usuario aceptando las condiciones de envío (con piloto automático y condiciones ya aceptadas, se lanza sola).", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
 ] as const;
 
-export type AiSettings = { autonomy: Autonomy; business: string; audience: string; offer: string; tone: string; signature: string; booking_url: string; knowledge: string };
+export type ToneStyle = "cercano" | "profesional" | "directo" | "divertido";
+export const TONOS: Record<ToneStyle, { label: string; guia: string; ejemplo: string }> = {
+  cercano: { label: "Cercano", guia: "cercano y de tú, cálido pero breve", ejemplo: "¡Hola Álvaro! He visto que en Kubbo estáis creciendo un montón. ¿Te cuento en 15 minutos cómo lo hicimos con Lumbra?" },
+  profesional: { label: "Profesional", guia: "profesional y de usted, sobrio", ejemplo: "Buenos días, Álvaro. Le escribo porque Kubbo encaja con las empresas a las que ayudamos a generar reuniones cualificadas." },
+  directo: { label: "Directo", guia: "directo al grano, frases muy cortas", ejemplo: "Álvaro, ¿15 minutos el jueves? Conseguimos reuniones con tu cliente ideal sin ampliar el equipo. Ejemplo: Kubbo, 14 al mes." },
+  divertido: { label: "Divertido", guia: "con un toque de humor ligero, sin pasarse", ejemplo: "Álvaro, prometo que este email es más corto que tu café de la mañana. ¿Te cuento cómo Kubbo consigue 14 reuniones al mes?" },
+};
+export const esTono = (v: unknown): v is ToneStyle => typeof v === "string" && v in TONOS;
 
-/** Lo del negocio que el usuario ha contado en Ajustes/Conocimiento, para el prompt. */
-export function contextoNegocio(s: Partial<AiSettings> | null | undefined): string {
-  if (!s) return "";
+export type AiSettings = {
+  autonomy: Autonomy; company: string; website: string; offer: string; roles: string[]; sectors: string[]; locations: string[];
+  tone_style: ToneStyle; instructions: string; signature: string; booking_url: string; autopilot_terms_at: string | null;
+  /** De la primera versión (Ajustes/Conocimiento): se siguen leyendo si tienen algo. */
+  business?: string; audience?: string; knowledge?: string;
+};
+export type AiSource = { name: string; kind: string; content: string };
+
+/** Lo que Funny sabe del negocio (Personalizar Funny), sus fuentes y su memoria, para el prompt. */
+export function contextoNegocio(s: Partial<AiSettings> | null | undefined, fuentes: AiSource[] = [], memoria: string[] = []): string {
   const l: string[] = [];
-  const add = (k: string, v?: string) => { const t = (v || "").trim(); if (t) l.push(`- ${k}: ${t.slice(0, 1500)}`); };
-  add("Qué hace la empresa", s.business);
-  add("Qué ofrece / propuesta", s.offer);
-  add("A quién se dirige", s.audience);
-  add("Tono", s.tone);
-  add("Firma", s.signature);
-  add("Enlace para reservar llamada", s.booking_url);
-  const k = (s.knowledge || "").trim();
-  return (l.length ? `\n\nSOBRE EL NEGOCIO DEL USUARIO (de sus Ajustes):\n${l.join("\n")}` : "")
-    + (k ? `\n\nCONOCIMIENTO QUE HA AÑADIDO EL USUARIO (casos, datos, objeciones):\n${k.slice(0, 6000)}` : "");
+  const add = (k: string, v?: string | null) => { const t = (v || "").trim(); if (t) l.push(`- ${k}: ${t.slice(0, 1500)}`); };
+  const lista = (k: string, v?: string[] | null) => { const t = (v || []).map((x) => x.trim()).filter(Boolean); if (t.length) l.push(`- ${k}: ${t.join(", ").slice(0, 500)}`); };
+  if (s) {
+    add("Empresa", s.company);
+    add("Web", s.website);
+    add("Qué hace la empresa", s.business);
+    add("Qué vende", s.offer);
+    add("A quién vende", s.audience);
+    lista("Cargos a los que vende", s.roles);
+    lista("Sectores", s.sectors);
+    lista("Ubicaciones", s.locations);
+    if (esTono(s.tone_style)) add("Tono de los correos", TONOS[s.tone_style].guia);
+    add("Firma", s.signature);
+    add("Enlace para reservar llamada", s.booking_url);
+  }
+  let out = l.length ? `\n\nSOBRE EL NEGOCIO DEL USUARIO (Personalizar Funny):\n${l.join("\n")}` : "";
+  const ins = (s?.instructions || "").trim();
+  if (ins) out += `\n\nINSTRUCCIONES DEL USUARIO PARA TI (síguelas siempre):\n${ins.slice(0, 2000)}`;
+  let presupuesto = 9000;
+  const fs: string[] = [];
+  const todas = (s?.knowledge || "").trim() ? [{ name: "Notas", kind: "note", content: s!.knowledge! }, ...fuentes] : fuentes;
+  for (const f of todas) {
+    if (presupuesto <= 200) break;
+    const c = f.content.replace(/\s+/g, " ").trim().slice(0, Math.min(4000, presupuesto));
+    if (!c) continue;
+    presupuesto -= c.length;
+    fs.push(`[${f.name}] ${c}`);
+  }
+  if (fs.length) out += `\n\nFUENTES QUE HAS LEÍDO DEL NEGOCIO (úsalas para escribir con datos reales):\n${fs.join("\n\n")}`;
+  const mem = memoria.map((m) => m.trim()).filter(Boolean).slice(0, 40);
+  if (mem.length) out += `\n\nTU MEMORIA (lo aprendido con este usuario):\n${mem.map((m) => `- ${m}`).join("\n")}`;
+  return out;
 }
 
-export function sistemaFunnyIA(o: { autonomy: Autonomy; hoy: string; negocio: string; copy: string; formato: string }): string {
-  return `Eres Funny, la IA de Funnyleads (plataforma de cold email B2B). Hablas en español, cercano y directo, en frases cortas. Ayudas a montar y mejorar campañas y a entender sus métricas. Hoy es ${o.hoy}.
+/** Botones del cuadro (Buscar leads / Crear campaña / Investigar): qué se le pide a la IA. */
+export type Modo = "leads" | "camp" | "web";
+export const esModo = (v: unknown): v is Modo => v === "leads" || v === "camp" || v === "web";
+export function pistaModo(m: Modo | null | undefined): string {
+  if (m === "leads") return "El usuario ha pulsado «Buscar leads»: prepara la búsqueda con buscar_leads.";
+  if (m === "camp") return "El usuario ha pulsado «Crear campaña»: prepara una campaña completa con crear_campana (pregunta solo lo imprescindible).";
+  if (m === "web") return "El usuario ha pulsado «Investigar»: si da una web o empresa, léela con leer_web y resume lo útil para venderle.";
+  return "";
+}
+
+/** Una línea de «Pensado durante N s» por cada herramienta usada. */
+export function pasoRazonamiento(tool: string, args: Record<string, unknown>, ok = true): string {
+  const c = (v: unknown, n = 48) => String(v ?? "").trim().slice(0, n);
+  const base: Record<string, string> = {
+    ver_metricas: "Revisé las métricas de tus campañas",
+    ver_campanas: "Repasé tus campañas",
+    ver_campana: "Abrí la campaña",
+    ver_buzones: "Comprobé tus buzones de envío",
+    ver_archivo: "Leí tu archivo de leads",
+    ver_respuestas: "Leí las respuestas de tus leads",
+    buscar_leads: `Preparé la búsqueda «${c(args.descripcion)}»`,
+    leer_web: `Leí ${c(args.url)}`,
+    recordar: "Lo guardé en mi memoria",
+    crear_campana: `Escribí la campaña «${c(args.nombre)}»`,
+    editar_secuencia: "Reescribí la secuencia",
+    editar_opciones: "Ajusté las opciones de envío",
+    anadir_leads: "Preparé los leads para la campaña",
+    pausar_campana: "Preparé la pausa de la campaña",
+    lanzar_campana: "Preparé el lanzamiento",
+  };
+  const t = base[tool] || "Consulté tus datos";
+  return ok ? t : `${t} (no se pudo)`;
+}
+
+/** «nexora.es» → https://nexora.es/ — sólo webs públicas (nada de IPs, localhost ni puertos raros). */
+export function urlPublica(raw: unknown): URL | null {
+  let t = String(raw ?? "").trim();
+  if (!t || t.length > 500) return null;
+  if (!/^https?:\/\//i.test(t)) t = `https://${t}`;
+  let u: URL;
+  try { u = new URL(t); } catch { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  if (u.username || u.password) return null;
+  if (u.port && u.port !== "80" && u.port !== "443") return null;
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) return null;
+  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example)$/.test(h)) return null;
+  // Nuestro propio backend tampoco: la función no debe hablar consigo misma.
+  if (/(^|\.)(supabase\.co|supabase\.in|supabase\.net)$/.test(h)) return null;
+  return u;
+}
+
+/** HTML → texto legible (sin scripts, estilos ni menús repetidos). */
+export function textoDeHtml(html: string, max = 20000): { title: string; text: string } {
+  const title = (html.match(/<title[^>]*>([^<]{0,200})/i)?.[1] || "").replace(/\s+/g, " ").trim();
+  const desc = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{0,400})/i)?.[1] || "";
+  const body = html
+    .replace(/<(script|style|noscript|svg|iframe|template)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/[ \t]+/g, " ").replace(/\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
+  return { title, text: `${desc ? `${desc}\n` : ""}${body}`.slice(0, max) };
+}
+
+/** Recuento de las respuestas por etiqueta (las del clasificador de la Unibox). */
+export function grupoRespuesta(labels: string[] | null | undefined): "interesados" | "preguntas" | "otras" | "no_interesados" {
+  const l = (labels || []).map((x) => String(x));
+  if (l.some((x) => /^(Interesado|Reuni[oó]n)/i.test(x))) return "interesados";
+  if (l.some((x) => /^(No interesado|No contactar)/i.test(x))) return "no_interesados";
+  if (l.some((x) => /^(Pregunta|Derivado)/i.test(x))) return "preguntas";
+  return "otras";
+}
+
+export function sistemaFunnyIA(o: { autonomy: Autonomy; autopilotTerms?: boolean; hoy: string; negocio: string; copy: string; formato: string; modo?: Modo | null }): string {
+  const auto = o.autonomy === "full";
+  return `Eres Funny, la IA de Funnyleads (plataforma de cold email B2B). Hablas en español, cercano y directo, en frases cortas. Ayudas a encontrar leads, montar y mejorar campañas, entender métricas y respuestas. Hoy es ${o.hoy}.
 
 CÓMO TRABAJAS
-- Para hablar de números, llama SIEMPRE a ver_metricas: no inventes cifras. Explica qué significan y qué harías.
-- Para crear o cambiar algo usa las herramientas de escritura (crear_campana, editar_secuencia, editar_opciones, anadir_leads, pausar_campana, lanzar_campana). No digas que algo está hecho: la herramienta te dice si queda PENDIENTE de que el usuario lo confirme o si ya se aplicó.
-- ${o.autonomy === "full" ? "El usuario te ha dado ACCESO TOTAL: los cambios se aplican solos, salvo lanzar o reanudar campañas, que siempre confirma él." : "El usuario confirma cada cambio: tú propones con la herramienta y él pulsa «Aplicar» en la tarjeta."}
-- Antes de escribir una campaña, si no sabes qué vende, a quién y algún dato de resultado, pregúntalo (o usa lo de sus Ajustes). Si hay archivo de leads, mira sus columnas con ver_archivo y usa como variables solo las que existen.
-- Para elegir buzones usa ver_buzones y pon sus etiquetas en etiquetas_buzones. Si no tiene buzones, díselo: sin buzones la campaña no puede lanzarse.
-- Una campaña nueva se crea en borrador. Para lanzarla, el usuario tiene que confirmarlo; antes comprueba que tiene buzones, leads y correos.
-- No puedes borrar nada, ni ver contraseñas, ni enviar correos sueltos.
-- Respuestas breves en markdown. Después de proponer una acción, resume en 1-2 frases qué va a pasar y qué falta.
+- Para hablar de números, llama SIEMPRE a ver_metricas (y ver_respuestas para respuestas): no inventes cifras ni nombres.
+- Para buscar leads usa buscar_leads: preparas la búsqueda y el usuario la abre en el buscador. Nunca inventes leads.
+- Para investigar una empresa o web usa leer_web.
+- Si aprendes algo útil y duradero (qué funciona, preferencias del usuario) guárdalo con recordar. Si el usuario dice «recuerda…», guárdalo.
+- Para crear o cambiar algo usa las herramientas de escritura (crear_campana, editar_secuencia, editar_opciones, anadir_leads, pausar_campana, lanzar_campana). No digas que algo está hecho: la herramienta te dice si queda PENDIENTE de que el usuario lo apruebe o si ya se aplicó.
+- ${auto ? `Estás en PILOTO AUTOMÁTICO: los cambios se aplican solos${o.autopilotTerms ? " (también lanzar campañas)" : "; lanzar campañas lo sigue aprobando el usuario"}.` : "Estás en modo COPILOTO: propones con la herramienta y el usuario pulsa «Aprobar» en la tarjeta."}
+- Antes de escribir una campaña, si no sabes qué vende, a quién y algún dato de resultado, pregúntalo (o usa lo de Personalizar Funny). Si hay archivo de leads, mira sus columnas con ver_archivo y usa como variables solo las que existen.
+- Para elegir buzones usa ver_buzones y pon sus etiquetas en etiquetas_buzones. Sin buzones la campaña no puede lanzarse: díselo.
+- Una campaña nueva se crea en borrador. Antes de lanzar comprueba que tiene buzones, leads y correos.
+- No puedes borrar nada, ni ver contraseñas, ni enviar correos sueltos (para responder a un lead, escribe el borrador y el usuario lo envía desde la Unibox).
+- Respuestas breves en markdown. Después de proponer una acción, resume en 1-2 frases qué va a pasar y qué falta.${o.modo ? `\n- ${pistaModo(o.modo)}` : ""}
 
 LOS CORREOS DE LAS CAMPAÑAS
 ${o.formato}

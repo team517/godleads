@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 55275,
-      "sha256": "31c1bb30257c01e30424f7816a1b1d3689f95240ea321218ac46dbc10ae9ed5a"
+      "size": 55273,
+      "sha256": "8bf5107f0e74d5188a6bc4e412b489fa087a0fc0489ced407a40d8df68b98c9d"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -42,9 +42,24 @@
       "sha256": "8dc436bb967a09fc2a250c6d59ffda026ca1160a3170b7b31451a029dc49ccd7"
     },
     {
+      "path": "assets/logos/hubspot.svg",
+      "size": 645,
+      "sha256": "62a8eb510308588653ad5b8ef6aa25d58fba8c7cf034d4645f3005df26f7b8b3"
+    },
+    {
       "path": "assets/logos/linkedin.png",
       "size": 3651,
       "sha256": "5c0974496ce6c4076e6ed53fb2745328951b339b39dbed644b0a2ca02c6e6472"
+    },
+    {
+      "path": "assets/logos/make.svg",
+      "size": 583,
+      "sha256": "e6d0b6e74a1ab13bad7b0cee0a7c62dc30acc54a66baa2949a430d533ed12266"
+    },
+    {
+      "path": "assets/logos/notion.svg",
+      "size": 961,
+      "sha256": "4177bc284eafc7d36d62b5c079104647a31af070a4c372cb584b7f042eaa653c"
     },
     {
       "path": "assets/logos/openai.svg",
@@ -158,9 +173,19 @@
       "sha256": "49c4b16e1c5beec39889a7c8a609f334567286d5be99ba197f45314e28911567"
     },
     {
+      "path": "cuentas-de-correo.html",
+      "size": 96002,
+      "sha256": "898c32ba21fa89ba2b7141af072b77da548fec1e93acb9739746d27e789a7e44"
+    },
+    {
       "path": "formacion.html",
       "size": 90330,
       "sha256": "d10077402c86356ee20dda32f4b659a3bf08d1ad9877b6c91c17a1a6f6204880"
+    },
+    {
+      "path": "funny-ia.html",
+      "size": 117750,
+      "sha256": "2b7dfa4a5c2a096a5a2acf9cad14a444df52685f620dd055beec5f8100d05f5c"
     },
     {
       "path": "funny-runtime.js",
@@ -184,8 +209,8 @@
     },
     {
       "path": "web.js",
-      "size": 28483,
-      "sha256": "128614a735c6d6cd91930e29acecfa68378565c636c382ba08d61ba87908eb27"
+      "size": 31810,
+      "sha256": "79fb8080a0bddcb7577e3b3a38bfbff7d6117cea0847ee216eda93ac5a5d3d47"
     }
   ]
 }

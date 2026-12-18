@@ -20,6 +20,10 @@ export const WEB_PAGES: WebPage[] = [
     description: "Rutas de vídeo para aprender a montar campañas que consiguen reuniones." },
   { path: "/programa-partners", file: "partners.html", title: "Partners · Funnyleads",
     description: "Crece con nosotros y cobra por ello: afiliados, agencias partner y recomienda a un amigo." },
+  { path: "/cuentas-de-correo", file: "cuentas-de-correo.html", title: "Cuentas de correo · Funnyleads",
+    description: "Buzones de Google Workspace y Microsoft 365 listos para enviar: dominios, DNS y calentamiento incluidos. Pide presupuesto." },
+  { path: "/funny-ia", file: "funny-ia.html", title: "Funny IA · Funnyleads",
+    description: "La IA que entiende tu negocio y monta tus campañas: lee tu web, encuentra a tu cliente ideal, escribe la secuencia y tú solo apruebas." },
 ];
 
 const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";

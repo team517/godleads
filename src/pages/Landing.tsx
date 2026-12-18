@@ -13,12 +13,13 @@ import { cuerpoSolicitudWeb, webPageFor, webPageSrc, WEB_PAGES, type WebRequest 
    completa. Lo único que se añade es la conexión con la aplicación, que hace su web.js llamando a
    window.__flWeb (mismo origen):
    · go(ruta): pasar de una página a otra (o a /auth, /empezar) sin recargar la aplicación;
-   · openChat(): el botón de Funny abre el chat de verdad (y el de la página se esconde mientras);
+   · openChat(texto?): el botón de Funny abre el chat de verdad (y el de la página se esconde mientras);
+     con texto, lo deja escrito (p. ej. «¿Qué plan de cuentas me conviene?» en Cuentas de correo);
    · request(datos): los formularios llegan al equipo (Mensajes + email), como «Hablar con el equipo».
    Para cambiar una página: landing-src/web/ y `node scripts/build-landing.mjs --web-manifest`.
    ========================================================================== */
 
-type FlWeb = { go: (to: string) => void; openChat: () => void; request: (r: WebRequest) => void; ready: (doc: Document) => void };
+type FlWeb = { go: (to: string) => void; openChat: (text?: string) => void; request: (r: WebRequest) => void; ready: (doc: Document) => void };
 
 export default function Landing() {
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -65,7 +66,7 @@ export default function Landing() {
           navigate(to);
         } else window.location.href = to;
       },
-      openChat: () => { chatOpen.current = true; syncChatClass(); openChatbot(); },
+      openChat: (text) => { chatOpen.current = true; syncChatClass(); openChatbot(typeof text === "string" ? text.slice(0, 500) : undefined); },
       request: (r) => {
         callChatHub(cuerpoSolicitudWeb(r, visitorId())).catch(() => {
           toast.error("No se ha podido enviar. Escríbenos por el chat de Funny y te respondemos enseguida.");

@@ -5,7 +5,7 @@ import { DEMO_URL } from "@/lib/landing-links";
 import { cuerpoSolicitudWeb, isWebPath, mensajeWeb, webPageFor, webPageSrc, WEB_PAGES } from "@/lib/web-site";
 
 const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
-const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners"];
+const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia"];
 const read = (p: string) => readFileSync(`landing-src/web/${p}`, "utf-8");
 
 describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", () => {
@@ -55,6 +55,25 @@ describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", ()
     expect(js).toContain("Desarrollo de negocio");
     expect(js).toContain("Ver todos los agentes");
     expect(js).not.toMatch(/MenuSoluciones|LandingAgentes\.html/);
+    // 18-12-2026: Soluciones → Cuentas de correo y Agentes IA → Funny tienen su página.
+    expect(js).toContain('href=\\"/cuentas-de-correo\\"');
+    expect(js).toContain('href=\\"/funny-ia\\"');
+    expect(js).toContain("['/cuentas-de-correo', 'Cuentas de correo']");
+  });
+
+  it("Cuentas de correo: «Pedir presupuesto» lleva el pedido al formulario de propuesta y la pregunta va al chat", () => {
+    const js = read("web.js");
+    expect(js).toContain("pedirPresupuesto()");
+    expect(js).toContain("a.go('/precios#propuesta')");
+    expect(js).toContain("rellenarPedido();");
+    expect(js).toContain("a.openChat(q ||");
+    const html = read("cuentas-de-correo.html");
+    expect(html).toContain('id="calc"');
+    expect(html).toContain("Pedir presupuesto");
+    expect(html).toContain('class="cu-ask"');
+    expect(html).toMatch(/href="#calc"[^>]*>Pide presupuesto</);
+    expect(read("funny-ia.html")).not.toContain("Crear cuenta");
+    expect(read("agentes-ia.html")).toMatch(/href="\/funny-ia"/);
   });
 });
 

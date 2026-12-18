@@ -1,56 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useProfile } from "@/contexts/ProfileContext";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 import { useConfirm } from "@/hooks/useConfirm";
 import ChatbotMarkdown from "@/components/chatbot/ChatbotMarkdown";
 import { useDictation } from "@/components/chatbot/useDictation";
-import { ActionCardView, MetricsCardView, ICONOS } from "@/components/funny-ia/AiCards";
-import { AiSettingsPanel, FiaVideo, useAiSettings } from "@/components/funny-ia/AiSettingsPanel";
-import { SUGERENCIAS, agruparChats, nEs, prepararCsv, type AiCard, type AiChat, type AiMessage, type PreparedFile } from "@/lib/funny-ai";
-import type { ActionCard } from "../../supabase/functions/_shared/funny-ai-rules";
+import { ActionCardView, D, LeadsCardView, MetricsCardView, NotaCard, RepliesCardView, conVariables, gradAccion, ico } from "@/components/funny-ia/AiCards";
+import { PersonalizarModal, PilotoDialog, useAiSettings, useFuentesMemoria } from "@/components/funny-ia/Personalizar";
+import { LAUNCH_TERMS, writeLaunchTerms } from "@/lib/launch-terms";
+import {
+  CHIPS_CHAT, CHIPS_TAREAS, STARTERS, TOOLS_CUADRO, agruparChats, conversacionTexto, nEs, pensado, prepararCsv, saludo,
+  type AiCard, type AiChat, type AiMessage, type PreparedFile,
+} from "@/lib/funny-ai";
+import { detalleAccion, type ActionCard, type Modo } from "../../supabase/functions/_shared/funny-ai-rules";
 import "@/components/funny-ia/funny-ia.css";
 
-/* Funny IA (18-12-2026): la IA del portal. Chats guardados a la izquierda, vídeo y sugerencias al
-   empezar, y un agente que lee métricas y campañas, recibe CSV de leads y PROPONE cambios (crear
-   campaña, secuencia, opciones, añadir leads, pausar, lanzar) en tarjetas con «Aplicar». Con
-   «Acceso total» los aplica solo, salvo lanzar campañas, que siempre se confirma. */
+/* Funny IA · diseño «cuentas y funny ia» (18-12-2026), calcado de FunnyIA.dc.html: columna con
+   Nuevo chat / Buscar chats / Tareas / Personalizar Funny, chats guardados y el interruptor de piloto
+   automático; portada con las 4 sugerencias; conversación con «Pensado durante N s», tarjetas y
+   acciones (copiar, votar, regenerar); Tareas con lo pendiente de aprobar, lo que está en marcha y
+   lo hecho hoy. Todo con datos reales de la cuenta. */
 
 const db = supabase as any;
-const FIA_LOGO = "/brand/funnyleads-mark.svg";
+export const FIA_LOGO = "/brand/funny-icono-app.webp";
 
-const S = (d: string, size = 18): ReactNode => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
-);
-const I = {
-  nuevo: "M12 5v14M5 12h14",
-  libro: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7",
-  ajustes: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
-  clip: "M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5",
-  mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
-  enviar: "M12 19V5M5 12l7-7 7 7",
-  dots: "M5 12h.01M12 12h.01M19 12h.01",
-  x: "M18 6 6 18M6 6l12 12",
-  menu: "M4 6h16M4 12h16M4 18h16",
-  tabla: "M3 5h18v14H3zM3 10h18M9 5v14",
-};
-const SUG_ICO: Record<string, { d: string; bg: string; fg: string }> = {
-  campana: { d: ICONOS.campana, bg: "#EEF0FF", fg: "#1D33FD" },
-  leads: { d: ICONOS.leads, bg: "#E7F6EE", fg: "#0C7A4B" },
-  editar: { d: ICONOS.secuencia, bg: "#F3E8FF", fg: "#6A1BFD" },
-  grafica: { d: ICONOS.grafica, bg: "#EEF0FF", fg: "#1D33FD" },
-  rebote: { d: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", bg: "#FDECEF", fg: "#BE123C" },
-  comparar: { d: "M8 3v18M16 3v18M3 8h5M16 16h5", bg: "#FFF4E5", fg: "#B45309" },
-};
-
-type View = "chat" | "ajustes" | "conocimiento";
+type View = "home" | "thread" | "tasks";
 type Pending = { file: PreparedFile; id: string | null };
+type TaskAction = ActionCard & { chat_id: string; created_at: string; decided_at: string | null };
+type Running = { id: string; name: string; sent: number; total: number };
 
 async function callFunnyAi<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("funny-ai", { body });
   if (error) {
-    let msg = "No se pudo conectar con la IA.";
+    let msg = "No se pudo conectar con Funny.";
     try { const j = await (error as any).context?.json?.(); if (j?.error) msg = j.error; } catch { /* sin cuerpo */ }
     throw new Error(msg);
   }
@@ -59,25 +45,67 @@ async function callFunnyAi<T>(body: Record<string, unknown>): Promise<T> {
 
 /** Lo que se pinta de un chat: mensajes del usuario y respuestas con texto o tarjetas. */
 const visibles = (rows: AiMessage[]) => rows.filter((m) => m.role === "user" || (m.role === "assistant" && ((m.content || "").trim() || (m.cards && m.cards.length))));
+const MSG_COLS = "id, role, content, cards, attachment, meta, feedback, created_at";
+const ACT_COLS = "id, chat_id, kind, title, status, auto, payload, result, error, created_at, decided_at";
+
+const PATH = {
+  pencil: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
+  tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
+  brain: "M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1",
+  chev: "M6 9l6 6 6-6",
+  share: "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  up: "M12 19V5M6 11l6-6 6 6",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  x: "M6 6l12 12M18 6L6 18",
+  table: "M3 5h18v14H3zM3 10h18M9 5v14",
+  thumbUp: "M7 10v10H4V10zM7 10l4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7",
+  thumbDown: "M17 14V4h3v10zM17 14l-4 7a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17",
+};
+const RUN_GRAD = [
+  { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.send },
+  { bg: "linear-gradient(135deg,#6A1BFD,#9B5CFF)", d: D.mail },
+  { bg: "linear-gradient(135deg,#F59E0B,#F97316)", d: D.bolt },
+];
+const PASADO: [RegExp, string][] = [[/^Crear /, "Creé "], [/^Reescribir /, "Reescribí "], [/^Cambiar /, "Cambié "], [/^Añadir /, "Añadí "], [/^Pausar /, "Pausé "], [/^Lanzar /, "Lancé "]];
+const enPasado = (t: string) => PASADO.reduce((s, [re, r]) => s.replace(re, r), t);
+const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "");
+const hoy0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 
 export default function FunnyIA() {
   const { user } = useAuth();
+  const { profile } = useProfile();
+  const { isAdmin } = useSubscription();
   const confirm = useConfirm();
+  const navigate = useNavigate();
+  const uid = user?.id;
   const { settings, save } = useAiSettings();
+  const fm = useFuentesMemoria();
+  const canFind = isAdmin || !!(profile as any)?.lead_finder_enabled;
+  const nombre = (((profile as any)?.full_name as string | undefined) || (user?.user_metadata?.full_name as string | undefined) || "").trim().split(/\s+/)[0] || "";
+
   const [chats, setChats] = useState<AiChat[] | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
+  const [view, setView] = useState<View>("home");
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [actions, setActions] = useState<Record<string, ActionCard>>({});
   const [loadingChat, setLoadingChat] = useState(false);
-  const [view, setView] = useState<View>("chat");
-  const [tab, setTab] = useState<"crear" | "analizar">("crear");
   const [input, setInput] = useState("");
+  const [tool, setTool] = useState<Modo | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [sending, setSending] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [menu, setMenu] = useState<"mode" | "more" | null>(null);
+  const [biz, setBiz] = useState(false);
+  const [piloto, setPiloto] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [sideOpen, setSideOpen] = useState(false);
+  const [think, setThink] = useState<Record<string, boolean>>({});
+  const [pendingN, setPendingN] = useState(0);
+  const [tasks, setTasks] = useState<{ pend: TaskAction[]; done: TaskAction[]; running: Running[]; titles: Record<string, string> } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -87,30 +115,60 @@ export default function FunnyIA() {
     const { data } = await db.from("ai_chats").select("id, title, created_at, updated_at").order("updated_at", { ascending: false }).limit(200);
     setChats((data || []) as AiChat[]);
   }, []);
-  useEffect(() => { if (user?.id) void loadChats(); }, [user?.id, loadChats]);
+  const loadPendingN = useCallback(async () => {
+    const { count } = await db.from("ai_actions").select("id", { count: "exact", head: true }).eq("status", "pending");
+    setPendingN(count || 0);
+  }, []);
+  useEffect(() => { if (uid) { void loadChats(); void loadPendingN(); } else setChats([]); }, [uid, loadChats, loadPendingN]);
+
+  const loadTasks = useCallback(async () => {
+    const [{ data: pend }, { data: done }, { data: camps }] = await Promise.all([
+      db.from("ai_actions").select(ACT_COLS).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
+      db.from("ai_actions").select(ACT_COLS).eq("status", "applied").gte("decided_at", hoy0()).order("decided_at", { ascending: false }).limit(20),
+      db.from("campaigns").select("id, name").eq("status", "active").order("updated_at", { ascending: false }).limit(6),
+    ]);
+    const cs = (camps || []) as { id: string; name: string }[];
+    let running: Running[] = [];
+    if (cs.length) {
+      const { data: counts } = await db.rpc("campaign_lead_counts", { p_campaign_ids: cs.map((c) => c.id) });
+      const m = new Map(((counts || []) as { campaign_id: string; leads_total: number; leads_sent: number }[]).map((r) => [r.campaign_id, r]));
+      running = cs.map((c) => ({ id: c.id, name: c.name, sent: Number(m.get(c.id)?.leads_sent || 0), total: Number(m.get(c.id)?.leads_total || 0) }));
+    }
+    const ids = [...new Set([...(pend || []), ...(done || [])].map((a: TaskAction) => a.chat_id))];
+    const { data: ch } = ids.length ? await db.from("ai_chats").select("id, title").in("id", ids) : { data: [] };
+    setTasks({ pend: (pend || []) as TaskAction[], done: (done || []) as TaskAction[], running, titles: Object.fromEntries(((ch || []) as AiChat[]).map((c) => [c.id, c.title])) });
+    setPendingN((pend || []).length);
+  }, []);
 
   const openChat = useCallback(async (id: string) => {
-    setView("chat"); setChatId(id); setSideOpen(false); setLoadingChat(true); setMessages([]); setActions({});
+    setView("thread"); setChatId(id); setSideOpen(false); setMenu(null); setBiz(false); setLoadingChat(true); setMessages([]); setActions({});
     const [{ data: m }, { data: a }] = await Promise.all([
-      db.from("ai_messages").select("id, role, content, cards, attachment, created_at").eq("chat_id", id).order("created_at").limit(500),
-      db.from("ai_actions").select("id, kind, title, status, auto, payload, result, error").eq("chat_id", id),
+      db.from("ai_messages").select(MSG_COLS).eq("chat_id", id).eq("hidden", false).order("created_at").limit(500),
+      db.from("ai_actions").select(ACT_COLS).eq("chat_id", id),
     ]);
     setMessages(visibles((m || []) as AiMessage[]));
     setActions(Object.fromEntries(((a || []) as ActionCard[]).map((x) => [x.id, x])));
     setLoadingChat(false);
   }, []);
 
-  const newChat = () => { setView("chat"); setChatId(null); setMessages([]); setActions({}); setSideOpen(false); setTimeout(() => taRef.current?.focus(), 0); };
+  const newChat = () => { setView("home"); setChatId(null); setMessages([]); setActions({}); setSideOpen(false); setMenu(null); setBiz(false); setInput(""); setTimeout(() => taRef.current?.focus(), 0); };
+  const goTasks = () => { setView("tasks"); setChatId(null); setSideOpen(false); setMenu(null); setBiz(false); setTasks(null); void loadTasks(); };
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [messages.length, sending]);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [messages.length, sending, view]);
   useEffect(() => {
     const ta = taRef.current; if (!ta) return;
     ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 220)}px`;
-  }, [input]);
+  }, [input, view]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.("[data-gp-menu]")) setMenu(null); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menu]);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    if (!/\.(csv|txt)$/i.test(f.name)) { toast.error("Sube un archivo CSV (en Excel: Guardar como › CSV)."); return; }
+    if (!/\.(csv|txt)$/i.test(f.name)) { toast.error("Sube tus leads en CSV (en Excel: Guardar como › CSV)."); return; }
     if (f.size > 15 * 1024 * 1024) { toast.error("El archivo pesa más de 15 MB."); return; }
     const r = prepararCsv(f.name, await f.text());
     if ("error" in r) { toast.error(r.error); return; }
@@ -118,32 +176,37 @@ export default function FunnyIA() {
     taRef.current?.focus();
   };
 
-  const send = async (raw?: string) => {
+  const send = async (raw?: string, nuevo = false) => {
     const text = (raw ?? input).trim();
     if ((!text && !pending) || sending || !user) return;
+    const target = nuevo || view !== "thread" ? null : chatId;
     setSending(true);
     let fileId: string | null = null;
+    const temp: AiMessage = { id: `tmp-${Date.now()}`, role: "user", content: text, cards: null, created_at: new Date().toISOString(), attachment: null };
     try {
       if (pending) {
         fileId = pending.id;
         if (!fileId) {
           const { data, error } = await db.from("ai_files").insert({ user_id: user.id, name: pending.file.name, columns: pending.file.columns, row_count: pending.file.rows.length, rows: pending.file.rows }).select("id").single();
-          if (error || !data) throw new Error(`No se pudo subir el archivo: ${error?.message || "error"}`);
+          if (error || !data) throw new Error("No se pudo subir el archivo. Inténtalo de nuevo.");
           fileId = data.id as string;
           setPending((p) => (p ? { ...p, id: fileId } : p));
         }
+        temp.attachment = { file_id: fileId!, name: pending.file.name, rows: pending.file.rows.length };
       }
-      const temp: AiMessage = { id: `tmp-${Date.now()}`, role: "user", content: text, cards: null, created_at: new Date().toISOString(), attachment: pending ? { file_id: fileId!, name: pending.file.name, rows: pending.file.rows.length } : null };
-      setMessages((p) => [...p, temp]);
+      if (!target) { setChatId(null); setMessages([temp]); setActions({}); } else setMessages((p) => [...p, temp]);
+      setView("thread");
       setInput("");
-      const r = await callFunnyAi<{ chat_id: string; messages: AiMessage[]; actions: ActionCard[] }>({ action: "send", chat_id: chatId, text: text || "Te adjunto mis leads.", file_id: fileId });
+      const r = await callFunnyAi<{ chat_id: string; messages: AiMessage[]; actions: ActionCard[] }>({ action: "send", chat_id: target, text: text || "Te adjunto mis leads.", file_id: fileId, mode: tool });
       setPending(null);
-      if (!chatId) setChatId(r.chat_id);
+      setTool(null);
+      setChatId(r.chat_id);
       setMessages((p) => [...p.filter((m) => m.id !== temp.id), ...visibles(r.messages)]);
       if (r.actions?.length) setActions((p) => ({ ...p, ...Object.fromEntries(r.actions.map((a) => [a.id, a])) }));
-      void loadChats();
+      void loadChats(); void loadPendingN();
     } catch (e) {
-      setMessages((p) => p.filter((m) => !m.id.startsWith("tmp-")));
+      setMessages((p) => p.filter((m) => m.id !== temp.id));
+      if (!target) setView(view === "tasks" ? "tasks" : "home");
       setInput(text);
       toast.error((e as Error).message);
     } finally {
@@ -156,9 +219,11 @@ export default function FunnyIA() {
     try {
       const r = await callFunnyAi<{ ok: boolean; action: ActionCard; message: AiMessage | null }>({ action: accept ? "apply" : "reject", action_id: id, accept_terms: acceptTerms });
       setActions((p) => ({ ...p, [id]: r.action }));
-      if (r.message) setMessages((p) => [...p, r.message!]);
-      if (accept && r.ok) toast.success("Aplicado");
+      if (r.message && view === "thread" && r.action && (r.action as TaskAction).chat_id === chatId) setMessages((p) => [...p, r.message!]);
+      setTasks((t) => (t ? { ...t, pend: t.pend.map((a) => (a.id === id ? { ...a, ...r.action } as TaskAction : a)) } : t));
+      if (accept && r.ok) toast.success("Hecho");
       else if (accept) toast.error("No se pudo aplicar");
+      void loadPendingN();
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -166,235 +231,397 @@ export default function FunnyIA() {
     }
   };
 
-  const removeChat = async (c: AiChat) => {
+  const feedback = async (m: AiMessage, v: 1 | -1) => {
+    const next = m.feedback === v ? null : v;
+    setMessages((p) => p.map((x) => (x.id === m.id ? { ...x, feedback: next } : x)));
+    try { await callFunnyAi({ action: "feedback", message_id: m.id, value: next }); if (next) toast.success("Gracias, lo tendré en cuenta"); }
+    catch { setMessages((p) => p.map((x) => (x.id === m.id ? { ...x, feedback: m.feedback } : x))); toast.error("No se pudo guardar tu voto"); }
+  };
+
+  const regenerate = async () => {
+    if (!chatId || sending) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastUser) return;
+    setSending(true);
+    setMessages((p) => p.slice(0, p.findIndex((m) => m.id === lastUser.id) + 1));
+    try {
+      await callFunnyAi({ action: "regenerate", chat_id: chatId });
+      await openChat(chatId);
+      void loadPendingN();
+    } catch (e) {
+      toast.error((e as Error).message);
+      void openChat(chatId);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const copy = async (t: string, ok = "Copiado") => {
+    try { await navigator.clipboard.writeText(t); toast.success(ok); } catch { toast.error("No se pudo copiar"); }
+  };
+
+  const removeChat = async () => {
+    const c = chats?.find((x) => x.id === chatId);
+    if (!c) return;
+    setMenu(null);
     const ok = await confirm({ title: "¿Borrar este chat?", description: `«${c.title}» y sus mensajes. Las campañas que creó siguen ahí.`, confirmText: "Borrar", destructive: true });
     if (!ok) return;
     const { error } = await db.from("ai_chats").delete().eq("id", c.id);
     if (error) { toast.error("No se pudo borrar"); return; }
-    if (chatId === c.id) newChat();
     setChats((p) => (p || []).filter((x) => x.id !== c.id));
+    newChat();
+    void loadPendingN();
   };
-
   const saveRename = async () => {
     if (!renaming) return;
     const title = renaming.title.trim().slice(0, 80);
+    const id = renaming.id;
     setRenaming(null);
     if (!title) return;
-    const { error } = await db.from("ai_chats").update({ title }).eq("id", renaming.id);
+    const { error } = await db.from("ai_chats").update({ title }).eq("id", id);
     if (error) { toast.error("No se pudo renombrar"); return; }
-    setChats((p) => (p || []).map((c) => (c.id === renaming.id ? { ...c, title } : c)));
+    setChats((p) => (p || []).map((c) => (c.id === id ? { ...c, title } : c)));
+  };
+
+  const auto = settings?.autonomy === "full";
+  const setAuto = async (on: boolean) => {
+    setMenu(null);
+    if (on === auto) return;
+    if (on) { setPiloto(true); return; }
+    if (await save({ autonomy: "confirm" })) toast.success("Copiloto: te pedirá permiso antes de aplicar nada");
   };
 
   const grupos = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = query.trim().toLowerCase();
     return agruparChats((chats || []).filter((c) => !q || c.title.toLowerCase().includes(q)));
-  }, [chats, search]);
+  }, [chats, query]);
+  const chatTitle = chatId ? chats?.find((c) => c.id === chatId)?.title || "" : "";
+  const crumb = view === "tasks" ? "Tareas" : view === "thread" ? chatTitle : "";
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  const nFuentes = fm.sources?.length || 0;
+  const ph = tool ? TOOLS_CUADRO.find((t) => t.k === tool)!.ph : view === "home" ? "Pregúntale lo que quieras a Funny" : "Escribe a Funny…";
 
-  const autonomy = settings?.autonomy ?? "confirm";
-  const toggleAutonomy = async () => {
-    const next = autonomy === "full" ? "confirm" : "full";
-    if (next === "full") {
-      const ok = await confirm({ title: "¿Dar acceso total a Funny?", description: "Creará campañas, subirá leads y cambiará opciones sin preguntarte. Lanzar o reanudar una campaña te lo seguirá preguntando siempre.", confirmText: "Dar acceso total" });
-      if (!ok) return;
-    }
-    if (await save({ autonomy: next })) toast.success(next === "full" ? "Acceso total activado" : "Ahora te pedirá confirmación");
-  };
-
-  const chatTitle = chatId ? chats?.find((c) => c.id === chatId)?.title : null;
-  const nombre = (user?.user_metadata?.full_name as string | undefined)?.split(" ")[0] || "";
-  const empty = view === "chat" && !chatId && messages.length === 0;
+  const Composer = ({ big }: { big?: boolean }) => (
+    <div className="gp-box" style={big ? { padding: "16px 14px 12px 20px" } : undefined}>
+      {pending && (
+        <div className="gp-att" data-testid="fia-pending-file">
+          <span style={{ color: "#0C7A4B", display: "flex" }}>{ico(PATH.table, 15)}</span>
+          <span><b>{pending.file.name}</b> · {nEs(pending.file.rows.length)} leads · {pending.file.columns.length} columnas</span>
+          <button type="button" className="gp-icb" style={{ width: 26, height: 26 }} onClick={() => setPending(null)} aria-label="Quitar archivo">{ico(PATH.x, 14)}</button>
+        </div>
+      )}
+      <textarea ref={taRef} rows={big ? 2 : 1} value={input} placeholder={pending ? "¿Qué hago con estos leads?" : ph} aria-label="Mensaje para Funny" maxLength={4000}
+        style={big ? { minHeight: 52 } : undefined}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+      <div className="gp-row">
+        <button type="button" className="gp-plus" onClick={() => fileRef.current?.click()} aria-label="Adjuntar leads (CSV)" title="Adjuntar leads (CSV)">{ico(D.plus, 18, 2)}</button>
+        {TOOLS_CUADRO.map((t) => (
+          <button key={t.k} type="button" className={tool === t.k ? "gp-tool on" : "gp-tool"} aria-pressed={tool === t.k} title={t.t}
+            onClick={() => { setTool((x) => (x === t.k ? null : t.k)); taRef.current?.focus(); }}>{ico(t.d, 15, 2)}<span className="t">{t.t}</span></button>
+        ))}
+        <span style={{ marginLeft: "auto" }} />
+        {dict.supported && <button type="button" className={`gp-icb${dict.listening ? " on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Parar dictado" : "Dictar"}>{ico(PATH.mic)}</button>}
+        <button type="button" className={(input.trim() || pending) ? "gp-send go" : "gp-send"} onClick={() => void send()} disabled={sending || (!input.trim() && !pending)} aria-label="Enviar">
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : ico(PATH.up, 18, 2.4)}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="fia" data-testid="funny-ia">
-      {/* ── Chats ── */}
-      <aside className={`fia-side${sideOpen ? " open" : ""}`} aria-label="Chats de Funny IA">
-        <div className="fia-side-top">
-          <div className="fia-brand">
-            <img src={FIA_LOGO} alt="" width={28} height={28} style={{ borderRadius: 8 }} />
-            Funny IA
-            <button type="button" className="fia-icon fia-mobile-chats" style={{ marginLeft: "auto", position: "static" }} onClick={() => setSideOpen(false)} aria-label="Cerrar chats">{S(I.x)}</button>
-          </div>
-          <button type="button" className="fia-nav" onClick={newChat} aria-current={view === "chat" && !chatId ? "page" : undefined}>{S(I.nuevo)}Nuevo chat</button>
-          <button type="button" className="fia-nav" onClick={() => { setView("conocimiento"); setSideOpen(false); }} aria-current={view === "conocimiento" ? "page" : undefined}>{S(I.libro)}Conocimiento</button>
-          <button type="button" className="fia-nav" onClick={() => { setView("ajustes"); setSideOpen(false); }} aria-current={view === "ajustes" ? "page" : undefined}>{S(I.ajustes)}Ajustes</button>
+    <div className="gp" data-testid="funny-ia">
+      <input ref={fileRef} type="file" accept=".csv,text/csv,.txt" hidden onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+
+      {/* ── Columna de Funny IA ── */}
+      <aside className={`gp-side${sideOpen ? " open" : ""}`} aria-label="Chats de Funny IA">
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 8px 12px" }}>
+          <img src={FIA_LOGO} alt="" style={{ width: 28, height: 28, borderRadius: 9 }} />
+          <b style={{ fontSize: 16, letterSpacing: "-.01em" }}>Funny IA</b>
+          <button type="button" className="gp-icb" style={{ marginLeft: "auto" }} onClick={newChat} aria-label="Nuevo chat">{ico(PATH.pencil)}</button>
+          <button type="button" className="gp-icb gp-mob" onClick={() => setSideOpen(false)} aria-label="Cerrar">{ico(PATH.x)}</button>
         </div>
-        <div className="fia-search"><input type="search" placeholder="Buscar chats" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar chats" /></div>
-        <div className="fia-list">
-          {chats === null && <div style={{ padding: 20, display: "flex", justifyContent: "center" }}><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>}
-          {chats && !chats.length && <p style={{ fontSize: 14, color: "#71717A", padding: "8px 10px" }}>Aquí se guardan tus conversaciones.</p>}
-          {chats && chats.length > 0 && !grupos.length && <p style={{ fontSize: 14, color: "#71717A", padding: "8px 10px" }}>Ningún chat con «{search}».</p>}
+        <button type="button" className={view === "home" ? "gp-nav on" : "gp-nav"} onClick={newChat}>{ico(PATH.pencil, 17)}Nuevo chat</button>
+        <button type="button" className={finding ? "gp-nav on" : "gp-nav"} onClick={() => { setFinding((f) => !f); setQuery(""); }} aria-expanded={finding}>{ico(D.search, 17)}Buscar chats</button>
+        {finding && <input className="gp-find" autoFocus type="search" placeholder="Buscar en tus chats" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Buscar chats" onKeyDown={(e) => { if (e.key === "Escape") { setFinding(false); setQuery(""); } }} />}
+        <button type="button" className={view === "tasks" ? "gp-nav on" : "gp-nav"} onClick={goTasks}>{ico(PATH.tasks, 17)}Tareas{pendingN > 0 && <span className="n">{pendingN}</span>}</button>
+        <button type="button" className={biz ? "gp-nav on" : "gp-nav"} onClick={() => { setBiz(true); setSideOpen(false); setMenu(null); }}>{ico(PATH.brain, 17)}Personalizar Funny</button>
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto", marginTop: 14 }}>
+          {chats === null && <div style={{ padding: 20, display: "flex", justifyContent: "center" }}><Loader2 className="h-4 w-4 animate-spin" /></div>}
+          {chats && !chats.length && <div style={{ fontSize: 13.5, color: "#8A8A96", padding: "8px 10px" }}>Aquí se guardan tus conversaciones.</div>}
+          {chats && chats.length > 0 && !grupos.length && <div style={{ fontSize: 13.5, color: "#8A8A96", padding: "8px 10px" }}>Ningún chat con «{query}».</div>}
           {grupos.map((g) => (
             <div key={g.label}>
-              <div className="fia-group">{g.label}</div>
-              {g.chats.map((c) => (
-                <div key={c.id} className="fia-chat" aria-current={c.id === chatId && view === "chat" ? "true" : undefined}>
-                  {renaming?.id === c.id ? (
-                    <input className="fia-rename" autoFocus value={renaming.title} aria-label="Nombre del chat"
-                      onChange={(e) => setRenaming({ id: c.id, title: e.target.value })}
-                      onBlur={() => void saveRename()}
-                      onKeyDown={(e) => { if (e.key === "Enter") void saveRename(); if (e.key === "Escape") setRenaming(null); }} />
-                  ) : (
-                    <>
-                      <button type="button" className="fia-chat-open" onClick={() => void openChat(c.id)} title={c.title}>{c.title}</button>
-                      <ChatMenu onRename={() => setRenaming({ id: c.id, title: c.title })} onDelete={() => void removeChat(c)} />
-                    </>
-                  )}
-                </div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: "#8A8A96", padding: "12px 10px 4px" }}>{g.label}</div>
+              {g.chats.map((c) => renaming?.id === c.id ? (
+                <input key={c.id} className="gp-rename" autoFocus value={renaming.title} aria-label="Nombre del chat"
+                  onChange={(e) => setRenaming({ id: c.id, title: e.target.value })} onBlur={() => void saveRename()}
+                  onKeyDown={(e) => { if (e.key === "Enter") void saveRename(); if (e.key === "Escape") setRenaming(null); }} />
+              ) : (
+                <button key={c.id} type="button" className={view === "thread" && c.id === chatId ? "gp-ch on" : "gp-ch"} title={c.title}
+                  onClick={() => void openChat(c.id)} onDoubleClick={() => setRenaming({ id: c.id, title: c.title })}>{c.title}</button>
               ))}
             </div>
           ))}
         </div>
+        <div style={{ border: "1px solid #ECEBFA", background: "#FFFFFF", borderRadius: 14, padding: "11px 12px", display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+          <span style={{ width: 30, height: 30, borderRadius: 9, background: "#F1EEFF", color: "#6A1BFD", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.bolt, 15, 2.2)}</span>
+          <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 13.5 }}>Piloto automático</b><span style={{ fontSize: 12, color: "#71717A" }}>{auto ? "Lanza solo, dentro de tus límites" : "Te pide permiso antes de enviar"}</span></span>
+          <button type="button" className={auto ? "ag-sw on" : "ag-sw off"} role="switch" aria-checked={auto} disabled={!settings} onClick={() => void setAuto(!auto)} aria-label="Piloto automático" data-testid="fia-autonomy"><i /></button>
+        </div>
       </aside>
 
       {/* ── Principal ── */}
-      <main className="fia-main">
-        <div className="fia-top">
-          <button type="button" className="fia-icon fia-mobile-chats" onClick={() => setSideOpen(true)} aria-label="Ver chats">{S(I.menu)}</button>
-          {view === "chat" && (empty ? (
-            <div className="fia-seg" role="group" aria-label="Qué quieres hacer">
-              <button type="button" aria-pressed={tab === "crear"} onClick={() => setTab("crear")}>Crear</button>
-              <button type="button" aria-pressed={tab === "analizar"} onClick={() => setTab("analizar")}>Analizar</button>
+      <main className="gp-main">
+        <div className="gp-top">
+          <button type="button" className="gp-icb gp-mob" onClick={() => setSideOpen(true)} aria-label="Ver chats">{ico(PATH.menu)}</button>
+          <button type="button" className="gp-mode" data-gp-menu onClick={() => setMenu((m) => (m === "mode" ? null : "mode"))} aria-expanded={menu === "mode"}>
+            {auto ? "Funny · Piloto automático" : "Funny · Copiloto"}<span style={{ color: "#8A8A96", display: "flex" }}>{ico(PATH.chev, 16, 2.2)}</span>
+          </button>
+          {menu === "mode" && (
+            <div className="gp-menu" data-gp-menu role="menu">
+              {([[false, "Funny · Copiloto", "Propone y prepara todo. Tú apruebas antes de enviar."], [true, "Funny · Piloto automático", "Lanza, responde y optimiza solo dentro de tus límites."]] as const).map(([a, t, s]) => (
+                <button key={t} type="button" className="gp-opt" role="menuitemradio" aria-checked={auto === a} onClick={() => void setAuto(a)}>
+                  <span style={{ flex: 1 }}><b style={{ fontSize: 15 }}>{t}</b><small>{s}</small></span>
+                  {auto === a && <span style={{ color: "#1D33FD", display: "flex", marginTop: 2 }}>{ico(D.check, 17, 2.6)}</span>}
+                </button>
+              ))}
             </div>
-          ) : <div className="fia-title">{chatTitle || "Nuevo chat"}</div>)}
-          {view !== "chat" && <div className="fia-title">{view === "ajustes" ? "Ajustes" : "Conocimiento"}</div>}
+          )}
+          <span className="gp-hide-sm" style={{ fontSize: 14, color: "#A1A1AA", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{crumb}</span>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+            <button type="button" className="ag-ghost gp-hide-sm" style={{ padding: "7px 12px", fontSize: 14 }} disabled={view !== "thread" || !chatId}
+              onClick={() => void copy(conversacionTexto(chatTitle || "Chat con Funny", messages), "Conversación copiada para compartir")}>{ico(PATH.share, 15)}Compartir</button>
+            <button type="button" className="gp-icb" data-gp-menu aria-label="Más" aria-expanded={menu === "more"} onClick={() => setMenu((m) => (m === "more" ? null : "more"))}>{ico(PATH.dots, 18, 3)}</button>
+          </span>
+          {menu === "more" && (
+            <div className="gp-menu right" data-gp-menu role="menu">
+              {view === "thread" && chatId && <>
+                <button type="button" className="gp-opt" role="menuitem" onClick={() => { setMenu(null); setRenaming({ id: chatId, title: chatTitle }); setSideOpen(true); }}>Renombrar chat</button>
+                <button type="button" className="gp-opt" role="menuitem" onClick={() => void copy(conversacionTexto(chatTitle || "Chat con Funny", messages), "Conversación copiada")}>Copiar conversación</button>
+                <button type="button" className="gp-opt" role="menuitem" style={{ color: "#BE123C" }} onClick={() => void removeChat()}>Borrar chat</button>
+              </>}
+              <button type="button" className="gp-opt" role="menuitem" onClick={() => { setMenu(null); setBiz(true); }}>Personalizar Funny</button>
+            </div>
+          )}
         </div>
 
-        {view !== "chat" ? (
-          <div className="fia-scroll"><AiSettingsPanel view={view} settings={settings} onSave={save} /></div>
-        ) : (
-          <>
-            <div className="fia-scroll">
-              <div className="fia-col">
-                {empty ? (
-                  <div className="fia-hero fia-rise">
-                    <h1 className="fia-hello">
-                      <img src={FIA_LOGO} alt="" width={40} height={40} style={{ borderRadius: 12 }} />
-                      {tab === "crear" ? `¿Qué campaña montamos${nombre ? `, ${nombre}` : ""}?` : "¿Qué quieres saber de tus campañas?"}
-                    </h1>
-                    <p className="fia-sub">{tab === "crear"
-                      ? "Cuéntame qué vendes y a quién. Escribo la secuencia, subo tus leads y dejo la campaña lista para lanzar."
-                      : "Te enseño tus números reales y te digo qué cambiaría para tener más respuestas."}</p>
-                    <ul className="fia-sugg">
-                      {SUGERENCIAS[tab].map((s) => {
-                        const ic = SUG_ICO[s.icon];
-                        return (
-                          <li key={s.text}>
-                            <button type="button" onClick={() => (s.icon === "leads" ? fileRef.current?.click() : void send(s.text))} disabled={sending}>
-                              <span className="fia-sugg-ico" style={{ background: ic.bg, color: ic.fg }}>{S(ic.d)}</span>{s.text}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <FiaVideo title="Cómo funciona Funny IA" text="Pídele una campaña, súbele tus leads en CSV y aplica sus propuestas con un clic. Tú decides si confirma cada cambio o tiene acceso total." />
-                  </div>
-                ) : loadingChat ? (
-                  <div style={{ display: "flex", justifyContent: "center", padding: 60 }}><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        {view === "home" && (
+          <div className="gp-scroll" style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <div style={{ maxWidth: 780, width: "100%", margin: "0 auto", padding: "0 28px 40px" }}>
+              <div className="gp-orb"><img src={FIA_LOGO} alt="" /></div>
+              <h1 style={{ textAlign: "center", fontSize: 34, fontWeight: 700, letterSpacing: "-.03em", margin: "26px 0 8px", lineHeight: 1.15 }}>¿En qué te ayudo hoy{nombre ? `, ${nombre}` : ""}?</h1>
+              <div style={{ textAlign: "center", fontSize: 15.5, color: "#71717A", marginBottom: 26 }}>
+                Pídeme leads, una campaña entera o que revise tus resultados.{" "}
+                {settings?.company ? (
+                  <>Conozco <button type="button" onClick={() => setBiz(true)} style={{ border: 0, background: "#F1EEFF", color: "#6A1BFD", font: "inherit", fontWeight: 700, borderRadius: 8, padding: "1px 8px", cursor: "pointer" }}>{settings.company}</button>{nFuentes ? ` y tus ${nFuentes} ${nFuentes === 1 ? "fuente" : "fuentes"}.` : "."}</>
                 ) : (
-                  <>
-                    {messages.map((m) => <Message key={m.id} m={m} actions={actions} deciding={deciding} onDecide={decide} />)}
-                    {sending && (
-                      <div className="fia-msg fia-rise">
-                        <img src={FIA_LOGO} alt="" className="fia-avatar" />
-                        <div className="fia-thinking"><span className="fia-dotsanim"><i /><i /><i /></span>Funny está pensando…</div>
+                  <><button type="button" onClick={() => setBiz(true)} style={{ border: 0, background: "#F1EEFF", color: "#6A1BFD", font: "inherit", fontWeight: 700, borderRadius: 8, padding: "1px 8px", cursor: "pointer" }}>Cuéntame tu negocio</button> y afinaré cada email.</>
+                )}
+              </div>
+              {Composer({ big: true })}
+              <div className="gp-starters">
+                {STARTERS.map((s) => (
+                  <button key={s.k} type="button" className="gp-sugc" disabled={sending} onClick={() => void send(s.t, true)}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 8, color: s.c }}>{ico(s.d, 16, 2)}<span style={{ color: s.c, fontWeight: 700, fontSize: 12.5 }}>{s.k}</span></span>
+                    <b>{s.t}</b>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {view !== "home" && (
+          <>
+            <div className="gp-scroll">
+              <div className="gp-col">
+                {view === "tasks" ? (
+                  <Tareas data={tasks} nombre={nombre} deciding={deciding} onDecide={decide} onOpen={(id) => void openChat(id)} />
+                ) : loadingChat ? (
+                  <div style={{ display: "flex", justifyContent: "center", padding: 60 }}><Loader2 className="h-6 w-6 animate-spin" /></div>
+                ) : (
+                  messages.map((m) => m.role === "user" ? (
+                    <UserMsg key={m.id} m={m} />
+                  ) : (
+                    <div key={m.id} className="gp-ai">
+                      <img src={FIA_LOGO} alt="" />
+                      <div className="body">
+                        {!!(m.meta?.steps?.length) && (
+                          <>
+                            <button type="button" className="gp-think" onClick={() => setThink((t) => ({ ...t, [m.id]: !t[m.id] }))} aria-expanded={!!think[m.id]}>
+                              {ico(D.sparkle, 15)}{pensado(m.meta?.ms)}<span style={{ display: "flex", transform: think[m.id] ? "rotate(180deg)" : "none" }}>{ico(PATH.chev, 14, 2.2)}</span>
+                            </button>
+                            {think[m.id] && <div className="gp-steps">{m.meta!.steps!.map((s) => <div key={s}><span style={{ color: "#16A34A", display: "flex" }}>{ico(D.check, 13, 3)}</span>{s}</div>)}</div>}
+                          </>
+                        )}
+                        {m.content?.trim() && <div className="txt"><ChatbotMarkdown>{m.content}</ChatbotMarkdown></div>}
+                        {((m.cards || []) as AiCard[]).map((c, i) => {
+                          if (c.type === "metrics") return <MetricsCardView key={i} card={c} />;
+                          if (c.type === "replies") return <RepliesCardView key={i} card={c} />;
+                          if (c.type === "leads") return <LeadsCardView key={i} card={c} canFind={canFind} />;
+                          if (c.type === "web") return <NotaCard key={i} d={D.globe} bg="linear-gradient(135deg,#03C8F0,#1D33FD)" t={`Leí ${c.title}`} s={c.url} href={c.url} />;
+                          if (c.type === "memory") return <NotaCard key={i} d={D.sparkle} bg="linear-gradient(135deg,#6A1BFD,#9B5CFF)" t="Lo guardé en mi memoria" s={c.text} />;
+                          const a = actions[c.action_id];
+                          return a ? <ActionCardView key={c.action_id} action={a} card={c} busy={deciding === a.id} onDecide={decide} onAsk={(t) => void send(t)} /> : null;
+                        })}
+                        {!m.id.startsWith("tmp-") && (
+                          <div className="gp-acts">
+                            <button type="button" aria-label="Copiar" title="Copiar" onClick={() => void copy(m.content || "")} disabled={!m.content?.trim()}>{ico(D.copy, 16)}</button>
+                            <button type="button" aria-label="Buena respuesta" title="Buena respuesta" className={m.feedback === 1 ? "on" : ""} aria-pressed={m.feedback === 1} onClick={() => void feedback(m, 1)}>{ico(PATH.thumbUp, 16)}</button>
+                            <button type="button" aria-label="Mala respuesta" title="Mala respuesta" className={m.feedback === -1 ? "on" : ""} aria-pressed={m.feedback === -1} onClick={() => void feedback(m, -1)}>{ico(PATH.thumbDown, 16)}</button>
+                            {m.id === lastAssistant && <button type="button" aria-label="Regenerar" title="Regenerar" disabled={sending} onClick={() => void regenerate()}>{ico(D.refresh, 16)}</button>}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </>
+                    </div>
+                  ))
+                )}
+                {sending && (
+                  <div className="gp-ai"><img src={FIA_LOGO} alt="" /><div className="body" style={{ paddingTop: 5 }}><span className="gp-shim" style={{ fontSize: 15, fontWeight: 600 }}>Pensando…</span></div></div>
                 )}
                 <div ref={endRef} />
               </div>
             </div>
-
-            <div className="fia-composer-wrap">
-              <div className="fia-composer-col">
-                <div className="fia-composer">
-                  {pending && (
-                    <div className="fia-chip" data-testid="fia-pending-file">
-                      <span className="fia-attach-ico">{S(I.tabla, 15)}</span>
-                      <span><b>{pending.file.name}</b> · {nEs(pending.file.rows.length)} leads · {pending.file.columns.length} columnas</span>
-                      <button type="button" className="fia-icon" style={{ width: 26, height: 26 }} onClick={() => setPending(null)} aria-label="Quitar archivo">{S(I.x, 14)}</button>
-                    </div>
-                  )}
-                  <textarea ref={taRef} rows={1} value={input} placeholder={pending ? "¿Qué hago con estos leads?" : "Pídele una campaña, métricas o un cambio…"}
-                    aria-label="Mensaje para Funny IA" maxLength={4000}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
-                  <div className="fia-composer-row">
-                    <input ref={fileRef} type="file" accept=".csv,text/csv,.txt" hidden onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
-                    <button type="button" className="fia-icon" onClick={() => fileRef.current?.click()} aria-label="Adjuntar leads (CSV)" title="Adjuntar leads (CSV)">{S(I.clip)}</button>
-                    {dict.supported && <button type="button" className={`fia-icon${dict.listening ? " on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Parar dictado" : "Dictar"} title="Dictar">{S(I.mic)}</button>}
-                    <button type="button" className="fia-mode" onClick={() => void toggleAutonomy()} disabled={!settings} title="Cambiar cómo aplica los cambios" data-testid="fia-autonomy">
-                      <span className="dot" style={{ background: autonomy === "full" ? "#22C55E" : "#1D33FD" }} />
-                      {autonomy === "full" ? "Acceso total" : "Te pide confirmación"}
-                    </button>
-                    <span style={{ flex: 1 }} />
-                    <button type="button" className="fia-send" onClick={() => void send()} disabled={sending || (!input.trim() && !pending)} aria-label="Enviar">
-                      {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : S(I.enviar)}
-                    </button>
-                  </div>
+            <div className="gp-bot">
+              {!sending && (
+                <div style={{ maxWidth: 780, margin: "0 auto 10px", display: "flex", gap: 8, overflow: "hidden" }}>
+                  {(view === "tasks" ? CHIPS_TAREAS : CHIPS_CHAT).map((t) => <button key={t} type="button" className="gp-pill" onClick={() => void send(t)}>{t}</button>)}
                 </div>
-                <div className="fia-foot">
-                  <span>Funny puede equivocarse: revisa los correos antes de lanzar.</span>
-                  <span>Lanzar una campaña siempre te lo pregunta.</span>
-                </div>
-              </div>
+              )}
+              {Composer({})}
+              <div className="gp-note">Funny puede equivocarse. Nada se envía a tus leads sin tu aprobación, salvo con el piloto automático.</div>
             </div>
           </>
         )}
-      </main>
-    </div>
-  );
-}
 
-function ChatMenu({ onRename, onDelete }: { onRename: () => void; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-  const item = { display: "block", width: "100%", border: 0, background: "transparent", font: "inherit", fontSize: 14, textAlign: "left" as const, padding: "8px 12px", borderRadius: 8, cursor: "pointer" };
-  return (
-    <div ref={ref} style={{ position: "relative" }}>
-      <button type="button" className="fia-dots" onClick={() => setOpen((o) => !o)} aria-label="Opciones del chat" aria-expanded={open}>{S(I.dots)}</button>
-      {open && (
-        <div role="menu" style={{ position: "absolute", right: 0, top: 30, zIndex: 30, background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 12, padding: 4, minWidth: 150, boxShadow: "0 12px 30px rgba(0,0,0,.12)" }}>
-          <button type="button" role="menuitem" style={item} onClick={() => { setOpen(false); onRename(); }}>Renombrar</button>
-          <button type="button" role="menuitem" style={{ ...item, color: "#BE123C" }} onClick={() => { setOpen(false); onDelete(); }}>Borrar</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Message({ m, actions, deciding, onDecide }: {
-  m: AiMessage; actions: Record<string, ActionCard>; deciding: string | null;
-  onDecide: (id: string, accept: boolean, acceptTerms?: boolean) => Promise<void>;
-}) {
-  if (m.role === "user") return (
-    <div className="fia-msg fia-msg-user fia-rise">
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", maxWidth: "80%" }}>
-        {m.attachment && (
-          <div className="fia-attach"><span className="fia-attach-ico">{S(I.tabla, 15)}</span><span><b>{m.attachment.name}</b> · {nEs(m.attachment.rows)} leads</span></div>
+        {biz && settings && <PersonalizarModal settings={settings} save={save} fm={fm} onClose={() => setBiz(false)} />}
+        {piloto && (
+          <PilotoDialog onClose={() => setPiloto(false)} onConfirm={async () => {
+            if (await save({ autonomy: "full", autopilot_terms_at: new Date().toISOString() })) {
+              setPiloto(false);
+              toast.success("Piloto automático activado");
+            }
+          }} />
         )}
-        {m.content && <div className="fia-bubble" style={{ maxWidth: "100%" }}>{m.content}</div>}
-      </div>
+      </main>
+      {sideOpen && <div className="gp-mob" style={{ position: "absolute", inset: 0, zIndex: 35, background: "rgba(15,15,30,.2)" }} onClick={() => setSideOpen(false)} />}
     </div>
   );
-  const cards = (m.cards || []) as AiCard[];
+}
+
+function UserMsg({ m }: { m: AiMessage }) {
   return (
-    <div className="fia-msg fia-rise">
-      <img src={FIA_LOGO} alt="" className="fia-avatar" />
-      <div className="fia-body">
-        {m.content?.trim() && <ChatbotMarkdown>{m.content}</ChatbotMarkdown>}
-        {cards.map((c, i) => {
-          if (c.type === "metrics") return <MetricsCardView key={i} card={c} />;
-          const a = actions[c.action_id];
-          return a ? <ActionCardView key={c.action_id} action={a} detail={c.detail} busy={deciding === a.id} onDecide={onDecide} /> : null;
-        })}
-      </div>
-    </div>
+    <>
+      {m.attachment && (
+        <div className="gp-file"><span className="i">{ico(PATH.table, 15)}</span><span><b>{m.attachment.name}</b> · {nEs(m.attachment.rows)} leads</span></div>
+      )}
+      {m.content && <div className="gp-me">{m.content}</div>}
+    </>
+  );
+}
+
+/** Lo que Funny enseña de una acción pendiente en Tareas (asunto y principio del correo, o el detalle). */
+function vistaPrevia(a: ActionCard): ReactNode {
+  const p = a.payload;
+  if ("steps" in p && p.steps[0]) {
+    const s = p.steps[0];
+    const cuerpo = s.body.replace(/\s+/g, " ").trim();
+    return <>Primer email: «{conVariables(s.subject ? `${s.subject} · ` : "")}{conVariables(cuerpo.length > 160 ? `${cuerpo.slice(0, 157)}…` : cuerpo)}»</>;
+  }
+  return detalleAccion(p).join(" · ");
+}
+
+function Tareas({ data, nombre, deciding, onDecide, onOpen }: {
+  data: { pend: TaskAction[]; done: TaskAction[]; running: Running[]; titles: Record<string, string> } | null;
+  nombre: string; deciding: string | null;
+  onDecide: (id: string, accept: boolean, acceptTerms?: boolean) => Promise<void>;
+  onOpen: (chatId: string) => void;
+}) {
+  const [terms, setTerms] = useState<Record<string, boolean[]>>({});
+  if (!data) return <div style={{ display: "flex", justifyContent: "center", padding: 60 }}><Loader2 className="h-6 w-6 animate-spin" /></div>;
+  const abiertas = data.pend.filter((a) => a.status === "pending").length;
+  // Función (no componente): así no se vuelve a montar (ni a animar) cada vez que marcas algo.
+  const ai = (key: string, text: string, children?: ReactNode) => (
+    <div key={key} className="gp-ai"><img src={FIA_LOGO} alt="" /><div className="body"><div className="txt">{text}</div>{children}</div></div>
+  );
+  const intro = data.pend.length
+    ? `${saludo(nombre)}. Necesito tu OK en ${abiertas === 1 ? "esta cosa" : `estas ${nEs(abiertas)} cosas`}:`
+    : `${saludo(nombre)}. No tengo nada pendiente de tu OK.`;
+  return (
+    <>
+      {ai("pend", intro, data.pend.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }} data-testid="fia-tareas-pend">
+            {data.pend.map((a) => {
+              const g = gradAccion(a.kind);
+              const open = a.status === "pending";
+              const launch = a.kind === "launch_campaign";
+              const t = terms[a.id] || LAUNCH_TERMS.map(() => false);
+              const campaignId = "campaign_id" in a.payload ? a.payload.campaign_id : undefined;
+              return (
+                <div key={a.id} className="fa-card" style={{ marginTop: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px 0" }}>
+                    <span style={{ width: 36, height: 36, borderRadius: 11, background: g.bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 17, 2.2)}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{a.title}</b><span style={{ fontSize: 13, color: "#71717A" }}>{data.titles[a.chat_id] || "Chat con Funny"} · {hora(a.created_at)}</span></span>
+                  </div>
+                  <div style={{ margin: "12px 16px 0", background: "#F7F7FB", borderRadius: 12, padding: "11px 14px", fontSize: 14, lineHeight: 1.55, color: "#3F3F46" }}>{vistaPrevia(a)}</div>
+                  {open && launch && (
+                    <div className="fa-terms" style={{ background: "transparent", borderTop: 0, paddingBottom: 0 }}>
+                      {LAUNCH_TERMS.map((x, i) => (
+                        <label key={i}><input type="checkbox" checked={t[i]} onChange={(e) => setTerms((s) => ({ ...s, [a.id]: t.map((v, j) => (j === i ? e.target.checked : v)) }))} /><span>{x}</span></label>
+                      ))}
+                    </div>
+                  )}
+                  <div className="fa-btns" style={{ borderTop: 0 }}>
+                    {open ? (
+                      <>
+                        <button type="button" className="fa-b p" disabled={deciding === a.id || (launch && !t.every(Boolean))}
+                          onClick={() => { if (launch && campaignId) writeLaunchTerms(campaignId, t); void onDecide(a.id, true, launch ? true : undefined); }}>
+                          {deciding === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : ico(D.check, 15, 3)}Aprobar
+                        </button>
+                        <button type="button" className="fa-b" disabled={deciding === a.id} onClick={() => void onDecide(a.id, false)}>Rechazar</button>
+                        <button type="button" className="fa-b" onClick={() => onOpen(a.chat_id)}>{ico(D.edit, 15)}Editar</button>
+                      </>
+                    ) : (
+                      <span className={`fa-b ${a.status === "applied" ? "ok" : a.status === "failed" ? "ko" : ""}`}>{a.status === "applied" ? "✓ Aprobado" : a.status === "failed" ? "No se pudo aplicar" : "Rechazado"}</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+      ))}
+      {ai("run", data.running.length ? "Ahora mismo estoy con esto:" : "Ahora mismo no hay ninguna campaña enviando.", data.running.length > 0 && (
+          <div className="fa-card" style={{ padding: "6px 16px" }} data-testid="fia-tareas-running">
+            {data.running.map((r, i) => {
+              const g = RUN_GRAD[i % RUN_GRAD.length];
+              const pct = r.total > 0 ? Math.min(100, Math.round((r.sent / r.total) * 100)) : 0;
+              return (
+                <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0" }}>
+                  <span style={{ width: 32, height: 32, borderRadius: 10, background: g.bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 16, 2.2)}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14.5 }}>
+                      <b style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Enviando «{r.name}»</b>
+                      <span style={{ color: "#71717A", whiteSpace: "nowrap" }} title={`${nEs(r.sent)} de ${nEs(r.total)} leads contactados`}>{pct}%</span>
+                    </span>
+                    <div className="fa-bar"><i style={{ width: `${pct}%` }} /></div>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+      ))}
+      {ai("done", data.done.length ? "Y esto ya está hecho hoy:" : "Hoy todavía no he aplicado nada.", data.done.length > 0 && (
+          <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }} data-testid="fia-tareas-done">
+            {data.done.map((a) => (
+              <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 15, color: "#27272A" }}>
+                <span style={{ width: 22, height: 22, borderRadius: "50%", background: "#E7F6EE", color: "#16A34A", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.check, 12, 3)}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>{enPasado(a.title)}</span>
+                <span style={{ fontSize: 13, color: "#A1A1AA" }}>{hora(a.decided_at)}</span>
+              </div>
+            ))}
+          </div>
+      ))}
+    </>
   );
 }

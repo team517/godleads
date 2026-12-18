@@ -3,6 +3,7 @@
 // el «+», sugerencias para empezar y resultados por páginas con la ficha de cada persona.
 // Solo buscar y ver: sin correos, sin exportar y sin copiar.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, BarChart3, Briefcase, Building2, ChevronLeft, ChevronRight, History, Info, Layers, LayoutGrid,
   Loader2, MapPin, Plus, Search, Users, UsersRound, X, type LucideIcon,
@@ -237,6 +238,8 @@ function sessionFrom(r: FinderResult, filters: FinderFilters, mode: Mode): Sessi
  */
 export function LeadFinderInner({ embedded = false, demo, header }: { embedded?: boolean; demo?: { home?: FinderHome; result?: FinderResult }; header?: ReactNode } = {}) {
   const { profile } = useProfile();
+  // Desde Funny IA («Buscar estos leads») se llega con la búsqueda ya escrita.
+  const location = useLocation();
   const [mode, setMode] = useState<Mode>("people");
   const [titles, setTitles] = useState<string[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
@@ -257,7 +260,10 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
   const [home, setHome] = useState<FinderHome | null>(demo?.home ?? null);
   const [homeBusy, setHomeBusy] = useState(false);
   const [homeFailed, setHomeFailed] = useState(false);
-  const [aiText, setAiText] = useState("");
+  const [aiText, setAiText] = useState(() => {
+    const q = (location.state as { buscarIa?: unknown } | null)?.buscarIa;
+    return typeof q === "string" ? q.slice(0, 300) : "";
+  });
   const [aiBusy, setAiBusy] = useState(false);
   const [person, setPerson] = useState<FinderLead | null>(null);
   const [personTab, setPersonTab] = useState("resumen");
