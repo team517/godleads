@@ -111,7 +111,7 @@ export default function CuentasCorreo() {
           </span>
           <div style={{ flex: 1, minWidth: 260 }}>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}>
-              Cuentas de correo
+              FunnyMail
               <span style={{ display: "inline-flex", gap: 6, alignItems: "center", background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 999, padding: "4px 10px" }}><GoogleIcon s={16} /><MsIcon s={14} /></span>
             </h1>
             <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 2 }}>Compra, conecta y gestiona los buzones desde los que envía Funny. Nosotros nos encargamos del DNS y del calentamiento.</div>

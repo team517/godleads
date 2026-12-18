@@ -69,7 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
     { d: D.agentes, label: "Agentes IA", path: "/ai-prompts" },
     { d: D.linkedin, label: "LinkedIn", path: "/linkedin" },
     { d: D.seguimiento, label: "Seguimiento", path: "/seguimiento" },
-    { d: D.correo, label: "Compra correos", path: "/buzones" },
+    { d: D.correo, label: "FunnyMail", path: "/buzones" },
     { d: D.analitica, label: "Analítica", path: "/stats" },
   ] },
   { id: "more", title: "Más", collapsible: true, items: [
