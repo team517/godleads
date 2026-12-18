@@ -63,6 +63,9 @@ const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: "engage", title: "Conectar y automatizar", items: [
     { d: D.campanas, label: "Campañas", path: "/campaigns" },
+    { icon: Mail, label: "Cuentas email", path: "/email-accounts" },
+    { icon: ShieldCheck, label: "Entregabilidad", path: "/deliverability" },
+    { icon: Sparkles, label: "Personalización", path: "/personalizacion" },
     { d: D.agentes, label: "Agentes IA", path: "/ai-prompts" },
     { d: D.linkedin, label: "LinkedIn", path: "/linkedin" },
     { d: D.seguimiento, label: "Seguimiento", path: "/seguimiento" },
@@ -70,10 +73,7 @@ const NAV_GROUPS: NavGroup[] = [
     { d: D.analitica, label: "Analítica", path: "/stats" },
   ] },
   { id: "more", title: "Más", collapsible: true, items: [
-    { icon: Mail, label: "Cuentas email", path: "/email-accounts" },
     { icon: Users, label: "Pedidos de leads", path: "/leads", exact: true },
-    { icon: ShieldCheck, label: "Entregabilidad", path: "/deliverability" },
-    { icon: Sparkles, label: "Personalización", path: "/personalizacion" },
     { icon: Workflow, label: "Automatización", path: "/automatizacion" },
     { icon: Bot, label: "Modificaciones IA", path: "/modificaciones-ia" },
     { icon: FileText, label: "Copy", path: "/copy" },
