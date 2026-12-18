@@ -205,8 +205,8 @@
     },
     {
       "path": "index.html",
-      "size": 88195,
-      "sha256": "132396026f57d40bcda9dbea996047db192a67b2f546af5c098c9cbc224873bc"
+      "size": 88348,
+      "sha256": "97eb383c87203ccdc3d9d5265c1ecc9598c8b11b97018dad59d16193346e712f"
     },
     {
       "path": "partners.html",
@@ -220,8 +220,8 @@
     },
     {
       "path": "web.js",
-      "size": 34067,
-      "sha256": "7d70117b9c50c4d288d1840477f2e19a91c717c79c19c02cfa5fded188f2cd74"
+      "size": 34140,
+      "sha256": "4d7fd2a0567ebef6e44fc075ffb6a96c047c056f3fb798b47533941f4af7ebc0"
     }
   ]
 }

@@ -136,20 +136,19 @@ button{font-family:inherit;cursor:pointer}
 @media (prefers-reduced-motion: reduce){*,*:before,*:after{animation:none!important;transition:none!important}.fline path{stroke-dashoffset:0}}
 
 
-/* Vídeo de demostración (encima de Automatizaciones): degradado azul por los lados */
-.fdemo{position:relative;max-width:1240px;margin:0 auto;padding:80px 24px 0}
-.fdemo-band{position:relative;isolation:isolate;overflow:hidden;border-radius:36px;padding:64px clamp(18px,6vw,88px);background:radial-gradient(45% 80% at 0% 50%,#1D33FD 0%,rgba(29,51,253,0) 100%),radial-gradient(45% 80% at 100% 50%,#6A1BFD 0%,rgba(106,27,253,0) 100%),linear-gradient(90deg,#2A45FF 0%,#7D93FF 24%,#E4E9FF 46%,#E9E1FF 54%,#9B7BFF 76%,#5B22F5 100%)}
-.fdemo-band::before,.fdemo-band::after{content:"";position:absolute;z-index:-1;width:46%;height:120%;top:-10%;border-radius:50%;filter:blur(60px);opacity:.75;animation:fvGlow 9s ease-in-out infinite alternate}
-.fdemo-band::before{left:-18%;background:#3D5BFF}
-.fdemo-band::after{right:-18%;background:#9A0EF5;animation-delay:-4.5s}
-@keyframes fvGlow{from{transform:translateY(-6%) scale(1)}to{transform:translateY(6%) scale(1.08)}}
-.fdemo-frame{position:relative;max-width:1060px;margin:0 auto;border-radius:20px;overflow:hidden;background:#FFFFFF;border:1px solid rgba(255,255,255,.7);box-shadow:0 40px 90px rgba(11,14,80,.35),0 8px 24px rgba(11,14,80,.18)}
+/* Vídeo de demostración (encima de Automatizaciones): halo azul que se funde en transparente por los 4 lados */
+.fdemo{position:relative;max-width:1320px;margin:0 auto;padding:40px 24px 0;overflow:hidden}
+.fdemo-band{position:relative;isolation:isolate;padding:110px clamp(24px,9vw,150px)}
+.fdemo-band::before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(38% 55% at 18% 50%,#1D33FD 0%,rgba(29,51,253,0) 100%),radial-gradient(38% 55% at 82% 50%,#6A1BFD 0%,rgba(106,27,253,0) 100%),radial-gradient(56% 58% at 50% 50%,rgba(61,91,255,.95) 0%,rgba(61,91,255,0) 100%);-webkit-mask-image:radial-gradient(closest-side at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side at 50% 50%,#000 62%,transparent 100%);filter:blur(16px)}
+.fdemo-band::after{content:"";position:absolute;left:12%;right:12%;top:18%;bottom:18%;z-index:-1;border-radius:50%;background:linear-gradient(90deg,#3D5BFF,#8B5BFF);filter:blur(60px);opacity:.5;animation:fvGlow 8s ease-in-out infinite alternate}
+@keyframes fvGlow{from{transform:scale(.96);opacity:.45}to{transform:scale(1.05);opacity:.7}}
+.fdemo-frame{position:relative;max-width:1060px;margin:0 auto;border-radius:20px;overflow:hidden;background:#FFFFFF;border:1px solid rgba(255,255,255,.8);box-shadow:0 30px 80px rgba(20,30,140,.28),0 6px 20px rgba(20,30,140,.14)}
 .fdemo-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;background:#F4F4F7;border-bottom:1px solid #E6E6EC}
 .fdemo-bar i{width:10px;height:10px;border-radius:50%;display:block}
 .fdemo-bar span{flex:1;text-align:center;font-size:12.5px;color:#8A8A96;margin-right:41px}
 .fdemo-frame video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#FFFFFF}
-@media (max-width:760px){.fdemo{padding:56px 12px 0}.fdemo-band{border-radius:24px;padding:28px 12px}.fdemo-frame{border-radius:14px}.fdemo-bar{padding:8px 10px}.fdemo-bar span{margin-right:31px}}
-@media (prefers-reduced-motion:reduce){.fdemo-band::before,.fdemo-band::after{animation:none}}
+@media (max-width:760px){.fdemo{padding:24px 0 0}.fdemo-band{padding:56px 18px}.fdemo-band::before{filter:blur(12px)}.fdemo-frame{border-radius:14px}.fdemo-bar{padding:8px 10px}.fdemo-bar span{margin-right:31px}}
+@media (prefers-reduced-motion:reduce){.fdemo-band::after{animation:none}}
 </style>
 </head>
 <body>
