@@ -190,9 +190,12 @@ Deno.serve(async (req) => {
     const siguiente = ajustes?.auto_fulfil ? "queued" : "review";
     const subId = ses.subscription ? String(typeof ses.subscription === "string" ? ses.subscription : (ses.subscription as any).id) : null;
     const cust = ses.customer ? String(typeof ses.customer === "string" ? ses.customer : (ses.customer as any).id) : null;
+    // Si ya llegó antes un aviso de la suscripción (baja, impago), manda ese estado, no «active».
+    const { data: antes } = await db.from("mailbox_orders").select("subscription_status").eq("id", id).maybeSingle();
+    const estadoSub = ["canceled", "past_due", "unpaid"].includes(antes?.subscription_status || "") ? antes!.subscription_status : "active";
     // También si ya se había dado por caducado o cancelado: ha pagado, así que el pedido sigue.
     const { data: upd, error } = await db.from("mailbox_orders").update({
-      status: siguiente, paid_at: nowIso(), stripe_subscription_id: subId, stripe_customer_id: cust, subscription_status: "active",
+      status: siguiente, paid_at: nowIso(), stripe_subscription_id: subId, stripe_customer_id: cust, subscription_status: estadoSub,
       next_run_at: nowIso(), last_error: null, updated_at: nowIso(),
     }).eq("id", id).eq("stripe_session_id", ses.id).in("status", ["awaiting_payment", "expired", "cancelled"]).select("id, user_id");
     if (error) throw new Error(`mailbox_orders: ${error.message}`);
@@ -205,6 +208,11 @@ Deno.serve(async (req) => {
   const suscripcionPedido = async (sub: Stripe.Subscription, deleted: boolean) => {
     const id = String((sub.metadata as any).mailbox_order_id);
     const estado = deleted ? "canceled" : sub.status;
+    // Un «incomplete» que llega tarde (después del pago) no pisa el estado bueno.
+    if (estado === "incomplete" || estado === "incomplete_expired") {
+      const { data: o } = await db.from("mailbox_orders").select("paid_at").eq("id", id).maybeSingle();
+      if (o?.paid_at) return;
+    }
     await db.from("mailbox_orders").update({ subscription_status: estado, stripe_subscription_id: sub.id, updated_at: nowIso() }).eq("id", id);
     if (deleted) await eventoPedido(id, "attention", "El cliente se ha dado de baja en Stripe: da de baja sus buzones en Zapmail («Dar de baja»)");
     else if (estado === "past_due" || estado === "unpaid") await eventoPedido(id, "attention", `Cuota de buzones sin cobrar (${estado})`);

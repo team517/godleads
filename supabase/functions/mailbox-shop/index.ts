@@ -42,12 +42,24 @@ type Settings = { sales_enabled: boolean; auto_fulfil: boolean; microsoft_enable
 type ODomain = {
   name: string; provider: "google" | "microsoft"; owned: boolean; count: number; price_usd?: number | null;
   zap_id?: string | null; prewarmed_id?: string | null; status?: string | null; dns?: { spf: boolean; dkim: boolean; dmarc: boolean; mx: boolean } | null;
-  expire_on?: string | null; buy_requested_at?: string | null;
+  expire_on?: string | null; buy_requested_at?: string | null; provision_at?: string | null;
 };
 type OMailbox = {
   username: string; domain: string; first_name: string; last_name: string; provider: "google" | "microsoft"; email: string;
   zap_id?: string | null; status?: string | null; account_id?: string | null; error?: string | null; tries?: number;
 };
+
+/** Buzones de ESE dominio (la búsqueda de Zapmail es «contiene»: getacme.com también sale con acme.com). */
+async function boxesOn(domain: string) {
+  return (await mailboxesOf(domain)).filter((z) => z.domain === domain);
+}
+
+/** Pre-calentados por nombre exacto, de uno en uno (la búsqueda no admite listas). */
+async function prewarmedByName(names: string[]) {
+  const out: Awaited<ReturnType<typeof prewarmedDomains>> = [];
+  for (const n of names) out.push(...(await prewarmedDomains(n, 10)).filter((x) => x.domain === n));
+  return out;
+}
 
 const admin = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
@@ -61,7 +73,10 @@ async function getSettings(db: Any): Promise<Settings> {
 }
 
 async function isAdmin(db: Any, user: { id: string; email: string }): Promise<boolean> {
-  if (OWNERS.includes(user.email.toLowerCase())) return true;
+  if (OWNERS.includes(user.email.toLowerCase())) {
+    const { data } = await db.auth.admin.getUserById(user.id);
+    if (data?.user?.email_confirmed_at) return true;
+  }
   const { data } = await db.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle();
   return !!data;
 }
@@ -147,14 +162,17 @@ async function clientContext(db: Any, userId: string) {
 
 /** Dominios ya comprados aquí por el cliente y activos, con huecos libres (máx. 5 buzones por dominio). */
 async function ownedDomains(db: Any, userId: string) {
-  const { data } = await db.from("mailbox_orders").select("status, domains, mailboxes, prewarmed").eq("user_id", userId)
-    .in("status", ["creating", "connecting", "warming", "done"]);
+  const { data } = await db.from("mailbox_orders").select("status, created_at, domains, mailboxes, prewarmed").eq("user_id", userId)
+    .not("status", "in", "(cancelled,expired)");
   const used = new Map<string, number>();
   const names = new Map<string, string[]>();
   const info = new Map<string, { provider: "google" | "microsoft"; zap_id: string | null }>();
   for (const o of data || []) {
     if (o.prewarmed) continue;
-    for (const d of (o.domains || []) as ODomain[]) if (d.zap_id && (d.status || "ACTIVE") === "ACTIVE") info.set(d.name, { provider: d.provider, zap_id: d.zap_id });
+    if (o.status === "awaiting_payment" && Date.now() - new Date(o.created_at).getTime() > 3 * 3600_000) continue;
+    if (["creating", "connecting", "warming", "done"].includes(o.status)) {
+      for (const d of (o.domains || []) as ODomain[]) if (d.zap_id && (d.status || "ACTIVE") === "ACTIVE") info.set(d.name, { provider: d.provider, zap_id: d.zap_id });
+    }
     for (const m of (o.mailboxes || []) as OMailbox[]) if (m.status !== "FAILED") {
       used.set(m.domain, (used.get(m.domain) || 0) + 1);
       names.set(m.domain, [...(names.get(m.domain) || []), m.username]);
@@ -215,13 +233,101 @@ async function searchPrewarmed(db: Any, q: string) {
   return { ok: true, domains: list.map((d) => ({ domainId: d.domainId, name: d.domain, mailboxes: d.mailboxes })) };
 }
 
+/** Autoprueba (solo con el secreto de los crons): todo de lectura, nunca compra ni guarda. Sin contraseñas en la salida. */
+async function selftest(db: Any, req: Request, userId: string) {
+  const out: Record<string, unknown> = {};
+  const err = (e: unknown) => e instanceof ZapError ? `${e.status}: ${e.message}` : String(e instanceof Error ? e.message : e);
+  try { const w = await walletBalance(); out.wallet = { balance: w.balance, autoRecharge: w.autoRecharge }; } catch (e) { out.wallet = err(e); }
+  let first: { id: string; domain: string } | null = null;
+  try {
+    const d = await findDomains("");
+    first = d.find((x) => x.status === "ACTIVE") || null;
+    out.domains = { count: d.length, active: d.filter((x) => x.status === "ACTIVE").length, withExpiry: d.filter((x) => x.expireOn).length };
+  } catch (e) { out.domains = err(e); }
+  if (first) {
+    try {
+      const m = await mailboxesOf(first.domain);
+      const mine = m.filter((x) => x.domain === first!.domain);
+      out.mailboxes = {
+        returned: m.length, onDomain: mine.length, statuses: [...new Set(mine.map((x) => x.status))], providers: [...new Set(mine.map((x) => x.serviceProvider))],
+        withAppPassword: mine.filter((x) => x.appPassword).length, withPassword: mine.filter((x) => x.password).length,
+        appPasswordLen: [...new Set(mine.map((x) => (x.appPassword || "").replace(/\s+/g, "").length))],
+        emailsMatchDomain: mine.every((x) => x.email.endsWith("@" + first!.domain)), usernamesOk: mine.every((x) => x.email.startsWith(x.username + "@")),
+      };
+      const emails = mine.map((x) => x.email);
+      if (emails.length) {
+        const { data: ea } = await db.from("email_accounts").select("status, smtp_host, smtp_port, imap_host, warmup_status_instantly").in("email", emails);
+        out.inPlatform = { rows: (ea || []).length, statuses: [...new Set((ea || []).map((r: Any) => r.status))], smtp: [...new Set((ea || []).map((r: Any) => `${r.smtp_host}:${r.smtp_port}`))], imap: [...new Set((ea || []).map((r: Any) => r.imap_host))], warming: (ea || []).filter((r: Any) => r.warmup_status_instantly === 1).length };
+      }
+    } catch (e) { out.mailboxes = err(e); }
+    try { const dns = await dnsCheck([first.id]); out.dns = { size: dns.size, state: dns.get(first.domain) || [...dns.values()][0] || null }; } catch (e) { out.dns = err(e); }
+  }
+  try {
+    const raw = await zap("/prewarmed-domains/get-domains", { query: { page: 1, limit: 3 } }) as Any;
+    const d = raw && typeof raw === "object" && "data" in raw ? raw.data : raw;
+    const list = Array.isArray(d) ? d : Array.isArray(d?.domains) ? d.domains : null;
+    out.prewarmedRaw = { topKeys: raw && typeof raw === "object" ? Object.keys(raw) : typeof raw, dataKeys: d && typeof d === "object" && !Array.isArray(d) ? Object.keys(d) : Array.isArray(d) ? "array" : typeof d,
+      items: list?.length ?? null, itemKeys: list?.[0] ? Object.keys(list[0]) : null, mailboxKeys: list?.[0]?.preWarmedUpMailboxes?.[0] ? Object.keys(list[0].preWarmedUpMailboxes[0]) : null, isSold: list?.[0]?.isSold ?? null };
+  } catch (e) { out.prewarmedRaw = err(e); }
+  try { const p = await prewarmedDomains("", 5); out.prewarmed = { count: p.length, mailboxesFirst: p[0]?.mailboxes.length ?? null, priceFirst: p[0]?.priceUsd ?? null, idOk: p.every((x) => !!x.domainId && x.domainId !== "undefined") }; } catch (e) { out.prewarmed = err(e); }
+
+  // Stripe (solo lectura): la sesión de pago del último pedido y los eventos que recibe el webhook.
+  try {
+    const key = Deno.env.get("STRIPE_SECRET_KEY");
+    if (key) {
+      const stripe = new Stripe(key, { apiVersion: "2025-08-27.basil" });
+      const { data: last } = await db.from("mailbox_orders").select("id, stripe_session_id, monthly_cents, one_time_cents").not("stripe_session_id", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (last) {
+        const ses = await stripe.checkout.sessions.retrieve(last.stripe_session_id, { expand: ["line_items"] });
+        out.stripeSession = {
+          mode: ses.mode, status: ses.status, payment_status: ses.payment_status, currency: ses.currency, amount_total: ses.amount_total,
+          expectedFirstCharge: last.monthly_cents + last.one_time_cents, metadataApp: ses.metadata?.app, metadataOrderMatches: ses.metadata?.mailbox_order_id === last.id,
+          lines: (ses.line_items?.data || []).map((l: Any) => ({ qty: l.quantity, amount: l.amount_total, recurring: !!l.price?.recurring })),
+          success: (ses.success_url || "").replace(/^https?:\/\/[^/]+/, ""), expiresInMin: ses.expires_at ? Math.round((ses.expires_at * 1000 - Date.now()) / 60000) : null,
+        };
+      }
+      const hooks = await stripe.webhookEndpoints.list({ limit: 20 });
+      out.stripeWebhooks = hooks.data.filter((h: Any) => /stripe-webhook/.test(h.url)).map((h: Any) => ({
+        status: h.status, all: (h.enabled_events || []).includes("*"),
+        checkoutCompleted: (h.enabled_events || []).includes("checkout.session.completed") || (h.enabled_events || []).includes("*"),
+        subUpdated: (h.enabled_events || []).includes("customer.subscription.updated") || (h.enabled_events || []).includes("*"),
+        subDeleted: (h.enabled_events || []).includes("customer.subscription.deleted") || (h.enabled_events || []).includes("*"),
+      }));
+    }
+  } catch (e) { out.stripe = err(e); }
+
+  if (!userId) return out;
+  const { data: au } = await db.auth.admin.getUserById(userId);
+  const user = { id: userId, email: String(au?.user?.email || "") };
+  try {
+    const b = await bootstrap(db, user) as Any;
+    out.bootstrap = { ok: b.ok, hasKeyword: !!b.keyword, hasReference: !!b.reference, team: b.team?.length, owned: b.owned?.length, isAdmin: b.isAdmin, recommendation: b.recommendation ? { mailboxes: b.recommendation.mailboxes } : null, settings: b.settings };
+    const s = await searchDomains(db, userId, b.keyword || "") as Any;
+    const free = (s.domains || []).filter((d: Any) => d.available).map((d: Any) => d.name);
+    out.search = { ok: s.ok, error: s.error || null, total: s.domains?.length, available: free.length };
+    if (free.length >= 3) {
+      const team = b.team || [];
+      const boxes = free.slice(0, 3).flatMap((d: string) => namesForDomain(team, 1).map((n) => ({ domain: d, username: n.username, first_name: n.firstName, last_name: n.lastName })));
+      const base = { provider: "google", pack: "single", quantity: 3, prewarmed: false, add_to_campaigns: true, monthly_cents: 1 };
+      out.checkoutOk = await checkout(db, req, user, { ...base, domains: free.slice(0, 3).map((n: string) => ({ name: n, count: 1 })), mailboxes: boxes }, true);
+      out.checkoutTooManyPerDomain = await checkout(db, req, user, { ...base, quantity: 6, domains: [{ name: free[0], count: 6 }], mailboxes: Array.from({ length: 6 }, (_, i) => ({ domain: free[0], username: `prueba${i}`, first_name: "A", last_name: "B" })) }, true);
+      out.checkoutMicrosoftOff = await checkout(db, req, user, { ...base, provider: "microsoft", domains: [], mailboxes: [] }, true);
+      out.checkoutTakenDomain = await checkout(db, req, user, { ...base, quantity: 1, domains: [{ name: "google.com", count: 1 }], mailboxes: [{ domain: "google.com", username: "ventas", first_name: "A", last_name: "B" }] }, true);
+      out.checkoutBadUsername = await checkout(db, req, user, { ...base, quantity: 1, domains: [{ name: free[0], count: 1 }], mailboxes: [{ domain: free[0], username: "Ventas!!", first_name: "A", last_name: "B" }] }, true);
+    }
+  } catch (e) { out.userFlow = err(e); }
+  const { count } = await db.from("mailbox_orders").select("id", { count: "exact", head: true });
+  out.ordersInDb = count;
+  return out;
+}
+
 function originFrom(req: Request): string {
   const o = req.headers.get("origin") || "";
   if (/^https:\/\/([a-z0-9-]+\.)*funnyleads\.com$/i.test(o) || /^http:\/\/localhost:\d+$/i.test(o) || /^https:\/\/[a-z0-9-]+\.easypanel\.host$/i.test(o)) return o;
   return "https://www.funnyleads.com";
 }
 
-async function checkout(db: Any, req: Request, user: { id: string; email: string }, body: Any) {
+async function checkout(db: Any, req: Request, user: { id: string; email: string }, body: Any, dryRun = false) {
   const settings = await getSettings(db);
   if (!settings.sales_enabled) return { ok: false, error: "La compra de buzones está parada un momento. Escríbenos y te ayudamos." };
   const provider = String(body?.provider || "") as Provider;
@@ -249,7 +355,7 @@ async function checkout(db: Any, req: Request, user: { id: string; email: string
     // Pre-calentadas: los dominios y sus buzones los trae Zapmail; se comprueba que siguen libres.
     const names = reqDomains.map((d) => normalizeDomain(d?.name) || "").filter(Boolean);
     if (!names.length) return { ok: false, error: "Elige al menos un dominio pre-calentado" };
-    const list = await prewarmedDomains(names.join(","), 50);
+    const list = await prewarmedByName(names);
     for (const n of names) {
       const p = list.find((x) => x.domain === n);
       if (!p || !p.mailboxes.length) return { ok: false, error: `${n} ya no está disponible: elige otro` };
@@ -308,6 +414,9 @@ async function checkout(db: Any, req: Request, user: { id: string; email: string
   if (!qt.ok) return { ok: false, error: qt.errors[0] };
   if (qt.mailboxes > settings.max_mailboxes_per_order) return { ok: false, error: `Como mucho ${settings.max_mailboxes_per_order} buzones por pedido: escríbenos para más` };
 
+  // Autoprueba del servidor: valida y calcula, sin guardar el pedido ni tocar Stripe.
+  if (dryRun) return { ok: true, dryRun: true, mailboxes: qt.mailboxes, newDomains: qt.newDomains, monthlyCents: qt.monthlyCents, oneTimeCents: qt.oneTimeCents, costMonthlyUsd: qt.costMonthlyUsd, costUpfrontUsd: qt.costUpfrontUsd };
+
   const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
   if (!stripeKey) return { ok: false, error: "El pago no está disponible ahora mismo" };
 
@@ -316,6 +425,15 @@ async function checkout(db: Any, req: Request, user: { id: string; email: string
     mailbox_count: qt.mailboxes, domains, mailboxes, monthly_cents: qt.monthlyCents, one_time_cents: qt.oneTimeCents, lines: qt.lines,
   }).select("id").single();
   if (insErr || !order) return { ok: false, error: "No se pudo guardar el pedido" };
+
+  // Un pedido sin pagar con alguno de estos dominios nuevos queda sustituido por este (nunca dos pagos por el mismo dominio).
+  {
+    const fresh = domains.filter((d) => !d.owned).map((d) => d.name);
+    const { data: prev } = await db.from("mailbox_orders").select("id, domains").eq("user_id", user.id).eq("status", "awaiting_payment").neq("id", order.id);
+    for (const p of prev || []) {
+      if (((p.domains || []) as ODomain[]).some((d) => !d.owned && fresh.includes(d.name))) await cancelUnpaid(db, user.id, p.id);
+    }
+  }
 
   try {
     const stripe = new Stripe(stripeKey, { apiVersion: "2025-08-27.basil" });
@@ -348,7 +466,12 @@ async function checkout(db: Any, req: Request, user: { id: string; email: string
       success_url: `${origin}/buzones?pedido=${order.id}&pago=ok`,
       cancel_url: `${origin}/buzones?pedido=${order.id}&pago=cancelado`,
     });
-    await db.from("mailbox_orders").update({ stripe_session_id: session.id, checkout_url: session.url, stripe_customer_id: customerId || null, updated_at: nowIso() }).eq("id", order.id);
+    const { error: upErr } = await db.from("mailbox_orders").update({ stripe_session_id: session.id, checkout_url: session.url, stripe_customer_id: customerId || null, updated_at: nowIso() }).eq("id", order.id);
+    if (upErr) {
+      // Sin el id guardado el pago no se podría casar con el pedido: se anula la sesión.
+      await stripe.checkout.sessions.expire(session.id).catch(() => {});
+      throw new Error(`no se guardó la sesión: ${upErr.message}`);
+    }
     await logEvent(db, order.id, "checkout", `Pago abierto: ${qt.mailboxes} buzones, ${(qt.monthlyCents / 100).toFixed(2)} €/mes`, { actor: user.email });
     return { ok: true, order_id: order.id, url: session.url };
   } catch (e) {
@@ -470,7 +593,7 @@ async function stepQueued(db: Any, o: Any, s: Settings): Promise<Step> {
 
   if (o.prewarmed) {
     // Siguen libres? (otro cliente de Zapmail pudo comprarlos)
-    const list = await prewarmedDomains(toBuy.map((d) => d.name).join(","), 50);
+    const list = await prewarmedByName(toBuy.map((d) => d.name));
     const gone = toBuy.filter((d) => !list.find((x) => x.domainId === d.prewarmed_id));
     if (gone.length) return attention(db, o, `Pre-calentados ya vendidos: ${gone.map((d) => d.name).join(", ")}. Habla con el cliente para elegir otros.`);
     for (const d of toBuy) {
@@ -498,8 +621,15 @@ async function stepQueued(db: Any, o: Any, s: Settings): Promise<Step> {
   // Dominios nuevos: se vuelve a mirar la disponibilidad (sin caché); si alguno se vendió, se cambia por uno parecido.
   if (toBuy.length) {
     const av = await availability(db, toBuy.map((d) => d.name), 0);
+    const purchase: ODomain[] = [];
     for (const d of toBuy) {
-      if (buyable(av.get(d.name))) { d.price_usd = av.get(d.name)!.price; continue; }
+      if (buyable(av.get(d.name))) { d.price_usd = av.get(d.name)!.price; purchase.push(d); continue; }
+      const mine = (await findDomains(d.name)).find((x) => x.domain === d.name);
+      if (mine) {
+        d.zap_id = mine.id; d.status = mine.status; d.expire_on = mine.expireOn; d.buy_requested_at = nowIso();
+        await logEvent(db, o.id, "warn", `${d.name} ya está en nuestro Zapmail: no se compra otra vez`);
+        continue;
+      }
       const alts = candidateDomains(keywordFrom(d.name), 20).filter((n) => !domains.find((x) => x.name === n));
       const avAlt = await availability(db, alts, 30);
       const taken = await takenDomains(db, alts, o.id);
@@ -508,11 +638,12 @@ async function stepQueued(db: Any, o: Any, s: Settings): Promise<Step> {
       await logEvent(db, o.id, "swap", `${d.name} se vendió: se cambia por ${alt}`);
       mailboxes = mailboxes.map((m) => (m.domain === d.name ? { ...m, domain: alt, email: `${m.username}@${alt}` } : m));
       d.name = alt; d.price_usd = avAlt.get(alt)!.price;
+      purchase.push(d);
     }
-    for (const d of toBuy) d.buy_requested_at = nowIso();
+    for (const d of purchase) d.buy_requested_at = nowIso();
     await db.from("mailbox_orders").update({ domains, mailboxes, updated_at: nowIso() }).eq("id", o.id); // ANTES de comprar
-    for (let i = 0; i < toBuy.length; i += 20) {
-      const chunk = toBuy.slice(i, i + 20);
+    for (let i = 0; i < purchase.length; i += 20) {
+      const chunk = purchase.slice(i, i + 20);
       try {
         const r = await buyDomains(chunk.map((d) => d.name));
         await logEvent(db, o.id, "spend", `Dominios comprados: ${chunk.map((d) => d.name).join(", ")}`, {
@@ -561,10 +692,11 @@ async function stepCreating(db: Any, o: Any): Promise<Step> {
       const f = (await findDomains(d.name)).find((x) => x.domain === d.name);
       if (f) { d.zap_id = f.id; d.status = f.status; d.expire_on = f.expireOn; }
     }
-    await db.from("mailbox_orders").update({ provision_requested_at: nowIso(), domains, updated_at: nowIso() }).eq("id", o.id); // ANTES de pedir
     for (const prov of ["google", "microsoft"] as const) {
-      const ds = domains.filter((d) => d.provider === prov);
+      const ds = domains.filter((d) => d.provider === prov && !d.provision_at);
       if (!ds.length) continue;
+      for (const d of ds) d.provision_at = nowIso();
+      await db.from("mailbox_orders").update({ domains, mailboxes, updated_at: nowIso() }).eq("id", o.id); // ANTES de pedir
       const reqs = ds.map((d) => ({
         domainName: d.name,
         mailboxes: mailboxes.filter((m) => m.domain === d.name).map((m) => ({ mailboxUsername: m.username, firstName: m.first_name, lastName: m.last_name })),
@@ -582,24 +714,26 @@ async function stepCreating(db: Any, o: Any): Promise<Step> {
       } catch (e) {
         const ze = e as ZapError;
         if (ze.status === 409) {
-          // Otro alta en curso en el workspace: no se cobró nada; se vuelve a pedir en 2 minutos.
-          await db.from("mailbox_orders").update({ provision_requested_at: null }).eq("id", o.id);
-          return { patch: { mailboxes }, next: 2 };
+          // Otro alta en curso en el workspace: no se cobró nada; solo este proveedor se vuelve a pedir en 2 minutos.
+          for (const d of ds) d.provision_at = null;
+          await db.from("mailbox_orders").update({ domains, mailboxes }).eq("id", o.id);
+          return { patch: { mailboxes, domains }, next: 2 };
         }
         if (ze.status >= 400 && ze.status < 500) {
-          await db.from("mailbox_orders").update({ provision_requested_at: null }).eq("id", o.id);
+          for (const d of ds) d.provision_at = null;
+          await db.from("mailbox_orders").update({ domains, mailboxes }).eq("id", o.id);
           return attention(db, o, `Zapmail no creó los buzones (${ze.status}): ${ze.message}`);
         }
         await logEvent(db, o.id, "warn", `Alta de buzones sin respuesta (${ze.message}); se comprueba si aparecen`);
       }
     }
     if (mailboxes.every((m) => m.status === "FAILED")) return attention(db, o, "Zapmail rechazó todos los buzones", { mailboxes });
-    return { patch: { mailboxes }, next: 3 };
+    return { patch: { mailboxes, domains, provision_requested_at: nowIso() }, next: 3 };
   }
   // Esperar a que estén creados.
   let waiting = 0;
   for (const d of domains) {
-    const list = await mailboxesOf(d.name);
+    const list = await boxesOn(d.name);
     // Pre-calentados: los buzones son los que trae el dominio (se toman tal cual los da Zapmail).
     if (o.prewarmed && list.length) {
       for (const z of list) {
@@ -647,10 +781,19 @@ async function stepConnecting(db: Any, o: Any, deadline: number): Promise<Step> 
   for (const m of mailboxes) {
     if (m.status === "FAILED" || m.status === "CONNECTED") continue;
     if (Date.now() > deadline) { left++; continue; }
-    if (!byDomain.has(m.domain)) byDomain.set(m.domain, await mailboxesOf(m.domain));
+    if (!byDomain.has(m.domain)) byDomain.set(m.domain, await boxesOn(m.domain));
     const z = byDomain.get(m.domain)!.find((x) => x.email === m.email);
     const pass = z ? (m.provider === "google" ? String(z.appPassword || "").replace(/\s+/g, "") : String(z.password || "")) : "";
-    if (!z || !pass) { left++; continue; }
+    // Cualquier fallo cuenta un intento: a los 40 (unas 2 h) el buzón se da por fallido y el pedido sigue.
+    const giveUp = async (why: string) => {
+      m.tries = (m.tries || 0) + 1; m.error = why.slice(0, 200);
+      if (m.tries >= 40) {
+        if (m.account_id) await db.from("email_accounts").update({ status: "error", last_error: m.error }).eq("id", m.account_id);
+        m.status = "FAILED";
+        await logEvent(db, o.id, "attention", `${m.email} no conecta: ${m.error}`);
+      } else left++;
+    };
+    if (!z || !pass) { await giveUp(!z ? "Zapmail aún no lo muestra" : "Zapmail aún no da su contraseña"); continue; }
     const c = CREDS[m.provider];
     const row = {
       ...c, smtp_username: m.email, smtp_password: pass, imap_username: m.email, imap_password: pass,
@@ -666,7 +809,7 @@ async function stepConnecting(db: Any, o: Any, deadline: number): Promise<Step> 
         const { data: ins, error } = await db.from("email_accounts").insert({
           ...row, user_id: o.user_id, email: m.email, status: "pending", daily_limit: 15, tags: ["zapmail", "funnyleads-buzones"],
         }).select("id").single();
-        if (error || !ins) { m.error = "No se pudo guardar el buzón"; left++; continue; }
+        if (error || !ins) { await giveUp(`No se pudo guardar el buzón: ${error?.message || ""}`); continue; }
         accountId = ins.id;
       }
       m.account_id = accountId;
@@ -677,14 +820,8 @@ async function stepConnecting(db: Any, o: Any, deadline: number): Promise<Step> 
       probarImap(c.imap_host, c.imap_port, m.email, pass).catch((e) => ({ ok: false, error: String(e?.message || e) })),
     ]);
     if (!smtp.ok || !imap.ok) {
-      m.tries = (m.tries || 0) + 1;
-      m.error = [smtp.ok ? "" : `SMTP: ${smtp.error}`, imap.ok ? "" : `IMAP: ${imap.error}`].filter(Boolean).join(" · ").slice(0, 200);
       // Google tarda a veces unos minutos en dejar entrar con la contraseña nueva: hasta 2 h de reintentos.
-      if (m.tries >= 40) {
-        await db.from("email_accounts").update({ status: "error", last_error: m.error }).eq("id", accountId);
-        m.status = "FAILED";
-        await logEvent(db, o.id, "attention", `${m.email} no conecta: ${m.error}`);
-      } else left++;
+      await giveUp([smtp.ok ? "" : `SMTP: ${smtp.error}`, imap.ok ? "" : `IMAP: ${imap.error}`].filter(Boolean).join(" · "));
       continue;
     }
     await db.from("email_accounts").update({ status: "connected", last_error: null, last_health_check: nowIso(), instantly_requested_at: nowIso(), instantly_attempts: 0, instantly_retry_at: nowIso() }).eq("id", accountId);
@@ -703,6 +840,14 @@ async function stepConnecting(db: Any, o: Any, deadline: number): Promise<Step> 
   const ok = mailboxes.filter((m) => m.status === "CONNECTED").length;
   if (!ok) return attention(db, o, "Ningún buzón ha podido conectarse", { mailboxes });
   await logEvent(db, o.id, "connected", `${ok} buzones conectados y calentando en Instantly`);
+  const failed = mailboxes.filter((m) => m.status === "FAILED").length;
+  if (failed) {
+    // El cliente paga por todos: que el equipo lo vea (reponerlos o devolver la parte).
+    const msg = `${failed} de ${mailboxes.length} buzones no se pudieron montar: repónlos o devuelve la parte en Stripe`;
+    await logEvent(db, o.id, "attention", msg);
+    const warmUntil = o.prewarmed ? nowIso() : new Date(Date.now() + WARM_DAYS * 86_400_000).toISOString();
+    return { patch: { status: "warming", mailboxes, connected_at: nowIso(), warm_until: warmUntil, last_error: msg }, next: o.prewarmed ? 0 : WARM_DAYS * 1440 };
+  }
   const warmUntil = o.prewarmed ? nowIso() : new Date(Date.now() + WARM_DAYS * 86_400_000).toISOString();
   return { patch: { status: "warming", mailboxes, connected_at: nowIso(), warm_until: warmUntil }, next: o.prewarmed ? 0 : WARM_DAYS * 1440 };
 }
@@ -737,26 +882,35 @@ async function tick(db: Any) {
     if (Date.now() > deadline) break;
     // Cerrojo: dos ticks a la vez nunca tocan el mismo pedido.
     const { data: lock } = await db.from("mailbox_orders").update({ locked_until: inMin(4) })
-      .eq("id", o.id).eq("status", o.status).or(`locked_until.is.null,locked_until.lt.${nowIso()}`).select("id");
+      .eq("id", o.id).eq("status", o.status).lte("next_run_at", nowIso()).or(`locked_until.is.null,locked_until.lt.${nowIso()}`).select("*");
     if (!lock?.length) continue;
+    const fresh = lock[0];
     let step: Step;
     try {
-      if (o.status === "queued") step = await stepQueued(db, o, s);
-      else if (o.status === "buying_domains") step = await stepBuying(db, o);
-      else if (o.status === "creating") step = await stepCreating(db, o);
-      else if (o.status === "connecting") step = await stepConnecting(db, o, deadline);
-      else step = await stepWarming(db, o);
+      // Nada que cueste dinero si la suscripción de Stripe no está al día (baja o impago justo después de pagar).
+      if (["queued", "buying_domains", "creating"].includes(fresh.status) && !["active", "trialing"].includes(fresh.subscription_status || "")) {
+        step = await attention(db, fresh, `La suscripción de Stripe está «${fresh.subscription_status || "sin datos"}»: no se gasta nada en Zapmail hasta que esté al día.`);
+      } else step = await runStep(db, fresh, s, deadline);
     } catch (e) {
       const msg = e instanceof ZapError ? `Zapmail ${e.status || ""}: ${e.message}` : String((e as Error)?.message || e);
-      const attempts = (o.attempts || 0) + 1;
-      if (attempts >= 8) step = await attention(db, o, `Fallo repetido: ${msg}`);
+      const attempts = (fresh.attempts || 0) + 1;
+      if (attempts >= 8) step = await attention(db, fresh, `Fallo repetido: ${msg}`);
       else step = { patch: { attempts, last_error: msg.slice(0, 300) }, next: Math.min(30, 2 * attempts) };
     }
-    const patch = { ...step.patch, locked_until: null, updated_at: nowIso(), next_run_at: inMin(step.next ?? 2), ...(step.patch.status && step.patch.status !== o.status ? { attempts: 0 } : {}) };
-    await db.from("mailbox_orders").update(patch).eq("id", o.id);
-    done.push(`${o.id.slice(0, 8)}:${o.status}→${(step.patch.status as string) || o.status}`);
+    const patch = { ...step.patch, locked_until: null, updated_at: nowIso(), next_run_at: inMin(step.next ?? 2), ...(step.patch.status && step.patch.status !== fresh.status ? { attempts: 0 } : {}) };
+    // Solo si nadie (el equipo) lo ha cancelado mientras tanto.
+    await db.from("mailbox_orders").update(patch).eq("id", fresh.id).eq("status", fresh.status);
+    done.push(`${fresh.id.slice(0, 8)}:${fresh.status}→${(step.patch.status as string) || fresh.status}`);
   }
   return { ok: true, processed: done };
+}
+
+function runStep(db: Any, o: Any, s: Settings, deadline: number): Promise<Step> {
+  if (o.status === "queued") return stepQueued(db, o, s);
+  if (o.status === "buying_domains") return stepBuying(db, o);
+  if (o.status === "creating") return stepCreating(db, o);
+  if (o.status === "connecting") return stepConnecting(db, o, deadline);
+  return stepWarming(db, o);
 }
 
 // ---------- Equipo ----------
@@ -794,8 +948,13 @@ async function adminOverview(db: Any) {
 async function adminOrder(db: Any, actor: string, id: string, op: string) {
   const { data: o } = await db.from("mailbox_orders").select("*").eq("id", id).maybeSingle();
   if (!o) return { ok: false, error: "Pedido no encontrado" };
+  // Mientras el cron trabaja en él (compra en curso), nada de cancelar ni dar de baja: se pisarían.
+  if (["cancel", "remove", "retry"].includes(op) && o.locked_until && new Date(o.locked_until).getTime() > Date.now()) {
+    return { ok: false, error: "Se está procesando ahora mismo: prueba en un par de minutos" };
+  }
   if (op === "approve") {
     if (o.status !== "review") return { ok: false, error: "Solo se aprueban pedidos pagados en revisión" };
+    if (!["active", "trialing"].includes(o.subscription_status || "")) return { ok: false, error: `La suscripción de Stripe está «${o.subscription_status || "sin datos"}»: no se aprueba` };
     await db.from("mailbox_orders").update({ status: "queued", approved_at: nowIso(), next_run_at: nowIso(), updated_at: nowIso() }).eq("id", id).eq("status", "review");
     await logEvent(db, id, "approve", "Aprobado: se monta en Zapmail", { actor });
     return { ok: true };
@@ -809,6 +968,16 @@ async function adminOrder(db: Any, actor: string, id: string, op: string) {
     if (boxes.some((m) => m.status === "CONNECTED") || o.connected_at) back = o.connected_at ? "warming" : "connecting";
     else if (o.provision_requested_at) back = "creating";
     else if (doms.filter((d) => !d.owned).every((d) => d.buy_requested_at)) back = doms.every((d) => d.owned || d.status === "ACTIVE") ? "creating" : "buying_domains";
+    if (back === "connecting") {
+      // Los que fallaron al conectar (ya tenían cuenta) vuelven a intentarlo desde cero.
+      for (const m of boxes) if (m.status === "FAILED" && m.account_id) { m.status = "ACTIVE"; m.tries = 0; m.error = null; }
+      for (const m of boxes) if (m.status !== "CONNECTED" && m.status !== "FAILED") m.tries = 0;
+    }
+    let extraPatch: Record<string, unknown> = {};
+    if (back === "creating" && o.provision_requested_at && Date.now() - new Date(o.provision_requested_at).getTime() > 20 * 3600_000) {
+      // Se le dan otras 24 h de espera (nunca se vuelve a pedir el alta: ya está pedida).
+      extraPatch = { provision_requested_at: nowIso() };
+    }
     if (o.prewarmed && back !== "warming" && back !== "connecting") {
       // Pre-calentadas: los planes ya comprados NO se vuelven a comprar (queued solo compra los que faltan y asigna).
       back = o.provision_requested_at ? "creating" : "queued";
@@ -821,21 +990,31 @@ async function adminOrder(db: Any, actor: string, id: string, op: string) {
         else { d.buy_requested_at = null; back = "queued"; }
       }
     }
-    await db.from("mailbox_orders").update({ status: back, domains: doms, next_run_at: nowIso(), attempts: 0, last_error: null, updated_at: nowIso() }).eq("id", id);
+    await db.from("mailbox_orders").update({ status: back, domains: doms, mailboxes: boxes, ...extraPatch, next_run_at: nowIso(), attempts: 0, last_error: null, updated_at: nowIso() }).eq("id", id).eq("status", "needs_attention");
     await logEvent(db, id, "retry", `Reintento desde «${back}»`, { actor });
     return { ok: true, status: back };
   }
   if (op === "cancel") {
     if (!["review", "needs_attention", "awaiting_payment", "queued"].includes(o.status)) return { ok: false, error: "Ya se ha empezado a montar: usa «Dar de baja»" };
-    await db.from("mailbox_orders").update({ status: "cancelled", cancelled_at: nowIso(), updated_at: nowIso() }).eq("id", id);
+    const spent = (o.domains || []).some((d: ODomain) => d.buy_requested_at) || !!o.provision_requested_at;
+    if (spent) return { ok: false, error: "Ya se compró algo en Zapmail: usa «Dar de baja» para que deje de cobrarse" };
+    await db.from("mailbox_orders").update({ status: "cancelled", cancelled_at: nowIso(), updated_at: nowIso() }).eq("id", id).eq("status", o.status);
     await logEvent(db, id, "cancel", "Cancelado por el equipo (si estaba pagado, devuelve el pago en Stripe)", { actor });
     return { ok: true };
   }
   if (op === "remove") {
     // Baja: deja de enviar ya y Zapmail los borra al renovar. Destructivo: solo el equipo y con confirmación.
     const boxes: OMailbox[] = o.mailboxes || [];
-    const doms = (o.domains || []).filter((d: ODomain) => !d.owned && d.zap_id && !o.prewarmed).map((d: ODomain) => d.zap_id);
-    const ownedBoxIds = boxes.filter((m) => (o.domains || []).find((d: ODomain) => d.owned && d.name === m.domain) && m.zap_id).map((m) => m.zap_id!);
+    // Un dominio que otro pedido vivo del cliente también usa no se borra entero: solo los buzones de este pedido.
+    const { data: others } = await db.from("mailbox_orders").select("domains").eq("user_id", o.user_id).neq("id", id).not("status", "in", "(cancelled,expired)");
+    const shared = new Set(((others || []) as Any[]).flatMap((x) => ((x.domains || []) as ODomain[]).map((d) => d.name)));
+    const wholeDomain = (d: ODomain) => !d.owned && !!d.zap_id && !o.prewarmed && !shared.has(d.name);
+    const doms = (o.domains || []).filter(wholeDomain).map((d: ODomain) => d.zap_id);
+    const ownedBoxIds = boxes.filter((m) => m.zap_id && !(o.domains || []).find((d: ODomain) => d.name === m.domain && wholeDomain(d))).map((m) => m.zap_id!);
+    const spentSomething = (o.domains || []).some((d: ODomain) => d.buy_requested_at) || !!o.provision_requested_at;
+    if (spentSomething && !doms.length && !ownedBoxIds.length) {
+      return { ok: false, error: "No encuentro en Zapmail qué dar de baja de este pedido: hazlo a mano en Zapmail" };
+    }
     try {
       if (doms.length) await scheduleRemoval(doms, true);
       if (ownedBoxIds.length) {
@@ -847,7 +1026,7 @@ async function adminOrder(db: Any, actor: string, id: string, op: string) {
     const accIds = boxes.map((m) => m.account_id).filter(Boolean);
     if (accIds.length) await db.from("email_accounts").update({ sending_paused_at: nowIso() }).in("id", accIds);
     await db.from("mailbox_orders").update({ status: "cancelled", cancelled_at: nowIso(), updated_at: nowIso() }).eq("id", id);
-    await logEvent(db, id, "remove", "Baja programada en Zapmail y buzones en pausa", { actor });
+    await logEvent(db, id, "remove", `Baja programada en Zapmail (${doms.length} dominios, ${ownedBoxIds.length} buzones sueltos) y buzones en pausa${o.prewarmed ? ". Pre-calentados: revisa también en Zapmail que el plan quede cancelado" : ""}`, { actor });
     return { ok: true };
   }
   return { ok: false, error: "Acción no válida" };
@@ -881,6 +1060,10 @@ serve(async (req) => {
         out.availability = await availableBulk(names);
       } catch (e) { out.availability_error = e instanceof ZapError ? `${e.status}: ${e.message}` : String(e); }
       return json(out);
+    }
+    if (action === "selftest") {
+      if (!cronOrServiceAuthorised(req, body)) return json({ error: "Unauthorized" }, 401);
+      return json(await selftest(db, req, String(body?.user_id || "")));
     }
     const user = await userFromRequest(req);
     if (!user) return json({ error: "Unauthorized" }, 401);
