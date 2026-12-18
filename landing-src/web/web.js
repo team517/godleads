@@ -251,6 +251,43 @@
     // El propio diseño enseña después su «¡Recibido!».
   }, true);
 
+  /* ── Vídeos en bucle que arrancan solos ──────────────────────────────────────────────── */
+  // <video data-fl-autoplay>: se reproduce (sin sonido, en bucle) cuando está a la vista y se pausa
+  // fuera de ella; vuelve a arrancar solo al volver a la pestaña o si el navegador lo para.
+  var seenVideos = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var videoIO = null;
+  function playVideo(v) {
+    v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true;
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    if (v.preload !== 'auto') v.preload = 'auto';
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { /* el navegador lo bloquea hasta el primer toque */ });
+  }
+  function inView(v) {
+    var r = v.getBoundingClientRect();
+    return r.bottom > -200 && r.top < (window.innerHeight || 800) + 200 && r.width > 0;
+  }
+  function autoplayVideos() {
+    var vids = document.querySelectorAll('video[data-fl-autoplay]');
+    [].forEach.call(vids, function (v) {
+      if (seenVideos && seenVideos.has(v)) return;
+      if (seenVideos) seenVideos.add(v);
+      v.addEventListener('pause', function () { if (!document.hidden && inView(v) && !v.ended) setTimeout(function () { if (v.paused && inView(v)) playVideo(v); }, 400); });
+      v.addEventListener('ended', function () { v.currentTime = 0; playVideo(v); });
+      if (window.IntersectionObserver) {
+        if (!videoIO) videoIO = new IntersectionObserver(function (es) {
+          es.forEach(function (e) { if (e.isIntersecting) playVideo(e.target); else if (!e.target.paused) e.target.pause(); });
+        }, { rootMargin: '200px 0px' });
+        videoIO.observe(v);
+      } else playVideo(v);
+    });
+  }
+  function resumeVideos() {
+    [].forEach.call(document.querySelectorAll('video[data-fl-autoplay]'), function (v) { if (v.paused && inView(v)) playVideo(v); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) resumeVideos(); });
+  ['touchstart', 'pointerdown', 'scroll'].forEach(function (ev) { window.addEventListener(ev, resumeVideos, { passive: true }); });
+
   /* ── Tras cada pintado del motor ────────────────────────────────────────────────────── */
   window.FunnyNav = function () {
     if (open && !open.trigger.isConnected) { if (open.panel.parentNode) open.panel.parentNode.removeChild(open.panel); open = null; }
@@ -259,6 +296,7 @@
     [].forEach.call(document.querySelectorAll('form'), function (f) { f.noValidate = true; });
     mobileMenu();
     rellenarPedido();
+    autoplayVideos();
     // Llegada desde otra página con /precios#propuesta: al formulario, una vez.
     if (!formAsked) {
       var h = '';

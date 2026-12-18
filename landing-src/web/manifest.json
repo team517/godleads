@@ -152,6 +152,17 @@
       "sha256": "fc4db54289b585b11575864cd122da60e6832b81a547e0372817985374d4e0be"
     },
     {
+      "path": "assets/video/demo-funny-en-poster.jpg",
+      "size": 72944,
+      "sha256": "a4b3c57f1fe91918c1d8fb09625beebd95722bada3b6c634cde8b80ba61ada5b"
+    },
+    {
+      "path": "assets/video/demo-funny-en.mp4",
+      "size": 7971121,
+      "sha256": "73f1d4703423f7276c3611721c9515d1f31b78d12f275674ce3d53110411f795",
+      "parts": 6
+    },
+    {
       "path": "assets/video/demo-funnyleads.mp4",
       "size": 4798095,
       "sha256": "e6d96efaa309ab7d55557fb7eb8ad3aecb37a759a7cb4a76cf3bff5b48b1aa7c",
@@ -194,8 +205,8 @@
     },
     {
       "path": "index.html",
-      "size": 85739,
-      "sha256": "e3c39e8705a41dbcf034da2b5dc1222ba668adbc22394a273c5cd8074fac2efb"
+      "size": 88195,
+      "sha256": "132396026f57d40bcda9dbea996047db192a67b2f546af5c098c9cbc224873bc"
     },
     {
       "path": "partners.html",
@@ -209,8 +220,8 @@
     },
     {
       "path": "web.js",
-      "size": 31810,
-      "sha256": "79fb8080a0bddcb7577e3b3a38bfbff7d6117cea0847ee216eda93ac5a5d3d47"
+      "size": 34067,
+      "sha256": "7d70117b9c50c4d288d1840477f2e19a91c717c79c19c02cfa5fded188f2cd74"
     }
   ]
 }
