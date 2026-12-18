@@ -15,7 +15,7 @@ import { isImpersonating } from "@/lib/impersonation";
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  const { loading: subLoading, trialExpired, subscribed, paymentProblem, needsCard } = useSubscription();
+  const { loading: subLoading, trialExpired, subscribed, paymentProblem, needsCard, isAdmin } = useSubscription();
   const { profile, loading: profileLoading } = useProfile();
   const location = useLocation();
   const welcome = useWelcomeGate();
@@ -90,8 +90,8 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   // "Clientes" (gestión de clientes del usuario final) no es para la agencia:
   // support@, equipo@, el propietario y los gestores usan /admin/clients. Se
   // bloquea también por URL, no sólo se oculta del menú.
-  if (location.pathname.startsWith("/clientes")
-      && isAgencyAccount(user.email ?? null, !!profile.is_client_manager)) {
+  // 18-12-2026: Clientes, Funny Team y Funny Pro quedan ocultos: solo admins, también por URL.
+  if (!isAdmin && ["/clientes", "/funny-team", "/funny-pro"].some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))) {
     return <Navigate to="/dashboard" replace />;
   }
 

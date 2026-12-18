@@ -162,7 +162,6 @@ export const TOUR_CHAPTERS: TourChapter[] = [
   { id: "personalizacion", label: "Personalización" },
   { id: "entregabilidad", label: "Entregabilidad" },
   { id: "estadisticas", label: "Estadísticas" },
-  { id: "funny-team", label: "Funny Team" },
   { id: "cuenta", label: "Tu cuenta y plan" },
   { id: "atajos", label: "Atajos" },
   { id: "fin", label: "Listo" },
@@ -796,13 +795,6 @@ export const TOUR_STEPS: TourStep[] = [
     id: "estadisticas", chapter: "estadisticas", route: "/stats", needsNav: true, point: [{ sel: "main div[aria-busy]" }, H1],
     title: "Estadísticas",
     text: "La foto completa: envíos, respuestas, interesados y reuniones por día, por campaña y por buzón. Puedes elegir una campaña concreta o verlas todas juntas.",
-  },
-
-  /* ── Funny Team ── */
-  {
-    id: "funny-team", chapter: "funny-team", route: "/funny-team", needsNav: true, point: [{ sel: 'main [aria-label="Elige día y hora"]' }, H1],
-    title: "Funny Team",
-    text: "¿Quieres que te ayudemos en persona? Elige día y hora y reservas una videollamada de 15 minutos con el equipo. Déjanos una nota con lo que quieres ver.",
   },
 
   /* ── Tu cuenta y plan ── */

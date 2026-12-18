@@ -15,7 +15,7 @@ import { useProfile } from "@/contexts/ProfileContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { supabase } from "@/integrations/supabase/client";
 import { readCachedUniboxUnread, subscribeUniboxUnread } from "@/lib/uniboxBadge";
-import { canUseFunnyTeam, isAgencyAccount } from "@/lib/access";
+import { isAgencyAccount } from "@/lib/access";
 import { canUseZapmail } from "@/lib/zapmail";
 import { canUseLinkedIn } from "@/lib/linkedin";
 import { useLinkedInUnread } from "@/lib/linkedin-unread";
@@ -153,13 +153,11 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed, onToggleColla
     if (path === "/peticiones") return isAgency;
     // Funny Team (reservar reunión con el equipo): clientes nuevos con suscripción activa o en prueba,
     // y el equipo. Los clientes del portal de la agencia no.
-    if (path === "/funny-team") return canUseFunnyTeam(subStatus, isAgency);
-    // Funny Pro (formación 1:1 de pago): quien ve Funny Team.
-    if (path === "/funny-pro") return canUseFunnyTeam(subStatus, isAgency);
+    // 18-12-2026: Funny Team, Funny Pro y Clientes ocultos para todos: solo admins.
+    if (path === "/funny-team" || path === "/funny-pro" || path === "/clientes") return isAdmin;
     // Una ruta hija (/leads/contactos) vale si su sección (/leads) está permitida.
     const permiso = permisoDe(path);
     if (allowedRoutes && !allowedRoutes.some((r) => permiso === r || permiso.startsWith(`${r}/`))) return false;
-    if (path === "/clientes") return !isAgency;
     if (path === "/automatizacion") return canAutomation;
     // Copy (enviar el copy de las campañas a cada cliente): agencia — owner, managers (support@) y equipo@.
     if (path === "/copy") return isOwner || isManager || userEmail === "equipo@onepulso.online";

@@ -41,8 +41,15 @@ describe("Funny Team", () => {
     expect(screen.queryByRole("heading", { name: /Reserva una reunión/ })).toBeNull();
   });
 
-  it("el equipo de la agencia sí la ve (para revisarla)", () => {
-    sub.status = "staff"; auth.email = "equipo@onepulso.online";
+  // 18-12-2026: Funny Team queda oculto; solo la ven los admins.
+  it("un cliente con suscripción activa ya no la ve (vuelve al inicio)", () => {
+    sub.status = "active";
+    renderPage();
+    expect(screen.queryByRole("heading", { name: /Reserva una reunión/ })).toBeNull();
+  });
+
+  it("un admin sí la ve (para revisarla)", () => {
+    sub.status = "staff"; sub.isAdmin = true; auth.email = "equipo@onepulso.online";
     renderPage();
     expect(screen.getByRole("heading", { name: /Reserva una reunión con tu equipo/ })).toBeTruthy();
   });
@@ -58,6 +65,7 @@ describe("Funny Team", () => {
   });
 
   it("pinta la cabecera, en qué ayudamos y la agenda con la integración oficial de Cal.com", () => {
+    sub.isAdmin = true;
     renderPage();
     expect(screen.getByRole("heading", { name: /Reserva una reunión con tu equipo/ })).toBeTruthy();
     expect(screen.getByText("Entregabilidad")).toBeTruthy();
