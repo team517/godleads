@@ -166,7 +166,7 @@ export default function Zapmail() {
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-light tracking-tight"><Globe className="h-6 w-6 text-primary" /> Zapmail</h1>
+        <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground"><Globe className="h-6 w-6 text-primary" /> Zapmail</h1>
         <p className="text-sm text-muted-foreground">
           Pega dominios de IONOS: se les ponen los nameservers de Zapmail en IONOS y Zapmail los conecta (DNS de Google/Microsoft configuradas por Zapmail).
         </p>

@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CalendarCheck2, CalendarX2, CheckCircle2, ChevronDown, Clock, EyeOff, Eye, HelpCircle, Loader2, Mail, RefreshCw, Send, Video } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { gcalCall, GoogleCalendarMark, type GcalKind, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 import { FlujoSinAceptar } from "@/components/seguimiento/FlujoSinAceptar";
 import { HistorialInvitado } from "@/components/seguimiento/HistorialInvitado";
+import { Av, D, Ic, SegHero } from "./SegUi";
 
 /* Seguimiento › Reuniones (07-12-2026): las próximas reuniones de Google Calendar con gente de fuera,
    si cada invitado ha aceptado la invitación y qué correos se le han enviado. Seguimiento (09-12-2026):
-   además de «acepta» y «gracias», se insiste una vez a quien no acepta y se recuerda el día antes y 30
-   minutos antes; cualquiera de ellos se puede mandar a mano con «Enviar correo». */
+   además de «acepta» y «gracias», se insiste a quien no acepta y se recuerda el día antes y 30 minutos
+   antes; cualquiera de ellos se puede mandar a mano con «Enviar correo». Rediseño 1:1 (18-12-2026) con
+   «SeguimientoReuniones»: cifras, flujo en tarjetas, reuniones por día y el estado de las invitaciones. */
 
 export interface GcalMeeting {
   id: string; event_uid: string; summary: string | null; start_at: string; end_at: string | null;
@@ -35,17 +34,26 @@ const SENT_KEY: Record<GcalKind, keyof GcalMeeting> = { ask: "ask_sent_at", than
 export function sentList(m: GcalMeeting): { kind: GcalKind; at: string }[] {
   return (Object.keys(SENT_KEY) as GcalKind[]).flatMap((k) => (m[SENT_KEY[k]] ? [{ kind: k, at: String(m[SENT_KEY[k]]) }] : [])).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
-interface MeetingsResp { auto_send: boolean; last_sync_at: string | null; last_error: string | null; timezone: string | null; meetings: GcalMeeting[] }
+export interface MeetingsResp { auto_send: boolean; last_sync_at: string | null; last_error: string | null; timezone: string | null; meetings: GcalMeeting[] }
 
-const STATE: Record<string, { label: string; cls: string; icon: typeof CheckCircle2 }> = {
-  ACCEPTED: { label: "Aceptada", cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400", icon: CheckCircle2 },
-  "NEEDS-ACTION": { label: "Sin aceptar", cls: "bg-amber-500/10 text-amber-700 dark:text-amber-400", icon: Clock },
-  TENTATIVE: { label: "Quizás", cls: "bg-amber-500/10 text-amber-700 dark:text-amber-400", icon: HelpCircle },
-  DECLINED: { label: "Rechazada", cls: "bg-red-500/10 text-red-700 dark:text-red-400", icon: CalendarX2 },
+/** Reuniones próximas (una por evento): lo que cuenta la pestaña «Reuniones». Puro. */
+export function upcomingMeetings(list: GcalMeeting[], now = Date.now()) {
+  return new Set(list.filter((m) => m.event_status !== "cancelled" && Date.parse(m.start_at) > now - 60 * 60_000).map((m) => `${m.event_uid}|${m.start_at}`)).size;
+}
+
+const STATE: Record<string, { label: string; bg: string; fg: string; d: string }> = {
+  ACCEPTED: { label: "Aceptada", bg: "#E7F6EE", fg: "#0C7A4B", d: D.checkCircle },
+  "NEEDS-ACTION": { label: "Sin aceptar", bg: "#FFF4E5", fg: "#B45309", d: D.clock },
+  TENTATIVE: { label: "Quizás", bg: "#EEF0FF", fg: "#1D33FD", d: D.help },
+  DECLINED: { label: "Rechazada", bg: "#FDECEC", fg: "#B42318", d: D.calX },
 };
 const dayKey = (iso: string, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 const dayLabel = (iso: string, tz: string) => {
   const s = new Intl.DateTimeFormat("es-ES", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(iso));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const dayShort = (iso: string, tz: string) => {
+  const s = new Intl.DateTimeFormat("es-ES", { timeZone: tz, weekday: "long", day: "numeric" }).format(new Date(iso)).replace(",", "");
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 const hourOf = (iso: string, tz: string) => new Intl.DateTimeFormat("es-ES", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
@@ -65,12 +73,20 @@ export function groupMeetings(list: GcalMeeting[], tz: string) {
   return [...days.entries()].map(([key, d]) => ({ key, label: d.label, events: [...d.events.values()] }));
 }
 
-export function ReunionesPanel() {
+const isPending = (m: GcalMeeting) => m.partstat === "NEEDS-ACTION" || m.partstat === "TENTATIVE";
+const accSum = (ms: GcalMeeting[]) => `${ms.filter((m) => m.partstat === "ACCEPTED").length} de ${ms.length} aceptadas`;
+
+export interface ReunionesPanelProps {
+  /** Nº de reuniones próximas, para la cifra de la pestaña. */
+  onCount?: (n: number) => void;
+  /** «Follow-up» de una reunión: lleva a Follow-ups con esa persona. */
+  onFollowup?: (email: string) => void;
+}
+
+export function ReunionesPanel({ onCount, onFollowup }: ReunionesPanelProps = {}) {
   const [conn, setConn] = useState<GcalStatus | null>(null);
   const [data, setData] = useState<MeetingsResp | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [showPast, setShowPast] = useState(false);
-  const [hist, setHist] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -80,14 +96,7 @@ export function ReunionesPanel() {
     } catch (e: any) { toast.error(e.message); setConn((c) => c || { connected: false }); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 60_000); return () => clearInterval(t); }, [load]);
-
-  const tz = data?.timezone || "Europe/Madrid";
-  const visible = useMemo(() => (data?.meetings || []).filter((m) => showPast || (m.event_status !== "cancelled" && Date.parse(m.start_at) > Date.now() - 60 * 60_000)), [data, showPast]);
-  const groups = useMemo(() => groupMeetings(visible, tz), [visible, tz]);
-  const counts = useMemo(() => {
-    const up = (data?.meetings || []).filter((m) => m.event_status !== "cancelled" && Date.parse(m.start_at) > Date.now());
-    return { total: up.length, accepted: up.filter((m) => m.partstat === "ACCEPTED").length, pending: up.filter((m) => m.partstat === "NEEDS-ACTION" || m.partstat === "TENTATIVE").length, declined: up.filter((m) => m.partstat === "DECLINED").length };
-  }, [data]);
+  useEffect(() => { if (data) onCount?.(upcomingMeetings(data.meetings || [])); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sync = async () => {
     setBusy("sync");
@@ -108,142 +117,239 @@ export function ReunionesPanel() {
     finally { setBusy(null); }
   };
 
-  if (!conn) return <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando reuniones…</p>;
+  return <ReunionesView conn={conn} data={data} busy={busy} onSync={sync} onSend={send} onSkip={skip} onSaved={(s) => { setConn(s); void load(); }} onFollowup={onFollowup} />;
+}
+
+export interface ReunionesViewProps {
+  conn: GcalStatus | null; data: MeetingsResp | null; busy: string | null; now?: number;
+  onSync: () => void; onSend: (m: GcalMeeting, kind?: GcalKind, step?: string) => void; onSkip: (m: GcalMeeting) => void;
+  onSaved: (s: GcalStatus) => void; onFollowup?: (email: string) => void;
+}
+
+/** Lo que pinta la pestaña (sin cargar nada): así se puede ver con datos de ejemplo. */
+export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onSkip, onSaved, onFollowup }: ReunionesViewProps) {
+  const [showPast, setShowPast] = useState(false);
+  const [hist, setHist] = useState<string | null>(null);
+  const [selKey, setSelKey] = useState<string | null>(null);
+  const now = now0 ?? Date.now();
+  const tz = data?.timezone || "Europe/Madrid";
+  const visible = useMemo(() => (data?.meetings || []).filter((m) => showPast || (m.event_status !== "cancelled" && Date.parse(m.start_at) > now - 60 * 60_000)), [data, showPast, now]);
+  const groups = useMemo(() => groupMeetings(visible, tz), [visible, tz]);
+  const up = useMemo(() => (data?.meetings || []).filter((m) => m.event_status !== "cancelled" && Date.parse(m.start_at) > now), [data, now]);
+  const counts = {
+    accepted: up.filter((m) => m.partstat === "ACCEPTED").length,
+    pending: up.filter((m) => m.partstat === "NEEDS-ACTION").length,
+    maybe: up.filter((m) => m.partstat === "TENTATIVE").length,
+    declined: up.filter((m) => m.partstat === "DECLINED").length,
+    mails: up.reduce((a, m) => a + sentList(m).length + (m.flow?.done.filter((x) => !x.skipped).length || 0), 0),
+  };
+  const total = up.length;
+  const evKey = (ms: GcalMeeting[]) => ms[0].event_uid + ms[0].start_at;
+  const allEvents = groups.flatMap((g) => g.events);
+  const selected = allEvents.find((ms) => evKey(ms) === selKey) || allEvents.find((ms) => ms.some(isPending) && ms[0].event_status !== "cancelled") || allEvents[0] || null;
+
+  const hero = <SegHero kind="mt" />;
+  if (!conn) return <div className="seg-body seg-view">{hero}<p style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#71717A" }}><Loader2 className="h-4 w-4 animate-spin" /> Cargando reuniones…</p></div>;
   if (!conn.connected) {
     return (
-      <Card>
-        <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
+      <div className="seg-body seg-view">
+        {hero}
+        <div className="seg-card" style={{ padding: "40px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
           <GoogleCalendarMark size={52} />
-          <h2 className="text-lg font-semibold">Conecta tu Google Calendar</h2>
-          <p className="max-w-md text-sm text-muted-foreground">Verás aquí tus próximas reuniones, quién ha aceptado la invitación y quién no, y les escribiremos para que acepten (o para darles las gracias y recordarles el día).</p>
-          <Button asChild><Link to="/settings?tab=conexiones">Ir a Configuración › Conexiones</Link></Button>
-        </CardContent>
-      </Card>
+          <b style={{ fontSize: 19 }}>Conecta tu Google Calendar</b>
+          <p style={{ maxWidth: 460, fontSize: 15, color: "#52525B", lineHeight: 1.5, margin: 0 }}>Verás aquí tus próximas reuniones, quién ha aceptado la invitación y quién no, y les escribiremos para que acepten (o para darles las gracias y recordarles el día).</p>
+          <Link to="/settings?tab=conexiones" className="seg-btn" style={{ marginTop: 6, color: "#FFFFFF" }}>Ir a Configuración › Conexiones</Link>
+        </div>
+      </div>
     );
   }
 
+  const pct = total ? Math.round((counts.accepted / total) * 100) : 0;
+  const v = total ? [counts.accepted, counts.pending + counts.maybe, counts.declined].map((x) => (x / total) * 360) : [0, 0, 0];
+  const donut = total ? `conic-gradient(#16A34A 0 ${v[0]}deg, #F59E0B ${v[0]}deg ${v[0] + v[1]}deg, #EF4444 ${v[0] + v[1]}deg 360deg)` : "#F1F1F5";
+
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="seg-body seg-view" style={{ gap: 16 }}>
+      {hero}
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 12 }}>
         {[
-          { label: "Invitados en próximas reuniones", v: counts.total, cls: "text-foreground" },
-          { label: "Han aceptado", v: counts.accepted, cls: "text-emerald-600" },
-          { label: "Sin aceptar", v: counts.pending, cls: "text-amber-600" },
-          { label: "Han rechazado", v: counts.declined, cls: "text-red-600" },
+          { t: "Aceptadas", v: counts.accepted, c: "#16A34A", s: "invitados confirmados" },
+          { t: "Sin aceptar", v: counts.pending + counts.maybe, c: "#D97706", s: data?.auto_send ? "Funny les insiste solo" : "les escribes tú con «Enviar correo»" },
+          { t: "Rechazadas", v: counts.declined, c: "#DC2626", s: "en las próximas reuniones" },
+          { t: "Correos enviados", v: counts.mails, c: "#6A1BFD", s: "a los invitados de las próximas" },
         ].map((k) => (
-          <Card key={k.label}><CardContent className="p-4"><p className={cn("text-2xl font-semibold", k.cls)}>{k.v}</p><p className="text-xs text-muted-foreground">{k.label}</p></CardContent></Card>
+          <div key={k.t} className="seg-metric"><div className="k"><i style={{ background: k.c }} />{k.t}</div><div className="v">{k.v}</div><div style={{ fontSize: 13, color: "#71717A" }}>{k.s}</div></div>
         ))}
       </div>
 
       <HistorialInvitado meetingId={hist} onClose={() => setHist(null)} />
 
-      <FlujoSinAceptar status={conn} onSaved={(s) => { setConn(s); void load(); }} />
+      <FlujoSinAceptar status={conn} onSaved={onSaved} defaultOpen />
 
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-          <CardTitle className="flex items-center gap-2 text-sm"><GoogleCalendarMark size={20} /> Reuniones de {conn.calendar || "tu calendario"}</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", data?.auto_send ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground")}>
-              {data?.auto_send ? "Los correos salen solos" : "Envío manual"}
+      <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div className="seg-card" style={{ flex: "1 1 640px", minWidth: 0, padding: 18 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <GoogleCalendarMark size={24} />
+            <b style={{ fontSize: 17 }}>Reuniones de {conn.calendar || "tu calendario"}</b>
+            <span style={{ marginLeft: "auto", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <span className="seg-chip" style={data?.auto_send ? { background: "#E7F6EE", color: "#0C7A4B", padding: "6px 12px", fontSize: 13.5 } : { background: "#F1F1F5", color: "#52525B", padding: "6px 12px", fontSize: 13.5 }}>
+                {data?.auto_send ? "Los correos salen solos" : "Envío manual"}
+              </span>
+              <button type="button" onClick={() => setShowPast((x) => !x)} style={{ border: 0, background: "transparent", font: "inherit", fontSize: 14, fontWeight: 600, color: "#6A1BFD", cursor: "pointer" }}>{showPast ? "Ocultar pasadas y canceladas" : "Ver pasadas y canceladas"}</button>
+              <button type="button" className="seg-ghost" onClick={onSync} disabled={busy === "sync"} style={{ padding: "8px 14px", fontSize: 14 }}>
+                {busy === "sync" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ic d={D.sync} size={15} />}Revisar ahora
+              </button>
             </span>
-            <Button variant="ghost" size="sm" onClick={() => setShowPast((v) => !v)} className="h-8 text-xs">{showPast ? "Ocultar pasadas y canceladas" : "Ver pasadas y canceladas"}</Button>
-            <Button variant="outline" size="sm" onClick={sync} disabled={busy === "sync"} className="h-8 gap-1.5">
-              {busy === "sync" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Revisar ahora
-            </Button>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <p className="text-xs text-muted-foreground">
+          <div style={{ fontSize: 13.5, color: "#71717A", marginTop: 8 }}>
             Última lectura: {data?.last_sync_at ? short(data.last_sync_at) : "todavía no"} · se revisa cada 5 minutos. Solo las reuniones que organizas tú con gente de fuera.{" "}
-            <Link to="/settings?tab=conexiones" className="font-medium text-primary hover:underline">Ajustes y textos</Link>
-          </p>
-          {data?.last_error && <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {data.last_error}</p>}
+            <Link to="/settings?tab=conexiones" style={{ color: "#6A1BFD", fontWeight: 600 }}>Ajustes y textos</Link>
+          </div>
+          {data?.last_error && <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, background: "#FFF8E6", color: "#92400E", borderRadius: 12, padding: "9px 14px", fontSize: 14 }}><Ic d={D.alert} size={16} style={{ marginTop: 2 }} /> {data.last_error}</div>}
 
           {!groups.length ? (
-            <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
-              <CalendarCheck2 className="h-8 w-8 text-muted-foreground/60" />
+            <div className="seg-empty" style={{ marginTop: 16, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+              <Ic d={D.cal} size={28} style={{ color: "#A1A1AA" }} />
               No hay reuniones próximas con invitados de fuera.
             </div>
           ) : groups.map((g) => (
-            <div key={g.key} className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{g.label}</p>
-              {g.events.map((ms) => (
-                <div key={ms[0].event_uid + ms[0].start_at} className={cn("rounded-xl border border-border", ms[0].event_status === "cancelled" && "opacity-60")}>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 px-4 py-2.5">
-                    <span className="text-sm font-semibold tabular-nums">{hourOf(ms[0].start_at, tz)}</span>
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{ms[0].summary || "Reunión"}</span>
-                    {ms[0].event_status === "cancelled" && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Cancelada</span>}
-                  </div>
-                  <ul className="divide-y divide-border/60">
+            <div key={g.key}>
+              <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".06em", color: "#71717A", margin: "18px 0 8px", textTransform: "uppercase" }}>{g.label}</div>
+              {g.events.map((ms) => {
+                const head = ms[0];
+                const cancelled = head.event_status === "cancelled";
+                const on = !!selected && evKey(selected) === evKey(ms);
+                return (
+                  <div key={evKey(ms)} className={`seg-mt-card${on ? " on" : ""}${cancelled ? " cancel" : ""}`} style={{ marginTop: 10 }}>
+                    <button type="button" className="seg-mt-head" onClick={() => setSelKey(evKey(ms))} aria-pressed={on}>
+                      <b style={{ fontSize: 15.5, width: 46, flex: "none" }}>{hourOf(head.start_at, tz)}</b>
+                      <Av name={head.attendee_name} email={head.attendee_email} size={26} />
+                      <span style={{ fontSize: 15.5, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{head.summary || "Reunión"}</span>
+                      {cancelled && <span className="seg-chip" style={{ background: "#F1F1F5", color: "#52525B" }}>Cancelada</span>}
+                      <span style={{ fontSize: 13, color: "#71717A", whiteSpace: "nowrap" }}>{accSum(ms)}</span>
+                    </button>
                     {ms.map((m) => {
                       const st = STATE[m.partstat] || STATE["NEEDS-ACTION"];
-                      const Icon = st.icon;
+                      const canSend = !!(m.manual?.length || m.manual_steps?.length) && Date.parse(m.start_at) > now;
                       return (
-                        <li key={m.id} className={cn("flex flex-wrap items-center gap-3 px-4 py-2.5", m.skip && "opacity-60")}>
-                          <div className="min-w-0 flex-1">
-                            <button type="button" onClick={() => setHist(m.id)} title="Ver los correos que se le han enviado" className="block max-w-full truncate text-left text-sm hover:text-primary hover:underline">
-                              {m.attendee_name || m.attendee_email}{m.attendee_name && <span className="text-muted-foreground"> · {m.attendee_email}</span>}
+                        <div key={m.id} className={`seg-mt-row${m.skip ? " skip" : ""}`}>
+                          <span style={{ flex: "1 1 300px", minWidth: 0 }}>
+                            <button type="button" onClick={() => setHist(m.id)} title="Ver los correos que se le han enviado" style={{ display: "block", maxWidth: "100%", border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 15, color: "#18181B", cursor: "pointer", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {m.attendee_name || m.attendee_email}{m.attendee_name && <span style={{ color: "#71717A" }}> · {m.attendee_email}</span>}
                             </button>
-                            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                              {sentList(m).map((x) => <span key={x.kind} className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {SENT_LABEL[x.kind]} {short(x.at)}</span>)}
-                              {m.meeting_url && <a href={m.meeting_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Video className="h-3 w-3" /> Enlace</a>}
-                              {m.skip && <span>Sin correos para esta persona</span>}
+                            <span style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 3 }}>
+                              {sentList(m).map((x) => <span key={x.kind} className="seg-mt-log"><Ic d={D.mail} size={13} />{SENT_LABEL[x.kind]} {short(x.at)}</span>)}
                               {m.flow?.done.map((x) => (
-                                <span key={x.id} className={cn("inline-flex items-center gap-1", x.skipped && "line-through opacity-70")} title={x.skipped ? "Saltado: se juntó con un paso posterior" : undefined}>
-                                  <Mail className="h-3 w-3" /> {x.name} {short(x.at)}
-                                </span>
+                                <span key={x.id} className="seg-mt-log" style={x.skipped ? { textDecoration: "line-through", opacity: .7 } : undefined} title={x.skipped ? "Saltado: se juntó con un paso posterior" : undefined}><Ic d={D.mail} size={13} />{x.name} {short(x.at)}</span>
                               ))}
-                              {!m.skip && m.next && data?.auto_send && !m.last_error && <span className="text-primary">Ahora sale: {KIND_LABEL[m.next]}</span>}
-                              {!m.skip && data?.auto_send && !m.last_error && (m.next_step
-                                ? <span className="text-primary">Ahora sale: {m.next_step.name}</span>
-                                : m.flow?.next && <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"><Clock className="h-3 w-3" /> Próximo: {m.flow.next.name} · {short(m.flow.next.at)}</span>)}
-                            </p>
-                            {m.last_error && <p className="mt-0.5 text-xs text-red-600">{m.last_error}</p>}
-                          </div>
-                          <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", st.cls)}><Icon className="h-3.5 w-3.5" /> {st.label}</span>
-                          {!!(m.manual?.length || m.manual_steps?.length) && Date.parse(m.start_at) > Date.now() && (
+                              {m.meeting_url && <a href={m.meeting_url} target="_blank" rel="noreferrer" className="seg-mt-log" style={{ color: "#6A1BFD" }}><Ic d={D.video} size={13} />Enlace</a>}
+                              {m.skip && <span className="seg-mt-log">Sin correos para esta persona</span>}
+                            </span>
+                            {!m.skip && m.next && data?.auto_send && !m.last_error && <span className="seg-mt-log" style={{ color: "#6A1BFD", marginTop: 3, display: "flex" }}><Ic d={D.send} size={13} />Ahora sale: {KIND_LABEL[m.next]}</span>}
+                            {!m.skip && data?.auto_send && !m.last_error && (m.next_step
+                              ? <span className="seg-mt-log" style={{ color: "#6A1BFD", marginTop: 3, display: "flex" }}><Ic d={D.send} size={13} />Ahora sale: {m.next_step.name}</span>
+                              : m.flow?.next && <span className="seg-mt-log" style={{ color: "#D97706", marginTop: 3, display: "flex" }}><Ic d={D.clock} size={13} />Próximo: {m.flow.next.name} · {short(m.flow.next.at)}</span>)}
+                            {m.last_error && <span style={{ display: "block", marginTop: 3, fontSize: 12.5, color: "#DC2626" }}>{m.last_error}</span>}
+                          </span>
+                          <span className="seg-mt-st" style={{ background: st.bg, color: st.fg }}><Ic d={st.d} size={14} sw={2.2} />{st.label}</span>
+                          {canSend && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant={(m.next || m.next_step) && !data?.auto_send ? "default" : "outline"} className="h-8 gap-1.5" disabled={busy === m.id}>
-                                  {busy === m.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Enviar correo <ChevronDown className="h-3 w-3" />
-                                </Button>
+                                <button type="button" className={`seg-mt-send${(m.next || m.next_step) && !data?.auto_send ? " on" : ""}`} disabled={busy === m.id}>
+                                  {busy === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ic d={D.send} size={15} />}Enviar correo<Ic d={D.down} size={14} />
+                                </button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-64">
-                                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Mandar ahora a {m.attendee_name || m.attendee_email}</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
+                              <DropdownMenuContent align="end" className="seg-mt-dd font-sans">
+                                <DropdownMenuLabel style={{ fontSize: 12.5, fontWeight: 500, color: "#71717A", padding: "6px 10px" }}>Mandar ahora a {m.attendee_name || m.attendee_email}</DropdownMenuLabel>
                                 {m.manual_steps?.map((x) => {
                                   const d = m.flow?.done.find((y) => y.id === x.id);
                                   return (
-                                    <DropdownMenuItem key={x.id} onSelect={() => void send(m, undefined, x.id)} className="flex items-center justify-between gap-2">
-                                      <span>{x.name}</span>
-                                      {d && !d.skipped ? <span className="text-[11px] text-muted-foreground">ya enviado</span> : m.next_step?.id === x.id ? <span className="text-[11px] text-primary">toca ahora</span> : null}
+                                    <DropdownMenuItem key={x.id} onSelect={() => void onSend(m, undefined, x.id)} className="seg-mt-di">
+                                      <span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.mail} size={15} /></span>
+                                      <span style={{ flex: 1 }}>{x.name}</span>
+                                      {d && !d.skipped ? <span style={{ fontSize: 11.5, color: "#71717A" }}>ya enviado</span> : m.next_step?.id === x.id ? <span style={{ fontSize: 11.5, color: "#6A1BFD" }}>toca ahora</span> : null}
                                     </DropdownMenuItem>
                                   );
                                 })}
                                 {(m.manual || []).map((k) => (
-                                  <DropdownMenuItem key={k} onSelect={() => void send(m, k)} className="flex items-center justify-between gap-2">
-                                    <span>{KIND_LABEL[k]}</span>
-                                    {m[SENT_KEY[k]] ? <span className="text-[11px] text-muted-foreground">ya enviado</span> : m.next === k ? <span className="text-[11px] text-primary">toca ahora</span> : null}
+                                  <DropdownMenuItem key={k} onSelect={() => void onSend(m, k)} className="seg-mt-di">
+                                    <span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.mail} size={15} /></span>
+                                    <span style={{ flex: 1 }}>{KIND_LABEL[k]}</span>
+                                    {m[SENT_KEY[k]] ? <span style={{ fontSize: 11.5, color: "#71717A" }}>ya enviado</span> : m.next === k ? <span style={{ fontSize: 11.5, color: "#6A1BFD" }}>toca ahora</span> : null}
                                   </DropdownMenuItem>
                                 ))}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           )}
                           {m.event_status !== "cancelled" && (
-                            <Button size="icon" variant="ghost" className="h-8 w-8" title={m.skip ? "Volver a enviarle correos" : "No enviarle correos"} aria-label={m.skip ? "Volver a enviarle correos" : "No enviarle correos"} disabled={busy === m.id} onClick={() => void skip(m)}>
-                              {m.skip ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                            </Button>
+                            <button type="button" className="seg-x" title={m.skip ? "Volver a enviarle correos" : "No enviarle correos"} aria-label={m.skip ? "Volver a enviarle correos" : "No enviarle correos"} disabled={busy === m.id} onClick={() => void onSkip(m)}>
+                              <Ic d={m.skip ? D.eye : D.eyeOff} size={18} />
+                            </button>
                           )}
-                        </li>
+                        </div>
                       );
                     })}
-                  </ul>
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           ))}
-        </CardContent>
-      </Card>
+        </div>
+
+        <div style={{ flex: "0 1 340px", minWidth: 290, display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="seg-card" style={{ padding: 18 }}>
+            <b style={{ fontSize: 16 }}>Estado de las invitaciones</b>
+            <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 14 }}>
+              <span style={{ width: 110, height: 110, borderRadius: "50%", background: donut, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }} role="img" aria-label={`${pct} % aceptadas`}>
+                <span style={{ width: 78, height: 78, borderRadius: "50%", background: "#FFFFFF", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+                  <b style={{ fontSize: 22 }}>{total ? `${pct}%` : "—"}</b><span style={{ fontSize: 11, color: "#71717A" }}>aceptadas</span>
+                </span>
+              </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 14, flex: 1, minWidth: 0 }}>
+                {[["Aceptadas", counts.accepted, "#16A34A"], ["Sin aceptar / Quizá", counts.pending + counts.maybe, "#F59E0B"], ["Rechazadas", counts.declined, "#EF4444"]].map(([t, n, c]) => (
+                  <span key={t as string} style={{ display: "flex", alignItems: "center", gap: 8 }}><i style={{ width: 10, height: 10, borderRadius: 3, background: c as string, display: "block", flex: "none" }} />{t}<b style={{ marginLeft: "auto", paddingLeft: 10 }}>{n}</b></span>
+                ))}
+              </div>
+            </div>
+          </div>
+          {selected && <SelectedMeeting ms={selected} tz={tz} auto={!!data?.auto_send} onFollowup={onFollowup} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SelectedMeeting({ ms, tz, auto, onFollowup }: { ms: GcalMeeting[]; tz: string; auto: boolean; onFollowup?: (email: string) => void }) {
+  const head = ms[0];
+  const cancelled = head.event_status === "cancelled";
+  const pend = ms.filter(isPending);
+  const url = ms.find((m) => m.meeting_url)?.meeting_url;
+  const local = (e: string) => e.split("@")[0];
+  const tips = cancelled ? ["La reunión está cancelada en tu calendario."]
+    : pend.length ? [
+      auto ? "Hay invitados sin aceptar: el flujo les insiste solo." : "Hay invitados sin aceptar: el envío automático está apagado, escríbeles con «Enviar correo».",
+      ...(auto ? pend.filter((m) => !m.skip && m.flow?.next).map((m) => `Próximo envío a ${local(m.attendee_email)}: ${m.flow!.next!.name} · ${short(m.flow!.next!.at)}`) : []),
+    ]
+    : ms.every((m) => m.partstat === "DECLINED") ? ["Rechazaron la invitación.", "Si quieres, escríbeles para proponer otro hueco."]
+    : ["Todos los que quedan han aceptado.", auto ? "Funny les enviará los recordatorios antes de la reunión." : "El envío automático está apagado: los recordatorios los mandas tú."];
+  return (
+    <div className="seg-card seg-view" style={{ overflow: "hidden" }} key={head.event_uid + head.start_at}>
+      <div style={{ padding: "16px 18px", color: "#FFFFFF", background: "radial-gradient(60% 80% at 100% 0%, rgba(208,1,251,.5), rgba(208,1,251,0) 70%), linear-gradient(135deg, #0E1460, #1D33FD)" }}>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: .8 }}>{dayShort(head.start_at, tz)} · {hourOf(head.start_at, tz)}</div>
+        <b style={{ display: "block", fontSize: 18, marginTop: 2 }}>{head.summary || head.attendee_name || head.attendee_email}</b>
+        <span style={{ fontSize: 13, opacity: .85 }}>{accSum(ms)}</span>
+      </div>
+      <div style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.spark} /></span><b style={{ fontSize: 15 }}>Qué hace Funny ahora</b></div>
+        {tips.map((t) => <div key={t} style={{ display: "flex", gap: 8, fontSize: 14, lineHeight: 1.45 }}><span style={{ color: "#1D33FD", fontWeight: 800 }}>•</span>{t}</div>)}
+        {(url || onFollowup) && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+            {url && <a href={url} target="_blank" rel="noreferrer" className="seg-btn" style={{ padding: "9px 14px", fontSize: 14, color: "#FFFFFF" }}><Ic d={D.video} size={15} />{/meet\.google\./.test(url) ? "Unirse a Meet" : "Unirse a la reunión"}</a>}
+            {onFollowup && <button type="button" className="seg-ghost" onClick={() => onFollowup(head.attendee_email)} style={{ padding: "9px 12px", fontSize: 14 }}><Ic d={D.cal} size={15} />Follow-up</button>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

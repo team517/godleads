@@ -1,0 +1,191 @@
+{
+  "name": "web",
+  "files": [
+    {
+      "path": "agentes-ia.html",
+      "size": 55249,
+      "sha256": "a7e230baca93482b4d22dc72268b3f23a3543691b443448ef4f3d68a68b99a31"
+    },
+    {
+      "path": "assets/funnyleads-app-icon.png",
+      "size": 239956,
+      "sha256": "62f29246732fd82f4e2b0ba141e48c32c54847f576cecf2237fb2f5c6ef72377"
+    },
+    {
+      "path": "assets/funnyleads-icono-app.png",
+      "size": 268983,
+      "sha256": "4170c8381b38d04511f4850afc9dab313bc1b051586de0e2dd679e69c05cfee8"
+    },
+    {
+      "path": "assets/funnyleads-logo.png",
+      "size": 174829,
+      "sha256": "0e9a7705c4e9185d0587269e9ed855b9a7d0c7e0822f29f4cdab3a1fcb81dd3e"
+    },
+    {
+      "path": "assets/logos/calendly.svg",
+      "size": 1871,
+      "sha256": "46255b20a823a71d3037b2621b6783a5129bd5ab97d318bac3536a2fc7bd3c8f"
+    },
+    {
+      "path": "assets/logos/gmail.png",
+      "size": 7078,
+      "sha256": "24e671d0f15f5068e0a69f043bd1478664c9159290d8867a8b9942e108b2ef20"
+    },
+    {
+      "path": "assets/logos/google-calendar.png",
+      "size": 8024,
+      "sha256": "cc57be04484187abdf54efd8fd247087b99ad37716e151f573325af715743d65"
+    },
+    {
+      "path": "assets/logos/googlesheets.svg",
+      "size": 420,
+      "sha256": "8dc436bb967a09fc2a250c6d59ffda026ca1160a3170b7b31451a029dc49ccd7"
+    },
+    {
+      "path": "assets/logos/linkedin.png",
+      "size": 3651,
+      "sha256": "5c0974496ce6c4076e6ed53fb2745328951b339b39dbed644b0a2ca02c6e6472"
+    },
+    {
+      "path": "assets/logos/openai.svg",
+      "size": 1553,
+      "sha256": "4eff026dd923b766807d5aaebc4648e1354ce00162f9b873c6941f516454d138"
+    },
+    {
+      "path": "assets/logos/salesforce.svg",
+      "size": 523,
+      "sha256": "126409e0a3ef6c413825de6bc94cfcd11bd956304c0aad30660b1cf93f7a50de"
+    },
+    {
+      "path": "assets/logos/slack.svg",
+      "size": 1107,
+      "sha256": "8e89ca869ce0798d07e8ff0347fedfeb151772ee5acc92a01be9777993d6fbce"
+    },
+    {
+      "path": "assets/logos/zapier.svg",
+      "size": 2815,
+      "sha256": "016de05841bd6251c1d83c7c2ac58ebb6501ff0e2eb710179f9eacd7f1c8c578"
+    },
+    {
+      "path": "assets/personas/alvaro.jpg",
+      "size": 5652,
+      "sha256": "678140e70b8b12203863e6a27352248f5da84acbb97f83972949d647ac14934b"
+    },
+    {
+      "path": "assets/personas/clara.jpg",
+      "size": 9330,
+      "sha256": "46b144db239ca627b7ab4f4db592f4f89e2f43c315a282bfdf3372b0b120f5ed"
+    },
+    {
+      "path": "assets/personas/david.jpg",
+      "size": 8624,
+      "sha256": "f0ce1c7363d01f4a5d091788df0c07639f80503f97ec0e474371cacc46c16bb6"
+    },
+    {
+      "path": "assets/personas/javier.jpg",
+      "size": 5659,
+      "sha256": "c195367d20f4024cf13203a65f02f077cc191331411fe892691b3bc7fc0d1867"
+    },
+    {
+      "path": "assets/personas/lucia.jpg",
+      "size": 5642,
+      "sha256": "a7534134be77e38c263d298ddb5d9422ec3dc41730b9e686bb8fb70825e97891"
+    },
+    {
+      "path": "assets/personas/marta.jpg",
+      "size": 5851,
+      "sha256": "652b985b4990dea902a9190f9c2849ee37ed13cb16392ece74726c892fe77e7c"
+    },
+    {
+      "path": "assets/personas/pablo.jpg",
+      "size": 5211,
+      "sha256": "8af9f7c69111db10de98a072c9852f776fffe35601515590f186503f4bf2e233"
+    },
+    {
+      "path": "assets/personas/sara.jpg",
+      "size": 5514,
+      "sha256": "43ddaf2aa9ecd43bedf5e2b0efd1b7b31a351ae155a2885eaf431bc632ab89c1"
+    },
+    {
+      "path": "assets/pruebas/respuesta-1.jpg",
+      "size": 31249,
+      "sha256": "8e3d1bdfdd3dcd9d090050b63fecaf3a2aed09bbb6885c4b52b528af12a7eaac"
+    },
+    {
+      "path": "assets/pruebas/respuesta-2.jpg",
+      "size": 18675,
+      "sha256": "f2aa82bc4dbf6d6ad7561fbaf1040ecf7a598c13d81024da53234bde69a08381"
+    },
+    {
+      "path": "assets/pruebas/respuesta-3.jpg",
+      "size": 30882,
+      "sha256": "d88106a670456cf1c73c4c84cfefb36ca8709740ea39d4608c31a4518d22ea73"
+    },
+    {
+      "path": "assets/pruebas/respuesta-4.jpg",
+      "size": 19738,
+      "sha256": "451b1ac6797e34e17d33a7ac947d2952a096a25b05429f4b7669798b90ca3dc7"
+    },
+    {
+      "path": "assets/pruebas/respuesta-5.jpg",
+      "size": 30107,
+      "sha256": "844fa0bf26b1751ed009bfe54647fa2e48ade15cc4378240267364c94752eb6d"
+    },
+    {
+      "path": "assets/pruebas/respuesta-6.jpg",
+      "size": 21742,
+      "sha256": "fc4db54289b585b11575864cd122da60e6832b81a547e0372817985374d4e0be"
+    },
+    {
+      "path": "assets/video/demo-funnyleads.mp4",
+      "size": 4798095,
+      "sha256": "e6d96efaa309ab7d55557fb7eb8ad3aecb37a759a7cb4a76cf3bff5b48b1aa7c",
+      "parts": 4
+    },
+    {
+      "path": "assets/video/demo-poster.jpg",
+      "size": 52811,
+      "sha256": "a09d4d62a950d0bdf571a7d749b882b8c6770da6d89e1a1b801c003e8acc3bd2"
+    },
+    {
+      "path": "buscar-leads.html",
+      "size": 65304,
+      "sha256": "5ead84cd6ab06152f08f1cacb872877c7f6e6328794811c05a46153cee4d851b"
+    },
+    {
+      "path": "campanas.html",
+      "size": 94054,
+      "sha256": "19f7a4df25bc72f698ab226295c7594948d5c3223da4c050063f96654170d1f8"
+    },
+    {
+      "path": "formacion.html",
+      "size": 90307,
+      "sha256": "602508785eb68b0a49a9c684602b2793b446b214c8d06e18c2f5ac7706ce7f98"
+    },
+    {
+      "path": "funny-runtime.js",
+      "size": 5174,
+      "sha256": "090d0fc5ea87c139406652ca5a74a931a00805e115a0feb6e88ad04e19752d49"
+    },
+    {
+      "path": "index.html",
+      "size": 85701,
+      "sha256": "c10ff205f7a8119862def02a8273ef3fb5a5db7fae765264821c7f2a6c4bcb0b"
+    },
+    {
+      "path": "partners.html",
+      "size": 79892,
+      "sha256": "b13b28e07c0dc3afa3b04ee52557272d0697094ef4f93c58b83d85cb841ff2c0"
+    },
+    {
+      "path": "precios.html",
+      "size": 56503,
+      "sha256": "49d61d448ab34977fc91f75136a0b5d927cc0710f08dcdb377efde485f1993c8"
+    },
+    {
+      "path": "web.js",
+      "size": 27037,
+      "sha256": "290ec5f0fae930c26e27a73e0d1ad319b216c86819448f6c21d2da11c3eae107"
+    }
+  ]
+}

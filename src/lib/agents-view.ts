@@ -118,3 +118,106 @@ export function curvaActividad(series: number[], w = 300, h = 56, pad = 6): { li
   const area = `${line} L${pts[pts.length - 1][0]},${h} L${pts[0][0]},${h} Z`;
   return { line, area, vacia };
 }
+
+/* ── Diseño «Funnyleads rebranding» (18-12-2026): detalle de un agente y catálogo de agentes ── */
+
+export const DIAS_DETALLE = 30;
+
+export interface AgentLogRow {
+  id: string; rule_id: string | null; status: string; mode?: string | null;
+  to_email?: string | null; created_at: string; error_message?: string | null;
+}
+
+/** Cifras reales del resumen de un agente de respuestas (últimos `DIAS_DETALLE` días). */
+export function metricasAgente(logs: AgentLogRow[], pendientes: number) {
+  const n = (s: string) => logs.filter((l) => l.status === s).length;
+  const total = logs.length;
+  const enviadas = n("sent");
+  const sinRevision = logs.filter((l) => l.status === "sent" && l.mode === "auto").length;
+  return {
+    total,
+    enviadas,
+    borradores: n("draft"),
+    descartadas: n("discarded"),
+    fallidas: n("failed"),
+    omitidas: n("skipped"),
+    pendientes,
+    /** % de lo generado que salió sin que nadie lo revisara (null si aún no hay nada). */
+    sinTi: total ? Math.round((sinRevision / total) * 100) : null,
+  };
+}
+
+/** Varias series en la MISMA escala (para la gráfica del detalle): `yBase` es el cero, `yTop` el máximo. */
+export function curvasComunes(series: number[][], w: number, yBase: number, yTop: number): { line: string; area: string }[] {
+  const max = Math.max(0, ...series.flat());
+  return series.map((s) => {
+    const n = s.length;
+    if (!n) return { line: "", area: "" };
+    const pts = s.map((v, i) => [
+      Math.round((n <= 1 ? 0 : (i / (n - 1)) * w) * 10) / 10,
+      Math.round((max ? yBase - (v / max) * (yBase - yTop) : yBase) * 10) / 10,
+    ] as const);
+    let line = `M${pts[0][0]},${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const cx = Math.round(((x0 + x1) / 2) * 10) / 10;
+      line += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`;
+    }
+    return { line, area: `${line} L${pts[pts.length - 1][0]},${yBase} L${pts[0][0]},${yBase} Z` };
+  });
+}
+
+/** «hace 12 min», «hace 1 h», «ayer», «hace 3 días» o la fecha corta («12 dic»). */
+export function haceCuanto(fecha: string, ahora = new Date()): string {
+  const d = new Date(fecha);
+  const min = Math.max(0, Math.floor((ahora.getTime() - d.getTime()) / 60_000));
+  if (min < 1) return "ahora";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  const hoy = new Date(ahora); hoy.setHours(0, 0, 0, 0);
+  const dia = new Date(d); dia.setHours(0, 0, 0, 0);
+  const dias = Math.round((hoy.getTime() - dia.getTime()) / 86_400_000);
+  if (dias === 0) return `hace ${h} h`;
+  if (dias === 1) return "ayer";
+  if (dias < 7) return `hace ${dias} días`;
+  return fechaCorta(d);
+}
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+export const fechaCorta = (d: Date) => `${d.getDate()} ${MESES[d.getMonth()]}`;
+
+export type FeedKind = "sent" | "draft" | "failed" | "discarded" | "skipped";
+/** Una línea de «Actividad» del detalle, con el texto del diseño. */
+export function lineaActividad(l: AgentLogRow): { kind: FeedKind; text: string } {
+  const a = l.to_email || "un lead";
+  switch (l.status) {
+    case "sent": return { kind: "sent", text: `Respuesta enviada a ${a}` };
+    case "draft": return { kind: "draft", text: `Borrador listo para revisar: ${a}` };
+    case "failed": return { kind: "failed", text: `No se pudo enviar a ${a}` };
+    case "discarded": return { kind: "discarded", text: `Borrador descartado para ${a}` };
+    default: return { kind: "skipped", text: `Sin respuesta para ${a} (omitida)` };
+  }
+}
+
+/* Agentes que ya trabajan dentro de Funnyleads (los del menú «Agentes IA» de la web). Cada uno lleva a
+   su pantalla real; los que la cuenta no puede usar no salen, y el que no existe aún sale «Próximamente». */
+export type BuiltinKey = "funny" | "find" | "deliver" | "linkedin" | "follow" | "meet" | "web";
+export interface BuiltinAgent { key: BuiltinKey; name: string; desc: string; href?: string; chat?: true; soon?: true }
+export interface AgentAccess {
+  canFind: boolean; canLeads: boolean; canDeliver: boolean; canLinkedIn: boolean;
+  canFollow: boolean; canMeet: boolean;
+}
+export const BUSCADOR_HREF = "/leads/contactos?tab=buscar";
+export function agentesFunnyleads(a: AgentAccess): BuiltinAgent[] {
+  const out: (BuiltinAgent | false)[] = [
+    { key: "funny", name: "Funny", desc: "Tu asistente de IA en Funnyleads", chat: true },
+    a.canLeads && { key: "find", name: "Agente buscador", desc: "Encuentra prospectos con intención de compra", href: a.canFind ? BUSCADOR_HREF : "/leads" },
+    a.canDeliver && { key: "deliver", name: "Agente de entregabilidad", desc: "Mantiene tus emails en bandeja de entrada", href: "/deliverability" },
+    a.canLinkedIn && { key: "linkedin", name: "Agente de LinkedIn", desc: "Conecta y conversa por ti", href: "/linkedin" },
+    a.canFollow && { key: "follow", name: "Agente de seguimiento", desc: "Persigue tus propuestas hasta cerrar", href: "/seguimiento" },
+    a.canMeet && { key: "meet", name: "Agente de reuniones", desc: "Agenda en tu Calendly sin idas y vueltas", href: "/settings?tab=conexiones" },
+    { key: "web", name: "Agente web", desc: "Convierte visitas en conversaciones", soon: true },
+  ];
+  return out.filter(Boolean) as BuiltinAgent[];
+}

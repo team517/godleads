@@ -104,7 +104,7 @@ export default function Peticiones() {
         <div className="flex items-center gap-3">
           <TeamAvatars size={36} />
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Mensajes</h1>
+            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Mensajes</h1>
             <p className="text-sm text-muted-foreground">Quien escribe al equipo desde el chat. Respondes aquí y le aparece al momento en su chat.</p>
           </div>
         </div>

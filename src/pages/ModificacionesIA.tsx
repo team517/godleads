@@ -488,7 +488,7 @@ function PantallaClientes({ clientes, recientes, onElegir }: { clientes: IaClien
           <span className="sm:hidden"><SparkMark size={52} boxed className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
           <span className="hidden sm:block"><SparkMark size={76} boxed className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
           <div className="min-w-0">
-            <h1 className="font-display text-[24px] sm:text-[32px] font-bold leading-tight tracking-[-0.03em] flex items-center gap-2">
+            <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">
               PulseBot <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-[#8B5CF6] fill-[#8B5CF6]" />
             </h1>
             <p className="text-[15px] sm:text-[17px] text-muted-foreground">¿Con qué cliente quieres trabajar hoy?</p>

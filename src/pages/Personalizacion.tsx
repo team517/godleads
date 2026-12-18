@@ -660,7 +660,7 @@ export default function Personalizacion() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-[clamp(27px,3vw,34px)] font-semibold leading-[1.1] tracking-[-1.2px] text-[#090b45] dark:text-foreground">Personalización con IA</h1>
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Personalización con IA</h1>
         <p className="mt-2 max-w-[640px] text-[15px] leading-[1.5] text-[#6876ad] dark:text-muted-foreground">
           Sube un CSV, escribe un prompt con {"{columnas}"} y la IA genera un mensaje por lead.<br className="hidden sm:block" />
           Corre en el servidor: puedes cerrar el PC.

@@ -65,9 +65,11 @@ describe("embudo", () => {
     expect(screen.getByText(/1 reunión por marcar/)).toBeTruthy();
     expect(screen.getAllByText("50 %").length).toBeGreaterThan(0);   // show rate: 1 show, 1 no-show
     fireEvent.click(screen.getAllByRole("button", { name: "Carlos Gil" })[0]);
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText("carlos@cliente.test")).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole("button", { name: /No-show/ }));
+    // Rediseño 18-12-2026: la ficha corta sale en la columna derecha, como en el diseño.
+    const card = await screen.findByRole("region", { name: /Ficha de Carlos Gil/ });
+    expect(within(card).getByText(/Ahora en «Reunión»/)).toBeTruthy();
+    expect(within(card).getByText("¿Se presentó a la reunión?")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: /No-show/ }));
     await waitFor(() => expect(fx.calls.find((c) => c.action === "outcome")).toMatchObject({ id: "m-carlos@cliente.test", outcome: "no_show" }));
   });
 
@@ -75,10 +77,24 @@ describe("embudo", () => {
     render(<MemoryRouter><EmbudoPanel /></MemoryRouter>);
     await screen.findByText("Embudo de ventas");
     fireEvent.click(screen.getAllByRole("button", { name: "Eva Mora" })[0]);
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText(/Calendly, del calendario de donde vino/)).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole("button", { name: /Reenviar el enlace ahora/ }));
+    const card = await screen.findByRole("region", { name: /Ficha de Eva Mora/ });
+    expect(within(card).getByText(/Calendly, del calendario de donde vino/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: /Reenviar el enlace ahora/ }));
     await waitFor(() => expect(fx.calls.find((c) => c.action === "noshow_send")).toMatchObject({ id: "m-eva@cliente.test" }));
+  });
+
+  it("la ficha completa (notas, reuniones) sigue a un clic: «Ver ficha»", async () => {
+    render(<MemoryRouter><EmbudoPanel /></MemoryRouter>);
+    await screen.findByText("Embudo de ventas");
+    fireEvent.click(screen.getAllByRole("button", { name: "Fran Paz" })[0]);
+    const card = await screen.findByRole("region", { name: /Ficha de Fran Paz/ });
+    expect(within(card).getByText(/Ahora en «Cliente»/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: /Volver a «Propuesta»/ }));
+    await waitFor(() => expect(fx.calls.find((c) => c.action === "lead_stage")).toMatchObject({ email: "fran@cliente.test", stage: "propuesta" }));
+    fireEvent.click(within(card).getByRole("button", { name: /Ver ficha/ }));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByText("fran@cliente.test")).toBeTruthy();
+    expect(within(sheet).getByLabelText("Notas del lead")).toBeTruthy();
   });
 
   it("show rápido desde «por marcar» y diseño de capas", async () => {

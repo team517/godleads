@@ -48,10 +48,14 @@ describe("LinkedIn y WhatsApp según el plan", () => {
     };
     expect(await channelsAllowedForUser(roleDb, "u5")).toBe(true);
   });
-  it("la landing no enseña planes de pago ni WhatsApp (17-12-2026: formulario en su lugar)", () => {
-    const html = readFileSync("landing-src/funnyleads/index.html", "utf-8");
-    expect(html.toLowerCase()).not.toContain("whatsapp");
-    for (const precio of [">26€<", ">65€<", ">420€<", "'26€'", "'65€'", "'420€'", "Compare the plans"]) expect(html).not.toContain(precio);
-    expect(html).toContain("data-fl-request");
+  it("la web pública no enseña planes de pago ni WhatsApp (18-12-2026: precios = formulario de propuesta)", () => {
+    const pages = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners"];
+    for (const p of pages) {
+      const html = readFileSync(`landing-src/web/${p}.html`, "utf-8");
+      expect(html.toLowerCase()).not.toContain("whatsapp");
+      // Los precios de los planes antiguos (26 / 65 / 420 €); «126 €» de comisión de partners sí puede salir.
+      expect(html, p).not.toMatch(/(^|[^0-9.,])(26|65|420) ?€/);
+    }
+    expect(readFileSync("landing-src/web/precios.html", "utf-8")).toContain("Recibir mi propuesta");
   });
 });

@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="es" data-fl-page="inicio">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funnyleads · Inicio (landing)</title>
+<link rel="icon" href="assets/funnyleads-logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#FAFAFA}
+a{color:#18181B;text-decoration:none}a:hover{color:#1D33FD}
+button{font-family:inherit;cursor:pointer}
+@media (max-width: 900px){.deco{display:none!important}}
+.fgrad{background:linear-gradient(90deg,#03C8F0,#1D33FD 35%,#6A1BFD 65%,#D001FB,#1D33FD);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fShift 6s ease-in-out infinite alternate}
+.fline{position:relative;white-space:nowrap;display:inline-block}
+.fline svg{position:absolute;left:-1%;bottom:-.14em;width:102%;height:.3em;overflow:visible}
+.fline path{stroke-dasharray:420;stroke-dashoffset:420;animation:fDraw 1.3s .6s cubic-bezier(.6,0,.2,1) forwards}
+.fl-eb{display:inline-flex;align-items:center;gap:8px}
+.fl-eyes{display:inline-flex;gap:3px;background:#1D33FD;border-radius:999px;padding:4px 6px}
+.fl-eyes i{width:7px;height:9px;background:#FFFFFF;border-radius:50%;position:relative;display:block;animation:fBlink 4.5s infinite}
+.fl-eyes i:after{content:"";position:absolute;width:4px;height:4px;background:#0B0B1E;border-radius:50%;left:2px;top:3px}
+.fbtn{box-shadow:0 8px 22px rgba(29,51,253,.32);transition:transform .15s ease,box-shadow .15s ease}
+.fbtn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(29,51,253,.42);color:#FFFFFF}
+.ffloat{animation:fFloat 6s ease-in-out infinite}.ffloat.d1{animation-delay:-2s}.ffloat.d2{animation-delay:-4s}
+.fpulse{animation:fPulse 2.4s ease-out infinite}
+.fcaret:after{content:"";display:inline-block;width:2px;height:1em;background:#1D33FD;margin-left:3px;vertical-align:-2px;animation:fCaret 1s steps(1) infinite}
+.frise{animation:fRise .9s cubic-bezier(.2,.8,.2,1) both}.frise.r1{animation-delay:.12s}.frise.r2{animation-delay:.24s}.frise.r3{animation-delay:.36s}
+.fflow path{stroke-dasharray:6 7;animation:fDash 1.2s linear infinite}
+.flift{transition:transform .18s ease,box-shadow .18s ease}.flift:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(29,51,253,.16)}
+
+.fhost{isolation:isolate}
+.faur{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit;z-index:-1}
+.faur b{position:absolute;display:block;border-radius:50%;will-change:transform}
+.faur .a1{width:75%;height:110%;left:-25%;top:15%;background:radial-gradient(closest-side,rgba(10,14,70,.55),rgba(10,14,70,0));animation:fAur1 13s ease-in-out infinite alternate}
+.faur .a2{width:60%;height:90%;right:-15%;top:-30%;background:radial-gradient(closest-side,rgba(208,1,251,.38),rgba(208,1,251,0));animation:fAur2 17s ease-in-out infinite alternate}
+.faur .a3{width:65%;height:80%;left:25%;bottom:-45%;background:radial-gradient(closest-side,rgba(3,228,255,.34),rgba(3,228,255,0));animation:fAur3 15s ease-in-out infinite alternate}
+.faur i{position:absolute;display:block;width:3px;height:3px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 6px 2px rgba(255,255,255,.55);opacity:0;animation:fSpark 6s ease-in-out infinite}
+.faur i.s{width:2px;height:2px}
+.fmq{overflow:hidden;margin-top:22px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.fmq>div{display:flex;width:max-content;align-items:center;gap:56px;padding-right:56px;animation:fMarq 30s linear infinite}
+.fmq:hover>div{animation-play-state:paused}
+@keyframes fAur1{0%{transform:translate(0,0) scale(1) rotate(0deg)}50%{transform:translate(28%,-12%) scale(1.25,.9) rotate(18deg)}100%{transform:translate(55%,6%) scale(.95,1.15) rotate(-8deg)}}
+@keyframes fAur2{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-30%,25%) scale(1.2)}100%{transform:translate(-10%,45%) scale(.9)}}
+@keyframes fAur3{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-25%,-20%) scale(1.15,.9)}100%{transform:translate(20%,-35%) scale(1)}}
+@keyframes fSpark{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:1}60%{opacity:.8}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1)}}
+@keyframes fMarq{to{transform:translateX(-50%)}}
+
+.fcv{flex:none}
+.faur .am{position:absolute;display:block;width:60%;height:130%;left:var(--mx,50%);top:var(--my,50%);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(8,10,60,.55),rgba(8,10,60,0));opacity:0;transition:left 1.1s cubic-bezier(.2,.8,.2,1),top 1.1s cubic-bezier(.2,.8,.2,1),opacity .7s ease}
+.faur .al{position:absolute;display:block;width:34%;height:70%;left:var(--mx,50%);top:var(--my,50%);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.22),rgba(255,255,255,0));opacity:0;transition:left .45s ease-out,top .45s ease-out,opacity .5s ease}
+.fhost.fon .faur .am,.fhost.fon .faur .al{opacity:1}
+.faur .a1,.faur .a2,.faur .a3{translate:calc(var(--px,0) * 40px) calc(var(--py,0) * 30px);transition:translate 1.2s cubic-bezier(.2,.8,.2,1)}
+.faur .a2{translate:calc(var(--px,0) * -50px) calc(var(--py,0) * -40px)}
+@media (max-width: 900px){.fcv.fluid{width:auto!important}}
+@media (hover: none){.faur .am,.faur .al{display:none}}
+
+
+.fchat{position:fixed;right:24px;bottom:24px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:14px;font-family:Figtree,Inter,sans-serif}
+.fchat-btn{width:64px;height:64px;border-radius:20px;border:0;padding:0;background:transparent;cursor:pointer;position:relative;box-shadow:0 14px 34px rgba(29,51,253,.38);transition:transform .2s ease}
+.fchat-btn:hover{transform:translateY(-3px) scale(1.04)}
+.fchat-btn img{width:64px;height:64px;display:block;border-radius:20px}
+.fchat-btn:before{content:"";position:absolute;inset:-6px;border-radius:24px;border:2px solid rgba(29,51,253,.35);animation:fRing 2.6s ease-out infinite}
+.fchat-badge{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;border-radius:10px;background:#D001FB;color:#FFFFFF;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #FFFFFF}
+.fchat-tease{background:#FFFFFF;border-radius:18px 18px 6px 18px;padding:14px 16px;box-shadow:0 18px 40px rgba(11,11,30,.16);font-size:15px;color:#27272A;max-width:260px;line-height:1.4;animation:fRise .6s .8s cubic-bezier(.2,.8,.2,1) both}
+.fchat-panel{width:420px;height:680px;max-height:calc(100vh - 110px);border-radius:22px;background:#FFFFFF;box-shadow:0 30px 80px rgba(11,11,30,.28);overflow:hidden;display:flex;flex-direction:column;animation:fRise .35s cubic-bezier(.2,.8,.2,1) both;border:1px solid #ECECF4}
+.fchat-top{display:flex;align-items:center;gap:10px;padding:14px 14px 14px 18px;border-bottom:1px solid #EEEEF4;color:#18181B}
+.fchat-ib{width:34px;height:34px;border-radius:10px;border:0;background:transparent;color:#52525B;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.fchat-ib:hover{background:#F4F4F8}
+.fchat-body{flex:1;overflow:auto;padding:18px 18px 14px;display:flex;flex-direction:column;gap:12px}
+.fchat-opt{display:flex;align-items:center;gap:12px;background:#FFFFFF;border-radius:16px;padding:12px 14px;border:1px solid #ECEAF7;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+.fchat-opt:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(29,51,253,.12)}
+.fchat-oi{width:42px;height:42px;border-radius:12px;background:#F1EEFF;color:#6A1BFD;display:flex;align-items:center;justify-content:center;flex:none}
+.fchat-note{background:#F3F1FF;border:1px solid #DCD5FF;border-radius:16px;padding:14px 16px;color:#27272A}
+.fchat-in{border-top:1px solid #EEEEF4;padding:12px 14px 12px 18px}
+/* animated video */
+.fvid{position:relative;height:270px;border-radius:18px;overflow:hidden;flex:none;background:radial-gradient(60% 70% at 100% 100%,rgba(208,1,251,.35),rgba(208,1,251,0) 70%),radial-gradient(60% 70% at 0% 0%,#1D33FD,rgba(29,51,253,0) 70%),linear-gradient(160deg,#2B5BF5,#6FA0FF 60%,#C9D8FF)}
+.fvid:before{content:"";position:absolute;inset:-30%;background:radial-gradient(closest-side,rgba(255,255,255,.35),rgba(255,255,255,0));animation:fAur3 9s ease-in-out infinite alternate}
+.fsc{position:absolute;inset:0;opacity:0}
+.fsc1{animation:fS1 12s linear infinite}.fsc2{animation:fS2 12s linear infinite}.fsc3{animation:fS3 12s linear infinite}
+.fglass{background:rgba(255,255,255,.26);border:1px solid rgba(255,255,255,.6);backdrop-filter:blur(10px);border-radius:14px;color:#FFFFFF}
+.fdev{position:absolute;left:6px;right:6px;top:6px;height:30px;border-radius:9px;background:#FFFFFF;animation:fDev 12s cubic-bezier(.6,0,.2,1) infinite}
+.frow{animation-duration:12s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+.fr2a{animation-name:fR2a}.fr2b{animation-name:fR2b}.fr2c{animation-name:fR2c}.fr3a{animation-name:fR3a}.fr3b{animation-name:fR3b}.fr1a{animation-name:fR1a}.fr1b{animation-name:fR1b}
+.ftype2{display:inline-block;overflow:hidden;white-space:nowrap;vertical-align:bottom;animation:fT2 12s steps(22) infinite}
+.fbar{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden}
+.fbar i{display:block;height:100%;width:0;background:#FFFFFF;animation-duration:12s;animation-iteration-count:infinite;animation-timing-function:linear}
+.fb1{animation-name:fB1}.fb2{animation-name:fB2}.fb3{animation-name:fB3}
+.fcap{position:absolute;left:14px;bottom:24px;font-size:12px;font-weight:700;color:#FFFFFF;background:rgba(11,11,30,.35);border-radius:999px;padding:4px 10px}
+@keyframes fS1{0%,30%{opacity:1}33.3%,97%{opacity:0}100%{opacity:1}}
+@keyframes fS2{0%,30.5%{opacity:0}33.3%,63%{opacity:1}66.6%,100%{opacity:0}}
+@keyframes fS3{0%,63.5%{opacity:0}66.6%,97%{opacity:1}100%{opacity:0}}
+@keyframes fDev{0%,8%{transform:translateY(0)}11%,19%{transform:translateY(34px)}22%,100%{transform:translateY(68px)}}
+@keyframes fR1a{0%,4%{opacity:0;transform:translateY(8px)}8%,100%{opacity:1;transform:none}}
+@keyframes fR1b{0%,10%{opacity:0;transform:translateY(8px)}14%,100%{opacity:1;transform:none}}
+@keyframes fT2{0%,34%{max-width:0}46%,100%{max-width:22ch}}
+@keyframes fR2a{0%,46%{opacity:0;transform:translateY(10px)}50%,100%{opacity:1;transform:none}}
+@keyframes fR2b{0%,50%{opacity:0;transform:translateY(10px)}54%,100%{opacity:1;transform:none}}
+@keyframes fR2c{0%,54%{opacity:0;transform:translateY(10px)}58%,100%{opacity:1;transform:none}}
+@keyframes fR3a{0%,68%{opacity:0;transform:translateY(12px) scale(.96)}72%,100%{opacity:1;transform:none}}
+@keyframes fR3b{0%,78%{opacity:0;transform:translateY(12px) scale(.9)}83%,100%{opacity:1;transform:none}}
+@keyframes fB1{0%{width:0}33.3%,100%{width:100%}}
+@keyframes fB2{0%,33.3%{width:0}66.6%,100%{width:100%}}
+@keyframes fB3{0%,66.6%{width:0}100%{width:100%}}
+@keyframes fRing{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@media (max-width: 600px){.fchat{right:12px;bottom:12px}.fchat-panel{width:calc(100vw - 24px);height:calc(100vh - 100px)}}
+
+@media (max-width: 760px){
+ .fcv.stack{zoom:1!important;width:auto!important;height:auto!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 14px;box-sizing:border-box}
+ .fcv.stack>*{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;margin:0!important;max-width:100%!important;box-sizing:border-box}
+ .fcv.stack>.mfull{width:100%!important;height:auto!important}
+ .fcv.stack>svg,.fcv.stack>[aria-hidden="true"],.fcv.stack>.mhide,.fcv.stack>.deco{display:none!important}
+ .fcv.stack>.mpad{padding:28px 18px!important}
+ .fcv.stack>div[style*="border-radius: 999px"]{white-space:normal!important;text-align:center;height:auto!important;padding-top:10px!important;padding-bottom:10px!important}
+ .fcv.stack .fline{white-space:normal}
+ .fhost{border-radius:24px!important}
+ .fhost.fpad{padding:28px 14px!important}
+ section{padding-left:16px!important;padding-right:16px!important}
+ section[style*="padding: 110px"],section[style*="padding: 100px"]{padding-top:64px!important}
+ h1{font-size:40px!important;line-height:1.08!important}
+ h2{font-size:31px!important}
+ header{padding:14px 16px!important;gap:10px!important}
+ header nav{display:none!important}
+ header a[href="#"][style*="padding: 10px 14px"]{display:none!important}
+ .fcv.fluid>div[style*="padding: 190px"]{padding:56px 6px 60px!important}
+ .fcv.fluid h1{font-size:38px!important}
+ .fmq>div{gap:34px;padding-right:34px}
+}
+@keyframes fShift{to{background-position:100% 0}}
+@keyframes fDraw{to{stroke-dashoffset:0}}
+@keyframes fBlink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+@keyframes fFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes fPulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.5)}70%,100%{box-shadow:0 0 0 12px rgba(22,163,74,0)}}
+@keyframes fCaret{50%{opacity:0}}
+@keyframes fRise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes fDash{to{stroke-dashoffset:-26}}
+@media (prefers-reduced-motion: reduce){*,*:before,*:after{animation:none!important;transition:none!important}.fline path{stroke-dashoffset:0}}
+
+</style>
+</head>
+<body>
+<div id="dc-root"></div>
+<template id="dc-tpl">
+
+<div style="background: #FAFAFA; font-family: Figtree, Inter, sans-serif; color: #18181B; overflow: hidden">
+
+ <!-- NAV -->
+ <header style="max-width: 1240px; margin: 0 auto; padding: 22px 32px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap">
+  <a href="/" style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -.02em" target="_top"><img loading="lazy" decoding="async" src="assets/funnyleads-logo.png" alt="" style="width: 30px; height: auto; display: block">Funnyleads</a>
+  <nav style="display: flex; gap: 4px; font-size: 16px; flex-wrap: wrap; margin-left: 12px"><a href="/" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" data-fl-menu="soluciones" aria-haspopup="true" aria-expanded="false">Soluciones ⌄</a><a href="/agentes-ia" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" data-fl-menu="agentes" aria-haspopup="true" aria-expanded="false">Agentes IA ⌄</a><a href="/buscar-leads" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Buscar leads</a><a href="/campanas" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Campañas</a><a href="/precios" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Precios</a><a href="/formacion" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Formación</a><a href="/programa-partners" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Partners</a></nav>
+  <div style="margin-left: auto; display: flex; gap: 10px; align-items: center">
+   <a href="/auth" style="font-size: 16px; padding: 10px 14px" target="_top">Entrar</a>
+   <a href="/empezar" class="fbtn" style="background: #1D33FD; color: #FFFFFF; font-weight: 600; font-size: 16px; border-radius: 999px; padding: 11px 20px" target="_top">Empieza gratis</a>
+  </div>
+ </header>
+
+ <!-- HERO -->
+ <section style="padding: 0 24px">
+  <div class="fhost" style="max-width: 1360px; margin: 0 auto; border-radius: 36px; position: relative; overflow: hidden; background: radial-gradient(55% 60% at 12% 20%, #9FE6FF 0%, rgba(159,230,255,0) 70%), radial-gradient(50% 60% at 88% 12%, #3D5BFF 0%, rgba(61,91,255,0) 70%), radial-gradient(60% 60% at 70% 95%, #E98BFF 0%, rgba(233,139,255,0) 70%), radial-gradient(50% 50% at 20% 100%, #7FF0FF 0%, rgba(127,240,255,0) 70%), linear-gradient(160deg, #7D95FF, #A9B8FF 55%, #E7D3FF)"><div class="faur" aria-hidden="true"><b class="am"></b><b class="al"></b><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 90%; top: 83%; --dx: -19px; --dy: -26px; animation-delay: -5.1s; animation-duration: 8.0s"></i><i style="left: 40%; top: 27%; --dx: 10px; --dy: -57px; animation-delay: -3.9s; animation-duration: 7.7s"></i><i style="left: 80%; top: 62%; --dx: 27px; --dy: -25px; animation-delay: -6.3s; animation-duration: 7.0s"></i><i class="s" style="left: 13%; top: 44%; --dx: -18px; --dy: -31px; animation-delay: -6.5s; animation-duration: 5.7s"></i><i style="left: 30%; top: 77%; --dx: -18px; --dy: -26px; animation-delay: -6.8s; animation-duration: 9.0s"></i><i style="left: 60%; top: 39%; --dx: 26px; --dy: -60px; animation-delay: -5.9s; animation-duration: 7.9s"></i><i class="s" style="left: 64%; top: 39%; --dx: -11px; --dy: -64px; animation-delay: -5.7s; animation-duration: 7.2s"></i><i style="left: 42%; top: 22%; --dx: 1px; --dy: -60px; animation-delay: -3.0s; animation-duration: 8.4s"></i><i style="left: 47%; top: 23%; --dx: -5px; --dy: -64px; animation-delay: -0.6s; animation-duration: 5.5s"></i><i class="s" style="left: 29%; top: 29%; --dx: -14px; --dy: -27px; animation-delay: -1.2s; animation-duration: 7.4s"></i><i style="left: 19%; top: 23%; --dx: -29px; --dy: -68px; animation-delay: -5.0s; animation-duration: 8.9s"></i><i style="left: 19%; top: 32%; --dx: 2px; --dy: -52px; animation-delay: -1.4s; animation-duration: 5.3s"></i><i class="s" style="left: 22%; top: 35%; --dx: 25px; --dy: -47px; animation-delay: -4.1s; animation-duration: 5.7s"></i><i style="left: 23%; top: 29%; --dx: 10px; --dy: -28px; animation-delay: -0.7s; animation-duration: 5.2s"></i><i style="left: 91%; top: 79%; --dx: -11px; --dy: -42px; animation-delay: -3.5s; animation-duration: 8.3s"></i><i class="s" style="left: 54%; top: 15%; --dx: 5px; --dy: -70px; animation-delay: -6.6s; animation-duration: 5.3s"></i></div><div class="fcv fluid" data-w="1360" style="position: relative; width: 1360px; min-height: 760px; margin: 0 auto">
+   <div aria-hidden="true" style="position: absolute; left: 50%; top: 50%; width: 1100px; height: 1100px; margin: -550px 0 0 -550px; border-radius: 50%; border: 1px solid rgba(255,255,255,.45)"></div>
+   <div aria-hidden="true" style="position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35)"></div>
+
+   <div class="deco ffloat d1" style="position: absolute; left: 36px; top: 34px; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.8); backdrop-filter: blur(16px); border-radius: 999px; padding: 10px 10px 10px 20px; box-shadow: 0 10px 30px rgba(29,51,253,.15); font-size: 16px; color: #3F3F46; max-width: 560px">
+    <span style="font-size: 20px; color: #18181B">+</span><span class="fcaret" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><b style="color: #1D33FD; font-weight: 600">@Funny</b> búscame 50 CEOs de SaaS en Madrid que estén contratando</span>
+    <span style="width: 38px; height: 38px; border-radius: 50%; background: #0B0B1E; color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex: none">↑</span>
+   </div>
+
+   <div class="deco ffloat d2" style="position: absolute; right: 48px; top: 40px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.35); border: 1px solid rgba(255,255,255,.7); backdrop-filter: blur(14px); border-radius: 18px; padding: 12px 18px 12px 12px; box-shadow: 0 10px 30px rgba(29,51,253,.15)">
+     <span style="width: 40px; height: 40px; border-radius: 50%; background: #1D33FD; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l14-7-5 14-2-6z"/></svg></span>
+     <span><span style="display: block; font-size: 13px; color: #27272A">Emails enviados hoy</span><span style="display: block; font-size: 22px; font-weight: 700; color: #0B0B1E">1.240</span></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.35); border: 1px solid rgba(255,255,255,.7); backdrop-filter: blur(14px); border-radius: 18px; padding: 12px 18px 12px 12px; margin-left: 40px; box-shadow: 0 10px 30px rgba(29,51,253,.15)">
+     <span style="width: 40px; height: 40px; border-radius: 50%; background: #D001FB; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 18px">↩</span>
+     <span><span style="display: block; font-size: 13px; color: #27272A">Respuestas interesadas</span><span style="display: block; font-size: 22px; font-weight: 700; color: #0B0B1E">38</span></span>
+    </div>
+   </div>
+
+   <div class="deco ffloat d0" style="position: absolute; left: 110px; top: 250px"><img loading="lazy" decoding="async" src="assets/personas/marta.jpg" alt="" style="width: 92px; height: 92px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8); object-fit: cover; display: block"><span class="fpulse" style="position: absolute; right: -6px; bottom: -4px; width: 32px; height: 32px; border-radius: 50%; background: #16A34A; border: 3px solid #FFFFFF; color: #FFFFFF; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 15px">✓</span></div>
+   <div class="deco ffloat d1" style="position: absolute; right: 120px; top: 330px"><img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 92px; height: 92px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8); object-fit: cover; display: block"><span class="fpulse" style="position: absolute; right: -6px; bottom: -4px; width: 32px; height: 32px; border-radius: 50%; background: #16A34A; border: 3px solid #FFFFFF; color: #FFFFFF; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 15px">✓</span></div>
+
+   <div class="deco ffloat d2" style="position: absolute; left: 60px; bottom: 70px; background: rgba(11,11,30,.38); border: 1px solid rgba(255,255,255,.45); backdrop-filter: blur(14px); border-radius: 20px; padding: 22px 34px; text-align: center; box-shadow: 0 10px 30px rgba(29,51,253,.12)">
+    <span class="fpulse" style="position: absolute; right: -10px; top: -10px; width: 30px; height: 30px; border-radius: 50%; background: #16A34A; color: #FFFFFF; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px">✓</span>
+    <div style="font-size: 20px; font-weight: 600; color: #FFFFFF">Reunión agendada</div><div style="font-size: 15px; color: rgba(255,255,255,.85); margin-top: 2px">Jueves 10:00 · Google Meet</div>
+   </div>
+
+   <div class="deco ffloat d0" style="position: absolute; right: 40px; bottom: 40px; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.8); backdrop-filter: blur(16px); border-radius: 999px; padding: 10px 10px 10px 20px; box-shadow: 0 10px 30px rgba(29,51,253,.15); font-size: 16px; color: #3F3F46; max-width: 520px">
+    <span class="fcaret" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><b style="color: #1D33FD; font-weight: 600">@Funny</b> lanza una campaña email + LinkedIn a esta lista</span>
+    <span style="width: 38px; height: 38px; border-radius: 50%; background: #0B0B1E; color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex: none">↑</span>
+   </div>
+
+   <div style="position: relative; max-width: 860px; margin: 0 auto; padding: 190px 24px 170px; text-align: center">
+    <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.35); border: 1px solid rgba(255,255,255,.7); border-radius: 999px; padding: 6px 14px 6px 6px; font-size: 14px; color: #0B0B1E; font-weight: 600"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 26px; height: 26px; display: block">Conoce a Funny, tu asistente de ventas</div>
+    <h1 class="frise r1" style="margin: 22px 0 0; font-size: 64px; line-height: 1.04; font-weight: 700; letter-spacing: -.035em; color: #FFFFFF; text-shadow: 0 2px 30px rgba(11,11,30,.15)">Reuniones con tu cliente ideal, en <span class="fline">piloto automático<svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13 C60 3 110 19 160 10 S250 4 297 11" fill="none" stroke="#03E4FF" stroke-width="5" stroke-linecap="round"/></svg></span></h1>
+    <p class="frise r2" style="margin: 18px auto 0; max-width: 640px; font-size: 19px; line-height: 1.5; color: #1E1B4B">Encuentra leads, escríbeles por email y LinkedIn y responde a los interesados. Todo desde una conversación con Funny o desde el portal.</p>
+    <div class="frise r3" style="margin: 34px auto 0; max-width: 560px; background: #FFFFFF; border-radius: 26px; padding: 18px; box-shadow: 0 30px 70px rgba(11,11,30,.18)">
+     <div style="display: flex; gap: 6px; background: #F1F1F3; border-radius: 999px; padding: 5px">
+      <span style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; background: #FFFFFF; border-radius: 999px; padding: 10px; font-weight: 600; font-size: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1)"><img loading="lazy" decoding="async" src="assets/funnyleads-logo.png" alt="" style="width: 20px; height: auto; display: block">Portal</span>
+      <span style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; padding: 10px; font-size: 16px; color: #52525B"><img loading="lazy" decoding="async" src="assets/logos/openai.svg" alt="" style="width: 18px; height: 18px; display: block">ChatGPT</span>
+      <span style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; padding: 10px; font-size: 16px; color: #52525B"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 20px; height: 20px; display: block">Funny IA</span>
+     </div>
+     <a href="/empezar" class="fbtn" style="display: block; margin-top: 14px; background: #1D33FD; color: #FFFFFF; border-radius: 999px; padding: 17px; font-size: 18px; font-weight: 600" target="_top">Empieza gratis 14 días</a>
+     <div style="font-size: 13.5px; color: #71717A; margin-top: 10px">Sin permanencia · Te ayudamos a montarlo en una llamada</div>
+    </div>
+   </div>
+  </div></div>
+ </section>
+
+ <!-- LOGOS -->
+ <section style="max-width: 1100px; margin: 0 auto; padding: 56px 24px 20px; text-align: center">
+  <div style="font-size: 15px; color: #71717A">Se conecta con las herramientas que ya usas</div>
+  <div class="fmq" style="opacity: .9"><div>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/gmail.png" alt="" style="width: 24px; height: auto">Gmail</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/linkedin.png" alt="" style="width: 22px; height: auto; border-radius: 4px">LinkedIn</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/google-calendar.png" alt="" style="width: 22px; height: auto">Google Calendar</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 22px; height: 22px">Calendly</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/slack.svg" alt="" style="width: 22px; height: 22px">Slack</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/zapier.svg" alt="" style="width: 22px; height: 22px">Zapier</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/salesforce.svg" alt="" style="width: 26px; height: 26px">Salesforce</span>
+  
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/gmail.png" alt="" style="width: 24px; height: auto">Gmail</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/linkedin.png" alt="" style="width: 22px; height: auto; border-radius: 4px">LinkedIn</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/google-calendar.png" alt="" style="width: 22px; height: auto">Google Calendar</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 22px; height: 22px">Calendly</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/slack.svg" alt="" style="width: 22px; height: 22px">Slack</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/zapier.svg" alt="" style="width: 22px; height: 22px">Zapier</span>
+   <span style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; color: #3F3F46"><img loading="lazy" decoding="async" src="assets/logos/salesforce.svg" alt="" style="width: 26px; height: 26px">Salesforce</span>
+  </div></div>
+ </section>
+
+ <!-- AUTOMATIZACIONES -->
+ <section style="max-width: 1240px; margin: 0 auto; padding: 90px 24px 0; text-align: center">
+  <div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>AUTOMATIZACIONES</div>
+  <h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Conecta Funnyleads con todo tu proceso de ventas</h2>
+  <p style="margin: 14px auto 0; max-width: 640px; font-size: 18px; color: #52525B; line-height: 1.5">Cuando alguien responde interesado, Funnyleads te avisa, le propone hora con tu Calendly y la reunión aparece en tu calendario. Sin copiar ni pegar.</p>
+  <a href="/empezar" style="display: inline-block; margin-top: 24px; background: #0B0B1E; color: #FFFFFF; font-weight: 600; font-size: 16px; border-radius: 999px; padding: 13px 24px" target="_top">Crear automatización</a>
+  <div class="fhost" style="margin-top: 46px; border-radius: 36px; position: relative; overflow: hidden; background: radial-gradient(45% 70% at 0% 40%, #4B3B78 0%, rgba(75,59,120,0) 70%), radial-gradient(55% 70% at 100% 0%, #3F7BFF 0%, rgba(63,123,255,0) 70%), radial-gradient(50% 60% at 15% 100%, #E07BFF 0%, rgba(224,123,255,0) 70%), linear-gradient(135deg, #6C74B8, #7FA6F0 60%, #C9B7E8)"><div class="faur" aria-hidden="true"><b class="am"></b><b class="al"></b><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 72%; top: 57%; --dx: -3px; --dy: -52px; animation-delay: -6.9s; animation-duration: 7.5s"></i><i style="left: 38%; top: 20%; --dx: 24px; --dy: -37px; animation-delay: -1.7s; animation-duration: 6.6s"></i><i style="left: 78%; top: 39%; --dx: 30px; --dy: -65px; animation-delay: -7.0s; animation-duration: 7.0s"></i><i class="s" style="left: 51%; top: 78%; --dx: 3px; --dy: -32px; animation-delay: -6.4s; animation-duration: 8.4s"></i><i style="left: 7%; top: 65%; --dx: -1px; --dy: -55px; animation-delay: -0.3s; animation-duration: 5.9s"></i><i style="left: 50%; top: 38%; --dx: -25px; --dy: -30px; animation-delay: -4.3s; animation-duration: 8.5s"></i><i class="s" style="left: 27%; top: 85%; --dx: 14px; --dy: -38px; animation-delay: -5.9s; animation-duration: 5.2s"></i><i style="left: 51%; top: 45%; --dx: -15px; --dy: -37px; animation-delay: -6.8s; animation-duration: 5.8s"></i><i style="left: 73%; top: 18%; --dx: 4px; --dy: -66px; animation-delay: -4.1s; animation-duration: 8.3s"></i><i class="s" style="left: 27%; top: 54%; --dx: -27px; --dy: -45px; animation-delay: -2.0s; animation-duration: 8.0s"></i><i style="left: 38%; top: 80%; --dx: -25px; --dy: -66px; animation-delay: -4.2s; animation-duration: 6.0s"></i><i style="left: 43%; top: 48%; --dx: -27px; --dy: -45px; animation-delay: -0.5s; animation-duration: 7.5s"></i><i class="s" style="left: 33%; top: 28%; --dx: 7px; --dy: -39px; animation-delay: -2.5s; animation-duration: 7.4s"></i><i style="left: 68%; top: 19%; --dx: -15px; --dy: -63px; animation-delay: -3.8s; animation-duration: 5.4s"></i><i style="left: 70%; top: 84%; --dx: 21px; --dy: -32px; animation-delay: -2.9s; animation-duration: 6.4s"></i><i class="s" style="left: 62%; top: 37%; --dx: -28px; --dy: -39px; animation-delay: -1.7s; animation-duration: 8.7s"></i></div><div class="fcv stack" data-w="1192" style="position: relative; width: 1192px; height: 460px; margin: 0 auto">
+   <div class="mfull" style="position: absolute; left: 50%; top: 60px; width: 580px; margin-left: -290px; background: rgba(255,255,255,.42); border: 1px solid rgba(255,255,255,.7); backdrop-filter: blur(18px); border-radius: 26px; padding: 24px; text-align: left; box-shadow: 0 30px 70px rgba(11,11,30,.18)">
+    <div style="display: flex; align-items: center; gap: 16px"><span style="width: 56px; height: 56px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #1D33FD"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span><span style="display: block; font-size: 22px; font-weight: 600; color: #0B0B1E">Añade un disparador</span><span style="display: block; font-size: 15px; color: #27272A">Elige qué pone en marcha la automatización</span></span></div>
+    <div style="margin-top: 18px; display: flex; align-items: center; gap: 10px; border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.15); border-radius: 12px; padding: 11px 14px; font-size: 14px; color: #3F3F46">⌕ Buscar…</div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-top: 16px">
+     <div style="font-size: 12.5px; letter-spacing: .06em; font-weight: 700; color: #27272A">APPS</div><div style="font-size: 12.5px; letter-spacing: .06em; font-weight: 700; color: #27272A">DE FUNNYLEADS</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #18181B"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 22px; height: 22px">Calendly</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #18181B"><img loading="lazy" decoding="async" src="assets/funnyleads-logo.png" alt="" style="width: 22px; height: auto">Respuesta interesada</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #18181B"><img loading="lazy" decoding="async" src="assets/logos/gmail.png" alt="" style="width: 22px; height: auto">Gmail</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #18181B"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F1F1F3; display: flex; align-items: center; justify-content: center; font-size: 13px">◷</span>Programado</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #18181B"><img loading="lazy" decoding="async" src="assets/logos/google-calendar.png" alt="" style="width: 22px; height: auto">Google Calendar</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #18181B"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F1F1F3; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">{ }</span>Webhook</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.55); border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #52525B"><img loading="lazy" decoding="async" src="assets/logos/slack.svg" alt="" style="width: 22px; height: 22px; opacity: .6">Slack</div>
+     <div style="display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.55); border-radius: 14px; padding: 13px 14px; font-weight: 600; font-size: 16px; color: #52525B"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F1F1F3; display: flex; align-items: center; justify-content: center; font-size: 12px">⚑</span>Manual</div>
+    </div>
+   </div>
+  </div></div>
+ </section>
+
+ <!-- FUNNY IA + FLOW -->
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="display: flex; gap: 40px; align-items: flex-end; flex-wrap: wrap">
+   <div style="flex: 1 1 620px"><div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>FUNNY IA</div><h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Pídeselo a Funny y lo monta por ti</h2></div>
+   <p style="flex: 1 1 340px; margin: 0; font-size: 18px; color: #52525B; line-height: 1.5">Busca leads, prepara la campaña, revisa la entregabilidad y te avisa cuando alguien quiere reunión. Tú decides qué se lanza.</p>
+  </div>
+  <div class="fhost" style="margin-top: 40px; border-radius: 36px; position: relative; overflow: hidden; background: radial-gradient(50% 70% at 0% 100%, #03A9D6 0%, rgba(3,169,214,0) 70%), radial-gradient(60% 70% at 100% 0%, #6A1BFD 0%, rgba(106,27,253,0) 70%), radial-gradient(40% 50% at 100% 100%, #D001FB 0%, rgba(208,1,251,0) 70%), linear-gradient(135deg, #0E1460, #1D33FD 60%, #3D4BFF)"><div class="faur" aria-hidden="true"><b class="am"></b><b class="al"></b><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 92%; top: 84%; --dx: 11px; --dy: -48px; animation-delay: -1.5s; animation-duration: 7.0s"></i><i style="left: 33%; top: 81%; --dx: -12px; --dy: -25px; animation-delay: -4.1s; animation-duration: 8.7s"></i><i style="left: 42%; top: 35%; --dx: 0px; --dy: -56px; animation-delay: -3.8s; animation-duration: 6.9s"></i><i class="s" style="left: 44%; top: 28%; --dx: -18px; --dy: -62px; animation-delay: -5.3s; animation-duration: 6.9s"></i><i style="left: 37%; top: 42%; --dx: 0px; --dy: -25px; animation-delay: -3.9s; animation-duration: 8.0s"></i><i style="left: 14%; top: 14%; --dx: 6px; --dy: -47px; animation-delay: -6.3s; animation-duration: 7.1s"></i><i class="s" style="left: 7%; top: 32%; --dx: -19px; --dy: -54px; animation-delay: -3.2s; animation-duration: 6.2s"></i><i style="left: 70%; top: 36%; --dx: 7px; --dy: -52px; animation-delay: -4.6s; animation-duration: 5.9s"></i><i style="left: 17%; top: 68%; --dx: -5px; --dy: -63px; animation-delay: -3.6s; animation-duration: 8.6s"></i><i class="s" style="left: 51%; top: 37%; --dx: -19px; --dy: -30px; animation-delay: -5.4s; animation-duration: 6.4s"></i><i style="left: 33%; top: 14%; --dx: -12px; --dy: -67px; animation-delay: -6.0s; animation-duration: 5.4s"></i><i style="left: 54%; top: 48%; --dx: -29px; --dy: -58px; animation-delay: -6.0s; animation-duration: 7.7s"></i><i class="s" style="left: 78%; top: 20%; --dx: -5px; --dy: -46px; animation-delay: -6.1s; animation-duration: 5.2s"></i><i style="left: 71%; top: 84%; --dx: -1px; --dy: -61px; animation-delay: -5.6s; animation-duration: 8.1s"></i><i style="left: 69%; top: 21%; --dx: 13px; --dy: -61px; animation-delay: -5.7s; animation-duration: 7.4s"></i><i class="s" style="left: 52%; top: 68%; --dx: 12px; --dy: -53px; animation-delay: -5.1s; animation-duration: 5.2s"></i></div><div class="fcv stack" data-w="1192" style="position: relative; width: 1192px; height: 600px; margin: 0 auto">
+   <svg class="fflow" aria-hidden="true" viewBox="0 0 1192 600" style="position: absolute; inset: 0; width: 100%; height: 100%" preserveAspectRatio="none"><path d="M456 250 H550 M642 250 C740 250 740 170 832 170 M642 250 C740 250 740 360 832 360 M596 334 V368 C596 396 516 392 516 420 M596 368 C596 396 676 392 676 420 M562 466 H630" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.5"/></svg>
+   <div class="mhide" style="position: absolute; left: 550px; top: 205px; text-align: center"><img loading="lazy" decoding="async" src="assets/funnyleads-app-icon.png" alt="" style="width: 92px; height: 92px; display: block; filter: drop-shadow(0 14px 26px rgba(0,0,0,.28))"><div style="font-size: 14px; color: #FFFFFF; margin-top: 8px; font-weight: 600">Buscar leads</div></div>
+   <div class="mhide" style="position: absolute; left: 470px; top: 420px; width: 92px; text-align: center; white-space: nowrap; display: flex; flex-direction: column; align-items: center"><div style="width: 92px; height: 92px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 14px 26px rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center"><img loading="lazy" decoding="async" src="assets/logos/gmail.png" alt="" style="width: 46px; height: auto"></div><div style="font-size: 14px; color: #FFFFFF; margin-top: 8px; font-weight: 600">Enviar emails</div></div>
+   <div class="mhide" style="position: absolute; left: 630px; top: 420px; width: 92px; text-align: center; white-space: nowrap; display: flex; flex-direction: column; align-items: center"><div style="width: 92px; height: 92px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 14px 26px rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 46px; height: 46px"></div><div style="font-size: 14px; color: #FFFFFF; margin-top: 8px; font-weight: 600">Agendar con Calendly</div></div>
+
+   <div class="mfull" style="position: absolute; left: 100px; top: 70px; width: 320px; background: #FFFFFF; border-radius: 24px; padding: 18px; box-shadow: 0 30px 70px rgba(0,0,0,.25)">
+    <div style="display: flex; align-items: center; gap: 10px"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 30px; height: 30px; display: block"><b style="font-size: 17px; font-weight: 600">Funny IA</b><span style="margin-left: auto; color: #52525B">×</span></div>
+    <div style="margin: 16px 0 0 auto; width: fit-content; background: #F1F1F3; border-radius: 12px; padding: 8px 12px; font-size: 13.5px">Ayúdame a terminar la automatización</div>
+    <div style="display: flex; gap: 10px; margin-top: 14px"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 22px; height: 22px; display: block; flex: none"><div style="font-size: 13.5px; line-height: 1.5; color: #27272A">Para que tus emails lleguen a la bandeja de entrada:<div style="font-weight: 600; margin-top: 8px">1. Calienta tus buzones</div><div style="color: #52525B">Usa el <span style="color: #1D33FD; font-weight: 600">warm-up</span> de Funnyleads 14 días antes de lanzar.</div><div style="font-weight: 600; margin-top: 6px">2. Verifica los emails</div><div style="color: #52525B">Ya he quitado 17 emails no válidos de tu lista.</div></div></div>
+    <div style="margin-top: 14px; border: 1px solid #E4E4E7; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; color: #71717A">Pregúntale a Funny<div style="display: flex; justify-content: space-between; margin-top: 12px"><span style="width: 28px; height: 28px; border: 1px solid #E4E4E7; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #18181B">+</span><span style="width: 28px; height: 28px; border-radius: 8px; background: #1D33FD; color: #FFFFFF; display: flex; align-items: center; justify-content: center">↑</span></div></div>
+   </div>
+
+   <div class="mfull" style="position: absolute; right: 40px; top: 100px; width: 320px; background: #FFFFFF; border-radius: 24px; padding: 22px; box-shadow: 0 30px 70px rgba(0,0,0,.25)">
+    <div style="display: flex; align-items: center"><b style="font-size: 17px; font-weight: 600">Buscador de leads</b><span style="margin-left: auto; color: #52525B">×</span></div>
+    <div style="display: flex; gap: 16px; margin-top: 14px; border-bottom: 1px solid #ECECEE; font-size: 14px"><span style="padding-bottom: 8px; border-bottom: 2px solid #1D33FD; font-weight: 600">Configurar</span><span style="color: #71717A">Filtros</span><span style="color: #71717A">Probar</span></div>
+    <div style="font-size: 13px; color: #52525B; margin-top: 14px">App</div>
+    <div style="display: flex; align-items: center; gap: 8px; border: 1px solid #E4E4E7; border-radius: 12px; padding: 10px 12px; margin-top: 6px; font-size: 14px; font-weight: 600"><img loading="lazy" decoding="async" src="assets/funnyleads-logo.png" alt="" style="width: 18px; height: auto">Funnyleads<span style="margin-left: auto; color: #1D33FD; font-weight: 600; font-size: 13px">Cambiar</span></div>
+    <div style="font-size: 13px; color: #52525B; margin-top: 12px">Acción</div>
+    <div style="border: 1px solid #E4E4E7; border-radius: 12px; padding: 10px 12px; margin-top: 6px; font-size: 14px; display: flex">Buscar con IA<span style="margin-left: auto; color: #A1A1AA">▾</span></div>
+    <div style="font-size: 13px; color: #52525B; margin-top: 12px">Cliente ideal</div>
+    <div style="border: 1px solid #E4E4E7; border-radius: 12px; padding: 10px 12px; margin-top: 6px; font-size: 14px; display: flex">CEOs SaaS · España<span style="margin-left: auto; color: #A1A1AA">▾</span></div>
+    <div style="margin-top: 16px; background: #1D33FD; color: #FFFFFF; text-align: center; border-radius: 12px; padding: 11px; font-weight: 600; font-size: 14px">Continuar</div>
+   </div>
+  </div></div>
+ </section>
+
+ <!-- RESPUESTAS REALES -->
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="text-align: center">
+   <div style="display: inline-flex; align-items: center; gap: 8px; background: #E7F6EE; color: #0C7A4B; border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 700"><span style="width: 8px; height: 8px; border-radius: 50%; background: #16A34A; display: block"></span>Respuestas reales</div>
+   <h2 style="margin: 14px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Esto es lo que llega a tu Unibox</h2>
+   <p style="margin: 14px auto 0; max-width: 620px; font-size: 18px; color: #52525B; line-height: 1.5">Capturas de respuestas de interesados de campañas montadas con Funnyleads. Hemos ocultado nombres y empresas.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; margin-top: 36px">
+   <div style="background: #0B0B1E; color: #FFFFFF; border-radius: 22px; padding: 24px 26px"><div style="font-size: 44px; font-weight: 800; letter-spacing: -.03em">+5M</div><div style="font-size: 16px; color: #C9C6EE; margin-top: 4px">propuestas enviadas en 2026</div></div>
+   <div style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 22px; padding: 24px 26px"><div style="font-size: 44px; font-weight: 800; letter-spacing: -.03em; "><span class="fgrad">+100</span></div><div style="font-size: 16px; color: #52525B; margin-top: 4px">empresas usan el sistema</div></div>
+   <div style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 22px; padding: 24px 26px"><div style="font-size: 44px; font-weight: 800; letter-spacing: -.03em; color: #16A34A">24/7</div><div style="font-size: 16px; color: #52525B; margin-top: 4px">Funny clasifica y responde</div></div>
+  </div>
+  <div style="margin-top: 16px; border-radius: 36px; overflow: hidden; padding: 34px; background: radial-gradient(50% 70% at 0% 0%, #C8F1DA 0%, rgba(200,241,218,0) 70%), radial-gradient(50% 70% at 100% 100%, #CFD8FF 0%, rgba(207,216,255,0) 70%), linear-gradient(135deg, #EEF8F2, #EEF1FF)">
+   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 16px">
+    <sc-for list="{{ replies }}" as="r" hint-placeholder-count="6">
+     <figure class="flift" style="margin: 0; background: #FFFFFF; border-radius: 18px; padding: 12px; box-shadow: 0 12px 30px rgba(11,11,30,.08)">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 2px 4px 10px"><span style="font-size: 12.5px; font-weight: 700; color: #0C7A4B; background: #E7F6EE; border-radius: 999px; padding: 3px 10px">✓ Interesado</span><span style="font-size: 12.5px; color: #71717A">{{ r.tag }}</span></div>
+      <img loading="lazy" decoding="async" src="{{ r.src }}" alt="Captura de una respuesta interesada, con el nombre oculto" style="width: 100%; aspect-ratio: 1120 / 452; object-fit: cover; border-radius: 10px; display: block; border: 1px solid #F1F1F3">
+     </figure>
+    </sc-for>
+   </div>
+  </div>
+ </section>
+
+ <!-- UNIBOX -->
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="display: flex; gap: 40px; align-items: flex-end; flex-wrap: wrap">
+   <div style="flex: 1 1 620px"><div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>UNIBOX</div><h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Todas las respuestas, en una sola bandeja</h2></div>
+   <p style="flex: 1 1 340px; margin: 0; font-size: 18px; color: #52525B; line-height: 1.5">Email y LinkedIn juntos. Funny marca a los interesados, sugiere la respuesta y mueve cada lead de fase.</p>
+  </div>
+  <div class="fhost" style="margin-top: 40px; border-radius: 36px; position: relative; overflow: hidden; background: radial-gradient(50% 70% at 0% 100%, #1D33FD 0%, rgba(29,51,253,0) 70%), radial-gradient(60% 70% at 100% 0%, #D001FB 0%, rgba(208,1,251,0) 70%), radial-gradient(40% 50% at 100% 100%, #03E4FF 0%, rgba(3,228,255,0) 70%), linear-gradient(135deg, #3B1FD6, #6A1BFD 55%, #8E2BF0)"><div class="faur" aria-hidden="true"><b class="am"></b><b class="al"></b><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 12%; top: 91%; --dx: 1px; --dy: -36px; animation-delay: -6.5s; animation-duration: 8.9s"></i><i style="left: 79%; top: 41%; --dx: 25px; --dy: -60px; animation-delay: -4.2s; animation-duration: 6.4s"></i><i style="left: 62%; top: 35%; --dx: 6px; --dy: -41px; animation-delay: -1.1s; animation-duration: 6.0s"></i><i class="s" style="left: 16%; top: 49%; --dx: -25px; --dy: -69px; animation-delay: -0.9s; animation-duration: 7.5s"></i><i style="left: 13%; top: 57%; --dx: 19px; --dy: -33px; animation-delay: -1.1s; animation-duration: 7.6s"></i><i style="left: 33%; top: 46%; --dx: -19px; --dy: -48px; animation-delay: -1.7s; animation-duration: 8.9s"></i><i class="s" style="left: 14%; top: 79%; --dx: 10px; --dy: -59px; animation-delay: -2.8s; animation-duration: 7.1s"></i><i style="left: 73%; top: 60%; --dx: -23px; --dy: -29px; animation-delay: -4.1s; animation-duration: 6.6s"></i><i style="left: 78%; top: 76%; --dx: 15px; --dy: -46px; animation-delay: -2.4s; animation-duration: 5.1s"></i><i class="s" style="left: 13%; top: 61%; --dx: 18px; --dy: -39px; animation-delay: -4.5s; animation-duration: 8.9s"></i><i style="left: 63%; top: 42%; --dx: 14px; --dy: -36px; animation-delay: -1.5s; animation-duration: 6.5s"></i><i style="left: 52%; top: 77%; --dx: 26px; --dy: -61px; animation-delay: -2.2s; animation-duration: 5.5s"></i><i class="s" style="left: 79%; top: 58%; --dx: -28px; --dy: -25px; animation-delay: -4.2s; animation-duration: 6.5s"></i><i style="left: 20%; top: 89%; --dx: -11px; --dy: -58px; animation-delay: -2.1s; animation-duration: 5.6s"></i><i style="left: 90%; top: 19%; --dx: 20px; --dy: -62px; animation-delay: -1.7s; animation-duration: 7.5s"></i><i class="s" style="left: 85%; top: 24%; --dx: -3px; --dy: -47px; animation-delay: -1.2s; animation-duration: 6.4s"></i></div><div class="fcv stack" data-w="1192" style="position: relative; width: 1192px; height: 560px; margin: 0 auto">
+   <div class="mfull" style="position: absolute; left: 120px; top: 60px; width: 340px; background: #FFFFFF; border-radius: 26px; padding: 22px 18px; box-shadow: 0 30px 70px rgba(0,0,0,.22)">
+    <div style="display: flex; align-items: center; padding: 0 6px"><b style="font-size: 22px; font-weight: 600">Unibox</b><span style="margin-left: auto; display: flex; align-items: center; gap: 6px; border: 1px solid #E4E4E7; border-radius: 12px; padding: 8px 12px; color: #1D33FD; font-size: 14px; font-weight: 600">✎ Redactar</span></div>
+    <div style="height: 1px; background: #ECECEE; margin: 16px -18px"></div>
+    <div style="background: #F1F4FF; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; font-size: 17px; font-weight: 600">Estado<span style="margin-left: auto; color: #52525B">⌃</span></div>
+    <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 6px">
+     <div style="display: flex; align-items: center; gap: 12px; padding: 9px 8px; font-size: 16px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #22C55E; display: block"></span>Interesado<span style="margin-left: auto; color: #3F3F46">5</span></div>
+     <div style="display: flex; align-items: center; gap: 12px; padding: 9px 8px; font-size: 16px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #A855F7; display: block"></span>Reunión agendada<span style="margin-left: auto; color: #3F3F46">2</span></div>
+     <div style="display: flex; align-items: center; gap: 12px; padding: 9px 8px; font-size: 16px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #F59E0B; display: block"></span>Reunión hecha</div>
+     <div style="display: flex; align-items: center; gap: 12px; padding: 9px 8px; font-size: 16px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #1D33FD; display: block"></span>Propuesta enviada<span style="margin-left: auto; color: #3F3F46">3</span></div>
+    </div>
+    <div style="display: flex; align-items: center; padding: 12px 14px; font-size: 17px; font-weight: 600">Todas las campañas<span style="margin-left: auto; color: #52525B">⌄</span></div>
+    <div style="display: flex; align-items: center; padding: 12px 14px; font-size: 17px; font-weight: 600">Todos los buzones<span style="margin-left: auto; color: #52525B">⌄</span></div>
+   </div>
+   <div class="mfull" style="position: absolute; left: 500px; top: 70px; width: 500px; display: flex; align-items: center; gap: 14px; background: rgba(20,10,80,.38); border: 1px solid rgba(255,255,255,.4); backdrop-filter: blur(16px); border-radius: 22px; padding: 16px 18px; box-shadow: 0 20px 50px rgba(0,0,0,.15)">
+    <img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; display: block">
+    <div><div style="font-size: 19px; font-weight: 600; color: #FFFFFF; text-shadow: 0 1px 6px rgba(0,0,0,.35)">Álvaro M.</div><span style="display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #0C7A4B; background: #D9F7E5; border-radius: 7px; padding: 3px 9px">✓ Interesado</span></div>
+    <span style="margin-left: auto; background: rgba(255,255,255,.25); border: 1px solid rgba(255,255,255,.5); border-radius: 12px; padding: 10px 14px; font-size: 15px; font-weight: 600; color: #FFFFFF">Mover lead ⌄</span>
+   </div>
+   <div class="mfull" style="position: absolute; left: 500px; top: 180px; width: 500px; height: 420px; background: #FFFFFF; border-radius: 24px; padding: 26px 30px; box-shadow: 0 30px 70px rgba(0,0,0,.22); box-sizing: border-box">
+    <div style="display: flex; align-items: baseline"><div style="font-size: 24px; font-weight: 600">Re: Llamada de demo</div><span style="margin-left: auto; font-size: 13px; color: #71717A">Hoy · 11:58</span></div>
+    <div style="font-size: 14px; color: #71717A; margin-top: 4px">para: mí · campaña SaaS Founders · Madrid</div>
+    <div style="height: 1px; background: #ECECEE; margin: 18px 0"></div>
+    <div style="font-size: 17px; line-height: 1.7; color: #27272A">Hola Lucía,<br>Me encaja. ¿Tienes un hueco esta semana para una llamada de demo?<br>Un saludo,<br>Álvaro</div>
+    <div style="display: flex; align-items: center; gap: 10px; margin-top: 20px; background: #F4F6FF; border: 1px solid #DCE2FF; border-radius: 14px; padding: 12px 14px"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 28px; height: 28px; display: block"><span style="font-size: 14px; color: #27272A"><b style="font-weight: 600">Funny sugiere:</b> “¡Genial! Te dejo mi Calendly…”</span><span style="margin-left: auto; background: #1D33FD; color: #FFFFFF; border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 600">Enviar</span></div>
+   </div>
+  </div></div>
+ </section>
+
+ <!-- INTEGRACIONES -->
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0; text-align: center">
+  <div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>INTEGRACIONES</div>
+  <h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Tus leads, donde ya trabajas</h2>
+  <div class="fhost fpad" style="margin-top: 40px; border-radius: 36px; position: relative; overflow: hidden; padding: 70px 40px; background: radial-gradient(50% 70% at 0% 0%, #9A3FD6 0%, rgba(154,63,214,0) 70%), radial-gradient(50% 70% at 100% 100%, #1D6BFF 0%, rgba(29,107,255,0) 70%), radial-gradient(40% 50% at 70% 10%, #C8B6FF 0%, rgba(200,182,255,0) 70%), linear-gradient(135deg, #6E4BC8, #7E8BEB 55%, #4F86FF)"><div class="faur" aria-hidden="true"><b class="am"></b><b class="al"></b><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 66%; top: 23%; --dx: -10px; --dy: -47px; animation-delay: -2.1s; animation-duration: 7.1s"></i><i style="left: 92%; top: 69%; --dx: -16px; --dy: -47px; animation-delay: -1.6s; animation-duration: 7.5s"></i><i style="left: 17%; top: 37%; --dx: -8px; --dy: -31px; animation-delay: -5.9s; animation-duration: 7.6s"></i><i class="s" style="left: 88%; top: 56%; --dx: 0px; --dy: -52px; animation-delay: -1.5s; animation-duration: 8.0s"></i><i style="left: 16%; top: 25%; --dx: -2px; --dy: -43px; animation-delay: -4.7s; animation-duration: 7.9s"></i><i style="left: 64%; top: 65%; --dx: 23px; --dy: -60px; animation-delay: -5.7s; animation-duration: 8.0s"></i><i class="s" style="left: 59%; top: 90%; --dx: -20px; --dy: -36px; animation-delay: -4.9s; animation-duration: 8.0s"></i><i style="left: 68%; top: 35%; --dx: 6px; --dy: -46px; animation-delay: -0.1s; animation-duration: 6.1s"></i><i style="left: 38%; top: 8%; --dx: -4px; --dy: -57px; animation-delay: -2.3s; animation-duration: 7.8s"></i><i class="s" style="left: 88%; top: 52%; --dx: -13px; --dy: -45px; animation-delay: -3.6s; animation-duration: 5.6s"></i><i style="left: 69%; top: 54%; --dx: -10px; --dy: -48px; animation-delay: -4.3s; animation-duration: 8.9s"></i><i style="left: 72%; top: 87%; --dx: 6px; --dy: -50px; animation-delay: -1.0s; animation-duration: 5.8s"></i><i class="s" style="left: 89%; top: 26%; --dx: 0px; --dy: -33px; animation-delay: -2.4s; animation-duration: 5.0s"></i><i style="left: 50%; top: 29%; --dx: -7px; --dy: -26px; animation-delay: -5.4s; animation-duration: 5.9s"></i><i style="left: 70%; top: 26%; --dx: -8px; --dy: -52px; animation-delay: -5.9s; animation-duration: 8.5s"></i><i class="s" style="left: 12%; top: 14%; --dx: 12px; --dy: -48px; animation-delay: -0.7s; animation-duration: 7.1s"></i></div>
+   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px; max-width: 900px; margin: 0 auto; text-align: left">
+    <sc-for list="{{ integ }}" as="it" hint-placeholder-count="6">
+     <div class="flift" style="background: #FFFFFF; border-radius: 18px; padding: 20px; box-shadow: 0 20px 50px rgba(11,11,30,.18); display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 10px"><img loading="lazy" decoding="async" src="{{ it.logo }}" alt="" style="width: 28px; height: 28px; object-fit: contain; display: block"><b style="font-size: 18px; font-weight: 700">{{ it.name }}</b></div>
+      <div style="font-size: 14px; color: #52525B; line-height: 1.5; margin-top: 10px; flex: 1">{{ it.desc }}</div>
+      <div style="border-top: 1px solid #ECECEE; margin-top: 14px; padding-top: 14px; display: flex; gap: 8px"><span style="border: 1px solid #E4E4E7; border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 600">Gestionar</span><span style="background: #1D33FD; color: #FFFFFF; border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 600">{{ it.cta }}</span></div>
+     </div>
+    </sc-for>
+   </div>
+  </div>
+ </section>
+
+ <!-- CTA FINAL -->
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 90px">
+  <div class="fhost fpad" style="border-radius: 36px; background: #0B0B1E; color: #FFFFFF; padding: 64px 40px; text-align: center; position: relative; overflow: hidden"><div class="faur" aria-hidden="true"><b class="am"></b><b class="al"></b><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 52%; top: 22%; --dx: -16px; --dy: -52px; animation-delay: -6.9s; animation-duration: 8.9s"></i><i style="left: 77%; top: 42%; --dx: -30px; --dy: -34px; animation-delay: -2.5s; animation-duration: 7.3s"></i><i style="left: 35%; top: 44%; --dx: -20px; --dy: -48px; animation-delay: -6.1s; animation-duration: 6.9s"></i><i class="s" style="left: 34%; top: 43%; --dx: -8px; --dy: -27px; animation-delay: -4.1s; animation-duration: 8.3s"></i><i style="left: 12%; top: 35%; --dx: -5px; --dy: -63px; animation-delay: -5.7s; animation-duration: 6.2s"></i><i style="left: 7%; top: 38%; --dx: -22px; --dy: -44px; animation-delay: -0.6s; animation-duration: 5.5s"></i><i class="s" style="left: 56%; top: 58%; --dx: 1px; --dy: -64px; animation-delay: -4.0s; animation-duration: 6.9s"></i><i style="left: 45%; top: 21%; --dx: -6px; --dy: -58px; animation-delay: -4.6s; animation-duration: 6.2s"></i><i style="left: 22%; top: 81%; --dx: 1px; --dy: -49px; animation-delay: -1.8s; animation-duration: 7.5s"></i><i class="s" style="left: 84%; top: 76%; --dx: 6px; --dy: -36px; animation-delay: -6.7s; animation-duration: 6.6s"></i><i style="left: 44%; top: 61%; --dx: 11px; --dy: -66px; animation-delay: -4.0s; animation-duration: 7.1s"></i><i style="left: 81%; top: 61%; --dx: 1px; --dy: -51px; animation-delay: -0.6s; animation-duration: 6.9s"></i><i class="s" style="left: 5%; top: 68%; --dx: 21px; --dy: -59px; animation-delay: -2.7s; animation-duration: 6.1s"></i><i style="left: 66%; top: 36%; --dx: 22px; --dy: -44px; animation-delay: -1.8s; animation-duration: 6.4s"></i><i style="left: 76%; top: 87%; --dx: 17px; --dy: -52px; animation-delay: -2.6s; animation-duration: 7.8s"></i><i class="s" style="left: 14%; top: 75%; --dx: 27px; --dy: -51px; animation-delay: -0.2s; animation-duration: 5.9s"></i></div>
+   <div aria-hidden="true" style="position: absolute; left: -10%; right: -10%; bottom: -60%; height: 120%; background: radial-gradient(35% 50% at 30% 50%, rgba(29,51,253,.6), rgba(29,51,253,0) 70%), radial-gradient(35% 50% at 70% 50%, rgba(208,1,251,.45), rgba(208,1,251,0) 70%)"></div>
+   <img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 84px; height: 84px; display: block; margin: 0 auto; position: relative">
+   <h2 style="position: relative; margin: 22px 0 0; font-size: 48px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Tu próxima reunión empieza <span class="fgrad">hoy</span></h2>
+   <p style="position: relative; margin: 14px auto 0; max-width: 560px; font-size: 18px; color: #C9C6EE; line-height: 1.5">Prueba Funnyleads 14 días y monta tu primera campaña con el Funny Pro Team.</p>
+   <div style="position: relative; display: flex; gap: 12px; justify-content: center; margin-top: 28px; flex-wrap: wrap"><a href="/empezar" style="background: #FFFFFF; color: #0B0B1E; font-weight: 600; font-size: 17px; border-radius: 999px; padding: 15px 26px" target="_top">Empieza gratis</a><a href="https://cal.com/xavier-falco-hszeeb/15min" style="border: 1px solid rgba(255,255,255,.35); color: #FFFFFF; font-weight: 600; font-size: 17px; border-radius: 999px; padding: 15px 26px" target="_blank" rel="noopener">Reserva una demo</a></div>
+  </div>
+  <footer style="display: flex; align-items: center; gap: 14px; margin-top: 36px; font-size: 14px; color: #71717A; flex-wrap: wrap"><img loading="lazy" decoding="async" src="assets/funnyleads-logo.png" alt="" style="width: 22px; height: auto">© 2026 Funnyleads<span style="margin-left: auto; display: flex; gap: 20px"><a href="#" style="color: #71717A" data-fl-go="chat">Privacidad</a><a href="#" style="color: #71717A" data-fl-go="chat">Términos</a><a href="#" style="color: #71717A" data-fl-go="chat">Contacto</a></span></footer>
+ </section>
+ <div class="fchat">
+  <sc-if value="{{ chatOpen }}" hint-placeholder-val="{{ false }}">
+  <div class="fchat-panel" role="dialog" aria-label="Chat con Funny">
+   <div class="fchat-top"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 32px; height: 32px; border-radius: 9px; display: block"><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 17px; font-weight: 700">Funny IA</b><span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #71717A"><span style="width: 7px; height: 7px; border-radius: 50%; background: #22C55E; display: block"></span>En línea · responde en segundos</span></span><button class="fchat-ib" aria-label="Más opciones"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg></button><button class="fchat-ib" onClick="{{ toggleChat }}" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+   <div class="fchat-body">
+    <div class="fvid" role="img" aria-label="Vídeo: Funnyleads busca leads, Funny responde y agenda la reunión"><div class="fsc fsc1">
+      <div class="fglass" style="position: absolute; left: 16px; top: 18px; width: 128px; padding: 6px; box-sizing: border-box; color: #0B0B1E"><div class="fdev"></div><div style="position: relative; color: #0B0B1E"><div style="position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin-top: 0; font-size: 13px; font-weight: 600"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg>Escritorio</div><div style="position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin-top: 4px; font-size: 13px; font-weight: 600"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6zM11 18h2"/></svg>Tablet</div><div style="position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin-top: 4px; font-size: 13px; font-weight: 600"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8v20H8zM11 18h2"/></svg>Móvil</div></div></div>
+      <div class="fglass" style="position: absolute; left: 156px; top: 18px; right: -40px; bottom: -20px; padding: 0; overflow: hidden">
+       <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.4); font-size: 13px; font-weight: 700"><img loading="lazy" decoding="async" src="assets/funnyleads-app-icon.png" alt="" style="width: 20px; height: 20px; border-radius: 6px">Agentes</div>
+       <div style="display: flex"><div style="width: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 10px; opacity: .8"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14v12H5zM12 8V4M9 13h.01M15 13h.01"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg></div>
+        <div style="flex: 1; padding: 10px 10px 0 4px; display: flex; flex-direction: column; gap: 8px">
+         <div class="frow fr1a" style="display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.85); border-radius: 10px; padding: 8px; color: #0B0B1E"><span style="width: 26px; height: 26px; border-radius: 8px; background: #22C55E; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span><span><b style="display: block; font-size: 12px">Agente de entregabilidad</b><span style="font-size: 10.5px; color: #52525B">Tus emails, en bandeja de entrada</span></span></div>
+         <div class="frow fr1b" style="display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.85); border-radius: 10px; padding: 8px; color: #0B0B1E"><span style="width: 26px; height: 26px; border-radius: 8px; background: #1D33FD; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"/></svg></span><span><b style="display: block; font-size: 12px">Agente buscador</b><span style="font-size: 10.5px; color: #52525B">Prospectos con intención de compra</span></span></div>
+        </div></div>
+      </div>
+      <span class="fcap">Funciona en cualquier dispositivo</span>
+     </div><div class="fsc fsc2">
+      <div style="position: absolute; left: 18px; right: 18px; top: 18px; display: flex; align-items: center; gap: 8px; background: #FFFFFF; border-radius: 12px; padding: 9px 12px; font-size: 13px; color: #0B0B1E; box-shadow: 0 8px 20px rgba(11,11,30,.15)"><span style="color: #1D33FD; display: flex"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span class="ftype2">CEOs de SaaS en Madrid</span><span style="margin-left: auto; background: #1D33FD; color: #FFFFFF; border-radius: 8px; padding: 4px 9px; font-size: 11.5px; font-weight: 700">Buscar</span></div>
+      <div style="position: absolute; left: 18px; right: 18px; top: 72px; display: flex; flex-direction: column; gap: 8px"><div class="frow fr2a" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 7px 10px; color: #0B0B1E"><img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 12.5px">Álvaro M.</b><span style="font-size: 11px; color: #52525B">CEO · Kubbo</span></span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div><div class="frow fr2b" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 7px 10px; color: #0B0B1E"><img loading="lazy" decoding="async" src="assets/personas/sara.jpg" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 12.5px">Sara P.</b><span style="font-size: 11px; color: #52525B">CEO · Lumbra</span></span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div><div class="frow fr2c" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 7px 10px; color: #0B0B1E"><img loading="lazy" decoding="async" src="assets/personas/marta.jpg" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 12.5px">Marta R.</b><span style="font-size: 11px; color: #52525B">CEO · Quadrant</span></span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div></div>
+      <span class="fcap">Busca leads verificados</span>
+     </div><div class="fsc fsc3">
+      <div class="frow fr3a" style="position: absolute; left: 18px; right: 40px; top: 22px; background: #FFFFFF; border-radius: 4px 16px 16px 16px; padding: 12px 14px; color: #0B0B1E; box-shadow: 0 10px 24px rgba(11,11,30,.18)"><div style="display: flex; align-items: center; gap: 8px"><img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover"><b style="font-size: 12.5px">Álvaro M.</b><span style="margin-left: auto; background: #E7F6EE; color: #0C7A4B; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800">✓ Interesado</span></div><div style="font-size: 13px; margin-top: 8px; line-height: 1.4">¡Me encaja! ¿Hablamos el jueves a las 10?</div></div>
+      <div class="frow fr3b" style="position: absolute; left: 70px; right: 18px; top: 128px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border-radius: 14px; padding: 10px 12px; color: #0B0B1E; box-shadow: 0 10px 24px rgba(11,11,30,.18)"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 30px; height: 30px"><span style="flex: 1"><b style="display: block; font-size: 13px">Reunión agendada</b><span style="font-size: 11.5px; color: #52525B">Jueves 10:00 · Google Meet</span></span><span style="width: 22px; height: 22px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div>
+      <span class="fcap">Funny responde y agenda</span>
+     </div><div style="position: absolute; left: 14px; right: 14px; bottom: 10px; display: flex; gap: 6px"><span class="fbar"><i class="fb1"></i></span><span class="fbar"><i class="fb2"></i></span><span class="fbar"><i class="fb3"></i></span></div></div>
+    <div style="font-size: 26px; font-weight: 700; letter-spacing: -.025em; margin-top: 6px; color: #18181B">Conoce el nuevo Funnyleads</div>
+    <div style="font-size: 15px; font-weight: 600; color: #27272A; margin-top: -6px">Te lo enseñamos en un minuto.</div>
+    <div class="fchat-note"><div style="display: flex; gap: 10px"><span style="color: #6A1BFD; display: flex; padding-top: 1px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a5 3 0 1 0 0 .01M4 7v4c0 1.7 2.2 3 5 3s5-1.3 5-3V7M10 14c.6 1.8 2.6 3 5 3 2.8 0 5-1.3 5-3v-4c0-1.6-2-2.9-4.6-3"/></svg></span><span><b style="display: block; font-size: 15px; font-weight: 600">Preguntar a Funny es gratis</b><span style="display: block; font-size: 13.5px; color: #52525B; margin-top: 2px; line-height: 1.4">Buscar leads y enviar campañas usa créditos de tu plan.</span></span></div><span style="display: inline-block; margin: 12px 0 0 30px; background: #1D33FD; color: #FFFFFF; border-radius: 10px; padding: 8px 14px; font-size: 14px; font-weight: 700">Ver planes</span></div>
+    <div class="fchat-opt"><span class="fchat-oi"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 15px; font-weight: 700">Habla con nuestro equipo</b><span style="display: block; font-size: 13px; color: #71717A; margin-top: 1px">Te respondemos en menos de 10 minutos</span></span><span style="color: #6A1BFD; display: flex"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fchat-opt"><span class="fchat-oi"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></span><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 15px; font-weight: 700">Reserva una demo</b><span style="display: block; font-size: 13px; color: #71717A; margin-top: 1px">15 min · Google Meet</span></span><span style="color: #6A1BFD; display: flex"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></div>
+   </div>
+   <div class="fchat-in"><div class="fcaret" style="font-size: 15.5px; color: #8A8FA8; padding: 4px 0 10px">Pregúntale a Funny…</div><div style="display: flex; align-items: center; gap: 6px"><button class="fchat-ib" aria-label="Adjuntar"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button><span style="flex: 1"></span><button class="fchat-ib" aria-label="Dictar"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #1D33FD, #6A1BFD); color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></div></div>
+  </div>
+  </sc-if>
+  <sc-if value="{{ chatClosed }}" hint-placeholder-val="{{ true }}">
+   <div class="fchat-tease">Hola, soy Funny. ¿Te ayudo a conseguir más reuniones?</div>
+  </sc-if>
+  <button class="fchat-btn" onClick="{{ toggleChat }}" aria-label="Abrir chat con Funny"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt=""><span class="fchat-badge">1</span></button>
+ </div>
+</div>
+</template>
+<script src="web.js"></script>
+<script src="funny-runtime.js"></script>
+
+<script>
+class Component extends DCLogic {
+componentDidMount() {
+ const fit = () => {
+  document.querySelectorAll('.fcv').forEach((el) => {
+   const w = +el.dataset.w, avail = el.parentElement.clientWidth;
+   if ((el.classList.contains('fluid') && window.innerWidth <= 900) || (el.classList.contains('stack') && window.innerWidth <= 760)) { el.style.zoom = ''; return; }
+   el.style.zoom = avail && avail < w ? (avail / w).toFixed(4) : '';
+  });
+ };
+ fit();
+ this._fit = fit;
+ window.addEventListener('resize', fit);
+ if (window.ResizeObserver) { this._ro = new ResizeObserver(fit); this._ro.observe(document.body); }
+ let cur = null, raf = 0, ev = null;
+ const move = () => {
+  raf = 0;
+  const host = ev.target && ev.target.closest ? ev.target.closest('.fhost') : null;
+  if (cur && cur !== host) { cur.classList.remove('fon'); cur.style.setProperty('--px', 0); cur.style.setProperty('--py', 0); }
+  cur = host;
+  if (!host) return;
+  const r = host.getBoundingClientRect();
+  const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+  host.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
+  host.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+  host.style.setProperty('--px', (x - .5).toFixed(3));
+  host.style.setProperty('--py', (y - .5).toFixed(3));
+  host.classList.add('fon');
+ };
+ this._move = (e) => { ev = e; if (!raf) raf = requestAnimationFrame(move); };
+ this._leave = () => { if (cur) { cur.classList.remove('fon'); cur = null; } };
+ document.addEventListener('pointermove', this._move, { passive: true });
+ document.addEventListener('pointerleave', this._leave);
+}
+componentWillUnmount() {
+ window.removeEventListener('resize', this._fit);
+ if (this._ro) this._ro.disconnect();
+ document.removeEventListener('pointermove', this._move);
+ document.removeEventListener('pointerleave', this._leave);
+}
+renderVals() {
+return {
+ chatOpen: !!(this.state && this.state.chatOpen), chatClosed: !(this.state && this.state.chatOpen), toggleChat: () => this.setState({ chatOpen: !(this.state && this.state.chatOpen) }),
+ replies: [
+  { src: 'assets/pruebas/respuesta-1.jpg', tag: 'Email · SaaS' },
+  { src: 'assets/pruebas/respuesta-2.jpg', tag: 'Email · Agencia' },
+  { src: 'assets/pruebas/respuesta-3.jpg', tag: 'Email · Industria' },
+  { src: 'assets/pruebas/respuesta-4.jpg', tag: 'Email · Servicios' },
+  { src: 'assets/pruebas/respuesta-5.jpg', tag: 'Email · Ecommerce' },
+  { src: 'assets/pruebas/respuesta-6.jpg', tag: 'Email · Consultoría' }
+ ],
+ integ: [
+  { name: 'Zapier', logo: 'assets/logos/zapier.svg', desc: 'Conecta tu cuenta de Funnyleads con miles de apps y servicios.', cta: 'Copiar API key' },
+  { name: 'Slack', logo: 'assets/logos/slack.svg', desc: 'Recibe un aviso en tu canal cada vez que un lead responde interesado.', cta: 'Añadir' },
+  { name: 'Google Calendar', logo: 'assets/logos/google-calendar.png', desc: 'Agenda las reuniones directamente desde el Unibox.', cta: 'Conectar' },
+  { name: 'Google Sheets', logo: 'assets/logos/googlesheets.svg', desc: 'Exporta tus leads y las respuestas positivas a una hoja compartida.', cta: 'Conectar' },
+  { name: 'OpenAI', logo: 'assets/logos/openai.svg', desc: 'Usa tu propia clave para respuestas y textos generados con GPT.', cta: 'Añadir' },
+  { name: 'Calendly', logo: 'assets/logos/calendly.svg', desc: 'Añade tu enlace de reserva y detecta cuándo un lead agenda.', cta: 'Conectar' }
+ ]
+};
+}
+}
+FunnyDC.mount(Component);
+</script>
+</body>
+</html>

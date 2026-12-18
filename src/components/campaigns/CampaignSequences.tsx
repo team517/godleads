@@ -5,7 +5,6 @@ import { replaceVariables } from "@/lib/personalize";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +18,8 @@ import {
   promotableSlot, readState, removeA, removeSlot, versionsOf, writeSlot, type VariantState,
 } from "@/lib/step-variants";
 import { toast } from "sonner";
-import { Plus, Trash2, Clock, GitBranch, Zap, Eye, SendHorizonal, Loader2, Bold, Italic, Underline, List, ListOrdered, Braces, Mail, PowerOff, Save, FileText, Link2, Sparkles, WandSparkles, ShieldCheck, Tag, Maximize2, Paperclip, Type, Image as ImageIcon, CalendarDays, Code2 } from "lucide-react";
+import { Plus, Trash2, GitBranch, Monitor, Smartphone, Zap, Eye, SendHorizonal, Loader2, Bold, Italic, Underline, List, ListOrdered, Braces, PowerOff, Save, FileText, Link2, Sparkles, WandSparkles, ShieldCheck, Tag, Maximize2, Paperclip, Type, Image as ImageIcon, CalendarDays } from "lucide-react";
+import "./campaigns-design.css";
 
 interface Props {
   campaignId: string;
@@ -27,7 +27,7 @@ interface Props {
   preview?: boolean;
   onPreviewChange?: (v: boolean) => void;
   /** Órdenes del menú ⋮ de la campaña (cada una con su número para repetirla). */
-  command?: { type: "undo" | "redo" | "fix" | "generate" | "test"; n: number } | null;
+  command?: { type: "undo" | "redo" | "fix" | "generate" | "test" | "save"; n: number } | null;
 }
 interface Variant { subject: string; body: string; tag_filter?: string }
 
@@ -49,6 +49,23 @@ const SENDER_VARS = [
  *  So the preview is always a sheet of white paper with dark text — in BOTH
  *  themes — otherwise the message is invisible in dark mode. Deliberately has no
  *  `dark:` variants; `[color-scheme:light]` also keeps form controls light. */
+/* ── Ayudas del editor con el diseño de Funnyleads (18-12-2026) ── */
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** El texto con cada {{variable}} marcada: se pinta DETRÁS del campo (mismo tipo de letra y
+ *  medidas), así la variable se ve resaltada sin cambiar lo que se escribe. */
+const highlightVars = (t: string) => escHtml(t).replace(/\{\{[^{}\n]{1,60}\}\}/g, (m) => `<mark>${m}</mark>`);
+/** Palabras que suelen mandar un correo frío a spam (es/en). */
+const SPAM_WORDS = ["gratis", "gratuito", "100%", "garantizado", "sin compromiso", "oferta exclusiva", "urgente", "dinero fácil", "gana dinero", "promoción", "descuento", "haz clic", "click aquí", "clic aquí", "compra ya", "free", "guarantee", "act now", "limited time", "winner", "cash", "$$$", "€€€"];
+function bodyMeta(body: string): { words: number; read: string; spam: string[] } {
+  const plain = (/<\/?[a-z][^>]*>/i.test(body) ? body.replace(/<[^>]+>/g, " ") : body).replace(/\{\{[^}]*\}\}/g, "x");
+  const words = plain.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const secs = Math.max(words ? 5 : 0, Math.round((words / 230) * 60));
+  const read = secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min${secs % 60 ? ` ${secs % 60} s` : ""}`;
+  const low = ` ${plain.toLowerCase()} `;
+  const spam = SPAM_WORDS.filter((w) => (/^[\p{L} ]+$/u.test(w) ? new RegExp(`[^\\p{L}]${w}[^\\p{L}]`, "u").test(low) : low.includes(w)));
+  return { words, read, spam };
+}
+
 const PAPER =
   "rounded-lg border border-zinc-200 bg-white text-zinc-900 shadow-sm [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline";
 
@@ -56,7 +73,7 @@ const PAPER =
    Diseño del propietario (30-09-2026): número del paso a la izquierda, una tarjeta por correo
    (asunto + cuerpo, con sus botones de IA), "Esperar n días" entre correos, las versiones A/B
    con su interruptor a la derecha y una barra de herramientas flotante abajo. Los estilos
-   viven en index.css (.seq2-*). */
+   viven en campaigns-design.css (.fc-*), con el diseño de Funnyleads del 18-12-2026. */
 
 function SeqTool({ Icon, label, onClick, disabled, spin, badge, danger }: {
   Icon: typeof Bold; label: string; onClick: () => void; disabled?: boolean; spin?: boolean; badge?: number; danger?: boolean;
@@ -121,6 +138,19 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
   const [generatingSubject, setGeneratingSubject] = useState(false);
   const [dragStepId, setDragStepId] = useState<string | null>(null);
   const [dragOverStepId, setDragOverStepId] = useState<string | null>(null);
+  const [previewMobile, setPreviewMobile] = useState(false);
+  // Cuentas de esta campaña (para «Email · desde …»).
+  const [campaignAccountIds, setCampaignAccountIds] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve(supabase.from("campaign_accounts").select("account_id").eq("campaign_id", campaignId))
+      .then(({ data }: any) => { if (alive) setCampaignAccountIds(((data || []) as any[]).map((r) => r.account_id).filter(Boolean)); })
+      .catch(() => { /* sin «desde»: el editor funciona igual */ });
+    return () => { alive = false; };
+  }, [campaignId]);
+  // El resaltado del asunto se desplaza con el texto cuando no cabe.
+  const subjectHlRef = useRef<HTMLSpanElement | null>(null);
+  const syncSubjectScroll = (el: HTMLInputElement) => { if (subjectHlRef.current) subjectHlRef.current.style.transform = `translateX(${-el.scrollLeft}px)`; };
 
   const load = async () => {
     // Primero se guarda lo que estuviera pendiente: si no, releer pisaria lo recien escrito.
@@ -1004,6 +1034,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     else if (command.type === "redo") void redo();
     else if (command.type === "fix") void correctAllVariables();
     else if (command.type === "generate") setShowAiGenerate(true);
+    else if (command.type === "save") { void flushSaves().then(() => toast.success("Secuencia guardada")); }
     else if (command.type === "test") {
       if (!selectedStep) { toast.error("Crea primero un correo"); return; }
       if (!testTo || campaignLeadEmails.includes(testTo)) setTestTo(user?.email || "team@onepulso.online");
@@ -1034,18 +1065,21 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     setBookingOpen(false);
   };
 
+  // «Email · desde …» encima de cada paso: las cuentas elegidas para esta campaña (conectadas).
+  const senderEmails = emailAccounts.filter((a: any) => campaignAccountIds.includes(a.id)).map((a: any) => String(a.email));
+  const fromText = senderEmails.length === 0 ? "" : senderEmails.length === 1 ? ` · desde ${senderEmails[0]}` : ` · desde ${senderEmails[0]} y ${senderEmails.length - 1} más`;
+
   return (
     <>
-    <div className="seq2-surface relative rounded-[25px] px-2 pb-6 pt-5 sm:px-8 sm:pt-10">
-      <div className="mx-auto max-w-[1180px]">
+    <div className="fc-root fc-seq relative">
       {steps.length === 0 ? (
-        <div className="seq2-card px-6 py-16 text-center">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary/10 text-primary"><GitBranch className="h-7 w-7" /></span>
-          <p className="mt-5 font-display text-[19px] font-semibold text-foreground">Todavía no hay ningún correo</p>
-          <p className="mt-1.5 text-[14.5px] text-muted-foreground">Empieza por el primer email y añade los seguimientos que quieras.</p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-            <button type="button" onClick={addStep} className="inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-[14px] bg-gradient-to-r from-[#6a4cff] to-[#7b5cff] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(106,76,255,.35)] transition hover:brightness-110 active:scale-[.98]"><Plus className="h-[18px] w-[18px]" /> Crear primer paso</button>
-            <button type="button" onClick={() => setShowAiGenerate(true)} className="inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-[14px] border border-[#e3e6f2] bg-card px-6 text-[15px] font-semibold text-foreground transition-colors hover:border-primary/60 active:scale-[.98] dark:border-border"><Sparkles className="h-[18px] w-[18px] text-primary" /> Generar con IA</button>
+        <div className="fc-panel" style={{ maxWidth: 860, padding: "56px 24px", textAlign: "center", borderRadius: 18 }}>
+          <span style={{ margin: "0 auto", width: 56, height: 56, borderRadius: 16, background: "#EEF0FF", color: "#1D33FD", display: "flex", alignItems: "center", justifyContent: "center" }}><GitBranch className="h-7 w-7" /></span>
+          <p style={{ marginTop: 18, fontSize: 20, fontWeight: 600, color: "#18181B" }}>Todavía no hay ningún correo</p>
+          <p style={{ marginTop: 4, fontSize: 15, color: "#71717A" }}>Empieza por el primer email y añade los seguimientos que quieras.</p>
+          <div style={{ marginTop: 22, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <button type="button" onClick={addStep} className="fc-btn-solid"><Plus className="h-[18px] w-[18px]" /> Crear primer paso</button>
+            <button type="button" onClick={() => setShowAiGenerate(true)} className="fc-btn"><Sparkles className="h-[18px] w-[18px]" /> Que Funny la escriba</button>
           </div>
         </div>
       ) : (
@@ -1059,37 +1093,34 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
             const body = isSel ? getCurrentBody() : (step.body || "");
             const subject = isSel ? getCurrentSubject() : (step.subject || "");
             const parts = delayParts(step.delay_days ?? 0);
+            const meta = bodyMeta(body);
+            const multi = stepVersions.length > 1;
 
             return (
-              <div key={step.id}>
+              <div key={step.id} className="fc-step" style={{ animationDelay: `${Math.min(i, 6) * 50}ms` }}>
                 {/* La espera entre este correo y el anterior */}
                 {i > 0 && (
-                  <div className="grid grid-cols-[32px_1fr] gap-2 sm:grid-cols-[56px_1fr] sm:gap-6">
-                    <span />
-                    <div className="relative my-6 flex items-center justify-center">
-                      <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-[#e4e7f3] dark:bg-border" />
-                      <div className="relative flex items-center gap-2 rounded-full bg-[#f7f8fd] px-3 dark:bg-background"
-                        title={parts.n === 0 ? "Sin espera: saldrá el mismo día que el correo anterior." : "Deja un respiro entre correos: se responde más y se marca menos como spam."}>
-                        <Clock className="h-[18px] w-[18px] text-[#5f689f]" />
-                        <span className="text-[15px] text-[#4b5382] dark:text-muted-foreground">Esperar</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={180}
-                          value={String(parts.n)}
-                          onChange={(e) => setDelay(step, Number(e.target.value || 0), parts.unit)}
-                          aria-label="Cuánto esperar"
-                          className="h-11 w-[60px] rounded-[12px] border border-[#e4e7f3] bg-card px-2 text-center text-[15px] font-medium outline-none focus:border-primary dark:border-border"
-                        />
-                        <Select value={parts.unit} onValueChange={(u) => setDelay(step, parts.n, u as "days" | "weeks")}>
-                          <SelectTrigger className="h-11 w-[126px] rounded-[12px] border-[#e4e7f3] bg-card px-4 text-[15px] dark:border-border"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="days">Días</SelectItem>
-                            <SelectItem value="weeks">Semanas</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
+                  <div className="fc-wait" style={{ maxWidth: 860 }}
+                    title={parts.n === 0 ? "Sin espera: saldrá el mismo día que el correo anterior." : "Deja un respiro entre correos: se responde más y se marca menos como spam."}>
+                    <span className="fc-wait-line" />
+                    <span style={{ fontSize: 15, color: "#3F3F46" }}>Esperar</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={180}
+                      value={String(parts.n)}
+                      onChange={(e) => setDelay(step, Number(e.target.value || 0), parts.unit)}
+                      aria-label="Cuánto esperar"
+                    />
+                    <Select value={parts.unit} onValueChange={(u) => setDelay(step, parts.n, u as "days" | "weeks")}>
+                      <SelectTrigger className="h-[38px] w-[120px] rounded-[10px] border-[#E4E4E7] bg-white px-3 text-[15px] text-[#52525B] dark:border-border dark:bg-card"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="days">Días</SelectItem>
+                        <SelectItem value="weeks">Semanas</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <span style={{ fontSize: 14, color: "#71717A" }}>si no responde</span>
+                    <span className="fc-wait-line" />
                   </div>
                 )}
 
@@ -1115,10 +1146,11 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     load();
                   }}
                   data-step-row
-                  className={`group/step grid grid-cols-[32px_1fr] gap-2 sm:grid-cols-[56px_1fr] sm:gap-6 ${isDragging ? "opacity-40" : ""} ${isDragOver ? "pt-2" : ""}`}
+                  className={`group/step ${isDragging ? "opacity-40" : ""}`}
+                  style={isDragOver ? { boxShadow: "0 -3px 0 #1D33FD", borderRadius: 4 } : undefined}
                 >
-                  {/* Número del paso (se arrastra para reordenar) + eliminar */}
-                  <div className="flex flex-col items-center pt-3 sm:pt-4">
+                  {/* Cabecera del paso: número (se arrastra para reordenar), tipo y cuenta, eliminar */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, fontSize: 14, color: "#52525B", maxWidth: 1138 }}>
                     {/* El paso se mueve SÓLO desde su número: si toda la tarjeta fuera arrastrable,
                         seleccionar texto del correo con el ratón arrastraba el paso entero. */}
                     <span
@@ -1131,171 +1163,152 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                       }}
                       onDragEnd={() => { setDragStepId(null); setDragOverStepId(null); }}
                       title={i === 0 ? "Paso 1 · email inicial (arrástralo para reordenar)" : `Paso ${i + 1} · seguimiento (arrástralo para reordenar)`}
-                      className={`grid h-8 w-8 cursor-grab place-items-center rounded-full font-display text-[14px] font-semibold sm:h-11 sm:w-11 sm:text-[17px] transition-colors active:cursor-grabbing ${
-                        isSel ? "bg-[#e7e3ff] text-[#5b45e0] dark:bg-primary/20 dark:text-primary" : "bg-[#eeeefb] text-[#6b63c7] dark:bg-muted dark:text-muted-foreground"
-                      }`}
+                      className="fc-step-n"
                     >
                       {i + 1}
                     </span>
                     <span className="sr-only">Paso {i + 1}</span>
+                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <b style={{ color: "#18181B", fontWeight: 600, fontSize: 15 }}>Email</b>{i === 0 ? "" : " · seguimiento"}{fromText}
+                    </span>
                     <button
                       type="button"
                       aria-label="Eliminar"
                       title="Eliminar este paso"
                       onClick={(e) => { e.stopPropagation(); void askDeleteStep(step, i); }}
-                      className="mt-2 grid h-8 w-8 place-items-center rounded-full text-[#a3a9c9] opacity-0 transition hover:bg-destructive/10 hover:text-destructive focus:opacity-100 group-hover/step:opacity-100"
+                      className="fc-step-del"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div
-                    onClick={() => openStep(step)}
-                    className={`seq2-card min-w-0 p-3 transition-shadow duration-200 sm:p-6 ${isSel ? "seq2-card-on" : "cursor-pointer"}`}
-                  >
-                    <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start">
-                      {/* Asunto + cuerpo */}
-                      <div className="min-w-0 flex-1 space-y-4">
-                        <div className="flex gap-3">
-                          <label className="seq2-field flex h-[54px] min-w-0 flex-1 items-center gap-2 px-3 sm:gap-3 sm:px-5">
-                            <Mail className="h-5 w-5 shrink-0 text-[#6b7196]" strokeWidth={1.8} />
-                            <input
-                              id={isSel ? "seq-subject-editor" : undefined}
-                              value={subject || ""}
-                              onFocus={() => openStep(step)}
-                              onChange={(e) => setFieldOf(step, "subject", e.target.value)}
-                              onBlur={flushSaves}
-                              placeholder={i === 0 ? "Asunto del correo" : "Déjalo vacío para usar el asunto del paso anterior"}
-                              className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-[#9299bc] dark:placeholder:text-muted-foreground"
-                            />
-                            {/* Variable en el ASUNTO: entra donde esté el cursor. */}
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  title="Insertar una variable en el asunto"
-                                  aria-label="Insertar variable en el asunto"
-                                  disabled={!isSel}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-[#9aa0c2] transition-colors hover:bg-muted hover:text-primary disabled:opacity-0"
-                                >
-                                  <Braces className="h-4 w-4" />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-56 p-1" align="end" onClick={(e) => e.stopPropagation()}>
-                                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Variable en el asunto</p>
-                                {dynamicVars.length === 0 && <p className="px-3 py-2 text-[12px] text-muted-foreground">Importa leads para ver sus variables.</p>}
-                                {dynamicVars.map(v => (
-                                  <button key={v.tag} type="button" onClick={() => insertVariable(v.tag, "subject")}
-                                    className="flex w-full items-center justify-between rounded px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted">
-                                    <span>{v.label}</span>
-                                    <code className="text-[10px] text-muted-foreground">{v.tag}</code>
-                                  </button>
-                                ))}
-                                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Del buzón que envía</p>
-                                {SENDER_VARS.map(v => (
-                                  <button key={v.tag} type="button" onClick={() => insertVariable(v.tag, "subject")}
-                                    className="flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted">
-                                    <span>{v.label}</span>
-                                  </button>
-                                ))}
-                              </PopoverContent>
-                            </Popover>
-                          </label>
-                          <button
-                            type="button"
-                            title="Generar el asunto con IA"
-                            aria-label="Generar el asunto con IA"
-                            disabled={generatingSubject || !body.trim()}
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              openStep(step);
-                              if (!body.trim()) { toast.error("Escribe el cuerpo del email primero"); return; }
-                              setGeneratingSubject(true);
-                              try {
-                                const vars = dynamicVars.map(v => v.label);
-                                const { data, error } = await supabase.functions.invoke("generate-subject", { body: { body, variables: vars } });
-                                if (error) throw error;
-                                if (data?.error) throw new Error(data.error);
-                                if (data?.subject) { setFieldOf(step, "subject", data.subject); toast.success("Asunto generado con IA"); }
-                              } catch (err: any) {
-                                toast.error(err.message || "Error al generar asunto");
-                              } finally {
-                                setGeneratingSubject(false);
-                              }
-                            }}
-                            className="seq2-square seq2-spark disabled:opacity-50"
-                          >
-                            {generatingSubject && isSel ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
+                  <div onClick={() => openStep(step)} style={{ display: "flex", gap: 28, alignItems: "flex-start", flexWrap: "wrap", cursor: isSel ? undefined : "pointer" }}>
+                    {/* Asunto + cuerpo */}
+                    <div style={{ flex: "1 1 560px", maxWidth: 860, minWidth: 0 }}>
+                      <div className={`fc-subject ${isSel ? "sel" : ""}`}>
+                        <span className="fc-subject-in">
+                          <span className="fc-subject-hl" aria-hidden ref={isSel ? subjectHlRef : undefined} dangerouslySetInnerHTML={{ __html: highlightVars(subject || "") }} />
+                          <input
+                            id={isSel ? "seq-subject-editor" : undefined}
+                            value={subject || ""}
+                            onFocus={() => openStep(step)}
+                            onChange={(e) => setFieldOf(step, "subject", e.target.value)}
+                            onScroll={(e) => syncSubjectScroll(e.currentTarget)}
+                            onKeyUp={(e) => syncSubjectScroll(e.currentTarget)}
+                            onBlur={flushSaves}
+                            placeholder={i === 0 ? "Asunto del correo" : "Déjalo vacío para usar el asunto del paso anterior"}
+                          />
+                        </span>
+                        {/* Variable en el ASUNTO: entra donde esté el cursor. */}
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              title="Insertar una variable en el asunto"
+                              aria-label="Insertar variable en el asunto"
+                              disabled={!isSel}
+                              onClick={(e) => e.stopPropagation()}
+                              className="fc-var-btn disabled:opacity-0"
+                            >
+                              <Braces className="h-4 w-4" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-56 p-1" align="end" onClick={(e) => e.stopPropagation()}>
+                            <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Variable en el asunto</p>
+                            {dynamicVars.length === 0 && <p className="px-3 py-2 text-[12px] text-muted-foreground">Importa leads para ver sus variables.</p>}
+                            {dynamicVars.map(v => (
+                              <button key={v.tag} type="button" onClick={() => insertVariable(v.tag, "subject")}
+                                className="flex w-full items-center justify-between rounded px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted">
+                                <span>{v.label}</span>
+                                <code className="text-[10px] text-muted-foreground">{v.tag}</code>
+                              </button>
+                            ))}
+                            <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Del buzón que envía</p>
+                            {SENDER_VARS.map(v => (
+                              <button key={v.tag} type="button" onClick={() => insertVariable(v.tag, "subject")}
+                                className="flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted">
+                                <span>{v.label}</span>
+                              </button>
+                            ))}
+                          </PopoverContent>
+                        </Popover>
+                        <button
+                          type="button"
+                          title="Generar el asunto con IA"
+                          aria-label="Generar el asunto con IA"
+                          disabled={generatingSubject || !body.trim()}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            openStep(step);
+                            if (!body.trim()) { toast.error("Escribe el cuerpo del email primero"); return; }
+                            setGeneratingSubject(true);
+                            try {
+                              const vars = dynamicVars.map(v => v.label);
+                              const { data, error } = await supabase.functions.invoke("generate-subject", { body: { body, variables: vars } });
+                              if (error) throw error;
+                              if (data?.error) throw new Error(data.error);
+                              if (data?.subject) { setFieldOf(step, "subject", data.subject); toast.success("Asunto generado con IA"); }
+                            } catch (err: any) {
+                              toast.error(err.message || "Error al generar asunto");
+                            } finally {
+                              setGeneratingSubject(false);
+                            }
+                          }}
+                          className="fc-var-btn"
+                          style={{ color: "#1D33FD" }}
+                        >
+                          {generatingSubject && isSel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                        </button>
+                        <span style={{ fontSize: 13, color: "#71717A", fontWeight: 500, paddingRight: 6 }}>Asunto</span>
+                      </div>
+
+                      {/* Versión apagada que se está mirando */}
+                      {isSel && activeVariantIndex > 0 && activeVersion && !activeVersion.enabled && (
+                        <div className="fc-banner fc-banner-warn" style={{ marginTop: 12, fontSize: 13.5, fontWeight: 500, flexWrap: "wrap" }}>
+                          <PowerOff className="h-3.5 w-3.5" />
+                          Esta versión está apagada: se guarda lo que escribas, pero no se envía.
+                          <button type="button" className="fc-add" style={{ padding: "4px 10px", fontSize: 13 }} onClick={() => { void toggleVersion(step, activeVariantIndex); }}>
+                            Encender
                           </button>
                         </div>
+                      )}
 
-                        {/* Versión apagada que se está mirando */}
-                        {isSel && activeVariantIndex > 0 && activeVersion && !activeVersion.enabled && (
-                          <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-muted/50 px-4 py-3 text-[13px] text-muted-foreground">
-                            <PowerOff className="h-3.5 w-3.5" />
-                            Esta versión está apagada: se guarda lo que escribas, pero no se envía.
-                            <button
-                              onClick={() => { void toggleVersion(step, activeVariantIndex); }}
-                              className="ml-1 rounded-[9px] border border-border bg-card px-2.5 py-1 text-[12.5px] font-semibold text-primary transition-colors hover:border-primary"
-                            >
-                              Encender
-                            </button>
-                          </div>
-                        )}
+                      {/* Filtro por etiqueta de cuenta de la variante abierta */}
+                      {isSel && activeVariantIndex > 0 && (
+                        <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, background: "#FAFAFB", border: "1px solid #EEEEF4", borderRadius: 12, padding: "8px 12px" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "#71717A" }}><Tag className="h-3 w-3" /> Versión {activeVersion?.label} · filtro por cuenta:</span>
+                          <Select
+                            value={activeVersion?.variant?.tag_filter || "__none__"}
+                            onValueChange={(v) => setSlotTag(selectedStep, activeVariantIndex, v === "__none__" ? null : v)}
+                          >
+                            <SelectTrigger className="h-9 w-64 rounded-[10px] text-xs"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">Sin filtro (cualquier cuenta)</SelectItem>
+                              {availableTags.length === 0 && <div className="px-2 py-1.5 text-[11px] text-muted-foreground">No hay etiquetas en tus cuentas de email.</div>}
+                              {availableTags.map((t) => <SelectItem key={t} value={t}>Solo cuentas con la etiqueta «{t}»</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                          <button type="button" onClick={() => { void removeVersion(selectedStep, activeVariantIndex); }} className="fc-add" style={{ marginLeft: "auto", padding: "5px 10px", fontSize: 13, color: "#B91C1C" }}>
+                            <Trash2 className="h-3 w-3" /> Eliminar variante
+                          </button>
+                        </div>
+                      )}
 
-                        {/* La A abierta, con otras versiones: se puede borrar (la B pasa a ser la A) */}
-                        {isSel && activeVariantIndex === 0 && stepVersions.length > 1 && (
-                          <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-muted/40 px-4 py-2.5">
-                            <span className="text-[12.5px] font-medium text-muted-foreground">Versión A · si la apagas o la borras, la B pasa a ser la A</span>
-                            <button
-                              onClick={() => { void turnOffOrRemoveA(step, "remove"); }}
-                              className="ml-auto inline-flex items-center gap-1 rounded-[11px] border border-destructive/40 px-3 py-1.5 text-[12.5px] font-semibold text-destructive transition-colors hover:bg-destructive/10"
-                            >
-                              <Trash2 className="h-3 w-3" /> Eliminar versión A
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Filtro por etiqueta de cuenta de la variante abierta */}
-                        {isSel && activeVariantIndex > 0 && (
-                          <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-muted/40 px-4 py-3">
-                            <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground"><Tag className="h-3 w-3" /> Versión {activeVersion?.label} · filtro por cuenta:</span>
-                            <Select
-                              value={activeVersion?.variant?.tag_filter || "__none__"}
-                              onValueChange={(v) => setSlotTag(selectedStep, activeVariantIndex, v === "__none__" ? null : v)}
-                            >
-                              <SelectTrigger className="h-9 w-64 rounded-[11px] text-xs"><SelectValue /></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="__none__">Sin filtro (cualquier cuenta)</SelectItem>
-                                {availableTags.length === 0 && <div className="px-2 py-1.5 text-[11px] text-muted-foreground">No hay etiquetas en tus cuentas de email.</div>}
-                                {availableTags.map((t) => <SelectItem key={t} value={t}>Solo cuentas con la etiqueta «{t}»</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                            <button
-                              onClick={() => { void removeVersion(selectedStep, activeVariantIndex); }}
-                              className="ml-auto inline-flex items-center gap-1 rounded-[11px] border border-destructive/40 px-3 py-1.5 text-[12.5px] font-semibold text-destructive transition-colors hover:bg-destructive/10"
-                            >
-                              <Trash2 className="h-3 w-3" /> Eliminar variante
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Cuerpo */}
-                        <div className="seq2-field relative">
-                          <Type className="pointer-events-none absolute left-3.5 top-5 h-5 w-5 text-[#6b7196] sm:left-5" strokeWidth={1.8} />
-                          {showPreview ? (
-                            <div className="min-h-[150px] py-5 pl-11 pr-14 sm:pl-[58px] sm:pr-16">
-                              <div className="mb-3 flex items-center justify-between">
-                                <p className="text-[12.5px] text-muted-foreground">Vista previa con datos de ejemplo:</p>
-                                <button type="button" onClick={(e) => { e.stopPropagation(); openStep(step); setExpandOpen(true); }} title="Ver el email completo"
-                                  className="inline-flex items-center gap-1.5 rounded-[11px] border border-border px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                                  <Maximize2 className="h-3.5 w-3.5" /> Ampliar
-                                </button>
-                              </div>
-                              <div className={PAPER + " p-4 text-sm leading-relaxed [&_p]:my-3 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"} dangerouslySetInnerHTML={{ __html: previewHtml(body) }} />
+                      {/* Cuerpo */}
+                      <div className={`fc-body ${isSel ? "sel" : ""}`}>
+                        {showPreview ? (
+                          <div style={{ padding: "22px 64px 18px 30px", minHeight: 170 }}>
+                            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <p style={{ fontSize: 13, color: "#71717A" }}>Vista previa con datos de ejemplo{previewMobile ? " · móvil" : ""}:</p>
+                              <button type="button" onClick={(e) => { e.stopPropagation(); openStep(step); setExpandOpen(true); }} title="Ver el email completo" className="fc-add" style={{ padding: "4px 10px", fontSize: 13 }}>
+                                <Maximize2 className="h-3.5 w-3.5" /> Ampliar
+                              </button>
                             </div>
-                          ) : (
+                            <div className={PAPER + " p-4 text-sm leading-relaxed [&_p]:my-3 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"} style={previewMobile ? { maxWidth: 375, margin: "0 auto" } : undefined} dangerouslySetInnerHTML={{ __html: previewHtml(body) }} />
+                          </div>
+                        ) : (
+                          <>
+                            <div className="fc-body-hl" aria-hidden dangerouslySetInnerHTML={{ __html: highlightVars(body) + "\n" }} />
                             <textarea
                               id={isSel ? "seq-body-editor" : undefined}
                               ref={(el) => { if (isSel) bodyRef.current = el; growBody(el); }}
@@ -1304,100 +1317,119 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                               onBlur={flushSaves}
                               onChange={(e) => { setFieldOf(step, "body", e.target.value); growBody(e.target); }}
                               placeholder={isSel ? `Escribe tu email...\n\nVariables de tus leads: ${dynamicVars.map(v => v.tag).join(", ") || "importa leads para ver las variables disponibles"}` : "Escribe tu email..."}
-                              className="block min-h-[150px] w-full resize-none overflow-hidden rounded-[inherit] border-0 bg-transparent pb-10 pl-11 pr-14 pt-[18px] text-[15.5px] sm:pl-[58px] sm:pr-16 sm:text-[16px] leading-relaxed text-foreground outline-none placeholder:text-[#9299bc] dark:placeholder:text-muted-foreground"
                             />
-                          )}
-                          <button
-                            type="button"
-                            title="Escribir este correo con IA"
-                            aria-label="Escribir este correo con IA"
-                            onClick={(e) => { e.stopPropagation(); openStep(step); setAiOneOpen(true); }}
-                            className="seq2-square seq2-spark absolute right-2.5 top-2.5 !h-10 !w-10 sm:right-4 sm:top-4 sm:!h-11 sm:!w-11"
-                          >
-                            <Sparkles className="h-[18px] w-[18px]" />
-                          </button>
-                          <span className="pointer-events-none absolute bottom-3 right-5 text-[13px] tabular-nums text-[#8a91b4] dark:text-muted-foreground">{body.length}</span>
-                        </div>
-
-                        {/* Adjuntos */}
-                        {isSel && stepAttachments.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground"><Paperclip className="h-3 w-3" /> Adjuntos:</span>
-                            {stepAttachments.map((a, ai) => (
-                              <span key={a.path || ai} className="inline-flex items-center gap-1 rounded-[11px] border border-border bg-card px-2.5 py-1 text-[12px]">
-                                <FileText className="h-3 w-3 text-muted-foreground" />
-                                <span className="max-w-[160px] truncate" title={a.name}>{a.name}</span>
-                                <span className="text-muted-foreground">· {fmtBytes(a.size || 0)}</span>
-                                <button type="button" onClick={() => removeAttachment(ai)} className="ml-0.5 text-muted-foreground transition-colors hover:text-destructive" title="Quitar adjunto">
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              </span>
-                            ))}
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          title="Escribir este correo con IA"
+                          aria-label="Escribir este correo con IA"
+                          onClick={(e) => { e.stopPropagation(); openStep(step); setAiOneOpen(true); }}
+                          className="fc-ai-sq"
+                          style={{ position: "absolute", right: 14, top: 14 }}
+                        >
+                          <Sparkles className="h-[18px] w-[18px]" />
+                        </button>
+                        {!showPreview && (
+                          <div className="fc-body-meta">
+                            {meta.words === 0 ? null : meta.spam.length === 0
+                              ? <span className="fc-meta-ok">✓ Sin palabras de spam</span>
+                              : <span className="fc-meta-bad" title={`Palabras que pueden mandar el correo a spam: ${meta.spam.join(", ")}`}>⚠ {meta.spam.length === 1 ? `«${meta.spam[0]}» puede sonar a spam` : `${meta.spam.length} palabras de spam`}</span>}
+                            <span className="fc-meta">{meta.words} {meta.words === 1 ? "palabra" : "palabras"}</span>
+                            <span className="fc-meta">Lectura · {meta.read}</span>
                           </div>
                         )}
                       </div>
 
-                      {/* Versiones A / B: añadir, elegir y encender o apagar cada una */}
-                      <div className="flex flex-row flex-wrap items-center gap-2.5 sm:w-[104px] sm:flex-col sm:items-stretch sm:gap-3">
-                        <button
-                          type="button"
-                          title="Añadir una variante (prueba A/B)"
-                          aria-label="Añadir variante"
-                          onClick={async (e) => { e.stopPropagation(); openStep(step); const created = await addVariant(step); setActiveVariantIndex(created); }}
-                          className="seq2-square h-[54px] w-[54px] sm:w-full"
-                        >
-                          <Plus className="h-5 w-5" />
-                        </button>
-                        {stepVersions.length > 1 && stepVersions.map((v) => {
-                          const on = v.slot === 0 ? true : v.enabled;
-                          const chosen = slotHere === v.slot && isSel;
-                          const vTag = v.variant?.tag_filter;
-                          return (
-                            <div
-                              key={v.slot}
-                              className={`seq2-chip ${chosen ? "seq2-chip-on" : ""} ${on ? "" : "opacity-70"}`}
-                              title={vTag ? `Solo cuentas con la etiqueta "${vTag}"` : undefined}
-                            >
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); openStep(step); setActiveVariantIndex(v.slot); }}
-                                className="h-full flex-1 pl-4 text-left font-display text-[16px] font-semibold"
-                              >
-                                {v.label}
+                      {/* Adjuntos */}
+                      {isSel && stepAttachments.length > 0 && (
+                        <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, color: "#71717A", fontWeight: 500 }}><Paperclip className="h-3 w-3" /> Adjuntos:</span>
+                          {stepAttachments.map((a, ai) => (
+                            <span key={a.path || ai} className="fc-tag" style={{ fontSize: 12.5, padding: "4px 10px" }}>
+                              <FileText className="h-3 w-3" />
+                              <span className="max-w-[160px] truncate" title={a.name}>{a.name}</span>
+                              <span style={{ color: "#71717A" }}>· {fmtBytes(a.size || 0)}</span>
+                              <button type="button" onClick={() => removeAttachment(ai)} className="fc-tag-x" title="Quitar adjunto" aria-label="Quitar adjunto">
+                                <Trash2 className="h-3 w-3" />
                               </button>
-                              {v.slot === 0 ? (
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={true}
-                                  title="Apagar la versión A: la B pasa a ser la A y esta se guarda apagada"
-                                  onClick={(e) => { e.stopPropagation(); void turnOffOrRemoveA(step, "off"); }}
-                                  className="seq2-switch seq2-switch-on mr-3"
-                                >
-                                  <span />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={on}
-                                  title={on ? `Apagar la versión ${v.label}: dejará de enviarse` : `Encender la versión ${v.label}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openStep(step);
-                                    const st = readState(step);
-                                    applyVariantState(step, on ? disableSlot(st, v.slot) : enableSlot(st, v.slot));
-                                    toast.success(on ? `Versión ${v.label} apagada: deja de enviarse` : `Versión ${v.label} encendida`);
-                                  }}
-                                  className={`seq2-switch mr-3 ${on ? "seq2-switch-on" : ""}`}
-                                >
-                                  <span />
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Versiones A / B: elegir, encender o apagar cada una, y añadir otra */}
+                    <div style={{ flex: "0 1 250px", minWidth: 200, display: "flex", flexDirection: "column", gap: 12 }}>
+                      {stepVersions.map((v) => {
+                        const on = v.slot === 0 ? true : v.enabled;
+                        const chosen = slotHere === v.slot && isSel;
+                        const vTag = v.variant?.tag_filter;
+                        const vSubject = v.slot === 0 ? (subject || step.subject || "") : (v.variant?.subject || "");
+                        return (
+                          <div key={v.slot} className={`fc-ver ${chosen && multi ? "on" : ""}`} style={on ? undefined : { opacity: .7 }} title={vTag ? `Solo cuentas con la etiqueta "${vTag}"` : undefined}>
+                            <div style={{ display: "flex", alignItems: "center" }}>
+                              <button type="button" className="fc-ver-h" aria-label={`Versión ${v.label}`} onClick={(e) => { e.stopPropagation(); openStep(step); setActiveVariantIndex(v.slot); }}>
+                                Versión {v.label}
+                                {chosen && multi && <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#1D33FD" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginLeft: "auto" }}><path d="M5 12l5 5L20 7" /></svg>}
+                              </button>
+                              {/* La A, con otras versiones, se puede borrar: la B pasa a ser la A. */}
+                              {v.slot === 0 && multi && chosen && (
+                                <button type="button" className="fc-act danger" style={{ marginRight: 8 }} aria-label="Eliminar versión A" title="Eliminar la versión A: la B pasa a ser la A"
+                                  onClick={(e) => { e.stopPropagation(); void turnOffOrRemoveA(step, "remove"); }}>
+                                  <Trash2 className="h-4 w-4" />
                                 </button>
                               )}
                             </div>
-                          );
-                        })}
-                      </div>
+                            <div className="fc-ver-sub" title={vSubject || undefined}>{vSubject ? `Asunto: ${vSubject}` : i === 0 || v.slot > 0 ? "Sin asunto todavía" : "Mismo hilo que el anterior"}{vTag ? ` · «${vTag}»` : ""}</div>
+                            <div className="fc-ver-row">
+                              {multi ? (
+                                <>
+                                  {on ? "Activa" : "Apagada"}
+                                  {v.slot === 0 ? (
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={true}
+                                      title="Apagar la versión A: la B pasa a ser la A y esta se guarda apagada"
+                                      onClick={(e) => { e.stopPropagation(); void turnOffOrRemoveA(step, "off"); }}
+                                      className="fc-sw on"
+                                      style={{ marginLeft: "auto" }}
+                                    ><i /></button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={on}
+                                      title={on ? `Apagar la versión ${v.label}: dejará de enviarse` : `Encender la versión ${v.label}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openStep(step);
+                                        const st = readState(step);
+                                        applyVariantState(step, on ? disableSlot(st, v.slot) : enableSlot(st, v.slot));
+                                        toast.success(on ? `Versión ${v.label} apagada: deja de enviarse` : `Versión ${v.label} encendida`);
+                                      }}
+                                      className={`fc-sw ${on ? "on" : ""}`}
+                                      style={{ marginLeft: "auto" }}
+                                    ><i /></button>
+                                  )}
+                                </>
+                              ) : (
+                                <span style={{ fontSize: 13.5, color: "#71717A" }}>Única versión: se envía siempre</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        title="Añadir una variante (prueba A/B)"
+                        aria-label="Añadir variante"
+                        onClick={async (e) => { e.stopPropagation(); openStep(step); const created = await addVariant(step); setActiveVariantIndex(created); }}
+                        className="fc-ver-add"
+                      >
+                        + Añadir versión
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1406,23 +1438,19 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
           })}
 
           {/* Añadir otro correo */}
-          <div className="mt-6 grid grid-cols-[32px_1fr] gap-2 sm:grid-cols-[56px_1fr] sm:gap-6">
-            <span />
-            <button
-              onClick={addStep}
-              className="seq2-card min-w-0 border-dashed py-5 text-[15.5px] font-semibold text-muted-foreground transition-colors hover:text-primary"
-            >
-              <span className="inline-flex items-center gap-2"><Plus className="h-5 w-5" /> Añadir paso</span>
+          <div style={{ display: "flex", justifyContent: "center", maxWidth: 860, marginTop: 24 }}>
+            <button type="button" onClick={addStep} className="fc-add-step" aria-label="Añadir paso" title="Añadir paso">
+              <Plus className="h-5 w-5" />
             </button>
           </div>
 
-          {/* Barra de herramientas flotante: actúa sobre el correo abierto */}
+          {/* Barra de herramientas: actúa sobre el correo abierto */}
           {selectedStep && (
-            <div className="pointer-events-none sticky bottom-24 z-30 mt-8 flex justify-center sm:bottom-5">
-              <div className="seq2-toolbar pointer-events-auto flex max-w-[calc(100vw-16px)] items-center overflow-x-auto">
+            <div className="fc-toolbar">
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
                 <input ref={attachInputRef} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadAttachment(f); }} />
                 <Popover>
-                  <PopoverTrigger asChild><button type="button" className="seq2-tool" title="Formato del texto" aria-label="Formato"><Type className="h-5 w-5" /></button></PopoverTrigger>
+                  <PopoverTrigger asChild><button type="button" className="fc-tool" title="Formato del texto" aria-label="Formato"><Type className="h-[18px] w-[18px]" /></button></PopoverTrigger>
                   <PopoverContent side="top" className="w-auto p-2" align="center">
                     <div className="flex items-center gap-1">
                       <SeqTool Icon={Bold} label="Negrita" onClick={() => wrapSelection("b")} />
@@ -1438,48 +1466,8 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     </div>
                   </PopoverContent>
                 </Popover>
-                <span className="seq2-sep" />
                 <Popover>
-                  <PopoverTrigger asChild><button type="button" className="seq2-tool" title="Atajos: plantillas, negritas y variables" aria-label="Atajos"><Zap className="h-5 w-5" /></button></PopoverTrigger>
-                  <PopoverContent side="top" className="w-60 p-1" align="center">
-                    {[
-                      { Icon: autoBolding ? Loader2 : WandSparkles, label: "Negritas automáticas", run: runAutoBold, off: autoBolding || !getCurrentBody().trim() },
-                      { Icon: correcting ? Loader2 : ShieldCheck, label: "Corregir variables", run: () => { void correctAllVariables(); }, off: correcting },
-                      { Icon: Save, label: "Guardar como plantilla", run: () => setShowSaveTemplate(true), off: false },
-                      { Icon: FileText, label: "Cargar plantilla", run: () => { loadTemplates(); setShowLoadTemplate(true); }, off: false },
-                    ].map(({ Icon, label, run, off }) => (
-                      <button key={label} type="button" disabled={off} onClick={run}
-                        className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted disabled:opacity-50">
-                        <Icon className="h-4 w-4 text-primary" /> {label}
-                      </button>
-                    ))}
-                  </PopoverContent>
-                </Popover>
-                <span className="seq2-sep" />
-                <Popover open={showLinkPopover} onOpenChange={setShowLinkPopover}>
-                  <PopoverTrigger asChild><button type="button" className="seq2-tool" title="Insertar enlace" aria-label="Insertar enlace"><Link2 className="h-5 w-5" /></button></PopoverTrigger>
-                  <PopoverContent side="top" className="w-64 space-y-3 p-3" align="center">
-                    <div className="space-y-1">
-                      <Label className="text-xs">URL</Label>
-                      <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} placeholder="https://ejemplo.com" className="h-8 text-xs" />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Texto (opcional)</Label>
-                      <Input value={linkText} onChange={e => setLinkText(e.target.value)} placeholder="Haz clic aquí" className="h-8 text-xs" />
-                    </div>
-                    <Button size="sm" className="h-7 w-full text-xs" onClick={insertLink}>Insertar enlace</Button>
-                  </PopoverContent>
-                </Popover>
-                <span className="seq2-sep" />
-                <button type="button" className="seq2-tool relative" title="Adjuntar archivo o imagen (máx. 5 MB)" aria-label="Adjuntar archivo" disabled={uploadingAttach} onClick={() => attachInputRef.current?.click()}>
-                  {uploadingAttach ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImageIcon className="h-5 w-5" />}
-                  {stepAttachments.length > 0 && <span className="absolute right-0.5 top-0.5 grid h-3.5 min-w-[14px] place-items-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground">{stepAttachments.length}</span>}
-                </button>
-                <span className="seq2-sep" />
-                <button type="button" className="seq2-tool text-primary" title="Escribir este correo con IA" aria-label="Escribir con IA" onClick={() => setAiOneOpen(true)}><Sparkles className="h-5 w-5" /></button>
-                <span className="seq2-sep" />
-                <Popover>
-                  <PopoverTrigger asChild><button type="button" className="seq2-tool" title="Insertar variable del lead" aria-label="Insertar variable"><Braces className="h-5 w-5" /></button></PopoverTrigger>
+                  <PopoverTrigger asChild><button type="button" className="fc-tool" title="Insertar variable del lead" aria-label="Insertar variable"><Braces className="h-[18px] w-[18px]" /></button></PopoverTrigger>
                   <PopoverContent side="top" className="max-h-[60vh] w-60 overflow-y-auto p-1" align="center">
                     <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Variable del lead</p>
                     {dynamicVars.length === 0 && <p className="px-3 py-2 text-[12px] text-muted-foreground">Importa leads para ver sus variables.</p>}
@@ -1499,9 +1487,26 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     ))}
                   </PopoverContent>
                 </Popover>
-                <span className="seq2-sep" />
+                <Popover open={showLinkPopover} onOpenChange={setShowLinkPopover}>
+                  <PopoverTrigger asChild><button type="button" className="fc-tool" title="Insertar enlace" aria-label="Insertar enlace"><Link2 className="h-[18px] w-[18px]" /></button></PopoverTrigger>
+                  <PopoverContent side="top" className="w-64 space-y-3 p-3" align="center">
+                    <div className="space-y-1">
+                      <Label className="text-xs">URL</Label>
+                      <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} placeholder="https://ejemplo.com" className="h-8 text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Texto (opcional)</Label>
+                      <Input value={linkText} onChange={e => setLinkText(e.target.value)} placeholder="Haz clic aquí" className="h-8 text-xs" />
+                    </div>
+                    <Button size="sm" className="h-7 w-full text-xs" onClick={insertLink}>Insertar enlace</Button>
+                  </PopoverContent>
+                </Popover>
+                <button type="button" className="fc-tool" title="Adjuntar archivo o imagen (máx. 5 MB)" aria-label="Adjuntar archivo" disabled={uploadingAttach} onClick={() => attachInputRef.current?.click()}>
+                  {uploadingAttach ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <ImageIcon className="h-[18px] w-[18px]" />}
+                  {stepAttachments.length > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#1D33FD] px-1 text-[10px] font-bold text-white">{stepAttachments.length}</span>}
+                </button>
                 <Popover open={bookingOpen} onOpenChange={setBookingOpen}>
-                  <PopoverTrigger asChild><button type="button" className="seq2-tool" title="Insertar enlace para reservar una llamada" aria-label="Enlace de reserva"><CalendarDays className="h-5 w-5" /></button></PopoverTrigger>
+                  <PopoverTrigger asChild><button type="button" className="fc-tool" title="Insertar enlace para reservar una llamada" aria-label="Enlace de reserva"><CalendarDays className="h-[18px] w-[18px]" /></button></PopoverTrigger>
                   <PopoverContent side="top" className="w-72 space-y-3 p-3" align="center">
                     <p className="text-[12.5px] text-muted-foreground">Tu enlace de reserva (Calendly, Google Calendar…). Se recuerda para la próxima vez.</p>
                     <Input value={bookingUrl} onChange={(e) => setBookingUrl(e.target.value)} placeholder="https://calendly.com/tu-nombre/10min" className="h-8 text-xs" />
@@ -1509,14 +1514,35 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     <Button size="sm" className="h-7 w-full text-xs" onClick={insertBooking}>Insertar en el correo</Button>
                   </PopoverContent>
                 </Popover>
-                <span className="seq2-sep" />
-                <button type="button" className={`seq2-tool ${showPreview ? "text-primary" : ""}`} title={showPreview ? "Volver a editar" : "Ver cómo queda (vista previa)"} aria-label="Vista previa" onClick={togglePreview}><Code2 className="h-5 w-5" /></button>
+                <Popover>
+                  <PopoverTrigger asChild><button type="button" className="fc-tool" title="Atajos: plantillas, negritas y variables" aria-label="Atajos"><Zap className="h-[18px] w-[18px]" /></button></PopoverTrigger>
+                  <PopoverContent side="top" className="w-60 p-1" align="center">
+                    {[
+                      { Icon: autoBolding ? Loader2 : WandSparkles, label: "Negritas automáticas", run: runAutoBold, off: autoBolding || !getCurrentBody().trim() },
+                      { Icon: correcting ? Loader2 : ShieldCheck, label: "Corregir variables", run: () => { void correctAllVariables(); }, off: correcting },
+                      { Icon: Save, label: "Guardar como plantilla", run: () => setShowSaveTemplate(true), off: false },
+                      { Icon: FileText, label: "Cargar plantilla", run: () => { loadTemplates(); setShowLoadTemplate(true); }, off: false },
+                    ].map(({ Icon, label, run, off }) => (
+                      <button key={label} type="button" disabled={off} onClick={run}
+                        className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted disabled:opacity-50">
+                        <Icon className="h-4 w-4 text-primary" /> {label}
+                      </button>
+                    ))}
+                  </PopoverContent>
+                </Popover>
+                <span className="fc-tool-sep" />
+                <button type="button" className="fc-tool" style={{ color: "#1D33FD" }} title="Escribir este correo con IA" aria-label="Escribir con IA" onClick={() => setAiOneOpen(true)}><Sparkles className="h-[18px] w-[18px]" /></button>
+                <span className="fc-tool-pair" role="group" aria-label="Tamaño de la vista previa">
+                  <button type="button" aria-label="Vista escritorio" title="Vista previa en escritorio" className={showPreview && !previewMobile ? "on" : ""} onClick={() => { setPreviewMobile(false); if (!showPreview) togglePreview(); }}><Monitor className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Vista móvil" title="Vista previa en móvil" className={showPreview && previewMobile ? "on" : ""} onClick={() => { setPreviewMobile(true); if (!showPreview) togglePreview(); }}><Smartphone className="h-4 w-4" /></button>
+                </span>
+                <span className="fc-tool-sep" />
+                <button type="button" className={`fc-tool ${showPreview ? "on" : ""}`} title={showPreview ? "Volver a editar" : "Ver cómo queda (vista previa)"} aria-label="Vista previa" onClick={togglePreview}><Eye className="h-[18px] w-[18px]" /></button>
               </div>
             </div>
           )}
         </div>
       )}
-      </div>
     </div>
 
     {/* Escribir ESTE correo con IA */}

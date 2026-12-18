@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readContactsFile, SPREADSHEET_ACCEPT } from "@/lib/spreadsheet";
-import { AlertTriangle, CheckCircle2, FileUp, ListChecks, Loader2, PencilLine, Users } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { emptyRows, RowsEditor, type Row, type RowCheck } from "@/components/channels/RowsEditor";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { liCall, parseLeadsText, publicIdFromUrl, type ColumnKey } from "@/lib/linkedin";
 import { cleanCompanyName, cleanEmail, cleanFirstName } from "../../../supabase/functions/_shared/linkedin";
 import { formatPhone, looksMobile, normalizePhone } from "../../../supabase/functions/_shared/whatsapp";
+import { Ico, IC } from "./design";
 
 const mobileOf = (raw?: string) => { const p = normalizePhone(raw); return p && looksMobile(p) ? p : null; };
 
 const COL_LABEL: Record<ColumnKey, string> = { url: "Perfil de LinkedIn", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo", email: "Correo", phone: "Móvil" };
 
 type LeadList = { id: string; name: string; total: number; with_url: number };
+type Source = "list" | "csv" | "rows";
 
 const LI_COLUMNS = [
   { key: "url", label: "Perfil de LinkedIn", placeholder: "linkedin.com/in/laura-martin", required: true, inputMode: "url" as const, className: "w-[30%]" },
@@ -33,10 +32,16 @@ const checkLiRow = (r: Row): RowCheck => {
 };
 type AddResult = { received: number; added: number; invalid: number; duplicates: number; in_other_campaigns: number };
 
-export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
-  open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onAdded: () => void;
-}) {
-  const [tab, setTab] = useState<"rows" | "list" | "paste">("rows");
+// Las tres formas de traer leads, como las tarjetas del diseño (LinkedInLeads).
+const SOURCES: { k: Source; t: string; sub: string; d: string; bg: string }[] = [
+  { k: "list", t: "Una lista de Funnyleads", sub: "Tus listas con el enlace de LinkedIn de cada lead", d: IC.list, bg: "linear-gradient(135deg,#1D33FD,#6A1BFD)" },
+  { k: "csv", t: "Subir CSV o Excel", sub: "Con la URL de LinkedIn de cada lead (o pega los enlaces)", d: IC.upload, bg: "linear-gradient(135deg,#6A1BFD,#D001FB)" },
+  { k: "rows", t: "Escribirlos a mano", sub: "Uno a uno, con el enlace de su perfil", d: IC.edit, bg: "linear-gradient(135deg,#0A66C2,#03C8F0)" },
+];
+
+/** Elegir de dónde vienen los leads y añadirlos a la campaña (paso «Leads» y «Añadir leads»). */
+export function LeadsSourcePanel({ campaignId, onAdded, onCancel }: { campaignId: string; onAdded: () => void; onCancel?: () => void }) {
+  const [src, setSrc] = useState<Source>("list");
   const [rows, setRows] = useState<Row[]>(() => emptyRows(5));
   const rowsValid = useMemo(() => rows.filter((r) => checkLiRow(r)?.ok), [rows]);
   const [lists, setLists] = useState<LeadList[] | null>(null);
@@ -46,11 +51,9 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!open || lists) return;
-    liCall<{ lists: LeadList[] }>("lead_lists")
-      .then((r) => { setLists(r.lists); })
-      .catch(() => setLists([]));
-  }, [open, lists]);
+    if (lists) return;
+    liCall<{ lists: LeadList[] }>("lead_lists").then((r) => setLists(r.lists)).catch(() => setLists([]));
+  }, [lists]);
 
   const parsedAll = useMemo(() => parseLeadsText(text), [text]);
   const parsed = parsedAll.rows;
@@ -68,15 +71,15 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
   const readFile = async (f: File | undefined) => {
     if (!f) return;
     if (f.size > 20 * 1024 * 1024) { toast.error("El archivo pasa de 20 MB. Divídelo en varios."); return; }
-    try { setText(await readContactsFile(f)); setTab("paste"); }
+    try { setText(await readContactsFile(f)); setSrc("csv"); }
     catch (e) { toast.error((e as Error).message); }
   };
 
   const submit = async () => {
     setBusy(true);
     try {
-      const payload = tab === "list" ? { campaign_id: campaignId, list_id: listId }
-        : tab === "rows" ? { campaign_id: campaignId, rows: rowsValid.map((r) => ({ url: r.url, full_name: (r.name || "").trim() || undefined, company_name: (r.company || "").trim() || undefined, email: (r.email || "").trim() || undefined, phone: (r.phone || "").trim() || undefined })) }
+      const payload = src === "list" ? { campaign_id: campaignId, list_id: listId }
+        : src === "rows" ? { campaign_id: campaignId, rows: rowsValid.map((r) => ({ url: r.url, full_name: (r.name || "").trim() || undefined, company_name: (r.company || "").trim() || undefined, email: (r.email || "").trim() || undefined, phone: (r.phone || "").trim() || undefined })) }
         : { campaign_id: campaignId, rows: parsed };
       const r = await liCall<AddResult>("add_leads", payload);
       const extra = [
@@ -84,10 +87,9 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
         r.in_other_campaigns ? `${r.in_other_campaigns} ya están en otra campaña` : "",
         r.invalid ? `${r.invalid} sin enlace de perfil válido` : "",
       ].filter(Boolean).join(" · ");
-      toast.success(`${r.added.toLocaleString("es-ES")} contactos añadidos`, { description: extra || undefined });
+      toast.success(`${r.added.toLocaleString("es-ES")} leads añadidos`, { description: extra || undefined });
       setText(""); setListId(null); setRows(emptyRows(5));
       onAdded();
-      onOpenChange(false);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -95,94 +97,88 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
     }
   };
 
-  const canSubmit = tab === "list" ? !!listId : tab === "rows" ? rowsValid.length > 0 : valid > 0;
+  const canSubmit = src === "list" ? !!listId : src === "rows" ? rowsValid.length > 0 : valid > 0;
+  const n = src === "csv" ? valid : src === "rows" ? rowsValid.length : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-4xl flex-col">
-        <DialogHeader>
-          <DialogTitle>Añadir contactos</DialogTitle>
-          <DialogDescription>Cada contacto necesita su enlace de perfil (linkedin.com/in/…). Nadie se repite: quien ya está en otra campaña tuya no se añade.</DialogDescription>
-        </DialogHeader>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "rows" | "list" | "paste")} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="rows" className="gap-1.5"><PencilLine className="h-3.5 w-3.5" /> Escribir</TabsTrigger>
-            <TabsTrigger value="paste" className="gap-1.5"><FileUp className="h-3.5 w-3.5" /> Excel / CSV</TabsTrigger>
-            <TabsTrigger value="list" className="gap-1.5"><ListChecks className="h-3.5 w-3.5" /> Lista de leads</TabsTrigger>
-          </TabsList>
-          <TabsContent value="rows" className="mt-3 space-y-2">
-            <RowsEditor columns={LI_COLUMNS} rows={rows} onChange={setRows} check={checkLiRow} />
-            <p className="text-xs text-muted-foreground">
-              <b className="text-foreground">{rowsValid.length}</b> listo{rowsValid.length === 1 ? "" : "s"} para añadir. El correo solo hace falta si el flujo tiene pasos de correo.
-            </p>
-          </TabsContent>
-          <TabsContent value="list" className="mt-3">
-            {lists === null ? (
-              <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
-            ) : lists.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                Ninguna de tus listas de leads trae enlace de LinkedIn. Sube un Excel o CSV con una columna <b className="text-foreground">linkedin_url</b> en la otra pestaña.
-              </div>
-            ) : (
-              <div className="max-h-[45dvh] space-y-1.5 overflow-y-auto pr-1">
-                {lists.map((l) => (
-                  <button key={l.id} type="button" onClick={() => setListId(l.id)}
-                    className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${listId === l.id ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/50"}`}>
-                    <Users className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{l.name}</span>
-                    <span className="flex-shrink-0 text-xs text-muted-foreground"><b className="text-foreground">{Number(l.with_url).toLocaleString("es-ES")}</b> con LinkedIn de {Number(l.total).toLocaleString("es-ES")}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-          <TabsContent value="paste" className="mt-3 space-y-2">
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} spellCheck={false}
-              placeholder={"Un enlace por línea:\nhttps://www.linkedin.com/in/laura-martin-123\nhttps://www.linkedin.com/in/pedro-gil\n\n…o sube un Excel o CSV con columnas linkedin_url, first_name, last_name, company_name, title, email, phone"}
-              className="max-h-48 font-mono text-xs" />
-            <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }} role="radiogroup" aria-label="De dónde vienen los leads">
+        {SOURCES.map((o) => (
+          <button key={o.k} type="button" role="radio" aria-checked={src === o.k} className={`lkd-pick${src === o.k ? " on" : ""}`} onClick={() => setSrc(o.k)}>
+            <span className="lkd-ic" style={{ background: o.bg, width: 40, height: 40 }}><Ico d={o.d} size={19} sw={2} /></span>
+            <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15.5 }}>{o.t}</b><span style={{ fontSize: 13.5, color: "#71717A" }}>{o.sub}</span></span>
+            <span className="rd" />
+          </button>
+        ))}
+      </div>
+
+      <div style={{ marginTop: 14 }}>
+        {src === "list" && (
+          lists === null ? (
+            <div style={{ display: "flex", justifyContent: "center", padding: 24 }}><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+          ) : lists.length === 0 ? (
+            <div style={{ border: "1.5px dashed #E4E4EF", borderRadius: 16, padding: 18, fontSize: 14, color: "#71717A", textAlign: "center", background: "#FFFFFF" }}>
+              Ninguna de tus listas trae el enlace de LinkedIn de cada lead. Sube un CSV o Excel con una columna <b style={{ color: "#18181B" }}>linkedin_url</b>.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 300, overflow: "auto", paddingRight: 2 }}>
+              {lists.map((l) => (
+                <button key={l.id} type="button" className={`lkd-pick${listId === l.id ? " on" : ""}`} style={{ padding: "11px 14px" }} onClick={() => setListId(l.id)}>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <b style={{ display: "block", fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.name}</b>
+                    <span style={{ fontSize: 13, color: "#71717A" }}>{Number(l.with_url).toLocaleString("es-ES")} con LinkedIn de {Number(l.total).toLocaleString("es-ES")} leads</span>
+                  </span>
+                  <span className="rd" style={{ marginLeft: 0 }} />
+                </button>
+              ))}
+            </div>
+          )
+        )}
+
+        {src === "csv" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <textarea className="lkd-ta" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="Enlaces o CSV"
+              placeholder={"Un enlace por línea:\nhttps://www.linkedin.com/in/laura-martin-123\nhttps://www.linkedin.com/in/pedro-gil\n\n…o sube un CSV o Excel con columnas linkedin_url, first_name, last_name, company_name, title, email"}
+              style={{ minHeight: 140, fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }} />
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
               <input ref={fileRef} type="file" accept={SPREADSHEET_ACCEPT} className="hidden" onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ""; }} />
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => fileRef.current?.click()}><FileUp className="h-3.5 w-3.5" /> Subir Excel o CSV</Button>
+              <button type="button" className="lkd-add" onClick={() => fileRef.current?.click()}><Ico d={IC.upload} size={15} />Subir CSV o Excel</button>
               {text.trim() && !noProfileColumn && (
-                <span className="text-xs text-muted-foreground">
-                  <b className="text-foreground">{valid.toLocaleString("es-ES")}</b> perfiles válidos{invalidLines > 0 ? ` · ${invalidLines} sin enlace de perfil válido` : ""}
-                </span>
+                <span style={{ fontSize: 13, color: "#71717A" }}><b style={{ color: "#18181B" }}>{valid.toLocaleString("es-ES")}</b> perfiles válidos{invalidLines > 0 ? ` · ${invalidLines} sin enlace de perfil válido` : ""}</span>
               )}
             </div>
             {noProfileColumn && (
-              <p className="flex items-start gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" /> No encuentro la columna con el enlace al perfil de cada persona (linkedin.com/in/…). Llámala <b>linkedin_url</b> o comprueba que el archivo la trae.
-              </p>
+              <div style={{ display: "flex", gap: 8, background: "#FFF4E5", color: "#92400E", borderRadius: 12, padding: "10px 12px", fontSize: 13 }}>
+                <Ico d={IC.alert} size={15} style={{ flex: "none", marginTop: 1 }} /> No encuentro la columna con el enlace al perfil de cada persona (linkedin.com/in/…). Llámala <b>linkedin_url</b> o comprueba que el archivo la trae.
+              </div>
             )}
             {Object.keys(parsedAll.columns).length > 0 && !noProfileColumn && (
-              <div className="flex flex-wrap gap-1.5">
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {(Object.entries(parsedAll.columns) as [ColumnKey, string][]).map(([k, col]) => (
-                  <span key={k} className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground">
-                    <CheckCircle2 className="h-3 w-3 text-emerald-600" /> {COL_LABEL[k]}: <b className="font-medium text-foreground">{col}</b>
-                  </span>
+                  <span key={k} className="lkd-chip" style={{ background: "#E7F6EE", color: "#0C7A4B", fontWeight: 600 }}>✓ {COL_LABEL[k]}: {col}</span>
                 ))}
               </div>
             )}
             {preview.length > 0 && (
-              <div className="overflow-hidden rounded-lg border">
-                <table className="w-full text-xs">
-                  <thead className="bg-muted/50 text-left text-[11px] text-muted-foreground">
-                    <tr><th className="px-2.5 py-1.5 font-medium">Nombre</th><th className="px-2.5 py-1.5 font-medium">Empresa</th>{parsedAll.columns.email && <th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Correo</th>}{parsedAll.columns.phone && <th className="hidden px-2.5 py-1.5 font-medium md:table-cell">Móvil</th>}<th className="hidden px-2.5 py-1.5 font-medium sm:table-cell">Perfil</th></tr>
+              <div style={{ overflow: "hidden", border: "1px solid #E6E6EF", borderRadius: 14, background: "#FFFFFF" }}>
+                <table style={{ width: "100%", fontSize: 12.5, borderCollapse: "collapse" }}>
+                  <thead style={{ background: "#FBFBFD", color: "#71717A", textAlign: "left", fontSize: 11.5, letterSpacing: ".05em" }}>
+                    <tr><th style={TH}>NOMBRE</th><th style={TH}>EMPRESA</th>{parsedAll.columns.email && <th style={TH} className="lkd-hide-m">CORREO</th>}{parsedAll.columns.phone && <th style={TH} className="lkd-hide-m">MÓVIL</th>}<th style={TH} className="lkd-hide-m">PERFIL</th></tr>
                   </thead>
                   <tbody>
                     {preview.map((p) => (
-                      <tr key={p.id} className="border-t">
-                        <td className="px-2.5 py-1.5">{[p.first, p.last].filter(Boolean).join(" ") || <span className="text-muted-foreground">—</span>}{p.title && <span className="block truncate text-[10.5px] text-muted-foreground">{p.title}</span>}</td>
-                        <td className="px-2.5 py-1.5">{p.company || <span className="text-muted-foreground">—</span>}</td>
-                        {parsedAll.columns.email && <td className="hidden max-w-[170px] truncate px-2.5 py-1.5 sm:table-cell">{p.email || <span className="text-muted-foreground">—</span>}</td>}
-                        {parsedAll.columns.phone && <td className="hidden whitespace-nowrap px-2.5 py-1.5 md:table-cell">{p.phone ? formatPhone(p.phone) : <span className="text-muted-foreground">—</span>}</td>}
-                        <td className="hidden max-w-[180px] truncate px-2.5 py-1.5 text-muted-foreground sm:table-cell">/in/{p.id}</td>
+                      <tr key={p.id} style={{ borderTop: "1px solid #F0F0F5" }}>
+                        <td style={TD}>{[p.first, p.last].filter(Boolean).join(" ") || "—"}{p.title && <span style={{ display: "block", fontSize: 11, color: "#71717A" }}>{p.title}</span>}</td>
+                        <td style={TD}>{p.company || "—"}</td>
+                        {parsedAll.columns.email && <td style={TD} className="lkd-hide-m">{p.email || "—"}</td>}
+                        {parsedAll.columns.phone && <td style={TD} className="lkd-hide-m">{p.phone ? formatPhone(p.phone) : "—"}</td>}
+                        <td style={{ ...TD, color: "#71717A" }} className="lkd-hide-m">/in/{p.id}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 {(valid > preview.length || parsedAll.columns.email || parsedAll.columns.phone) && (
-                  <p className="border-t bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground">
+                  <p style={{ margin: 0, borderTop: "1px solid #F0F0F5", background: "#FBFBFD", padding: "6px 10px", fontSize: 11.5, color: "#71717A" }}>
                     {valid > preview.length ? `…y ${(valid - preview.length).toLocaleString("es-ES")} más` : ""}
                     {parsedAll.columns.email ? `${valid > preview.length ? " · " : ""}${withEmail.toLocaleString("es-ES")} con correo` : ""}
                     {parsedAll.columns.phone ? `${valid > preview.length || parsedAll.columns.email ? " · " : ""}${withPhone.toLocaleString("es-ES")} con móvil` : ""}
@@ -190,15 +186,44 @@ export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
                 )}
               </div>
             )}
-          </TabsContent>
-        </Tabs>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={submit} disabled={!canSubmit || busy} className="gap-1.5">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {tab === "paste" && valid > 0 ? `Añadir ${valid.toLocaleString("es-ES")} contactos` : tab === "rows" && rowsValid.length > 0 ? `Añadir ${rowsValid.length} contacto${rowsValid.length === 1 ? "" : "s"}` : "Añadir contactos"}
-          </Button>
-        </DialogFooter>
+          </div>
+        )}
+
+        {src === "rows" && (
+          <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 16, padding: 12 }}>
+            <RowsEditor columns={LI_COLUMNS} rows={rows} onChange={setRows} check={checkLiRow} />
+            <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "#71717A" }}>
+              <b style={{ color: "#18181B" }}>{rowsValid.length}</b> listo{rowsValid.length === 1 ? "" : "s"} para añadir. El correo solo hace falta si el workflow tiene emails.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 10, marginTop: 14, justifyContent: "flex-end", flexWrap: "wrap" }}>
+        {onCancel && <button type="button" className="lkd-ghost" onClick={onCancel}>Cancelar</button>}
+        <button type="button" className="lkd-add" onClick={() => void submit()} disabled={!canSubmit || busy} style={{ borderColor: "#1D33FD", color: "#1D33FD" }}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ico d={IC.plus} size={15} sw={2.2} />}
+          {n ? `Añadir ${n.toLocaleString("es-ES")} lead${n === 1 ? "" : "s"}` : src === "list" ? "Añadir la lista" : "Añadir leads"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const TH = { padding: "7px 10px", fontWeight: 700 } as const;
+const TD = { padding: "7px 10px", verticalAlign: "top" } as const;
+
+export function LeadsImportDialog({ open, onOpenChange, campaignId, onAdded }: {
+  open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onAdded: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="lkd-page flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col gap-0 overflow-y-auto rounded-[22px] border-[#E6E6EF] bg-[#FAFAFA] p-6">
+        <DialogTitle style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-.02em" }}>Añadir leads</DialogTitle>
+        <DialogDescription style={{ fontSize: 14, color: "#71717A", marginTop: 4, marginBottom: 16 }}>
+          Cada lead necesita el enlace de su perfil (linkedin.com/in/…). Quitamos duplicados y a quien ya está en otra campaña tuya.
+        </DialogDescription>
+        {open && <LeadsSourcePanel campaignId={campaignId} onAdded={() => { onAdded(); onOpenChange(false); }} onCancel={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );

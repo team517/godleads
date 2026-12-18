@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="es" data-fl-page="formacion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funnyleads · Formación · Funny Academy</title>
+<link rel="icon" href="assets/funnyleads-logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#FAFAFA}
+a{color:#18181B;text-decoration:none}a:hover{color:#1D33FD}
+button{font-family:inherit;cursor:pointer}
+@media (max-width: 900px){.deco{display:none!important}}
+.fgrad{background:linear-gradient(90deg,#03C8F0,#1D33FD 35%,#6A1BFD 65%,#D001FB,#1D33FD);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fShift 6s ease-in-out infinite alternate}
+.fline{position:relative;white-space:nowrap;display:inline-block}
+.fline svg{position:absolute;left:-1%;bottom:-.14em;width:102%;height:.3em;overflow:visible}
+.fline path{stroke-dasharray:420;stroke-dashoffset:420;animation:fDraw 1.3s .6s cubic-bezier(.6,0,.2,1) forwards}
+.fl-eb{display:inline-flex;align-items:center;gap:8px}
+.fl-eyes{display:inline-flex;gap:3px;background:#1D33FD;border-radius:999px;padding:4px 6px}
+.fl-eyes i{width:7px;height:9px;background:#FFFFFF;border-radius:50%;position:relative;display:block;animation:fBlink 4.5s infinite}
+.fl-eyes i:after{content:"";position:absolute;width:4px;height:4px;background:#0B0B1E;border-radius:50%;left:2px;top:3px}
+.fbtn{box-shadow:0 8px 22px rgba(29,51,253,.32);transition:transform .15s ease,box-shadow .15s ease}
+.fbtn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(29,51,253,.42);color:#FFFFFF}
+.ffloat{animation:fFloat 6s ease-in-out infinite}.ffloat.d1{animation-delay:-2s}.ffloat.d2{animation-delay:-4s}
+.fpulse{animation:fPulse 2.4s ease-out infinite}
+.fcaret:after{content:"";display:inline-block;width:2px;height:1em;background:#1D33FD;margin-left:3px;vertical-align:-2px;animation:fCaret 1s steps(1) infinite}
+.frise{animation:fRise .9s cubic-bezier(.2,.8,.2,1) both}.frise.r1{animation-delay:.12s}.frise.r2{animation-delay:.24s}.frise.r3{animation-delay:.36s}
+.fflow path{stroke-dasharray:6 7;animation:fDash 1.2s linear infinite}
+.flift{transition:transform .18s ease,box-shadow .18s ease}.flift:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(29,51,253,.16)}
+.fbar{animation:fBar 4.5s ease-in-out infinite}@keyframes fBar{0%{width:8%}70%,100%{width:93%}}
+.fhost{isolation:isolate}
+.faur{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit;z-index:-1}
+.faur b{position:absolute;display:block;border-radius:50%;will-change:transform}
+.faur .a1{width:75%;height:110%;left:-25%;top:15%;background:radial-gradient(closest-side,rgba(10,14,70,.55),rgba(10,14,70,0));animation:fAur1 13s ease-in-out infinite alternate}
+.faur .a2{width:60%;height:90%;right:-15%;top:-30%;background:radial-gradient(closest-side,rgba(208,1,251,.38),rgba(208,1,251,0));animation:fAur2 17s ease-in-out infinite alternate}
+.faur .a3{width:65%;height:80%;left:25%;bottom:-45%;background:radial-gradient(closest-side,rgba(3,228,255,.34),rgba(3,228,255,0));animation:fAur3 15s ease-in-out infinite alternate}
+.faur i{position:absolute;display:block;width:3px;height:3px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 6px 2px rgba(255,255,255,.55);opacity:0;animation:fSpark 6s ease-in-out infinite}
+.faur i.s{width:2px;height:2px}
+.fmq{overflow:hidden;margin-top:22px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.fmq>div{display:flex;width:max-content;align-items:center;gap:56px;padding-right:56px;animation:fMarq 30s linear infinite}
+.fmq:hover>div{animation-play-state:paused}
+@keyframes fAur1{0%{transform:translate(0,0) scale(1) rotate(0deg)}50%{transform:translate(28%,-12%) scale(1.25,.9) rotate(18deg)}100%{transform:translate(55%,6%) scale(.95,1.15) rotate(-8deg)}}
+@keyframes fAur2{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-30%,25%) scale(1.2)}100%{transform:translate(-10%,45%) scale(.9)}}
+@keyframes fAur3{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-25%,-20%) scale(1.15,.9)}100%{transform:translate(20%,-35%) scale(1)}}
+@keyframes fSpark{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:1}60%{opacity:.8}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1)}}
+@keyframes fMarq{to{transform:translateX(-50%)}}
+
+.fcv{flex:none}
+.faur .am{position:absolute;display:block;width:60%;height:130%;left:var(--mx,50%);top:var(--my,50%);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(8,10,60,.55),rgba(8,10,60,0));opacity:0;transition:left 1.1s cubic-bezier(.2,.8,.2,1),top 1.1s cubic-bezier(.2,.8,.2,1),opacity .7s ease}
+.faur .al{position:absolute;display:block;width:34%;height:70%;left:var(--mx,50%);top:var(--my,50%);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.22),rgba(255,255,255,0));opacity:0;transition:left .45s ease-out,top .45s ease-out,opacity .5s ease}
+.fhost.fon .faur .am,.fhost.fon .faur .al{opacity:1}
+.faur .a1,.faur .a2,.faur .a3{translate:calc(var(--px,0) * 40px) calc(var(--py,0) * 30px);transition:translate 1.2s cubic-bezier(.2,.8,.2,1)}
+.faur .a2{translate:calc(var(--px,0) * -50px) calc(var(--py,0) * -40px)}
+@media (max-width: 900px){.fcv.fluid{width:auto!important}}
+@media (hover: none){.faur .am,.faur .al{display:none}}
+
+
+.fchat{position:fixed;right:24px;bottom:24px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:14px;font-family:Figtree,Inter,sans-serif}
+.fchat-btn{width:64px;height:64px;border-radius:20px;border:0;padding:0;background:transparent;cursor:pointer;position:relative;box-shadow:0 14px 34px rgba(29,51,253,.38);transition:transform .2s ease}
+.fchat-btn:hover{transform:translateY(-3px) scale(1.04)}
+.fchat-btn img{width:64px;height:64px;display:block;border-radius:20px}
+.fchat-btn:before{content:"";position:absolute;inset:-6px;border-radius:24px;border:2px solid rgba(29,51,253,.35);animation:fRing 2.6s ease-out infinite}
+.fchat-badge{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;border-radius:10px;background:#D001FB;color:#FFFFFF;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #FFFFFF}
+.fchat-tease{background:#FFFFFF;border-radius:18px 18px 6px 18px;padding:14px 16px;box-shadow:0 18px 40px rgba(11,11,30,.16);font-size:15px;color:#27272A;max-width:260px;line-height:1.4;animation:fRise .6s .8s cubic-bezier(.2,.8,.2,1) both}
+.fchat-panel{width:420px;height:680px;max-height:calc(100vh - 110px);border-radius:22px;background:#FFFFFF;box-shadow:0 30px 80px rgba(11,11,30,.28);overflow:hidden;display:flex;flex-direction:column;animation:fRise .35s cubic-bezier(.2,.8,.2,1) both;border:1px solid #ECECF4}
+.fchat-top{display:flex;align-items:center;gap:10px;padding:14px 14px 14px 18px;border-bottom:1px solid #EEEEF4;color:#18181B}
+.fchat-ib{width:34px;height:34px;border-radius:10px;border:0;background:transparent;color:#52525B;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.fchat-ib:hover{background:#F4F4F8}
+.fchat-body{flex:1;overflow:auto;padding:18px 18px 14px;display:flex;flex-direction:column;gap:12px}
+.fchat-opt{display:flex;align-items:center;gap:12px;background:#FFFFFF;border-radius:16px;padding:12px 14px;border:1px solid #ECEAF7;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+.fchat-opt:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(29,51,253,.12)}
+.fchat-oi{width:42px;height:42px;border-radius:12px;background:#F1EEFF;color:#6A1BFD;display:flex;align-items:center;justify-content:center;flex:none}
+.fchat-note{background:#F3F1FF;border:1px solid #DCD5FF;border-radius:16px;padding:14px 16px;color:#27272A}
+.fchat-in{border-top:1px solid #EEEEF4;padding:12px 14px 12px 18px}
+/* animated video */
+.fvid{position:relative;height:270px;border-radius:18px;overflow:hidden;flex:none;background:radial-gradient(60% 70% at 100% 100%,rgba(208,1,251,.35),rgba(208,1,251,0) 70%),radial-gradient(60% 70% at 0% 0%,#1D33FD,rgba(29,51,253,0) 70%),linear-gradient(160deg,#2B5BF5,#6FA0FF 60%,#C9D8FF)}
+.fvid:before{content:"";position:absolute;inset:-30%;background:radial-gradient(closest-side,rgba(255,255,255,.35),rgba(255,255,255,0));animation:fAur3 9s ease-in-out infinite alternate}
+.fsc{position:absolute;inset:0;opacity:0}
+.fsc1{animation:fS1 12s linear infinite}.fsc2{animation:fS2 12s linear infinite}.fsc3{animation:fS3 12s linear infinite}
+.fglass{background:rgba(255,255,255,.26);border:1px solid rgba(255,255,255,.6);backdrop-filter:blur(10px);border-radius:14px;color:#FFFFFF}
+.fdev{position:absolute;left:6px;right:6px;top:6px;height:30px;border-radius:9px;background:#FFFFFF;animation:fDev 12s cubic-bezier(.6,0,.2,1) infinite}
+.frow{animation-duration:12s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+.fr2a{animation-name:fR2a}.fr2b{animation-name:fR2b}.fr2c{animation-name:fR2c}.fr3a{animation-name:fR3a}.fr3b{animation-name:fR3b}.fr1a{animation-name:fR1a}.fr1b{animation-name:fR1b}
+.ftype2{display:inline-block;overflow:hidden;white-space:nowrap;vertical-align:bottom;animation:fT2 12s steps(22) infinite}
+.fbar{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden}
+.fbar i{display:block;height:100%;width:0;background:#FFFFFF;animation-duration:12s;animation-iteration-count:infinite;animation-timing-function:linear}
+.fb1{animation-name:fB1}.fb2{animation-name:fB2}.fb3{animation-name:fB3}
+.fcap{position:absolute;left:14px;bottom:24px;font-size:12px;font-weight:700;color:#FFFFFF;background:rgba(11,11,30,.35);border-radius:999px;padding:4px 10px}
+@keyframes fS1{0%,30%{opacity:1}33.3%,97%{opacity:0}100%{opacity:1}}
+@keyframes fS2{0%,30.5%{opacity:0}33.3%,63%{opacity:1}66.6%,100%{opacity:0}}
+@keyframes fS3{0%,63.5%{opacity:0}66.6%,97%{opacity:1}100%{opacity:0}}
+@keyframes fDev{0%,8%{transform:translateY(0)}11%,19%{transform:translateY(34px)}22%,100%{transform:translateY(68px)}}
+@keyframes fR1a{0%,4%{opacity:0;transform:translateY(8px)}8%,100%{opacity:1;transform:none}}
+@keyframes fR1b{0%,10%{opacity:0;transform:translateY(8px)}14%,100%{opacity:1;transform:none}}
+@keyframes fT2{0%,34%{max-width:0}46%,100%{max-width:22ch}}
+@keyframes fR2a{0%,46%{opacity:0;transform:translateY(10px)}50%,100%{opacity:1;transform:none}}
+@keyframes fR2b{0%,50%{opacity:0;transform:translateY(10px)}54%,100%{opacity:1;transform:none}}
+@keyframes fR2c{0%,54%{opacity:0;transform:translateY(10px)}58%,100%{opacity:1;transform:none}}
+@keyframes fR3a{0%,68%{opacity:0;transform:translateY(12px) scale(.96)}72%,100%{opacity:1;transform:none}}
+@keyframes fR3b{0%,78%{opacity:0;transform:translateY(12px) scale(.9)}83%,100%{opacity:1;transform:none}}
+@keyframes fB1{0%{width:0}33.3%,100%{width:100%}}
+@keyframes fB2{0%,33.3%{width:0}66.6%,100%{width:100%}}
+@keyframes fB3{0%,66.6%{width:0}100%{width:100%}}
+@keyframes fRing{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@media (max-width: 600px){.fchat{right:12px;bottom:12px}.fchat-panel{width:calc(100vw - 24px);height:calc(100vh - 100px)}}
+
+@media (max-width: 760px){
+ .fcv.stack{zoom:1!important;width:auto!important;height:auto!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 14px;box-sizing:border-box}
+ .fcv.stack>*{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;margin:0!important;max-width:100%!important;box-sizing:border-box}
+ .fcv.stack>.mfull{width:100%!important;height:auto!important}
+ .fcv.stack>svg,.fcv.stack>[aria-hidden="true"],.fcv.stack>.mhide,.fcv.stack>.deco{display:none!important}
+ .fcv.stack>.mpad{padding:28px 18px!important}
+ .fcv.stack>div[style*="border-radius: 999px"]{white-space:normal!important;text-align:center;height:auto!important;padding-top:10px!important;padding-bottom:10px!important}
+ .fcv.stack .fline{white-space:normal}
+ .fhost{border-radius:24px!important}
+ .fhost.fpad{padding:28px 14px!important}
+ section{padding-left:16px!important;padding-right:16px!important}
+ section[style*="padding: 110px"],section[style*="padding: 100px"]{padding-top:64px!important}
+ h1{font-size:40px!important;line-height:1.08!important}
+ h2{font-size:31px!important}
+ header{padding:14px 16px!important;gap:10px!important}
+ header nav{display:none!important}
+ header a[href="#"][style*="padding: 10px 14px"]{display:none!important}
+ .fcv.fluid>div[style*="padding: 190px"]{padding:56px 6px 60px!important}
+ .fcv.fluid h1{font-size:38px!important}
+ .fmq>div{gap:34px;padding-right:34px}
+}
+
+.pf-in{width:100%;box-sizing:border-box;border:1px solid #E4E4EF;border-radius:12px;padding:13px 14px;font:inherit;font-size:15.5px;color:#18181B;background:#FFFFFF;outline:none;transition:border-color .15s,box-shadow .15s}
+.pf-in:focus{border-color:#1D33FD;box-shadow:0 0 0 4px rgba(29,51,253,.12)}
+.pf-in::placeholder{color:#9A9DB3}
+.pf-l{display:block;font-size:14px;font-weight:600;color:#3F3F46;margin-bottom:7px}
+.pf-chip{border:1px solid #E1E2EF;background:#FFFFFF;color:#3F3F46;border-radius:999px;padding:9px 14px;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:all .15s}
+.pf-chip:hover{border-color:#1D33FD;color:#1D33FD}
+.pf-chip.on{background:#EEF0FF;border-color:#1D33FD;color:#1D33FD}
+.pf-send{width:100%;border:0;border-radius:14px;padding:16px;font:inherit;font-size:17px;font-weight:700;color:#FFFFFF;background:linear-gradient(90deg,#1D33FD,#6A1BFD);cursor:pointer;box-shadow:0 12px 28px rgba(29,51,253,.32);transition:transform .15s,box-shadow .15s}
+.pf-send:hover{transform:translateY(-2px);box-shadow:0 16px 34px rgba(29,51,253,.42)}
+.pv{position:relative;border-radius:22px;overflow:hidden;background:#0B0B1E;box-shadow:0 30px 70px rgba(11,11,30,.35);border:1px solid rgba(255,255,255,.35)}
+.pv video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#0B0B1E}
+details.pq{background:#FFFFFF;border:1px solid #E4E4E7;border-radius:18px;padding:0 22px;transition:box-shadow .15s}
+details.pq[open]{box-shadow:0 14px 34px rgba(29,51,253,.08)}
+details.pq summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:20px 0;font-size:18px;font-weight:600}
+details.pq summary::-webkit-details-marker{display:none}
+details.pq summary span.pc{margin-left:auto;transition:transform .2s;display:flex;color:#1D33FD}
+details.pq[open] summary span.pc{transform:rotate(180deg)}
+details.pq p{margin:0 0 20px;font-size:16px;color:#52525B;line-height:1.55}
+@media (max-width: 760px){.pf-card{padding:24px 18px!important}.pf-grid{grid-template-columns:1fr!important}.pwrap{padding:16px!important}}
+
+.lp-card{background:#FFFFFF;border:1px solid #E6E6EF;border-radius:30px;padding:40px;display:flex;gap:44px;align-items:center;flex-wrap:wrap}
+.lp-row{width:100%;display:flex;align-items:center;gap:14px;padding:14px 4px;border:0;border-bottom:1px solid #EEEEF4;background:transparent;font:inherit;font-size:16.5px;color:#18181B;text-align:left;cursor:pointer;transition:color .15s}
+.lp-row:hover{color:#1D33FD}
+.lp-row .pb{width:36px;height:36px;border-radius:50%;border:1.5px solid #D6D8E6;display:flex;align-items:center;justify-content:center;flex:none;color:#0B0B1E;transition:all .15s}
+.lp-row:hover .pb{border-color:#1D33FD;color:#1D33FD}
+.lp-row.on{color:#1D33FD;font-weight:700}
+.lp-row.on .pb{background:linear-gradient(135deg,#1D33FD,#6A1BFD);border-color:transparent;color:#FFFFFF;box-shadow:0 8px 18px rgba(29,51,253,.3)}
+.lp-row .du{margin-left:auto;font-size:13.5px;color:#8A8FA8;font-weight:500}
+.lp-vis{flex:1 1 520px;min-width:0;position:relative;border-radius:24px;overflow:hidden;min-height:440px}
+.lp-now{position:absolute;left:16px;top:16px;z-index:3;display:flex;align-items:center;gap:8px;background:rgba(11,11,30,.45);backdrop-filter:blur(10px);color:#FFFFFF;border-radius:999px;padding:7px 14px 7px 8px;font-size:13px;font-weight:600;max-width:calc(100% - 32px)}
+.lp-now .eq{display:flex;align-items:flex-end;gap:2px;height:14px;width:22px;justify-content:center;background:#FFFFFF;border-radius:50%;padding:4px;box-sizing:content-box}
+.lp-now .eq i{width:2.5px;background:#1D33FD;border-radius:2px;animation:lpEq 1s ease-in-out infinite}
+.lp-now .eq i:nth-child(2){animation-delay:.2s}.lp-now .eq i:nth-child(3){animation-delay:.4s}
+.lp-glass{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(14px);border-radius:20px}
+.lpi{animation:lpIn 8s cubic-bezier(.2,.8,.2,1) infinite both}
+.lpt{display:inline-block;overflow:hidden;white-space:nowrap;vertical-align:bottom;animation:lpType 8s steps(28) infinite}
+.lpb{height:100%;border-radius:99px;background:linear-gradient(90deg,#22C55E,#86EFAC);animation:lpBar 8s ease-in-out infinite}
+@keyframes lpIn{0%,8%{opacity:0;transform:translateY(12px) scale(.98)}16%,86%{opacity:1;transform:none}94%,100%{opacity:0;transform:translateY(-6px)}}
+@keyframes lpType{0%,12%{max-width:0}40%,100%{max-width:30ch}}
+@keyframes lpBar{0%,15%{width:10%}70%,100%{width:var(--w,80%)}}
+@keyframes lpEq{0%,100%{height:4px}50%{height:12px}}
+.pp-card{background:#FFFFFF;border:1px solid #E4E4E7;border-radius:26px;padding:28px;display:flex;flex-direction:column;transition:transform .18s,box-shadow .18s}
+.pp-card:hover{transform:translateY(-4px);box-shadow:0 20px 44px rgba(29,51,253,.14)}
+.pp-big{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1}
+@media (max-width: 760px){.lp-card{padding:24px 18px;gap:24px}.lp-vis{min-height:380px}.pp-hero{padding:70px 18px 60px!important}}
+
+.ac-tab{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:10px;text-align:left;background:#FFFFFF;border:1.5px solid #E6E6EF;border-radius:22px;padding:18px 20px;font:inherit;color:#18181B;cursor:pointer;position:relative;transition:transform .18s,box-shadow .18s,border-color .18s}
+.ac-tab:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(29,51,253,.1)}
+.ac-tab.on{border-color:transparent;background:linear-gradient(#FFFFFF,#FFFFFF) padding-box,linear-gradient(120deg,#03E4FF,#1D33FD,#6A1BFD,#D001FB) border-box;box-shadow:0 18px 40px rgba(29,51,253,.16)}
+.ac-tab .ti{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#FFFFFF}
+.ac-prog{height:6px;border-radius:99px;background:#EEEEF5;overflow:hidden}
+.ac-prog i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#1D33FD,#D001FB)}
+.ac-player{flex:1 1 640px;min-width:0;background:#0B0B1E;border-radius:26px;overflow:hidden;box-shadow:0 30px 70px rgba(11,11,30,.25);display:flex;flex-direction:column}
+.ac-screen{position:relative;aspect-ratio:16/9.4;min-height:380px}
+.ac-ctrl{display:flex;align-items:center;gap:14px;padding:12px 18px 14px;color:#FFFFFF;font-size:13px}
+.ac-bar{flex:1;height:5px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;overflow:visible}
+.ac-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#03E4FF,#1D33FD,#D001FB);animation:acPlay 16s linear infinite}
+.ac-bar i:after{content:"";position:absolute;right:-6px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 0 4px rgba(255,255,255,.2)}
+.ac-bar b{position:absolute;top:-2px;width:2px;height:9px;background:rgba(255,255,255,.5);border-radius:1px}
+.ac-list{flex:1 1 340px;min-width:0;background:#FFFFFF;border:1px solid #E6E6EF;border-radius:26px;padding:22px;display:flex;flex-direction:column}
+.ac-item{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:0;border-radius:14px;background:transparent;font:inherit;color:#18181B;text-align:left;cursor:pointer;transition:background .15s}
+.ac-item:hover{background:#F5F5FB}
+.ac-item.on{background:#F1EEFF}
+.ac-item .th{width:58px;height:40px;border-radius:10px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-weight:800;font-size:13px}
+.ac-item .st{width:22px;height:22px;border-radius:50%;border:1.5px solid #D6D8E6;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#8A8FA8}
+.ac-item.done .st{background:#22C55E;border-color:#22C55E;color:#FFFFFF}
+.ac-item.on .st{background:#1D33FD;border-color:#1D33FD;color:#FFFFFF}
+.ac-step{flex:1 1 200px;min-width:0;position:relative;text-align:center}
+.ac-badge{width:84px;height:84px;margin:0 auto;border-radius:26px;display:flex;align-items:center;justify-content:center;color:#FFFFFF;position:relative;z-index:1;box-shadow:0 16px 34px rgba(29,51,253,.25);transform:rotate(-6deg)}
+@keyframes acPlay{0%{width:0}100%{width:100%}}
+@keyframes acSpin{to{transform:rotate(360deg)}}
+@media (max-width: 760px){.ac-screen{min-height:300px}.ac-roadline{display:none}[style*="grid-column: span 2"]{grid-column:auto!important}}
+@keyframes fShift{to{background-position:100% 0}}
+@keyframes fDraw{to{stroke-dashoffset:0}}
+@keyframes fBlink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+@keyframes fFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes fPulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.5)}70%,100%{box-shadow:0 0 0 12px rgba(22,163,74,0)}}
+@keyframes fCaret{50%{opacity:0}}
+@keyframes fRise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes fDash{to{stroke-dashoffset:-26}}
+@media (prefers-reduced-motion: reduce){*,*:before,*:after{animation:none!important;transition:none!important}.fline path{stroke-dashoffset:0}}
+
+</style>
+</head>
+<body>
+<div id="dc-root"></div>
+<template id="dc-tpl">
+
+<div style="background: #FAFAFA; font-family: Figtree, Inter, sans-serif; color: #18181B; overflow: hidden; position: relative">
+ <header style="max-width: 1240px; margin: 0 auto; padding: 22px 32px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; position: relative">
+  <a href="/" style="display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -.02em" target="_top"><img loading="lazy" decoding="async" src="assets/funnyleads-logo.png" alt="" style="width: 30px; height: auto; display: block">Funnyleads</a>
+  <nav style="display: flex; gap: 4px; font-size: 16px; flex-wrap: wrap; margin-left: 12px"><a href="/" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" data-fl-menu="soluciones" aria-haspopup="true" aria-expanded="false">Soluciones ⌄</a><a href="/agentes-ia" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" data-fl-menu="agentes" aria-haspopup="true" aria-expanded="false">Agentes IA ⌄</a><a href="/buscar-leads" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Buscar leads</a><a href="/campanas" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Campañas</a><a href="/precios" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Precios</a><a href="/formacion" style="background: #EEF0FF; color: #1D33FD; font-weight: 600; border-radius: 10px; padding: 8px 12px" target="_top">Formación</a><a href="/programa-partners" style="color: #3F3F46; border-radius: 10px; padding: 8px 12px" target="_top">Partners</a></nav>
+  <div style="margin-left: auto; display: flex; gap: 10px; align-items: center">
+   <a href="/auth" style="font-size: 16px; padding: 10px 14px" target="_top">Entrar</a>
+   <a href="/empezar" class="fbtn" style="background: #1D33FD; color: #FFFFFF; font-weight: 600; font-size: 16px; border-radius: 999px; padding: 11px 20px" target="_top">Empieza gratis</a>
+  </div>
+ </header>
+ <section style="max-width: 1240px; margin: 0 auto; padding: 56px 24px 0">
+  <div style="display: flex; gap: 50px; align-items: center; flex-wrap: wrap">
+   <div style="flex: 1 1 560px; min-width: 0">
+    <div class="frise" style="display: inline-flex; align-items: center; gap: 8px; background: #EEF0FF; color: #1D33FD; border-radius: 999px; padding: 6px 14px 6px 6px; font-size: 14px; font-weight: 700"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 24px; height: 24px; border-radius: 7px">Funny Academy</div>
+    <h1 class="frise r1" style="margin: 18px 0 0; font-size: 62px; font-weight: 700; letter-spacing: -.035em; line-height: 1.04">De cero a tu primera reunión, <span class="fline"><span class="fgrad">en 4 rutas</span><svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13 C60 3 110 19 160 10 S250 4 297 11" fill="none" stroke="#03E4FF" stroke-width="5" stroke-linecap="round"/></svg></span></h1>
+    <p class="frise r2" style="margin: 18px 0 0; max-width: 540px; font-size: 19px; color: #52525B; line-height: 1.5">Vídeos cortos y prácticos, hechos con campañas reales. Avanza a tu ritmo, marca tus lecciones y consigue el certificado Funnyleads.</p>
+    <div class="frise r3" style="display: flex; gap: 12px; margin-top: 28px; flex-wrap: wrap"><a href="#academia" class="fbtn" style="background: #1D33FD; color: #FFFFFF; border-radius: 999px; padding: 15px 26px; font-weight: 700; font-size: 17px">Empezar a aprender</a><a href="/precios" style="border: 1px solid #D4D4D8; background: #FFFFFF; border-radius: 999px; padding: 15px 26px; font-weight: 700; font-size: 17px" target="_top">Formación 1:1</a></div>
+   </div>
+   <div class="frise r2" style="flex: 1 1 380px; min-width: 0; position: relative">
+    <div style="background: #FFFFFF; border: 1px solid #E6E6EF; border-radius: 28px; padding: 26px; box-shadow: 0 30px 60px rgba(29,51,253,.12)">
+     <div style="display: flex; align-items: center; gap: 12px"><img loading="lazy" decoding="async" src="assets/personas/lucia.jpg" alt="" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 16px">Tu progreso</b><span style="font-size: 13.5px; color: #71717A">Lucía · Equipo comercial</span></span><span style="display: flex; align-items: center; gap: 6px; background: #FFF4E5; color: #B45309; border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 800">Racha de 5 días</span></div>
+     <div style="display: flex; align-items: center; gap: 22px; margin-top: 22px">
+      <div style="width: 112px; height: 112px; border-radius: 50%; flex: none; background: conic-gradient(#1D33FD 0 162deg, #6A1BFD 162deg 216deg, #EEEEF5 216deg 360deg); display: flex; align-items: center; justify-content: center"><div style="width: 88px; height: 88px; border-radius: 50%; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center"><b style="font-size: 26px; letter-spacing: -.02em">60%</b><span style="font-size: 11.5px; color: #71717A">completado</span></div></div>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px; font-size: 14px"><div><div style="display: flex; justify-content: space-between; font-weight: 600"><span>Empieza con Funnyleads</span><span style="color: #71717A">5/5</span></div><div class="ac-prog" style="margin-top: 5px"><i style="width: 100%"></i></div></div><div><div style="display: flex; justify-content: space-between; font-weight: 600"><span>Infraestructura</span><span style="color: #71717A">4/5</span></div><div class="ac-prog" style="margin-top: 5px"><i style="width: 80%"></i></div></div><div><div style="display: flex; justify-content: space-between; font-weight: 600"><span>Cliente ideal</span><span style="color: #71717A">3/5</span></div><div class="ac-prog" style="margin-top: 5px"><i style="width: 60%"></i></div></div><div><div style="display: flex; justify-content: space-between; font-weight: 600"><span>Campañas</span><span style="color: #71717A">0/5</span></div><div class="ac-prog" style="margin-top: 5px"><i style="width: 4%"></i></div></div></div>
+     </div>
+    </div>
+    <div class="ffloat d1" style="position: absolute; right: -18px; top: -26px; display: flex; align-items: center; gap: 10px; background: linear-gradient(135deg, #1D33FD, #6A1BFD); color: #FFFFFF; border-radius: 18px; padding: 12px 16px 12px 12px; box-shadow: 0 18px 40px rgba(29,51,253,.35)"><span style="width: 36px; height: 36px; border-radius: 11px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></span><span><b style="display: block; font-size: 14px">Certificado</b><span style="font-size: 12px; opacity: .85">a 8 lecciones</span></span></div>
+    <div class="ffloat d2" style="position: absolute; left: -24px; bottom: -24px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E6E6EF; border-radius: 16px; padding: 10px 14px 10px 10px; box-shadow: 0 16px 34px rgba(11,11,30,.12)"><span style="width: 28px; height: 28px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">✓</span><span style="font-size: 13.5px"><b>Lección completada</b><br><span style="color: #71717A">SPF, DKIM y DMARC sin dolor</span></span></div>
+   </div>
+  </div>
+ </section>
+ <section id="academia" style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="display: flex; gap: 40px; align-items: flex-end; flex-wrap: wrap">
+   <div style="flex: 1 1 620px"><div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>Rutas</div><h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Elige por dónde empezar</h2></div>
+   <p style="flex: 1 1 340px; margin: 0; font-size: 18px; color: #52525B; line-height: 1.5">Cada ruta son 5 vídeos de menos de 8 minutos. Puedes saltar a la que necesites.</p>
+  </div>
+  <div style="display: flex; gap: 14px; margin-top: 34px; flex-wrap: wrap">
+    <button type="button" class="{{ t1.cls }}" onClick="{{ t1.pick }}"><span style="display: flex; align-items: center; gap: 10px"><span class="ti" style="background: linear-gradient(135deg,#6A1BFD,#D001FB)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1 1-1.5 4-1.5 4s3-.5 4-1.5M9 15l-3-3c1-3 4-8 12-9-1 8-6 11-9 12zM14 9h.01"/></svg></span><span style="font-size: 12.5px; font-weight: 800; color: #6A1BFD; letter-spacing: .04em">RUTA 1 · BÁSICO</span></span><b style="font-size: 17px; line-height: 1.25">Empieza con Funnyleads</b><span style="font-size: 13px; color: #71717A">5 lecciones · 26 min</span></button>
+    <button type="button" class="{{ t2.cls }}" onClick="{{ t2.pick }}"><span style="display: flex; align-items: center; gap: 10px"><span class="ti" style="background: linear-gradient(135deg,#0F6E8C,#03C8F0)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></span><span style="font-size: 12.5px; font-weight: 800; color: #6A1BFD; letter-spacing: .04em">RUTA 2 · BÁSICO</span></span><b style="font-size: 17px; line-height: 1.25">Infraestructura y entregabilidad</b><span style="font-size: 13px; color: #71717A">5 lecciones · 30 min</span></button>
+    <button type="button" class="{{ t3.cls }}" onClick="{{ t3.pick }}"><span style="display: flex; align-items: center; gap: 10px"><span class="ti" style="background: linear-gradient(135deg,#1D33FD,#03E4FF)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"/></svg></span><span style="font-size: 12.5px; font-weight: 800; color: #6A1BFD; letter-spacing: .04em">RUTA 3 · INTERMEDIO</span></span><b style="font-size: 17px; line-height: 1.25">Encuentra a tu cliente ideal</b><span style="font-size: 13px; color: #71717A">5 lecciones · 24 min</span></button>
+    <button type="button" class="{{ t4.cls }}" onClick="{{ t4.pick }}"><span style="display: flex; align-items: center; gap: 10px"><span class="ti" style="background: linear-gradient(135deg,#1D33FD,#6A1BFD)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg></span><span style="font-size: 12.5px; font-weight: 800; color: #6A1BFD; letter-spacing: .04em">RUTA 4 · AVANZADO</span></span><b style="font-size: 17px; line-height: 1.25">Campañas que consiguen reuniones</b><span style="font-size: 13px; color: #71717A">5 lecciones · 28 min</span></button>
+  </div>
+  <div style="display: flex; gap: 20px; margin-top: 20px; flex-wrap: wrap; align-items: stretch">
+   <div class="ac-player">
+     <sc-if value="{{ isP1 }}" hint-placeholder-val="{{ true }}"><div class="ac-screen fhost" style="background: radial-gradient(50% 60% at 0% 100%, #D001FB 0%, rgba(208,1,251,0) 70%), radial-gradient(60% 60% at 100% 0%, #3D4BFF 0%, rgba(61,75,255,0) 70%), linear-gradient(150deg, #2A1380, #5B22D9 55%, #8A4DF0)"><div class="faur" aria-hidden="true"><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 16%; top: 37%; --dx: 10px; --dy: -67px; animation-delay: -5.4s; animation-duration: 5.5s"></i><i style="left: 97%; top: 28%; --dx: -6px; --dy: -50px; animation-delay: -5.4s; animation-duration: 8.7s"></i><i style="left: 41%; top: 22%; --dx: -11px; --dy: -31px; animation-delay: -5.9s; animation-duration: 7.3s"></i><i class="s" style="left: 45%; top: 12%; --dx: 9px; --dy: -49px; animation-delay: -1.0s; animation-duration: 5.5s"></i><i style="left: 36%; top: 78%; --dx: 3px; --dy: -67px; animation-delay: -0.8s; animation-duration: 5.2s"></i><i style="left: 69%; top: 89%; --dx: -11px; --dy: -31px; animation-delay: -6.5s; animation-duration: 7.6s"></i><i class="s" style="left: 26%; top: 28%; --dx: 20px; --dy: -50px; animation-delay: -5.5s; animation-duration: 7.0s"></i><i style="left: 43%; top: 21%; --dx: -12px; --dy: -54px; animation-delay: -3.5s; animation-duration: 5.0s"></i><i style="left: 57%; top: 15%; --dx: 2px; --dy: -54px; animation-delay: -0.0s; animation-duration: 8.5s"></i><i class="s" style="left: 57%; top: 70%; --dx: 1px; --dy: -48px; animation-delay: -6.7s; animation-duration: 7.3s"></i><i style="left: 17%; top: 80%; --dx: -16px; --dy: -59px; animation-delay: -1.7s; animation-duration: 6.9s"></i><i style="left: 5%; top: 51%; --dx: 18px; --dy: -66px; animation-delay: -0.8s; animation-duration: 8.9s"></i><i class="s" style="left: 36%; top: 25%; --dx: 21px; --dy: -68px; animation-delay: -1.8s; animation-duration: 7.4s"></i><i style="left: 45%; top: 52%; --dx: -29px; --dy: -26px; animation-delay: -2.6s; animation-duration: 7.1s"></i><i style="left: 63%; top: 12%; --dx: 28px; --dy: -51px; animation-delay: -1.8s; animation-duration: 7.7s"></i><i class="s" style="left: 52%; top: 36%; --dx: -13px; --dy: -66px; animation-delay: -0.8s; animation-duration: 8.3s"></i></div>
+      <div class="lp-now"><span class="eq"><i></i><i></i><i></i></span><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ cur.n }} · {{ cur.t }}</span></div>
+      <div class="lp-glass" style="position: absolute; left: 12%; right: 12%; top: 18%; bottom: -30px"></div>
+   <div style="position: absolute; left: 50%; top: 13%; transform: translateX(-50%); z-index: 2"><div class="lpi" style="animation-delay: 0.0s; display: flex; align-items: center; gap: 8px; background: #22C55E; color: #FFFFFF; border-radius: 999px; padding: 9px 18px; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 10px 24px rgba(34,197,94,.35)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Crear campaña nueva</div></div>
+   <div class="lpi" style="animation-delay: 0.3s; position: absolute; left: 18%; right: 18%; top: 22%; background: #FFFFFF; border-radius: 18px; padding: 26px 24px 22px; box-shadow: 0 30px 60px rgba(11,11,30,.3)">
+    <div style="display: flex; gap: 12px; font-size: 13px; border-bottom: 1px solid #ECECF2"><b style="padding-bottom: 10px; border-bottom: 2px solid #1D33FD; margin-bottom: -1px">Paso 1</b><span style="color: #A1A1AA">›</span><span style="color: #71717A">Paso 2</span><span style="color: #A1A1AA">›</span><span style="color: #71717A">Paso 3</span></div>
+    <div style="font-size: 22px; font-weight: 700; margin-top: 18px; letter-spacing: -.02em">Vamos a crear tu campaña</div>
+    <div style="font-size: 14px; color: #71717A; margin-top: 4px">¿Cómo quieres llamarla?</div>
+    <div style="display: flex; align-items: center; gap: 10px; border: 1px solid #E4E4EF; border-radius: 12px; padding: 12px 14px; margin-top: 16px; font-weight: 700"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 22px; height: 22px; border-radius: 7px"><span class="lpt">Clínicas dentales · Barcelona</span><span style="width: 2px; height: 18px; background: #1D33FD; display: inline-block; animation: fCaret 1s steps(1) infinite"></span></div>
+    <div style="display: flex; justify-content: flex-end; margin-top: 16px"><span style="background: #1D33FD; color: #FFFFFF; border-radius: 10px; padding: 10px 22px; font-weight: 700; font-size: 14px">Continuar</span></div>
+   </div>
+     </div></sc-if>
+     <sc-if value="{{ isP2 }}" hint-placeholder-val="{{ false }}"><div class="ac-screen fhost" style="background: radial-gradient(50% 60% at 0% 100%, #03C8F0 0%, rgba(3,200,240,0) 70%), radial-gradient(60% 60% at 100% 0%, #1D33FD 0%, rgba(29,51,253,0) 70%), linear-gradient(150deg, #0B3D6E, #0F6E8C 55%, #2CA6B8)"><div class="faur" aria-hidden="true"><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 52%; top: 13%; --dx: -11px; --dy: -35px; animation-delay: -1.8s; animation-duration: 7.0s"></i><i style="left: 72%; top: 70%; --dx: -20px; --dy: -38px; animation-delay: -0.5s; animation-duration: 6.0s"></i><i style="left: 61%; top: 58%; --dx: -3px; --dy: -58px; animation-delay: -5.9s; animation-duration: 8.7s"></i><i class="s" style="left: 51%; top: 60%; --dx: 19px; --dy: -39px; animation-delay: -1.3s; animation-duration: 5.6s"></i><i style="left: 96%; top: 21%; --dx: 29px; --dy: -42px; animation-delay: -2.5s; animation-duration: 6.5s"></i><i style="left: 77%; top: 29%; --dx: 12px; --dy: -45px; animation-delay: -2.5s; animation-duration: 5.5s"></i><i class="s" style="left: 80%; top: 21%; --dx: 24px; --dy: -57px; animation-delay: -4.6s; animation-duration: 8.8s"></i><i style="left: 15%; top: 69%; --dx: 9px; --dy: -51px; animation-delay: -0.6s; animation-duration: 8.1s"></i><i style="left: 52%; top: 86%; --dx: -1px; --dy: -49px; animation-delay: -3.8s; animation-duration: 6.6s"></i><i class="s" style="left: 72%; top: 73%; --dx: -1px; --dy: -70px; animation-delay: -2.1s; animation-duration: 5.2s"></i><i style="left: 51%; top: 56%; --dx: -28px; --dy: -27px; animation-delay: -3.0s; animation-duration: 8.2s"></i><i style="left: 63%; top: 22%; --dx: 30px; --dy: -49px; animation-delay: -6.2s; animation-duration: 5.8s"></i><i class="s" style="left: 63%; top: 36%; --dx: -24px; --dy: -42px; animation-delay: -0.8s; animation-duration: 8.1s"></i><i style="left: 31%; top: 52%; --dx: -6px; --dy: -60px; animation-delay: -0.8s; animation-duration: 8.5s"></i><i style="left: 27%; top: 33%; --dx: -26px; --dy: -26px; animation-delay: -3.7s; animation-duration: 8.8s"></i><i class="s" style="left: 89%; top: 60%; --dx: -5px; --dy: -35px; animation-delay: -0.8s; animation-duration: 5.2s"></i></div>
+      <div class="lp-now"><span class="eq"><i></i><i></i><i></i></span><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ cur.n }} · {{ cur.t }}</span></div>
+      <div class="lp-glass" style="position: absolute; left: 10%; right: -40px; top: 26%; bottom: 8%; padding: 20px 22px; color: #FFFFFF">
+    <div style="font-size: 18px; font-weight: 700">Cuentas de email</div>
+    <div style="display: flex; gap: 10px; margin-top: 12px"><span style="flex: 0 1 200px; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,.4); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: .9"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"/></svg>Buscar…</span></div>
+    <div style="display: flex; font-size: 11.5px; letter-spacing: .06em; font-weight: 700; opacity: .8; margin: 14px 0 6px; padding: 0 14px"><span style="flex: 1">CUENTA</span><span style="width: 90px">ENVIADOS</span><span style="width: 120px">WARM-UP</span></div>
+    <div class="lpi" style="animation-delay: 0.2s; display: flex; align-items: center; background: #FFFFFF; color: #18181B; border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px"><span style="flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lucia@getfunnyhq.com</span><span style="width: 90px">12 de 50</span><span style="width: 120px; display: flex; align-items: center; gap: 8px"><span style="flex: 1; height: 6px; border-radius: 99px; background: #E7F6EE; overflow: hidden"><span class="lpb" style="display: block; --w: 92%"></span></span></span></div>
+    <div class="lpi" style="animation-delay: 0.5s; display: flex; align-items: center; background: #FFFFFF; color: #18181B; border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px"><span style="flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lucia@tryfunnyhq.com</span><span style="width: 90px">11 de 50</span><span style="width: 120px; display: flex; align-items: center; gap: 8px"><span style="flex: 1; height: 6px; border-radius: 99px; background: #E7F6EE; overflow: hidden"><span class="lpb" style="display: block; --w: 78%"></span></span></span></div>
+    <div class="lpi" style="animation-delay: 0.7s; display: flex; align-items: center; background: #FFFFFF; color: #18181B; border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px"><span style="flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lucia@funnyhqmail.com</span><span style="width: 90px">9 de 50</span><span style="width: 120px; display: flex; align-items: center; gap: 8px"><span style="flex: 1; height: 6px; border-radius: 99px; background: #E7F6EE; overflow: hidden"><span class="lpb" style="display: block; --w: 64%"></span></span></span></div>
+   </div>
+   <div class="lpi" style="animation-delay: 1.0s; position: absolute; right: 7%; top: 13%; z-index: 2; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 16px; padding: 14px 18px; max-width: 320px; box-shadow: 0 20px 40px rgba(11,11,30,.25); font-size: 14px; line-height: 1.4"><span style="width: 34px; height: 34px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">✓</span><span>Tus cuentas tienen <b>MX, SPF, DKIM y DMARC</b> configurados.</span></div>
+     </div></sc-if>
+     <sc-if value="{{ isP3 }}" hint-placeholder-val="{{ false }}"><div class="ac-screen fhost" style="background: radial-gradient(50% 60% at 100% 100%, #6A1BFD 0%, rgba(106,27,253,0) 70%), radial-gradient(60% 60% at 0% 0%, #03E4FF 0%, rgba(3,228,255,0) 60%), linear-gradient(150deg, #1D33FD, #3D6BFF 55%, #7FA6FF)"><div class="faur" aria-hidden="true"><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 74%; top: 62%; --dx: -8px; --dy: -70px; animation-delay: -6.5s; animation-duration: 7.6s"></i><i style="left: 97%; top: 66%; --dx: -5px; --dy: -52px; animation-delay: -0.6s; animation-duration: 8.7s"></i><i style="left: 58%; top: 31%; --dx: 8px; --dy: -52px; animation-delay: -0.6s; animation-duration: 6.4s"></i><i class="s" style="left: 44%; top: 27%; --dx: 24px; --dy: -30px; animation-delay: -2.0s; animation-duration: 8.0s"></i><i style="left: 4%; top: 78%; --dx: 26px; --dy: -34px; animation-delay: -3.0s; animation-duration: 8.6s"></i><i style="left: 20%; top: 57%; --dx: 15px; --dy: -46px; animation-delay: -6.6s; animation-duration: 7.5s"></i><i class="s" style="left: 78%; top: 25%; --dx: 24px; --dy: -28px; animation-delay: -5.0s; animation-duration: 8.1s"></i><i style="left: 67%; top: 56%; --dx: -18px; --dy: -46px; animation-delay: -3.1s; animation-duration: 8.0s"></i><i style="left: 69%; top: 43%; --dx: 2px; --dy: -41px; animation-delay: -3.5s; animation-duration: 6.7s"></i><i class="s" style="left: 66%; top: 38%; --dx: -23px; --dy: -30px; animation-delay: -0.2s; animation-duration: 5.2s"></i><i style="left: 26%; top: 21%; --dx: 7px; --dy: -61px; animation-delay: -2.8s; animation-duration: 6.2s"></i><i style="left: 18%; top: 12%; --dx: -1px; --dy: -59px; animation-delay: -6.8s; animation-duration: 7.7s"></i><i class="s" style="left: 88%; top: 74%; --dx: 12px; --dy: -30px; animation-delay: -2.6s; animation-duration: 8.1s"></i><i style="left: 53%; top: 61%; --dx: -17px; --dy: -25px; animation-delay: -3.3s; animation-duration: 6.0s"></i><i style="left: 54%; top: 17%; --dx: -22px; --dy: -45px; animation-delay: -2.7s; animation-duration: 8.0s"></i><i class="s" style="left: 57%; top: 83%; --dx: -29px; --dy: -43px; animation-delay: -6.0s; animation-duration: 8.0s"></i></div>
+      <div class="lp-now"><span class="eq"><i></i><i></i><i></i></span><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ cur.n }} · {{ cur.t }}</span></div>
+      <div class="lpi" style="animation-delay: 0.0s; position: absolute; left: 10%; right: 10%; top: 18%; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border-radius: 14px; padding: 12px 14px; box-shadow: 0 16px 34px rgba(11,11,30,.2); font-size: 15px"><span style="color: #1D33FD; display: flex"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span class="lpt">Dentistas en Barcelona con web</span><span style="margin-left: auto; background: #1D33FD; color: #FFFFFF; border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 700">Buscar</span></div>
+   <div style="position: absolute; left: 10%; right: 10%; top: 36%; display: flex; flex-direction: column; gap: 10px"><div class="lpi" style="animation-delay: 1.0s; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.95); border-radius: 14px; padding: 10px 14px"><img loading="lazy" decoding="async" src="assets/personas/clara.jpg" alt="" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 14.5px">Clara P.</b><span style="font-size: 12.5px; color: #52525B">Directora · Clínica Ovelo</span></span><span style="background: #FCEFFF; color: #A21CAF; border-radius: 99px; padding: 3px 9px; font-size: 11.5px; font-weight: 700">Abre sede</span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">✓</span></div><div class="lpi" style="animation-delay: 1.3s; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.95); border-radius: 14px; padding: 10px 14px"><img loading="lazy" decoding="async" src="assets/personas/david.jpg" alt="" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 14.5px">David S.</b><span style="font-size: 12.5px; color: #52525B">Fundador · Dental Bitlane</span></span><span style="background: #FCEFFF; color: #A21CAF; border-radius: 99px; padding: 3px 9px; font-size: 11.5px; font-weight: 700">Contratando</span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">✓</span></div><div class="lpi" style="animation-delay: 1.6s; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.95); border-radius: 14px; padding: 10px 14px"><img loading="lazy" decoding="async" src="assets/personas/marta.jpg" alt="" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 14.5px">Marta R.</b><span style="font-size: 12.5px; color: #52525B">Gerente · Quadrant Dental</span></span><span style="background: #FCEFFF; color: #A21CAF; border-radius: 99px; padding: 3px 9px; font-size: 11.5px; font-weight: 700">Web nueva</span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">✓</span></div></div>
+     </div></sc-if>
+     <sc-if value="{{ isP4 }}" hint-placeholder-val="{{ false }}"><div class="ac-screen fhost" style="background: radial-gradient(50% 60% at 0% 0%, #1D33FD 0%, rgba(29,51,253,0) 70%), radial-gradient(60% 60% at 100% 100%, #D001FB 0%, rgba(208,1,251,0) 70%), linear-gradient(150deg, #0E1460, #3B1FD6 55%, #8E2BF0)"><div class="faur" aria-hidden="true"><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 61%; top: 31%; --dx: -17px; --dy: -48px; animation-delay: -2.2s; animation-duration: 7.4s"></i><i style="left: 32%; top: 90%; --dx: 8px; --dy: -70px; animation-delay: -2.7s; animation-duration: 7.8s"></i><i style="left: 6%; top: 11%; --dx: -29px; --dy: -61px; animation-delay: -2.7s; animation-duration: 6.8s"></i><i class="s" style="left: 58%; top: 39%; --dx: 15px; --dy: -69px; animation-delay: -4.6s; animation-duration: 5.0s"></i><i style="left: 36%; top: 73%; --dx: 7px; --dy: -47px; animation-delay: -4.7s; animation-duration: 8.6s"></i><i style="left: 73%; top: 49%; --dx: 8px; --dy: -42px; animation-delay: -6.3s; animation-duration: 8.7s"></i><i class="s" style="left: 15%; top: 62%; --dx: -16px; --dy: -63px; animation-delay: -6.5s; animation-duration: 8.9s"></i><i style="left: 77%; top: 23%; --dx: -27px; --dy: -50px; animation-delay: -6.1s; animation-duration: 6.5s"></i><i style="left: 31%; top: 25%; --dx: 7px; --dy: -65px; animation-delay: -1.7s; animation-duration: 6.7s"></i><i class="s" style="left: 9%; top: 89%; --dx: -4px; --dy: -48px; animation-delay: -3.8s; animation-duration: 6.1s"></i><i style="left: 63%; top: 90%; --dx: -13px; --dy: -58px; animation-delay: -6.0s; animation-duration: 7.4s"></i><i style="left: 86%; top: 67%; --dx: 9px; --dy: -25px; animation-delay: -6.8s; animation-duration: 8.4s"></i><i class="s" style="left: 67%; top: 40%; --dx: -27px; --dy: -46px; animation-delay: -0.0s; animation-duration: 8.2s"></i><i style="left: 28%; top: 67%; --dx: -16px; --dy: -64px; animation-delay: -2.9s; animation-duration: 7.6s"></i><i style="left: 8%; top: 54%; --dx: 15px; --dy: -68px; animation-delay: -5.2s; animation-duration: 7.7s"></i><i class="s" style="left: 30%; top: 44%; --dx: 14px; --dy: -30px; animation-delay: -0.5s; animation-duration: 6.8s"></i></div>
+      <div class="lp-now"><span class="eq"><i></i><i></i><i></i></span><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ cur.n }} · {{ cur.t }}</span></div>
+      <div class="lpi" style="animation-delay: 0.0s; position: absolute; left: 9%; right: 14%; top: 18%; background: #FFFFFF; border-radius: 6px 18px 18px 18px; padding: 16px 18px; box-shadow: 0 20px 40px rgba(11,11,30,.25)"><div style="display: flex; align-items: center; gap: 10px"><img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover"><b>Álvaro M.</b><span style="margin-left: auto; background: #E7F6EE; color: #0C7A4B; border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 800">✓ Interesado</span></div><div style="margin-top: 10px; font-size: 15px; line-height: 1.45">Me encaja. ¿Tienes un hueco esta semana para una llamada?</div></div>
+   <div class="lpi" style="animation-delay: 0.8s; position: absolute; left: 16%; right: 8%; top: 48%; display: flex; align-items: center; gap: 10px; background: #F3F1FF; border: 1px solid #DCD5FF; border-radius: 16px; padding: 12px 14px; font-size: 14px; box-shadow: 0 16px 34px rgba(11,11,30,.18)"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 28px; height: 28px; border-radius: 8px"><span><b>Funny sugiere:</b> “¡Genial! Te dejo mi Calendly…”</span><span style="margin-left: auto; background: #1D33FD; color: #FFFFFF; border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 700">Enviar</span></div>
+   <div class="lpi" style="animation-delay: 1.6s; position: absolute; left: 30%; right: 12%; top: 70%; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border-radius: 16px; padding: 12px 14px; box-shadow: 0 16px 34px rgba(11,11,30,.22)"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 32px; height: 32px"><span style="flex: 1"><b style="display: block; font-size: 14.5px">Reunión agendada</b><span style="font-size: 12.5px; color: #52525B">Jueves 10:00 · Google Meet</span></span><span style="width: 24px; height: 24px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">✓</span></div>
+     </div></sc-if>
+    <div class="ac-ctrl">
+     <span style="display: flex"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></span>
+     <span style="opacity: .8; white-space: nowrap">1:24 / {{ cur.d }}</span>
+     <span class="ac-bar"><b style="left: 22%"></b><b style="left: 48%"></b><b style="left: 76%"></b><i></i></span>
+     <span style="margin-left: 8px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 1px 6px; font-size: 11.5px; font-weight: 700">CC</span>
+     <span style="font-weight: 700">1x</span>
+     <span style="display: flex"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
+    </div>
+   </div>
+   <div class="ac-list">
+    <div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 12.5px; font-weight: 800; color: #6A1BFD; letter-spacing: .04em">{{ head.k }}</span><span style="margin-left: auto; font-size: 13px; color: #71717A">{{ head.p }}</span></div>
+    <b style="font-size: 21px; margin-top: 6px; letter-spacing: -.01em">{{ head.t }}</b>
+    <div class="ac-prog" style="margin: 14px 0 10px"><i style="width: {{ head.w }}"></i></div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+     <sc-for list="{{ items }}" as="x" hint-placeholder-count="5"><button type="button" class="{{ x.cls }}" onClick="{{ x.pick }}"><span class="th" style="background: {{ x.bg }}">{{ x.n }}</span><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 14.5px; font-weight: 600; line-height: 1.3">{{ x.t }}</b><span style="font-size: 12.5px; color: #71717A">{{ x.d }}</span></span><span class="st">{{ x.mark }}</span></button></sc-for>
+    </div>
+    <a href="/empezar" style="margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #1D33FD" target="_top"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5"/></svg>Descargar materiales de la ruta</a>
+   </div>
+  </div>
+ </section>
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="text-align: center"><div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>Tu camino</div><h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em">Sube de nivel y llévate el certificado</h2></div>
+  <div style="position: relative; display: flex; gap: 20px; margin-top: 54px; flex-wrap: wrap">
+   <svg class="ac-roadline fflow" aria-hidden="true" viewBox="0 0 1000 60" preserveAspectRatio="none" style="position: absolute; left: 10%; right: 10%; top: 12px; width: 80%; height: 60px"><path d="M0 30 C120 -10 200 70 333 30 S540 -10 666 30 S880 70 1000 30" fill="none" stroke="#C9C5F5" stroke-width="3" stroke-linecap="round"/></svg>
+   <div class="ac-step"><div class="ac-badge ffloat d0" style="background: linear-gradient(135deg,#6A1BFD,#D001FB)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1 1-1.5 4-1.5 4s3-.5 4-1.5M9 15l-3-3c1-3 4-8 12-9-1 8-6 11-9 12zM14 9h.01"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">NIVEL 1</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Pon en marcha tu cuenta</div></div>
+   <div class="ac-step"><div class="ac-badge ffloat d1" style="background: linear-gradient(135deg,#0F6E8C,#03C8F0)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">NIVEL 2</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Llega a bandeja de entrada</div></div>
+   <div class="ac-step"><div class="ac-badge ffloat d2" style="background: linear-gradient(135deg,#1D33FD,#03E4FF)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">NIVEL 3</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Encuentra y escribe mejor</div></div>
+   <div class="ac-step"><div class="ac-badge ffloat d0" style="background: linear-gradient(135deg,#F59E0B,#D001FB)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">CERTIFICADO</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Partner-ready en Funnyleads</div></div>
+  </div>
+ </section>
+ <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
+   <div class="fhost" style="grid-column: span 2; min-height: 260px; border-radius: 28px; position: relative; overflow: hidden; padding: 34px; color: #FFFFFF; background: radial-gradient(50% 70% at 100% 0%, #D001FB 0%, rgba(208,1,251,0) 70%), radial-gradient(50% 70% at 0% 100%, #03A9D6 0%, rgba(3,169,214,0) 70%), linear-gradient(135deg, #0E1460, #1D33FD)"><div class="faur" aria-hidden="true"><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 65%; top: 59%; --dx: -21px; --dy: -39px; animation-delay: -0.2s; animation-duration: 7.2s"></i><i style="left: 37%; top: 74%; --dx: 30px; --dy: -43px; animation-delay: -6.0s; animation-duration: 7.1s"></i><i style="left: 40%; top: 83%; --dx: 9px; --dy: -70px; animation-delay: -1.9s; animation-duration: 6.0s"></i><i class="s" style="left: 19%; top: 10%; --dx: -4px; --dy: -35px; animation-delay: -4.6s; animation-duration: 7.7s"></i><i style="left: 96%; top: 73%; --dx: -12px; --dy: -51px; animation-delay: -5.5s; animation-duration: 8.6s"></i><i style="left: 92%; top: 49%; --dx: -23px; --dy: -66px; animation-delay: -3.8s; animation-duration: 6.8s"></i><i class="s" style="left: 18%; top: 87%; --dx: -12px; --dy: -45px; animation-delay: -3.8s; animation-duration: 6.5s"></i><i style="left: 20%; top: 13%; --dx: -30px; --dy: -31px; animation-delay: -1.8s; animation-duration: 9.0s"></i><i style="left: 96%; top: 25%; --dx: -16px; --dy: -33px; animation-delay: -2.2s; animation-duration: 7.9s"></i><i class="s" style="left: 95%; top: 20%; --dx: -4px; --dy: -30px; animation-delay: -1.6s; animation-duration: 8.1s"></i><i style="left: 3%; top: 36%; --dx: 28px; --dy: -27px; animation-delay: -3.7s; animation-duration: 7.1s"></i><i style="left: 8%; top: 89%; --dx: 4px; --dy: -52px; animation-delay: -1.6s; animation-duration: 5.3s"></i><i class="s" style="left: 60%; top: 59%; --dx: 10px; --dy: -27px; animation-delay: -3.4s; animation-duration: 6.2s"></i><i style="left: 10%; top: 22%; --dx: 12px; --dy: -27px; animation-delay: -3.9s; animation-duration: 7.7s"></i><i style="left: 43%; top: 66%; --dx: -30px; --dy: -61px; animation-delay: -6.2s; animation-duration: 5.7s"></i><i class="s" style="left: 66%; top: 78%; --dx: -5px; --dy: -39px; animation-delay: -3.4s; animation-duration: 8.2s"></i></div>
+    <div style="position: relative; max-width: 460px"><div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.16); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z"/></svg>Formación 1:1</div><div style="font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin-top: 14px; line-height: 1.15">Revisamos tu cuenta y tu primera campaña contigo</div><a href="/precios" style="display: inline-block; margin-top: 20px; background: #FFFFFF; color: #0B0B1E; border-radius: 999px; padding: 12px 22px; font-weight: 700" target="_top">Reservar sesión</a></div>
+    <div class="ffloat d1" style="position: absolute; right: 30px; bottom: 26px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; color: #18181B; border-radius: 16px; padding: 10px 14px 10px 10px; box-shadow: 0 16px 34px rgba(5,8,40,.35)"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 30px; height: 30px"><span><b style="display: block; font-size: 14px">45 min con el equipo</b><span style="font-size: 12px; color: #71717A">Google Meet</span></span></div>
+   </div>
+   <div class="flift" style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 28px; padding: 28px"><div style="width: 48px; height: 48px; border-radius: 14px; background: #FCEFFF; color: #A21CAF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></div><div style="font-size: 21px; font-weight: 600; margin-top: 18px">Webinars en directo</div><div style="font-size: 16px; color: #52525B; line-height: 1.5; margin-top: 6px">Cada mes desmontamos campañas reales que funcionan.</div><a href="#" style="display: inline-flex; margin-top: 14px; font-weight: 700; color: #1D33FD" data-fl-go="chat">Ver fechas →</a></div>
+   <div class="flift" style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 28px; padding: 28px"><div style="width: 48px; height: 48px; border-radius: 14px; background: #E7F6EE; color: #0C7A4B; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></div><div style="font-size: 21px; font-weight: 600; margin-top: 18px">Comunidad</div><div style="font-size: 16px; color: #52525B; line-height: 1.5; margin-top: 6px">Plantillas y resultados de otros equipos que usan Funnyleads.</div><a href="#" style="display: inline-flex; margin-top: 14px; font-weight: 700; color: #1D33FD" data-fl-go="chat">Unirme →</a></div>
+   <div class="flift" style="grid-column: span 2; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 28px; padding: 28px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-size: 21px; font-weight: 600">Plantillas listas para usar</div><div style="font-size: 16px; color: #52525B; line-height: 1.5; margin-top: 6px">Secuencias, asuntos y respuestas que ya han conseguido reuniones.</div></div><div style="display: flex; gap: 8px; flex-wrap: wrap"><span style="background: #F4F4FA; border: 1px solid #E6E6EF; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600">Primer email SaaS</span><span style="background: #F4F4FA; border: 1px solid #E6E6EF; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600">Seguimiento de propuesta</span><span style="background: #F4F4FA; border: 1px solid #E6E6EF; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600">Reactivar leads</span><span style="background: #F4F4FA; border: 1px solid #E6E6EF; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600">LinkedIn + email</span></div></div>
+  </div>
+ </section>
+ <section style="max-width: 1240px; margin: 0 auto; padding: 100px 24px 80px">
+  <div class="fhost fpad" style="border-radius: 36px; background: #0B0B1E; color: #FFFFFF; padding: 60px 40px; text-align: center; position: relative; overflow: hidden"><div class="faur" aria-hidden="true"><b class="a1"></b><b class="a2"></b><b class="a3"></b><i class="s" style="left: 88%; top: 26%; --dx: 1px; --dy: -57px; animation-delay: -5.3s; animation-duration: 7.5s"></i><i style="left: 97%; top: 80%; --dx: -20px; --dy: -45px; animation-delay: -4.0s; animation-duration: 7.7s"></i><i style="left: 79%; top: 28%; --dx: 3px; --dy: -47px; animation-delay: -3.7s; animation-duration: 8.3s"></i><i class="s" style="left: 10%; top: 87%; --dx: -8px; --dy: -27px; animation-delay: -5.3s; animation-duration: 7.1s"></i><i style="left: 47%; top: 32%; --dx: 11px; --dy: -29px; animation-delay: -1.2s; animation-duration: 5.7s"></i><i style="left: 71%; top: 48%; --dx: 0px; --dy: -49px; animation-delay: -4.6s; animation-duration: 8.7s"></i><i class="s" style="left: 14%; top: 88%; --dx: 17px; --dy: -25px; animation-delay: -3.1s; animation-duration: 8.1s"></i><i style="left: 78%; top: 12%; --dx: 13px; --dy: -48px; animation-delay: -6.7s; animation-duration: 7.4s"></i><i style="left: 21%; top: 14%; --dx: 29px; --dy: -26px; animation-delay: -1.1s; animation-duration: 7.5s"></i><i class="s" style="left: 18%; top: 78%; --dx: -3px; --dy: -29px; animation-delay: -4.2s; animation-duration: 8.2s"></i><i style="left: 70%; top: 70%; --dx: -6px; --dy: -57px; animation-delay: -3.1s; animation-duration: 5.6s"></i><i style="left: 54%; top: 41%; --dx: -15px; --dy: -39px; animation-delay: -3.6s; animation-duration: 8.6s"></i><i class="s" style="left: 55%; top: 37%; --dx: 27px; --dy: -29px; animation-delay: -3.3s; animation-duration: 7.1s"></i><i style="left: 25%; top: 77%; --dx: 23px; --dy: -53px; animation-delay: -3.2s; animation-duration: 5.8s"></i><i style="left: 54%; top: 14%; --dx: 26px; --dy: -60px; animation-delay: -3.8s; animation-duration: 7.0s"></i><i class="s" style="left: 37%; top: 51%; --dx: 9px; --dy: -31px; animation-delay: -5.2s; animation-duration: 6.7s"></i></div>
+   <div aria-hidden="true" style="position: absolute; left: -10%; right: -10%; bottom: -60%; height: 120%; background: radial-gradient(50% 50% at 50% 50%, rgba(29,51,253,.55), rgba(29,51,253,0) 70%)"></div>
+   <img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 76px; height: 76px; display: block; margin: 0 auto; position: relative">
+   <h2 style="position: relative; margin: 20px 0 0; font-size: 44px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">¿Prefieres que te lo enseñemos en directo?</h2>
+   <div style="position: relative; display: flex; gap: 12px; justify-content: center; margin-top: 26px; flex-wrap: wrap"><a href="https://cal.com/xavier-falco-hszeeb/15min" style="background: #FFFFFF; color: #0B0B1E; font-weight: 600; font-size: 17px; border-radius: 999px; padding: 15px 26px" target="_blank" rel="noopener">Reservar formación 1:1</a><a href="https://cal.com/xavier-falco-hszeeb/15min" style="border: 1px solid rgba(255,255,255,.35); color: #FFFFFF; font-weight: 600; font-size: 17px; border-radius: 999px; padding: 15px 26px" target="_blank" rel="noopener">Reserva una demo</a></div>
+  </div>
+ </section>
+
+ <div class="fchat">
+  <sc-if value="{{ chatOpen }}" hint-placeholder-val="{{ false }}">
+  <div class="fchat-panel" role="dialog" aria-label="Chat con Funny">
+   <div class="fchat-top"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt="" style="width: 32px; height: 32px; border-radius: 9px; display: block"><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 17px; font-weight: 700">Funny IA</b><span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #71717A"><span style="width: 7px; height: 7px; border-radius: 50%; background: #22C55E; display: block"></span>En línea · responde en segundos</span></span><button class="fchat-ib" aria-label="Más opciones"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg></button><button class="fchat-ib" onClick="{{ toggleChat }}" aria-label="Cerrar chat"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+   <div class="fchat-body">
+    <div class="fvid" role="img" aria-label="Vídeo: Funnyleads busca leads, Funny responde y agenda la reunión"><div class="fsc fsc1">
+      <div class="fglass" style="position: absolute; left: 16px; top: 18px; width: 128px; padding: 6px; box-sizing: border-box; color: #0B0B1E"><div class="fdev"></div><div style="position: relative; color: #0B0B1E"><div style="position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin-top: 0; font-size: 13px; font-weight: 600"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg>Escritorio</div><div style="position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin-top: 4px; font-size: 13px; font-weight: 600"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6zM11 18h2"/></svg>Tablet</div><div style="position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; margin-top: 4px; font-size: 13px; font-weight: 600"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8v20H8zM11 18h2"/></svg>Móvil</div></div></div>
+      <div class="fglass" style="position: absolute; left: 156px; top: 18px; right: -40px; bottom: -20px; padding: 0; overflow: hidden">
+       <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.4); font-size: 13px; font-weight: 700"><img loading="lazy" decoding="async" src="assets/funnyleads-app-icon.png" alt="" style="width: 20px; height: 20px; border-radius: 6px">Agentes</div>
+       <div style="display: flex"><div style="width: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 10px; opacity: .8"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14v12H5zM12 8V4M9 13h.01M15 13h.01"/></svg><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg></div>
+        <div style="flex: 1; padding: 10px 10px 0 4px; display: flex; flex-direction: column; gap: 8px">
+         <div class="frow fr1a" style="display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.85); border-radius: 10px; padding: 8px; color: #0B0B1E"><span style="width: 26px; height: 26px; border-radius: 8px; background: #22C55E; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span><span><b style="display: block; font-size: 12px">Agente de entregabilidad</b><span style="font-size: 10.5px; color: #52525B">Tus emails, en bandeja de entrada</span></span></div>
+         <div class="frow fr1b" style="display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.85); border-radius: 10px; padding: 8px; color: #0B0B1E"><span style="width: 26px; height: 26px; border-radius: 8px; background: #1D33FD; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"/></svg></span><span><b style="display: block; font-size: 12px">Agente buscador</b><span style="font-size: 10.5px; color: #52525B">Prospectos con intención de compra</span></span></div>
+        </div></div>
+      </div>
+      <span class="fcap">Funciona en cualquier dispositivo</span>
+     </div><div class="fsc fsc2">
+      <div style="position: absolute; left: 18px; right: 18px; top: 18px; display: flex; align-items: center; gap: 8px; background: #FFFFFF; border-radius: 12px; padding: 9px 12px; font-size: 13px; color: #0B0B1E; box-shadow: 0 8px 20px rgba(11,11,30,.15)"><span style="color: #1D33FD; display: flex"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span><span class="ftype2">CEOs de SaaS en Madrid</span><span style="margin-left: auto; background: #1D33FD; color: #FFFFFF; border-radius: 8px; padding: 4px 9px; font-size: 11.5px; font-weight: 700">Buscar</span></div>
+      <div style="position: absolute; left: 18px; right: 18px; top: 72px; display: flex; flex-direction: column; gap: 8px"><div class="frow fr2a" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 7px 10px; color: #0B0B1E"><img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 12.5px">Álvaro M.</b><span style="font-size: 11px; color: #52525B">CEO · Kubbo</span></span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div><div class="frow fr2b" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 7px 10px; color: #0B0B1E"><img loading="lazy" decoding="async" src="assets/personas/sara.jpg" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 12.5px">Sara P.</b><span style="font-size: 11px; color: #52525B">CEO · Lumbra</span></span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div><div class="frow fr2c" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.92); border-radius: 12px; padding: 7px 10px; color: #0B0B1E"><img loading="lazy" decoding="async" src="assets/personas/marta.jpg" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover"><span style="flex: 1"><b style="display: block; font-size: 12.5px">Marta R.</b><span style="font-size: 11px; color: #52525B">CEO · Quadrant</span></span><span style="width: 20px; height: 20px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div></div>
+      <span class="fcap">Busca leads verificados</span>
+     </div><div class="fsc fsc3">
+      <div class="frow fr3a" style="position: absolute; left: 18px; right: 40px; top: 22px; background: #FFFFFF; border-radius: 4px 16px 16px 16px; padding: 12px 14px; color: #0B0B1E; box-shadow: 0 10px 24px rgba(11,11,30,.18)"><div style="display: flex; align-items: center; gap: 8px"><img loading="lazy" decoding="async" src="assets/personas/alvaro.jpg" alt="" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover"><b style="font-size: 12.5px">Álvaro M.</b><span style="margin-left: auto; background: #E7F6EE; color: #0C7A4B; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800">✓ Interesado</span></div><div style="font-size: 13px; margin-top: 8px; line-height: 1.4">¡Me encaja! ¿Hablamos el jueves a las 10?</div></div>
+      <div class="frow fr3b" style="position: absolute; left: 70px; right: 18px; top: 128px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border-radius: 14px; padding: 10px 12px; color: #0B0B1E; box-shadow: 0 10px 24px rgba(11,11,30,.18)"><img loading="lazy" decoding="async" src="assets/logos/calendly.svg" alt="" style="width: 30px; height: 30px"><span style="flex: 1"><b style="display: block; font-size: 13px">Reunión agendada</b><span style="font-size: 11.5px; color: #52525B">Jueves 10:00 · Google Meet</span></span><span style="width: 22px; height: 22px; border-radius: 50%; background: #22C55E; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">✓</span></div>
+      <span class="fcap">Funny responde y agenda</span>
+     </div><div style="position: absolute; left: 14px; right: 14px; bottom: 10px; display: flex; gap: 6px"><span class="fbar"><i class="fb1"></i></span><span class="fbar"><i class="fb2"></i></span><span class="fbar"><i class="fb3"></i></span></div></div>
+    <div style="font-size: 26px; font-weight: 700; letter-spacing: -.025em; margin-top: 6px; color: #18181B">Conoce el nuevo Funnyleads</div>
+    <div style="font-size: 15px; font-weight: 600; color: #27272A; margin-top: -6px">Te lo enseñamos en un minuto.</div>
+    <div class="fchat-note"><div style="display: flex; gap: 10px"><span style="color: #6A1BFD; display: flex; padding-top: 1px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7a5 3 0 1 0 0 .01M4 7v4c0 1.7 2.2 3 5 3s5-1.3 5-3V7M10 14c.6 1.8 2.6 3 5 3 2.8 0 5-1.3 5-3v-4c0-1.6-2-2.9-4.6-3"/></svg></span><span><b style="display: block; font-size: 15px; font-weight: 600">Preguntar a Funny es gratis</b><span style="display: block; font-size: 13.5px; color: #52525B; margin-top: 2px; line-height: 1.4">Buscar leads y enviar campañas usa créditos de tu plan.</span></span></div><span style="display: inline-block; margin: 12px 0 0 30px; background: #1D33FD; color: #FFFFFF; border-radius: 10px; padding: 8px 14px; font-size: 14px; font-weight: 700">Ver planes</span></div>
+    <div class="fchat-opt"><span class="fchat-oi"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 15px; font-weight: 700">Habla con nuestro equipo</b><span style="display: block; font-size: 13px; color: #71717A; margin-top: 1px">Te respondemos en menos de 10 minutos</span></span><span style="color: #6A1BFD; display: flex"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fchat-opt"><span class="fchat-oi"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></span><span style="flex: 1; min-width: 0"><b style="display: block; font-size: 15px; font-weight: 700">Reserva una demo</b><span style="display: block; font-size: 13px; color: #71717A; margin-top: 1px">15 min · Google Meet</span></span><span style="color: #6A1BFD; display: flex"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></div>
+   </div>
+   <div class="fchat-in"><div class="fcaret" style="font-size: 15.5px; color: #8A8FA8; padding: 4px 0 10px">Pregúntale a Funny…</div><div style="display: flex; align-items: center; gap: 6px"><button class="fchat-ib" aria-label="Adjuntar"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button><span style="flex: 1"></span><button class="fchat-ib" aria-label="Dictar"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span style="width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #1D33FD, #6A1BFD); color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></div></div>
+  </div>
+  </sc-if>
+  <sc-if value="{{ chatClosed }}" hint-placeholder-val="{{ true }}">
+   <div class="fchat-tease">Hola, soy Funny. ¿Te ayudo a conseguir más reuniones?</div>
+  </sc-if>
+  <button class="fchat-btn" onClick="{{ toggleChat }}" aria-label="Abrir chat con Funny"><img loading="lazy" decoding="async" src="assets/funnyleads-icono-app.png" alt=""><span class="fchat-badge">1</span></button>
+ </div>
+</div>
+</template>
+<script src="web.js"></script>
+<script src="funny-runtime.js"></script>
+
+<script>
+class Component extends DCLogic {
+componentDidMount() {
+ const fit = () => {
+  document.querySelectorAll('.fcv').forEach((el) => {
+   const w = +el.dataset.w, avail = el.parentElement.clientWidth;
+   if ((el.classList.contains('fluid') && window.innerWidth <= 900) || (el.classList.contains('stack') && window.innerWidth <= 760)) { el.style.zoom = ''; return; }
+   el.style.zoom = avail && avail < w ? (avail / w).toFixed(4) : '';
+  });
+ };
+ fit();
+ this._fit = fit;
+ window.addEventListener('resize', fit);
+ if (window.ResizeObserver) { this._ro = new ResizeObserver(fit); this._ro.observe(document.body); }
+ let cur = null, raf = 0, ev = null;
+ const move = () => {
+  raf = 0;
+  const host = ev.target && ev.target.closest ? ev.target.closest('.fhost') : null;
+  if (cur && cur !== host) { cur.classList.remove('fon'); cur.style.setProperty('--px', 0); cur.style.setProperty('--py', 0); }
+  cur = host;
+  if (!host) return;
+  const r = host.getBoundingClientRect();
+  const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+  host.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
+  host.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+  host.style.setProperty('--px', (x - .5).toFixed(3));
+  host.style.setProperty('--py', (y - .5).toFixed(3));
+  host.classList.add('fon');
+ };
+ this._move = (e) => { ev = e; if (!raf) raf = requestAnimationFrame(move); };
+ this._leave = () => { if (cur) { cur.classList.remove('fon'); cur = null; } };
+ document.addEventListener('pointermove', this._move, { passive: true });
+ document.addEventListener('pointerleave', this._leave);
+}
+componentWillUnmount() {
+ window.removeEventListener('resize', this._fit);
+ if (this._ro) this._ro.disconnect();
+ document.removeEventListener('pointermove', this._move);
+ document.removeEventListener('pointerleave', this._leave);
+}
+renderVals() {
+ const st = this.state || {};
+ const L1 = [["Bienvenido a Funnyleads", "3:12"], ["Conecta tus buzones", "5:40"], ["Tu primera lista de leads", "6:05"], ["Crea tu primera campaña", "7:30"], ["Lee tus resultados", "4:18"]];
+ const s1 = st.s1 || 0;
+ const L2 = [["Por qué la infraestructura importa más que el copy", "6:20"], ["Dominios y buzones: cuántos necesitas", "5:02"], ["Warm-up: cómo funciona", "4:45"], ["SPF, DKIM y DMARC sin dolor", "7:10"], ["Cómo no caer en spam", "6:33"]];
+ const s2 = st.s2 || 0;
+ const L3 = [["Define tu cliente ideal", "4:30"], ["Buscar con IA", "5:15"], ["Filtros y señales de compra", "6:02"], ["Importar desde Apollo", "3:48"], ["Limpiar y verificar listas", "4:10"]];
+ const s3 = st.s3 || 0;
+ const L4 = [["Escribe tu primer email", "7:45"], ["Secuencias de email + LinkedIn", "6:12"], ["Test A/B que sí sirven", "4:55"], ["Responde a interesados con Funny", "5:20"], ["Del interesado a la reunión", "4:02"]];
+ const s4 = st.s4 || 0;
+ const P = st.p || 1;
+ const Ls = [null, L1, L2, L3, L4];
+ const titles = ["Empieza con Funnyleads", "Infraestructura y entregabilidad", "Encuentra a tu cliente ideal", "Campañas que consiguen reuniones"];
+ const bgs = ["linear-gradient(135deg,#6A1BFD,#D001FB)", "linear-gradient(135deg,#0F6E8C,#03C8F0)", "linear-gradient(135deg,#1D33FD,#03E4FF)", "linear-gradient(135deg,#1D33FD,#6A1BFD)"];
+ const sel = (st['s' + P] !== undefined) ? st['s' + P] : 0;
+ const L = Ls[P];
+ const tab = (k) => ({ cls: P === k ? 'ac-tab on' : 'ac-tab', pick: () => this.setState({ p: k }) });
+ return {
+  chatOpen: !!st.chatOpen, chatClosed: !st.chatOpen, toggleChat: () => this.setState({ chatOpen: !st.chatOpen }),
+  t1: tab(1), t2: tab(2), t3: tab(3), t4: tab(4),
+  isP1: P === 1, isP2: P === 2, isP3: P === 3, isP4: P === 4,
+  cur: { n: 'Lección ' + (sel + 1), t: L[sel][0], d: L[sel][1] },
+  head: { k: 'RUTA ' + P, t: titles[P - 1], p: sel + ' de ' + L.length + ' vistas', w: Math.max(4, Math.round(sel / L.length * 100)) + '%' },
+  items: L.map(([t, d], i) => ({ t, d, n: String(i + 1).padStart(2, '0'), bg: bgs[P - 1], cls: i === sel ? 'ac-item on' : (i < sel ? 'ac-item done' : 'ac-item'), mark: i < sel ? '✓' : (i === sel ? '▶' : ''), pick: () => this.setState({ ['s' + P]: i }) }))
+ };
+}
+}
+FunnyDC.mount(Component);
+</script>
+</body>
+</html>

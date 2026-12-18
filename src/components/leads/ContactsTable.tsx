@@ -1,11 +1,14 @@
-// Tabla de Contactos calcada al diseño del dueño (15-12-2026): cabecera morada con icono, rejilla
-// fina, filas de 46 px, avatar redondo de 24 px, barras + píldora de puntuación, logo de 20 px,
-// insignia morada de verificación. Las columnas se pueden ocultar (menú «Columnas»).
-import { BarChart3, Layers, Mail, Sparkles, Trash2, User, BadgeCheck } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
+// Tabla de Listas con el diseño «Resultados» (18-12-2026): cabecera gris clara en mayúsculas,
+// rejilla fina, casilla azul, fila marcada en #F7F8FF, avatar de 28 px, logo de 22 px y la píldora
+// verde «Verificado». Las columnas se pueden ocultar (menú «Columnas»); el nombre abre la ficha.
+import { Trash2 } from "lucide-react";
 import { CompanyLogo, ContactAvatar } from "@/components/leads/CompanyLogo";
 import { LeadScoreCell } from "@/components/leads/LeadScoreCell";
+import { DesignCheck } from "@/components/leads/LeadsChrome";
+import { VerifiedPill } from "@/components/leads/LeadDrawer";
+import { linkedinOf, locationOf, shortLinkedin } from "@/components/leads/lead-fields";
 import { companyOf, contactName, scoreLead, titleOf, type LeadActivity } from "@/lib/lead-score";
+import "./leads-diseno.css";
 
 export type ContactRow = {
   id: string;
@@ -16,15 +19,20 @@ export type ContactRow = {
   campaigns?: { id: string; name: string }[] | null;
 };
 
-export type ColKey = "contacto" | "puntuacion" | "empresa" | "email" | "intro";
-export const COLUMNS: { key: ColKey; label: string; icon: typeof User; width: string; fixed?: boolean }[] = [
-  { key: "contacto", label: "Contacto", icon: User, width: "w-[20%]", fixed: true },
-  { key: "puntuacion", label: "Puntuación", icon: BarChart3, width: "w-[12%]" },
-  { key: "empresa", label: "Empresa", icon: Layers, width: "w-[22%]" },
-  { key: "email", label: "Email", icon: Mail, width: "w-[26%]" },
-  { key: "intro", label: "Introducción del email", icon: Sparkles, width: "" },
+export type ColKey = "contacto" | "cargo" | "empresa" | "ubicacion" | "email" | "linkedin" | "puntuacion" | "intro";
+export const COLUMNS: { key: ColKey; label: string; fixed?: boolean }[] = [
+  { key: "contacto", label: "Nombre", fixed: true },
+  { key: "cargo", label: "Cargo" },
+  { key: "empresa", label: "Empresa" },
+  { key: "ubicacion", label: "Ubicación" },
+  { key: "email", label: "Email" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "puntuacion", label: "Puntuación" },
+  { key: "intro", label: "Introducción del email" },
 ];
 export const ALL_COLS: ColKey[] = COLUMNS.map((c) => c.key);
+/** Las del diseño + puntuación; la introducción del email se enciende en «Columnas». */
+export const DEFAULT_COLS: ColKey[] = ["contacto", "cargo", "empresa", "ubicacion", "email", "linkedin", "puntuacion"];
 
 type Props = {
   rows: ContactRow[];
@@ -34,27 +42,23 @@ type Props = {
   onToggle: (id: string, on: boolean) => void;
   onToggleAll: () => void;
   onDelete?: (row: ContactRow) => void;
+  onOpen?: (row: ContactRow) => void;
 };
 
-const CELL = "h-[46px] border-b border-r border-border/70 px-4 py-0 align-middle";
+const muted = <span className="text-[#A1A1AA]">—</span>;
 
-export function ContactsTable({ rows, activity, selected, visible = ALL_COLS, onToggle, onToggleAll, onDelete }: Props) {
-  const allOn = rows.length > 0 && selected.size === rows.length;
+export function ContactsTable({ rows, activity, selected, visible = DEFAULT_COLS, onToggle, onToggleAll, onDelete, onOpen }: Props) {
+  const nSel = rows.filter((r) => selected.has(r.id)).length;
+  const allOn: boolean | "mixed" = rows.length > 0 && nSel === rows.length ? true : nSel > 0 ? "mixed" : false;
   const cols = COLUMNS.filter((c) => c.fixed || visible.includes(c.key));
   const show = (k: ColKey) => cols.some((c) => c.key === k);
   return (
-    <table className="w-full min-w-[900px] border-collapse text-[15px] leading-5 text-foreground">
+    <table className="lds-table min-w-[960px]">
       <thead>
-        <tr className="bg-muted/20">
-          <th className="h-11 w-12 border-b border-r border-border/70 px-4 py-0">
-            <Checkbox className="h-[18px] w-[18px] rounded-[4px] border-border" checked={allOn} onCheckedChange={onToggleAll} aria-label="Seleccionar todos" />
-          </th>
-          {cols.map(({ key, label, icon: Icon, width }, i) => (
-            <th key={key} className={`h-11 border-b border-r border-border/70 px-4 py-0 text-left font-semibold tracking-[-0.01em] text-primary ${i === cols.length - 1 && !onDelete ? "border-r-0" : ""} ${width}`}>
-              <span className="inline-flex items-center gap-2.5 whitespace-nowrap"><Icon className="h-4 w-4 text-primary/70" strokeWidth={2} />{label}</span>
-            </th>
-          ))}
-          {onDelete && <th className="h-11 w-9 border-b border-border/70 px-0 py-0" />}
+        <tr>
+          <th className="w-[52px]"><DesignCheck checked={allOn} onChange={() => onToggleAll()} label="Seleccionar todos" /></th>
+          {cols.map(({ key, label }) => <th key={key}>{label}</th>)}
+          {onDelete && <th className="w-10" aria-label="Acciones" />}
         </tr>
       </thead>
       <tbody>
@@ -65,51 +69,49 @@ export function ContactsTable({ rows, activity, selected, visible = ALL_COLS, on
           const act = activity.get(lead.id);
           const intro = act?.last_snippet || "";
           const camps = act?.campaign_names || (lead.campaigns || []).map((cp) => cp.name);
-          const v = lead.verification_status;
-          const hint = [title, camps.length ? `En campaña: ${camps.join(", ")}` : ""].filter(Boolean).join(" · ");
+          const loc = locationOf(lead);
+          const li = linkedinOf(lead);
+          const on = selected.has(lead.id);
           return (
-            <tr key={lead.id} className="group transition-colors odd:bg-card even:bg-muted/[0.12] hover:bg-primary/[0.04]">
-              <td className={CELL}>
-                <Checkbox className="h-[18px] w-[18px] rounded-[4px] border-border" checked={selected.has(lead.id)} aria-label={`Seleccionar ${name}`} onCheckedChange={(on) => onToggle(lead.id, !!on)} />
+            <tr key={lead.id} data-selected={on} className="group">
+              <td><DesignCheck checked={on} onChange={(v) => onToggle(lead.id, v)} label={`Seleccionar ${name}`} /></td>
+              <td className="max-w-[260px]">
+                <button type="button" onClick={() => onOpen?.(lead)} className="flex max-w-full items-center gap-2.5 text-left hover:text-[#1D33FD]" title={camps.length ? `En campaña: ${camps.join(", ")}` : undefined}>
+                  <ContactAvatar name={name} size={28} />
+                  <span className="truncate">{name}</span>
+                </button>
               </td>
-              <td className={CELL}>
-                <span className="flex items-center gap-3" title={hint || undefined}>
-                  <ContactAvatar name={name} size={26} />
-                  <span className="truncate font-semibold tracking-[-0.01em]">{name}</span>
-                </span>
-              </td>
-              {show("puntuacion") && (
-                <td className={CELL}>
-                  <LeadScoreCell score={act ? scoreLead(lead, act) : null} campaigns={camps} />
-                </td>
-              )}
+              {show("cargo") && <td className="max-w-[220px] truncate">{title || muted}</td>}
               {show("empresa") && (
-                <td className={CELL}>
+                <td className="max-w-[220px]">
                   <span className="flex items-center gap-2.5" title={c.domain || undefined}>
                     <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} size={22} />
-                    <span className={`truncate ${c.personal ? "text-muted-foreground" : ""}`}>{c.name || "—"}</span>
+                    <span className={`truncate ${c.personal ? "text-[#71717A]" : ""}`}>{c.name || "—"}</span>
                   </span>
                 </td>
               )}
+              {show("ubicacion") && <td className="max-w-[200px] truncate text-[#3F3F46]">{loc || muted}</td>}
               {show("email") && (
-                <td className={CELL}>
-                  <span className="flex items-center justify-between gap-2">
+                <td className="max-w-[300px]">
+                  <span className="inline-flex max-w-full items-center gap-1.5 text-[#3F3F46]">
                     <span className="truncate">{lead.email}</span>
-                    {v === "valid"
-                      ? <BadgeCheck className="h-[18px] w-[18px] flex-shrink-0 fill-primary text-white" aria-label="Correo verificado" />
-                      : <span className={`flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${v === "risky" ? "bg-amber-100 text-amber-700" : "bg-muted text-muted-foreground"}`} aria-label={v === "risky" ? "Correo arriesgado" : "Sin verificar"}>{v === "risky" ? "!" : "?"}</span>}
+                    <VerifiedPill v={lead.verification_status} />
                   </span>
                 </td>
               )}
+              {show("linkedin") && (
+                <td className="max-w-[240px] truncate">
+                  {li ? <a href={li} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] underline decoration-[#A1A1AA] underline-offset-2 hover:text-[#1D33FD]">{shortLinkedin(li)}</a> : muted}
+                </td>
+              )}
+              {show("puntuacion") && <td><LeadScoreCell score={act ? scoreLead(lead, act) : null} campaigns={camps} /></td>}
               {show("intro") && (
-                <td className={`${CELL} ${onDelete ? "" : "border-r-0"}`}>
-                  {intro
-                    ? <span className="block truncate" title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span>
-                    : <span className="text-muted-foreground/60">{act ? "—" : ""}</span>}
+                <td className="max-w-[320px] truncate text-[#3F3F46]">
+                  {intro ? <span title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span> : <span className="text-[#A1A1AA]">{act ? "—" : ""}</span>}
                 </td>
               )}
               {onDelete && (
-                <td className="h-[46px] border-b border-border/70 px-0 py-0 text-center">
+                <td className="w-10 !px-1 text-center">
                   <button type="button" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-destructive opacity-0 transition-opacity hover:bg-destructive/10 focus-visible:opacity-100 group-hover:opacity-100"
                     aria-label={`Eliminar el lead ${lead.email}`} title="Eliminar lead" onClick={() => onDelete(lead)}>
                     <Trash2 className="h-3.5 w-3.5" />

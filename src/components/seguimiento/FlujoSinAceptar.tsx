@@ -1,14 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Clock, Loader2, Plus, RotateCcw, Trash2, Workflow } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
+import { D, Ic } from "./SegUi";
 import { gcalCall, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 import { FLOW_MAX_STEPS, planFlow, type FlowAnchor, type FlowStep, type FlowUnit } from "../../../supabase/functions/_shared/gcal";
 
@@ -87,108 +81,94 @@ export function FlujoSinAceptar({ status, onSaved, mode = "pending", defaultOpen
     finally { setBusy(false); }
   };
 
+  const [first, ...more] = M.title.split(" · ");
   return (
-    <Card>
-      <CardHeader className="space-y-0 p-0">
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 px-5 py-4 text-left">
-          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600"><Workflow className="h-4.5 w-4.5" /></span>
-          <span className="min-w-0 flex-1">
-            <CardTitle className="text-sm">{M.title}</CardTitle>
-            <span className="block text-xs text-muted-foreground">{active} correo{active === 1 ? "" : "s"} como máximo · {M.stop}{custom ? " · personalizado" : ""}</span>
-          </span>
-          <ChevronDown className={cn("h-4 w-4 flex-shrink-0 transition-transform", open && "rotate-180")} />
-        </button>
-      </CardHeader>
+    <div className="seg-card" style={{ overflow: "hidden" }}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", border: 0, background: "transparent", font: "inherit", color: "#18181B", textAlign: "left", padding: "16px 18px", cursor: "pointer" }}>
+        <span style={{ width: 42, height: 42, borderRadius: 13, background: "#FFF4E5", color: "#D97706", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic d={D.flow} size={20} /></span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <b style={{ display: "block", fontSize: 16.5 }}>{first}{more.length ? ` · ${more.join(" · ")}` : ""}</b>
+          <span style={{ fontSize: 14, color: "#71717A" }}>{active} correo{active === 1 ? "" : "s"} como máximo · {M.stop}{custom ? " · personalizado" : ""}</span>
+        </span>
+        <span style={{ color: "#71717A", display: "flex", transform: `rotate(${open ? 180 : 0}deg)`, transition: "transform .2s" }}><Ic d={D.down} size={20} /></span>
+      </button>
       {open && (
-        <CardContent className="space-y-4 border-t border-border pt-4">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {mode === "noshow"
-              ? <>Cuando marcas una reunión como <b>no-show</b>, le escribimos con el enlace para volver a agendar (el del calendario de donde vino la reunión). Cada paso sale una vez, nunca dos correos en menos de 2 horas ni de 21:00 a 8:00. </>
-              : <>Como una campaña con follow-ups: cada paso sale a su hora y una sola vez. Si dos pasos tocan casi a la vez, sale solo el último. Nunca dos correos en menos de 2 horas
-            (salvo los de 1 hora o menos antes de la reunión), nada de 21:00 a 8:00 y nada después de la reunión. </>}
-            Variables: {M.vars.map((v) => <code key={v} className="mr-1">{`{{${v}}}`}</code>)}
-          </p>
-
-          <ol className="relative space-y-3">
+        <div className="seg-view" style={{ padding: "0 18px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
+          <ol className="seg-mt-flow" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {steps.map((s, i) => {
               const off = s.enabled === false;
               const at = plan.at[i];
+              const excerpt = (s.body || s.subject || "").replace(/\s+/g, " ").trim();
               return (
-                <li key={s.id} className="relative pl-9">
-                  {i < steps.length - 1 && <span className="absolute left-[13px] top-8 h-[calc(100%-12px)] w-px bg-border" aria-hidden />}
-                  <span className={cn("absolute left-0 top-2 flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold", off ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground")}>{i + 1}</span>
-                  <div className={cn("rounded-xl border border-border", off && "opacity-60")}>
-                    <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEdit(edit === s.id ? null : s.id)}>
-                        <p className="truncate text-sm font-medium">{s.name}</p>
-                        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {whenText(s, M.anchors)}</span>
-                          <span className="truncate">· {s.subject}</span>
-                        </p>
-                      </button>
-                      <Switch aria-label={`Activar «${s.name}»`} checked={!off} onCheckedChange={(v) => patch(s.id, { enabled: v })} />
-                      <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Bajar" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-600" aria-label={`Quitar «${s.name}»`} onClick={() => setSteps((xs) => xs.filter((x) => x.id !== s.id))}><Trash2 className="h-3.5 w-3.5" /></Button>
-                    </div>
-                    {edit === s.id && (
-                      <div className="space-y-3 border-t border-border px-3 py-3">
-                        <div className="space-y-1.5">
-                          <Label htmlFor={`fl-n-${s.id}`}>Nombre del paso</Label>
-                          <Input id={`fl-n-${s.id}`} value={s.name} maxLength={60} onChange={(e) => patch(s.id, { name: e.target.value })} />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label>Cuándo sale</Label>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Input type="number" min={0} max={1000} aria-label="Cuánto" className="w-20" value={s.wait} onChange={(e) => patch(s.id, { wait: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
-                            <Select value={s.unit} onValueChange={(v) => patch(s.id, { unit: v as FlowUnit })}>
-                              <SelectTrigger aria-label="Unidad" className="w-32"><SelectValue /></SelectTrigger>
-                              <SelectContent>{(Object.keys(UNIT_LABEL) as FlowUnit[]).map((u) => <SelectItem key={u} value={u}>{UNIT_LABEL[u][1]}</SelectItem>)}</SelectContent>
-                            </Select>
-                            <Select value={s.anchor} onValueChange={(v) => patch(s.id, { anchor: v as FlowAnchor })}>
-                              <SelectTrigger aria-label="Desde cuándo" className="w-56"><SelectValue /></SelectTrigger>
-                              <SelectContent>{(Object.keys(M.anchors) as FlowAnchor[]).map((a) => <SelectItem key={a} value={a}>{M.anchors[a]}</SelectItem>)}</SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor={`fl-s-${s.id}`}>Asunto</Label>
-                          <Input id={`fl-s-${s.id}`} value={s.subject} maxLength={200} onChange={(e) => patch(s.id, { subject: e.target.value })} />
-                        </div>
-                        <Textarea aria-label={`${s.name} · texto`} rows={7} value={s.body} onChange={(e) => patch(s.id, { body: e.target.value })} />
-                      </div>
-                    )}
+                <li key={s.id} className={`seg-mt-fs${edit === s.id ? " on" : ""}${off ? " off" : ""}`}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="seg-num" style={off ? { background: "#D4D4DC" } : undefined}>{i + 1}</span>
+                    <button type="button" onClick={() => setEdit(edit === s.id ? null : s.id)} title="Editar el paso" style={{ flex: 1, minWidth: 0, border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 14.5, fontWeight: 700, color: "#18181B", textAlign: "left", cursor: "pointer" }}>{s.name}</button>
+                    <button type="button" role="switch" aria-checked={!off} aria-label={`Activar «${s.name}»`} className={`seg-sw ${off ? "off" : "on"}`} onClick={() => patch(s.id, { enabled: off })}><i /></button>
                   </div>
-                  <p className="mt-1 pl-1 text-[11px] text-muted-foreground">
-                    {off ? "Desactivado" : at ? <>Ejemplo: {fmt(at)}</> : "En el ejemplo no saldría (ya habría pasado o caería después de la reunión)"}
-                  </p>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "#6A1BFD" }}>{whenText(s, M.anchors)}</span>
+                  <span style={{ fontSize: 13, color: "#52525B", lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>«{excerpt}»</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 2, marginTop: "auto", paddingTop: 4 }}>
+                    <span style={{ flex: 1, fontSize: 11.5, color: "#A1A1AA" }}>{off ? "Desactivado" : at ? <>Ejemplo: {fmt(at)}</> : "En el ejemplo no saldría"}</span>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "#71717A" }} aria-label={`Editar «${s.name}»`} onClick={() => setEdit(edit === s.id ? null : s.id)}><Ic d={D.edit} size={14} /></button>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "#71717A" }} aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}><Ic d={D.up} size={14} /></button>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "#71717A" }} aria-label="Bajar" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><Ic d={D.down} size={14} /></button>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "#DC2626" }} aria-label={`Quitar «${s.name}»`} onClick={() => setSteps((xs) => xs.filter((x) => x.id !== s.id))}><Ic d={D.trash} size={14} /></button>
+                  </span>
                 </li>
               );
             })}
           </ol>
 
-          <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          {steps.filter((s) => s.id === edit).map((s) => (
+            <div key={s.id} className="seg-view" style={{ border: "1px solid #E6E6EF", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 12, background: "#FCFCFE" }}>
+              <div>
+                <label htmlFor={`fl-n-${s.id}`} style={{ display: "block", fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>Nombre del paso</label>
+                <input id={`fl-n-${s.id}`} className="seg-field" value={s.name} maxLength={60} onChange={(e) => patch(s.id, { name: e.target.value })} />
+              </div>
+              <div>
+                <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>Cuándo sale</span>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                  <input type="number" min={0} max={1000} aria-label="Cuánto" className="seg-field" style={{ width: 84 }} value={s.wait} onChange={(e) => patch(s.id, { wait: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+                  <Select value={s.unit} onValueChange={(v) => patch(s.id, { unit: v as FlowUnit })}>
+                    <SelectTrigger aria-label="Unidad" className="h-[42px] w-32 rounded-xl"><SelectValue /></SelectTrigger>
+                    <SelectContent>{(Object.keys(UNIT_LABEL) as FlowUnit[]).map((u) => <SelectItem key={u} value={u}>{UNIT_LABEL[u][1]}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Select value={s.anchor} onValueChange={(v) => patch(s.id, { anchor: v as FlowAnchor })}>
+                    <SelectTrigger aria-label="Desde cuándo" className="h-[42px] w-56 rounded-xl"><SelectValue /></SelectTrigger>
+                    <SelectContent>{(Object.keys(M.anchors) as FlowAnchor[]).map((a) => <SelectItem key={a} value={a}>{M.anchors[a]}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <label htmlFor={`fl-s-${s.id}`} style={{ display: "block", fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>Asunto</label>
+                <input id={`fl-s-${s.id}`} className="seg-field" value={s.subject} maxLength={200} onChange={(e) => patch(s.id, { subject: e.target.value })} />
+              </div>
+              <textarea className="seg-ta" aria-label={`${s.name} · texto`} rows={7} value={s.body} onChange={(e) => patch(s.id, { body: e.target.value })} />
+              <p style={{ margin: 0, fontSize: 12.5, color: "#71717A" }}>Variables: {M.vars.map((v) => <code key={v} style={{ marginRight: 6, background: "#F1EEFF", color: "#6A1BFD", borderRadius: 6, padding: "1px 5px" }}>{`{{${v}}}`}</code>)}</p>
+            </div>
+          ))}
+
+          <p style={{ margin: 0, fontSize: 13, color: "#71717A", lineHeight: 1.5 }}>
             {mode === "noshow"
-              ? <>El ejemplo es un no-show marcado el {fmt(plan.created)} y una persona que no vuelve a agendar. Si agenda, el flujo se para.</>
-              : <>El ejemplo es una reunión agendada el {fmt(plan.created)} para el {fmt(plan.start)}, con la persona sin aceptar todo el rato. Si acepta, el flujo se para y le llegan las gracias y los recordatorios.</>}
+              ? <>Se para solo en cuanto vuelve a agendar. Cada paso sale una vez, nunca dos correos en menos de 2 horas ni de 21:00 a 8:00. Ejemplo: un no-show marcado el {fmt(plan.created)} que no vuelve a agendar.</>
+              : <>Se para solo en cuanto el invitado acepta o rechaza. Los correos salen desde tu cuenta con tu firma, nunca dos en menos de 2 horas (salvo los de 1 hora o menos antes de la reunión), nada de 21:00 a 8:00 ni después de la reunión. Ejemplo: agendada el {fmt(plan.created)} para el {fmt(plan.start)}, sin aceptar todo el rato.</>}
           </p>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={add} disabled={steps.length >= FLOW_MAX_STEPS}><Plus className="h-3.5 w-3.5" /> Añadir paso</Button>
-              {custom && (
-                <Button variant="ghost" size="sm" className="gap-1.5" disabled={busy} onClick={() => void save(null, "Flujo de siempre recuperado")}><RotateCcw className="h-3.5 w-3.5" /> Volver al de siempre</Button>
-              )}
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="seg-add" onClick={add} disabled={steps.length >= FLOW_MAX_STEPS}><Ic d={D.plus} size={14} sw={2.2} />Añadir paso</button>
+              {custom && <button type="button" className="seg-add" disabled={busy} onClick={() => void save(null, "Flujo de siempre recuperado")}><Ic d={D.undo} size={14} />Volver al de siempre</button>}
             </div>
-            <div className="flex gap-2">
-              {dirty && <Button variant="ghost" size="sm" onClick={() => setSteps(source)} disabled={busy}>Descartar</Button>}
-              <Button size="sm" className="gap-1.5" disabled={!dirty || busy} onClick={() => void save(steps, "Flujo guardado")}>
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar flujo
-              </Button>
+            <div style={{ display: "flex", gap: 8 }}>
+              {dirty && <button type="button" className="seg-add" onClick={() => setSteps(source)} disabled={busy}>Descartar</button>}
+              <button type="button" className="seg-btn" style={{ padding: "9px 14px", fontSize: 14 }} disabled={!dirty || busy} onClick={() => void save(steps, "Flujo guardado")}>
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Guardar flujo
+              </button>
             </div>
           </div>
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }

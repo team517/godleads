@@ -57,6 +57,25 @@ interface TopbarProps {
   /** Menú lateral plegado (sólo escritorio): el botón de la barra lo abre y lo cierra. */
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  /** "bar": la barra de arriba (móvil). "footer": el pie del menú lateral (escritorio). */
+  variant?: "bar" | "footer";
+}
+
+/** 12.000 → «12K», 1.250 → «1,3K», 840 → «840». */
+export function compactNum(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1).replace(".", ",")}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(n % 1_000 === 0 || n >= 10_000 ? 0 : 1).replace(".", ",")}K`;
+  return String(Math.max(0, Math.round(n)));
+}
+
+/** El anillo azul de la tarjeta de créditos del diseño. */
+function CreditRing() {
+  return (
+    <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true" className="shrink-0">
+      <circle cx="18" cy="18" r="14" fill="none" stroke="#DCDCE0" strokeWidth="4" />
+      <circle cx="18" cy="18" r="14" fill="none" stroke="#1D33FD" strokeWidth="4" strokeLinecap="round" strokeDasharray="88" strokeDashoffset="26" transform="rotate(-90 18 18)" />
+    </svg>
+  );
 }
 
 /** Botón de icono sobre la barra oscura. */
@@ -72,7 +91,7 @@ const TOP_NAV = [
   { to: "/stats", label: "Reportes", icon: BarChart3 },
 ] as const;
 
-export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: TopbarProps) {
+export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, variant = "bar" }: TopbarProps) {
   const { isTrialing, trialDaysLeft, tier, subscribed, status: subStatus, isAdmin } = useSubscription();
   // Mini tutorial: suscriptores y equipo pueden volver a verlo (sin cambiar lo que contestaron).
   const { user, signOut } = useAuth();
@@ -218,6 +237,188 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
   // lateral. Alto en --topbar-h (index.css); en iOS crece con el área segura.
   const topNav = TOP_NAV.filter((n) => !allowed || allowed.length === 0 || allowed.includes(n.to));
   const isActive = (to: string) => location.pathname === to || location.pathname.startsWith(to + "/");
+  const notifBody = (<>
+            <div className="space-y-4">
+              {planAlert && planAlertText && (
+                <Link to="/settings?tab=plan" className="block rounded-xl border border-[#F6D7A8] bg-[#FFF7EB] p-3 text-left transition-colors hover:bg-[#FFF1DC] dark:border-warning/40 dark:bg-warning/10">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309] dark:text-warning">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Aviso de tu plan
+                  </span>
+                  <span className="mt-1 block text-[13.5px] font-semibold text-foreground">{planAlertText.title}</span>
+                  <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{planAlertText.text}</span>
+                  <span className="mt-1.5 inline-block text-[12.5px] font-semibold text-primary">Mejorar plan →</span>
+                </Link>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Sonido</span>
+                <Button
+                  variant={notifyEnabled ? "default" : "outline"}
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleToggle}
+                >
+                  {notifyEnabled ? "Activado" : "Desactivado"}
+                </Button>
+              </div>
+              {notifyEnabled && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <Slider
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={[volume]}
+                      onValueChange={handleVolumeChange}
+                      className="flex-1"
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground text-center">
+                    Volumen: {Math.round(volume * 100)}%
+                  </p>
+                </div>
+              )}
+
+              {/* Push notifications */}
+              {isPushSupported() && (
+                <>
+                  <div className="h-px bg-border" />
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Smartphone className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-medium">Push</span>
+                    </div>
+                    <Button
+                      variant={pushEnabled ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={handlePushToggle}
+                      disabled={pushLoading}
+                    >
+                      {pushLoading ? "..." : pushEnabled ? "Activado" : "Activar"}
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    {pushEnabled
+                      ? "Recibirás notificaciones aunque la app esté cerrada"
+                      : "Activa para recibir alertas en tu dispositivo"}
+                  </p>
+                </>
+              )}
+            </div>
+          </>);
+  const accountBody = (<>
+            <div className="border-b p-3.5">
+              <p className="truncate text-[14px] font-semibold text-foreground">{profileData.full_name || "Sin nombre"}</p>
+              <p className="truncate text-[12.5px] text-muted-foreground">{user?.email}</p>
+              {clientLogin
+                ? (profileData.company_name && <span className="mt-2 inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-semibold text-accent-foreground">{profileData.company_name}</span>)
+                : <span className="mt-2 inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-semibold text-accent-foreground">Plan {currentPlanLabel}</span>}
+            </div>
+            {insideClient && (
+              <div className="border-b bg-primary/5 px-3.5 py-2.5">
+                <p className="text-[12px] text-muted-foreground">Estás dentro de</p>
+                <p className="truncate text-[13.5px] font-semibold text-foreground">{insideClient.target.company || insideClient.target.email}</p>
+                <button type="button" onClick={() => { setAccountMenuOpen(false); void returnToOwnAccount(); }}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-primary/30 bg-card px-2.5 py-1.5 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/10">
+                  <Undo2 className="h-3.5 w-3.5" /> Quitar y volver a mi cuenta
+                </button>
+              </div>
+            )}
+            <div className="p-1.5 text-[14px]">
+              {switcherEnabled && (
+                <button type="button" onClick={() => { setAccountMenuOpen(false); setSwitcherOpen(true); }}
+                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                  <Building2 className="h-4 w-4 text-muted-foreground" /> {switcherAgencia ? "Entrar en un cliente" : "Clientes"}
+                </button>
+              )}
+              <Link to="/settings" className="flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                <Settings className="h-4 w-4 text-muted-foreground" /> Configuración
+              </Link>
+              {clientLogin && (
+                <button type="button" onClick={() => { setAccountMenuOpen(false); window.dispatchEvent(new Event(CLIENT_WELCOME_EVENT)); }}
+                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                  <PlayCircle className="h-4 w-4 text-muted-foreground" /> Ver la bienvenida
+                </button>
+              )}
+              {tourReplay && !clientLogin && (
+                <button type="button" onClick={() => { setAccountMenuOpen(false); openTour(); }}
+                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                  <PlayCircle className="h-4 w-4 text-muted-foreground" /> Ver el tutorial
+                </button>
+              )}
+              {!clientLogin && (
+                <a href="mailto:support@onepulso.online" className="flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                  <LifeBuoy className="h-4 w-4 text-muted-foreground" /> Ayuda
+                </a>
+              )}
+              <button type="button" onClick={handleSignOut} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                <LogOut className="h-4 w-4" /> {insideClient ? "Salir del cliente" : "Cerrar sesión"}
+              </button>
+            </div>
+          </>);
+  const avatarSrc = profileData.avatar_url || `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(user?.email || 'user')}&backgroundColor=b6e3f4`;
+
+  /* Pie del menú lateral (diseño «Funnyleads rebranding», 18-12-2026): en escritorio no hay barra
+     superior; los créditos van en la tarjeta gris del diseño y la cuenta (avisos, modo noche, ayuda,
+     salir) en una fila con el avatar. Las tiendas y el cambio de cuenta siguen montados aquí. */
+  if (variant === "footer") {
+    const credits = creditStatus?.free ? "∞" : compactNum(creditStatus?.credits ?? 0);
+    return (
+      <div className={collapsed ? "flex flex-col items-center gap-2" : "space-y-2"}>
+        {!clientLogin && (collapsed ? (
+          <button type="button" onClick={() => setCreditStoreOpen(true)} title={`${credits} créditos`} aria-label={`Créditos: ${credits}. Comprar créditos`} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFEFF1] dark:bg-card">
+            <CreditRing />
+          </button>
+        ) : (
+          <button type="button" onClick={() => setCreditStoreOpen(true)} aria-label={`Créditos: ${credits}. Comprar créditos`}
+            className="flex w-full items-center gap-3 rounded-[14px] bg-[#EFEFF1] px-3.5 py-3 text-left transition-colors hover:bg-[#E8E8EC] dark:bg-card dark:hover:bg-secondary">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-foreground">{credits} créditos</span>
+              <span role="button" tabIndex={0} title="Monedas · verificar correos y personalizar con IA" onClick={(e) => { e.stopPropagation(); setCoinStoreOpen(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setCoinStoreOpen(true); } }} className="block text-[13px] text-muted-foreground hover:text-primary">
+                {isTrialing && trialDaysLeft !== null ? (trialDaysLeft === 0 ? "La prueba acaba hoy" : `Prueba: quedan ${trialDaysLeft} días`) : `${coinDisplay} monedas`}
+              </span>
+            </span>
+            <CreditRing />
+          </button>
+        ))}
+        <div className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-0.5"}>
+          <Popover open={accountMenuOpen} onOpenChange={setAccountMenuOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label="Cuenta" className={collapsed ? "rounded-full p-0.5 hover:bg-white" : "flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-1.5 py-1.5 text-left transition-colors hover:bg-white/70 dark:hover:bg-card/60"}>
+                <Avatar className="h-7 w-7 shrink-0">
+                  <AvatarImage src={avatarSrc} />
+                  <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">{(profileData.full_name || user?.email || "U").charAt(0).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                {!collapsed && <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-foreground">{profileData.full_name || user?.email || "Mi cuenta"}</span>}
+                {!collapsed && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 p-0" side="top" align="start">{accountBody}</PopoverContent>
+          </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label="Notificaciones" className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white hover:text-foreground dark:hover:bg-card">
+                {notifyEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+                {planAlert && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#F43F5E]" />}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-72 p-4" side="top" align="start">{notifBody}</PopoverContent>
+          </Popover>
+          <button type="button" onClick={toggleTheme} title={theme === "dark" ? "Modo claro" : "Modo noche"} aria-label={theme === "dark" ? "Modo claro" : "Modo noche"}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white hover:text-foreground dark:hover:bg-card">
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
+        {!clientLogin && <>
+          <CreditStore open={creditStoreOpen} onOpenChange={(v) => { setCreditStoreOpen(v); if (!v) setCreditReturn(false); }} status={creditStatus} refresh={refreshCredits} waitingFromReturn={creditReturn} />
+          <CoinStore open={coinStoreOpen} onOpenChange={(v) => { setCoinStoreOpen(v); if (!v) setCoinReturn(false); }} status={coinStatus} refresh={refreshCoins} waitingFromReturn={coinReturn} />
+        </>}
+        {switcherEnabled && <AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} />}
+      </div>
+    );
+  }
+
   return (
     <header className="topbar-float fixed inset-x-0 top-0 z-50 h-[calc(var(--topbar-h)+env(safe-area-inset-top))] px-2 pb-1.5 pt-[calc(env(safe-area-inset-top)+8px)] text-[15px] font-medium md:px-4">
       <div className="topbar-pill relative flex h-full items-center justify-between gap-2 overflow-hidden rounded-[22px] border border-[#ebe8f8] bg-white/90 px-2 shadow-[0_14px_34px_-18px_rgba(110,88,241,.45),0_2px_6px_rgba(16,24,64,.04)] backdrop-blur-xl dark:border-border dark:bg-card/90 md:gap-3 md:px-3">
@@ -350,76 +551,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
               )}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-72 p-4" align="end">
-            <div className="space-y-4">
-              {planAlert && planAlertText && (
-                <Link to="/settings?tab=plan" className="block rounded-xl border border-[#F6D7A8] bg-[#FFF7EB] p-3 text-left transition-colors hover:bg-[#FFF1DC] dark:border-warning/40 dark:bg-warning/10">
-                  <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309] dark:text-warning">
-                    <AlertTriangle className="h-3.5 w-3.5" /> Aviso de tu plan
-                  </span>
-                  <span className="mt-1 block text-[13.5px] font-semibold text-foreground">{planAlertText.title}</span>
-                  <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{planAlertText.text}</span>
-                  <span className="mt-1.5 inline-block text-[12.5px] font-semibold text-primary">Mejorar plan →</span>
-                </Link>
-              )}
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Sonido</span>
-                <Button
-                  variant={notifyEnabled ? "default" : "outline"}
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={handleToggle}
-                >
-                  {notifyEnabled ? "Activado" : "Desactivado"}
-                </Button>
-              </div>
-              {notifyEnabled && (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Volume2 className="h-4 w-4 text-muted-foreground shrink-0" />
-                    <Slider
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={[volume]}
-                      onValueChange={handleVolumeChange}
-                      className="flex-1"
-                    />
-                  </div>
-                  <p className="text-[11px] text-muted-foreground text-center">
-                    Volumen: {Math.round(volume * 100)}%
-                  </p>
-                </div>
-              )}
-
-              {/* Push notifications */}
-              {isPushSupported() && (
-                <>
-                  <div className="h-px bg-border" />
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Smartphone className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm font-medium">Push</span>
-                    </div>
-                    <Button
-                      variant={pushEnabled ? "default" : "outline"}
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={handlePushToggle}
-                      disabled={pushLoading}
-                    >
-                      {pushLoading ? "..." : pushEnabled ? "Activado" : "Activar"}
-                    </Button>
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">
-                    {pushEnabled
-                      ? "Recibirás notificaciones aunque la app esté cerrada"
-                      : "Activa para recibir alertas en tu dispositivo"}
-                  </p>
-                </>
-              )}
-            </div>
-          </PopoverContent>
+          <PopoverContent className="w-72 p-4" align="end">{notifBody}</PopoverContent>
         </Popover>
 
         {/* Cuenta: avatar + desplegable, como en cualquier programa. */}
@@ -435,56 +567,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse }: 
               <ChevronDown className="hidden h-4 w-4 text-[#4b4f86] dark:text-white/70 sm:block" />
             </button>
           </PopoverTrigger>
-          <PopoverContent className="w-64 p-0" align="end">
-            <div className="border-b p-3.5">
-              <p className="truncate text-[14px] font-semibold text-foreground">{profileData.full_name || "Sin nombre"}</p>
-              <p className="truncate text-[12.5px] text-muted-foreground">{user?.email}</p>
-              {clientLogin
-                ? (profileData.company_name && <span className="mt-2 inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-semibold text-accent-foreground">{profileData.company_name}</span>)
-                : <span className="mt-2 inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-semibold text-accent-foreground">Plan {currentPlanLabel}</span>}
-            </div>
-            {insideClient && (
-              <div className="border-b bg-primary/5 px-3.5 py-2.5">
-                <p className="text-[12px] text-muted-foreground">Estás dentro de</p>
-                <p className="truncate text-[13.5px] font-semibold text-foreground">{insideClient.target.company || insideClient.target.email}</p>
-                <button type="button" onClick={() => { setAccountMenuOpen(false); void returnToOwnAccount(); }}
-                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-primary/30 bg-card px-2.5 py-1.5 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/10">
-                  <Undo2 className="h-3.5 w-3.5" /> Quitar y volver a mi cuenta
-                </button>
-              </div>
-            )}
-            <div className="p-1.5 text-[14px]">
-              {switcherEnabled && (
-                <button type="button" onClick={() => { setAccountMenuOpen(false); setSwitcherOpen(true); }}
-                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
-                  <Building2 className="h-4 w-4 text-muted-foreground" /> {switcherAgencia ? "Entrar en un cliente" : "Clientes"}
-                </button>
-              )}
-              <Link to="/settings" className="flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
-                <Settings className="h-4 w-4 text-muted-foreground" /> Configuración
-              </Link>
-              {clientLogin && (
-                <button type="button" onClick={() => { setAccountMenuOpen(false); window.dispatchEvent(new Event(CLIENT_WELCOME_EVENT)); }}
-                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
-                  <PlayCircle className="h-4 w-4 text-muted-foreground" /> Ver la bienvenida
-                </button>
-              )}
-              {tourReplay && !clientLogin && (
-                <button type="button" onClick={() => { setAccountMenuOpen(false); openTour(); }}
-                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
-                  <PlayCircle className="h-4 w-4 text-muted-foreground" /> Ver el tutorial
-                </button>
-              )}
-              {!clientLogin && (
-                <a href="mailto:support@onepulso.online" className="flex items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-secondary hover:text-foreground">
-                  <LifeBuoy className="h-4 w-4 text-muted-foreground" /> Ayuda
-                </a>
-              )}
-              <button type="button" onClick={handleSignOut} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 font-medium text-secondary-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                <LogOut className="h-4 w-4" /> {insideClient ? "Salir del cliente" : "Cerrar sesión"}
-              </button>
-            </div>
-          </PopoverContent>
+          <PopoverContent className="w-64 p-0" align="end">{accountBody}</PopoverContent>
         </Popover>
         {switcherEnabled && <AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} />}
       </div>

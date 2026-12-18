@@ -62,3 +62,58 @@ describe("Agentes IA", () => {
     expect(c.area.endsWith("Z")).toBe(true);
   });
 });
+
+describe("Agentes IA · detalle y catálogo (diseño 18-12-2026)", () => {
+  const ahora = new Date(2026, 11, 18, 12, 0);
+  const row = (status: string, mode = "draft", min = 5) => ({ id: `${status}${min}`, rule_id: "r1", status, mode, to_email: "ana@example.com", created_at: new Date(ahora.getTime() - min * 60_000).toISOString() });
+
+  it("las cifras del resumen salen del registro real del agente", async () => {
+    const { metricasAgente } = await import("@/lib/agents-view");
+    const m = metricasAgente([row("sent", "auto"), row("sent", "draft"), row("draft"), row("discarded"), row("failed"), row("skipped")], 3);
+    expect(m).toMatchObject({ total: 6, enviadas: 2, borradores: 1, descartadas: 1, fallidas: 1, omitidas: 1, pendientes: 3 });
+    expect(m.sinTi).toBe(17); // 1 de 6 salió sola
+    expect(metricasAgente([], 0).sinTi).toBeNull();
+  });
+
+  it("las dos líneas de la gráfica comparten escala", async () => {
+    const { curvasComunes } = await import("@/lib/agents-view");
+    const [a, b] = curvasComunes([[0, 4], [0, 2]], 640, 150, 12);
+    expect(a.line).toBe("M0,150 C320,150 320,12 640,12");
+    expect(b.line).toBe("M0,150 C320,150 320,81 640,81");
+    expect(a.area.endsWith("L640,150 L0,150 Z")).toBe(true);
+    const [vacia] = curvasComunes([[0, 0, 0]], 640, 150, 12);
+    expect(vacia.line).toBe("M0,150 C160,150 160,150 320,150 C480,150 480,150 640,150");
+  });
+
+  it("«hace X» como en el diseño", async () => {
+    const { haceCuanto } = await import("@/lib/agents-view");
+    const t = (min: number) => new Date(ahora.getTime() - min * 60_000).toISOString();
+    expect(haceCuanto(t(12), ahora)).toBe("hace 12 min");
+    expect(haceCuanto(t(125), ahora)).toBe("hace 2 h");
+    expect(haceCuanto(t(24 * 60), ahora)).toBe("ayer");
+    expect(haceCuanto(t(3 * 24 * 60), ahora)).toBe("hace 3 días");
+    expect(haceCuanto(new Date(2026, 10, 18, 9).toISOString(), ahora)).toBe("18 nov");
+  });
+
+  it("cada línea de actividad dice qué pasó y con quién", async () => {
+    const { lineaActividad } = await import("@/lib/agents-view");
+    expect(lineaActividad(row("sent"))).toEqual({ kind: "sent", text: "Respuesta enviada a ana@example.com" });
+    expect(lineaActividad(row("failed")).text).toBe("No se pudo enviar a ana@example.com");
+    expect(lineaActividad({ ...row("draft"), to_email: null }).text).toContain("un lead");
+  });
+
+  it("los agentes de Funnyleads solo salen si la cuenta los puede usar", async () => {
+    const { agentesFunnyleads } = await import("@/lib/agents-view");
+    const nada = { canFind: false, canLeads: false, canDeliver: false, canLinkedIn: false, canFollow: false, canMeet: false };
+    expect(agentesFunnyleads(nada).map((a) => a.key)).toEqual(["funny", "web"]);
+    const web = agentesFunnyleads(nada).find((a) => a.key === "web");
+    expect(web?.soon).toBe(true);
+    expect(web?.href).toBeUndefined();
+    const sinBuscador = agentesFunnyleads({ ...nada, canLeads: true });
+    expect(sinBuscador.find((a) => a.key === "find")?.href).toBe("/leads");
+    const todo = agentesFunnyleads({ canFind: true, canLeads: true, canDeliver: true, canLinkedIn: true, canFollow: true, canMeet: true });
+    expect(todo.map((a) => a.key)).toEqual(["funny", "find", "deliver", "linkedin", "follow", "meet", "web"]);
+    expect(todo.find((a) => a.key === "find")?.href).toBe("/leads/contactos?tab=buscar");
+    expect(todo.find((a) => a.key === "funny")?.chat).toBe(true);
+  });
+});

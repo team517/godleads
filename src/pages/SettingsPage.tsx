@@ -276,7 +276,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-semibold tracking-[-0.03em]">Configuración</h1>
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Configuración</h1>
         <p className="text-[15px] text-muted-foreground">{clientLogin ? "Gestiona tu perfil y tus preferencias" : "Gestiona tu perfil, plan y preferencias"}</p>
       </div>
 

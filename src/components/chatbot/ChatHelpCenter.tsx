@@ -53,32 +53,32 @@ export function ChatHelpCenter({ onTalkToTeam }: { onTalkToTeam: () => void }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-5 pb-3 pt-5">
-        <h2 className="font-display text-[22px] font-semibold tracking-tight text-[#0E1330] dark:text-foreground">Centro de ayuda</h2>
-        <label className="mt-3 flex h-12 items-center gap-2.5 rounded-2xl border border-[#E4E0F5] bg-white px-4 focus-within:border-[#6E58F1] dark:border-border dark:bg-card">
-          <Search className="h-[18px] w-[18px] shrink-0 text-slate-400" aria-hidden="true" />
+        <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#18181B]">Centro de ayuda</h2>
+        <label className="mt-3 flex h-12 items-center gap-2.5 rounded-[14px] border border-[#E1E2EC] bg-white px-4 transition focus-within:border-[#1D33FD] focus-within:shadow-[0_0_0_4px_rgba(29,51,253,.12)]">
+          <Search className="h-[18px] w-[18px] shrink-0 text-[#8A8FA8]" aria-hidden="true" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Busca tu pregunta…" aria-label="Buscar en el centro de ayuda"
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#0E1330] outline-none placeholder:text-slate-400 dark:text-foreground" />
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#18181B] outline-none placeholder:text-[#8A8FA8]" />
         </label>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 pb-5">
-        {lista.length === 0 && <p className="py-6 text-center text-sm text-slate-500 dark:text-muted-foreground">No hay resultados para «{query}».</p>}
+        {lista.length === 0 && <p className="py-6 text-center text-sm text-[#71717A]">No hay resultados para «{query}».</p>}
         {lista.map((f) => {
           const on = abierta === f.i;
           return (
-            <div key={f.i} className="overflow-hidden rounded-[18px] border border-[#EFEDF7] bg-white dark:border-border dark:bg-card">
+            <div key={f.i} className="overflow-hidden rounded-2xl border border-[#ECEAF7] bg-white">
               <button type="button" onClick={() => setAbierta(on ? null : f.i)} aria-expanded={on}
                 className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
-                <span className="flex-1 text-[14.5px] font-semibold leading-snug text-[#0E1330] dark:text-foreground">{f.q}</span>
-                <ChevronDown className={cn("h-[18px] w-[18px] shrink-0 text-[#6E58F1] transition-transform", on && "rotate-180")} aria-hidden="true" />
+                <span className="flex-1 text-[14.5px] font-semibold leading-snug text-[#18181B]">{f.q}</span>
+                <ChevronDown className={cn("h-[18px] w-[18px] shrink-0 text-[#6A1BFD] transition-transform", on && "rotate-180")} aria-hidden="true" />
               </button>
-              {on && <p className="px-4 pb-4 text-[14px] leading-relaxed text-slate-600 dark:text-muted-foreground">{f.a}</p>}
+              {on && <p className="px-4 pb-4 text-[14px] leading-relaxed text-[#52525B]">{f.a}</p>}
             </div>
           );
         })}
-        <div className="mt-3 rounded-[18px] bg-[#F0EDFE] px-4 py-4 text-center dark:bg-primary/10">
-          <p className="text-[14px] font-medium text-[#0E1330] dark:text-foreground">¿No encuentras lo que buscas?</p>
+        <div className="mt-3 rounded-2xl border border-[#DCD5FF] bg-[#F3F1FF] px-4 py-4 text-center">
+          <p className="text-[14px] font-medium text-[#18181B]">¿No encuentras lo que buscas?</p>
           <button type="button" onClick={onTalkToTeam}
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-[#6E58F1] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#5F49E6]">
+            className="mt-2 inline-flex items-center gap-2 rounded-[10px] bg-[#1D33FD] px-4 py-2 text-[14px] font-bold text-white transition hover:bg-[#1428E0]">
             <MessageSquare className="h-4 w-4" aria-hidden="true" /> Habla con nuestro equipo
           </button>
         </div>

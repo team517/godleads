@@ -4,15 +4,13 @@ import { importInChunks } from "@/lib/lead-import-rows";
 import { Button } from "@/components/ui/button";
 
 import { useProfile } from "@/contexts/ProfileContext";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, FolderOpen, ArrowRight, Loader2, ShieldCheck, ShieldBan, ChevronDown, LayoutGrid, BarChart3, Layers, Mail, Check } from "lucide-react";
+import { Plus, Upload, Search, Users, Trash2, FolderPlus, Folder, Loader2, ShieldCheck, ShieldBan, ChevronDown, ChevronLeft, ChevronRight, Columns3, Check, MoreHorizontal, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { addManualLead, blockedMessage } from "@/lib/manual-lead";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,7 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { parseCSVToObjects } from "@/lib/csv-parser";
 import { useVerification } from "@/contexts/VerificationContext";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { LeadFinderInner } from "@/pages/LeadFinder";
 import { cacheGet, cacheSet } from "@/lib/instant-cache";
@@ -30,8 +28,10 @@ import { normalizeLeadQuery } from "@/lib/campaign-metrics";
 import { applyInChunks } from "@/lib/bulk-apply";
 import { leadsCountKey, needsRecount } from "@/lib/leads-paging";
 import { COSTE_VERIFICAR, fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
-import { ALL_COLS, COLUMNS, ContactsTable, type ColKey } from "@/components/leads/ContactsTable";
+import { ALL_COLS, COLUMNS, ContactsTable, DEFAULT_COLS, type ColKey } from "@/components/leads/ContactsTable";
 import { EMPTY_ACTIVITY, type LeadActivity } from "@/lib/lead-score";
+import { LeadsTopTabs, useAppHref } from "@/components/leads/LeadsChrome";
+import { AddToCampaignDialog, ContactDrawer, type DrawerLead } from "@/components/leads/LeadDrawer";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const DOMAIN_RE = /^[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -99,10 +99,15 @@ export default function Leads() {
   const [totalCount, setTotalCount] = useState(0);
   // Tarjetas de arriba (una RPC con cada recuento) y columnas visibles (se recuerdan en este navegador).
   const [kpis, setKpis] = useState<{ total: number; quality: number; companies: number; valid: number } | null>(() => cacheGet<any>("leads:kpis") || null);
+  // Columnas del diseño (18-12-2026): clave nueva para que todos estrenen las columnas de «Resultados».
   const [visibleCols, setVisibleCols] = useState<ColKey[]>(() => {
-    try { const v = JSON.parse(localStorage.getItem("leads:cols") || "null"); return Array.isArray(v) && v.length ? v.filter((k: string) => (ALL_COLS as string[]).includes(k)) : ALL_COLS; } catch { return ALL_COLS; }
+    try { const v = JSON.parse(localStorage.getItem("leads:cols:v2") || "null"); return Array.isArray(v) && v.length ? v.filter((k: string) => (ALL_COLS as string[]).includes(k)) : DEFAULT_COLS; } catch { return DEFAULT_COLS; }
   });
-  const toggleCol = (k: ColKey) => setVisibleCols((cs) => { const n = cs.includes(k) ? cs.filter((c) => c !== k) : ALL_COLS.filter((c) => c === k || cs.includes(c)); localStorage.setItem("leads:cols", JSON.stringify(n)); return n; });
+  const toggleCol = (k: ColKey) => setVisibleCols((cs) => { const n = cs.includes(k) ? cs.filter((c) => c !== k) : ALL_COLS.filter((c) => c === k || cs.includes(c)); localStorage.setItem("leads:cols:v2", JSON.stringify(n)); return n; });
+  // Ficha del contacto (panel lateral) y «Añadir a campaña».
+  const [drawerLead, setDrawerLead] = useState<DrawerLead | null>(null);
+  const [campaignIds, setCampaignIds] = useState<string[] | null>(null);
+  const appHref = useAppHref();
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 100;
   const [deleting, setDeleting] = useState(false);
@@ -177,7 +182,8 @@ export default function Leads() {
    *  defecto sí — toda llamada tras un cambio (alta, borrado, importación) cuenta de nuevo; sólo
    *  el cambio de página (el efecto de abajo) lo salta cuando ya se contó para esta carpeta. */
   const load = async (opts?: { recount?: boolean }) => {
-    if (!user) return;
+    // Vistas de desarrollo sin sesión (/_diseno/app/…): enseñar la pantalla vacía en vez del spinner.
+    if (!user) { if (import.meta.env.DEV && window.location.pathname.startsWith("/_diseno")) setLoading(false); return; }
     const recount = opts?.recount !== false;
     const key = leadsCountKey(user.id, activeList);
     setSearchTick((t) => t + 1);
@@ -288,7 +294,7 @@ export default function Leads() {
     if (!user || !listName.trim()) return;
     const { error } = await supabase.from("lead_lists").insert({ user_id: user.id, name: listName.trim() });
     if (error) { toast.error(error.message); return; }
-    toast.success("Carpeta creada");
+    toast.success("Lista creada");
     setShowList(false);
     setListName("");
     load();
@@ -297,8 +303,8 @@ export default function Leads() {
   const handleDeleteList = async (listId: string) => {
     const list = lists.find((l) => l.id === listId);
     const ok = await confirm({
-      title: "Eliminar carpeta",
-      description: `¿Eliminar la carpeta "${list?.name || listId}"? Sus leads no se borran: quedan en "Todos", sin carpeta.`,
+      title: "Eliminar lista",
+      description: `¿Eliminar la lista "${list?.name || listId}"? Sus contactos no se borran: quedan en «Todas las listas», sin lista.`,
       confirmText: "Eliminar",
       destructive: true,
     });
@@ -306,11 +312,11 @@ export default function Leads() {
     // Unassign leads first. Both writes are checked: a failed unassign used to
     // leave the leads pointing at a deleted list while toasting success.
     const { error: unassignErr } = await supabase.from("leads").update({ list_id: null }).eq("list_id", listId);
-    if (unassignErr) { toast.error(`No se pudo vaciar la carpeta: ${unassignErr.message}`); return; }
+    if (unassignErr) { toast.error(`No se pudo vaciar la lista: ${unassignErr.message}`); return; }
     const { error } = await supabase.from("lead_lists").delete().eq("id", listId);
-    if (error) { toast.error(`No se pudo eliminar la carpeta: ${error.message}`); load(); return; }
+    if (error) { toast.error(`No se pudo eliminar la lista: ${error.message}`); load(); return; }
     if (activeList === listId) setActiveList(null);
-    toast.success("Carpeta eliminada");
+    toast.success("Lista eliminada");
     load();
   };
 
@@ -482,7 +488,7 @@ export default function Leads() {
       load();
       return;
     }
-    toast.success(`${selectedLeads.size} leads movidos`);
+    toast.success(`${selectedLeads.size} contactos guardados en la lista`);
     setSelectedLeads(new Set());
     setShowMoveDialog(false);
     load();
@@ -526,7 +532,7 @@ export default function Leads() {
     const inCamp = Number(sum?.in_campaigns ?? 0), inActive = Number(sum?.in_active ?? 0);
     const ok = await confirm({
       title: "Eliminar todos los leads",
-      description: `¿Eliminar TODOS los ${fmtNum(total)} leads${activeList ? " de esta carpeta" : ""}?`
+      description: `¿Eliminar TODOS los ${fmtNum(total)} leads${activeList ? " de esta lista" : ""}?`
         + (inCamp ? ` ${fmtNum(inCamp)} están en campañas${inActive ? ` (${fmtNum(inActive)} en campañas ACTIVAS, que dejarán de recibir correos)` : ""}.` : "")
         + " Los envíos hechos y sus respuestas se conservan en las estadísticas. No se puede deshacer.",
       confirmText: inActive ? `Eliminar ${fmtNum(total)} leads` : "Eliminar todos",
@@ -610,116 +616,163 @@ export default function Leads() {
   };
 
 
+  const listObj = activeList === null ? null : lists.find((l) => l.id === activeList) || null;
+  const listCount = activeList === null ? totalCount : (listObj?.leads?.[0]?.count ?? totalCount);
+  const selVerified = filtered.filter((l) => selectedLeads.has(l.id) && l.verification_status === "valid").length;
+  const pageFrom = page * PAGE_SIZE + 1;
+  const pageTo = Math.min((page + 1) * PAGE_SIZE, totalCount);
+  const goPage = (p: number) => { setPage(p); setSelectedLeads(new Set()); };
+  const pager = totalCount > 0 && !inServerSearch && (
+    <div className="flex items-center gap-2.5">
+      <span className="border-b border-dashed border-[#A1A1AA] text-[15px] text-[#52525B]">{fmtNum(pageFrom)}–{fmtNum(pageTo)} de {fmtNum(totalCount)}</span>
+      <button type="button" className="lds-icon-btn" aria-label="Página anterior" disabled={page === 0} onClick={() => goPage(page - 1)}><ChevronLeft className="h-4 w-4" /></button>
+      <button type="button" className="lds-icon-btn" aria-label="Página siguiente" disabled={page >= totalPages - 1} onClick={() => goPage(page + 1)}><ChevronRight className="h-4 w-4" /></button>
+    </div>
+  );
+  const importButton = (
+    <label className="lds-btn cursor-pointer">
+      <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
+      <Upload className="h-4 w-4" /> Importar CSV
+    </label>
+  );
+
   return (
-    <div className="space-y-5">
-      {tab === "mis" && <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-4">
-          <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden><Users className="h-8 w-8" strokeWidth={1.8} /></span>
-          <div>
-            <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[28px]">Contactos</h1>
-            <p className="text-[15px] text-muted-foreground">Gestiona tus contactos y carpetas.</p>
+    <div>
+      {tab !== "buscar" && <LeadsTopTabs active="listas" canFind={canFind} />}
+
+      {tab === "buscar" ? <LeadFinderInner embedded header={<LeadsTopTabs active="buscar" canFind={canFind} />} /> : loading ? (
+        <div className="flex items-center justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-[#1D33FD]" /></div>
+      ) : (<div className="pt-5 font-sans text-[#18181B]">
+
+      {/* Cabecera: cuántos hay, qué lista y páginas (diseño «Resultados») */}
+      <div className="lds-rise flex flex-wrap items-end gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[18px] font-normal">
+            <b className="font-semibold">{fmtNum(inServerSearch ? searchTotal : listCount)}</b>{" "}
+            {inServerSearch ? (searchTotal === 1 ? "coincidencia" : "coincidencias") : (listCount === 1 ? "contacto" : "contactos")}
+          </h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="inline-flex items-center gap-1 text-[15px] text-[#1D33FD] transition-colors hover:text-[#0B0B1E]">
+                  {listObj ? listObj.name : activeList ? "Lista" : "Todas las listas"} <ChevronDown className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-72 font-sans">
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Listas</DropdownMenuLabel>
+                <DropdownMenuItem className="gap-2.5" onClick={() => { setActiveList(null); setPage(0); setSelectedLeads(new Set()); }}>
+                  <Users className="h-4 w-4 text-muted-foreground" /><span className="flex-1">Todas las listas</span>
+                  <span className="text-xs text-muted-foreground">{fmtNum(kpis && activeList === null ? kpis.total : totalCount)}</span>
+                  {activeList === null && <Check className="h-4 w-4 text-primary" />}
+                </DropdownMenuItem>
+                {lists.map((list) => (
+                  <DropdownMenuItem key={list.id} className="group/f gap-2.5" onClick={() => { setActiveList(list.id); setPage(0); setSelectedLeads(new Set()); }}>
+                    <Folder className="h-4 w-4 text-muted-foreground" /><span className="flex-1 truncate">{list.name}</span>
+                    <span className="text-xs text-muted-foreground">{fmtNum(list.leads?.[0]?.count || 0)}</span>
+                    {activeList === list.id && <Check className="h-4 w-4 text-primary" />}
+                    <button type="button" className="rounded p-0.5 text-destructive opacity-0 hover:bg-destructive/10 group-hover/f:opacity-100 focus-visible:opacity-100" aria-label={`Eliminar la lista ${list.name}`} title="Eliminar lista"
+                      onClick={(e) => { e.stopPropagation(); e.preventDefault(); void handleDeleteList(list.id); }}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="gap-2.5" onClick={() => setShowList(true)}><FolderPlus className="h-4 w-4 text-muted-foreground" /> Nueva lista</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {kpis && kpis.total > 0 && !inServerSearch && (
+              <span className="text-[14px] text-[#71717A]">
+                · {fmtNum(kpis.companies)} empresas · {fmtNum(kpis.valid)} emails verificados ({(Math.round((kpis.valid / kpis.total) * 1000) / 10).toLocaleString("es-ES")} %) · {fmtNum(kpis.quality)} de calidad media o alta
+              </span>
+            )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <label className="cursor-pointer">
-            <input ref={fileRef} type="file" accept=".csv" onChange={handleCSV} className="hidden" />
-            <Button variant="outline" className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold" asChild><span><Upload className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Importar</span> CSV</span></Button>
-          </label>
-          <Dialog open={showList} onOpenChange={setShowList}>
-            <DialogTrigger asChild><Button variant="outline" className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold"><FolderPlus className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Nueva</span> Carpeta</Button></DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Crear carpeta</DialogTitle></DialogHeader>
-              <div className="space-y-4">
-                <div className="space-y-1"><Label>Nombre</Label><Input value={listName} onChange={e => setListName(e.target.value)} placeholder="SaaS Founders" /></div>
-                <Button onClick={handleCreateList} className="w-full" disabled={!listName.trim()} variant={listName.trim() ? "default" : "secondary"}>Crear</Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-          <Dialog open={showAdd} onOpenChange={setShowAdd}>
-            <DialogTrigger asChild><Button className="h-11 gap-2 rounded-xl px-4 text-[15px] font-semibold shadow-md shadow-primary/25"><Plus className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Añadir</span> Lead</Button></DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Añadir lead</DialogTitle></DialogHeader>
-              <div className="space-y-4">
-                <div className="space-y-1"><Label>Email *</Label><Input value={form.email} onChange={e => setForm({...form, email: e.target.value})} placeholder="lead@empresa.com" /></div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label>Nombre</Label><Input value={form.first_name} onChange={e => setForm({...form, first_name: e.target.value})} placeholder="Juan" /></div>
-                  <div className="space-y-1"><Label>Apellido</Label><Input value={form.last_name} onChange={e => setForm({...form, last_name: e.target.value})} placeholder="García" /></div>
-                </div>
-                <div className="space-y-1"><Label>Empresa</Label><Input value={form.company} onChange={e => setForm({...form, company: e.target.value})} placeholder="Empresa S.L." /></div>
-                {lists.length > 0 && (
-                  <div className="space-y-1">
-                    <Label>Carpeta</Label>
-                    <Select value={form.list_id} onValueChange={v => setForm({...form, list_id: v})}>
-                      <SelectTrigger><SelectValue placeholder="Sin carpeta" /></SelectTrigger>
-                      <SelectContent>
-                        {lists.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                <Button onClick={handleAddLead} className="w-full" disabled={!form.email.trim() || adding} variant={form.email.trim() ? "default" : "secondary"}>{adding ? "Añadiendo…" : "Añadir"}</Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-          <Button variant="outline" className="h-11 gap-2 rounded-xl border-success/40 px-4 text-[15px] font-semibold text-success hover:bg-success/5 hover:text-success" disabled={totalCount === 0 || verifying} onClick={openVerifyDialog}>
-            {verifying ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <ShieldCheck className="h-[18px] w-[18px]" />}
-            <span className="hidden sm:inline">Verificar</span>
-          </Button>
-          <Button variant="outline" className="h-11 gap-2 rounded-xl border-destructive/40 px-4 text-[15px] font-semibold text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={() => setShowRemove(true)}>
-            <ShieldBan className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Eliminar/bloquear</span>
-          </Button>
+        <div className="ml-auto">{pager}</div>
+      </div>
+
+      {/* Buscar y acciones */}
+      <div className="lds-rise lds-rise-1 mt-[18px] flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-[240px] flex-1 sm:max-w-[420px]">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+          <input placeholder="Buscar por email, empresa o campaña…" aria-label="Buscar contactos"
+            className="h-10 w-full rounded-[10px] border border-[#E4E4E7] bg-white pl-10 pr-9 text-[15px] outline-none shadow-[0_1px_2px_rgba(0,0,0,.04)] placeholder:text-[#A1A1AA] focus:border-[#C7CCFE] focus:shadow-[0_0_0_4px_rgba(29,51,253,.06)]"
+            value={search} onChange={e => { setSearch(e.target.value); setSelectedLeads(new Set()); }} />
+          {searching ? <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#A1A1AA]" />
+            : search && <button type="button" aria-label="Borrar búsqueda" onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#A1A1AA] hover:text-[#18181B]"><X className="h-4 w-4" /></button>}
         </div>
-      </div>}
-
-      {canFind && (
-        <div role="tablist" aria-label="Contactos" className="inline-flex rounded-xl border border-border/60 bg-muted/40 p-1">
-          {([
-            { id: "mis" as const, icon: Users, label: "Mis contactos", count: totalCount },
-            { id: "buscar" as const, icon: Search, label: "Lead Finder", count: null },
-          ]).map((t) => {
-            const active = tab === t.id;
-            return (
-              <button key={t.id} type="button" role="tab" aria-selected={active} onClick={() => setTab(t.id)}
-                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-[14.5px] font-semibold transition-all ${active ? "bg-card text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground"}`}>
-                <t.icon className={`h-[17px] w-[17px] ${active ? "text-primary" : ""}`} />
-                {t.label}
-                {t.count != null && t.count > 0 && (
-                  <span className={`rounded-full px-2 py-px text-[11.5px] font-bold ${active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{fmtNum(t.count)}</span>
-                )}
-              </button>
-            );
-          })}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="lds-btn"><Columns3 className="h-4 w-4" /> Columnas <ChevronDown className="h-3.5 w-3.5 opacity-60" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 font-sans">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">Columnas visibles</DropdownMenuLabel>
+              {COLUMNS.map((c) => (
+                <DropdownMenuCheckboxItem key={c.key} checked={c.fixed || visibleCols.includes(c.key)} disabled={c.fixed} onCheckedChange={() => toggleCol(c.key)} onSelect={(e) => e.preventDefault()}>
+                  {c.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {importButton}
+          <button type="button" className="lds-btn" disabled={totalCount === 0 || verifying} onClick={openVerifyDialog}>
+            {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-[#0C7A4B]" />} Verificar
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="lds-icon-btn" aria-label="Más acciones"><MoreHorizontal className="h-[18px] w-[18px]" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64 font-sans">
+              <DropdownMenuItem className="gap-2.5" onClick={() => setShowList(true)}><FolderPlus className="h-4 w-4 text-muted-foreground" /> Nueva lista</DropdownMenuItem>
+              <DropdownMenuItem className="gap-2.5" onClick={() => setShowRemove(true)}><ShieldBan className="h-4 w-4 text-muted-foreground" /> Eliminar o bloquear por email o dominio</DropdownMenuItem>
+              {totalCount > 0 && !inServerSearch && (<>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="gap-2.5 text-destructive focus:text-destructive" disabled={deleting} onClick={() => void handleDeleteAll()}>
+                  <Trash2 className="h-4 w-4" /> Eliminar todos{activeList ? " los de esta lista" : ""}
+                </DropdownMenuItem>
+              </>)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button type="button" className="lds-btn-primary" onClick={() => setShowAdd(true)}><Plus className="h-4 w-4" strokeWidth={2.4} /> Añadir lead</button>
         </div>
-      )}
+      </div>
 
-      {tab === "buscar" ? <LeadFinderInner embedded /> : loading ? (
-        <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>
-      ) : (<>
-
-      {/* Tarjetas */}
-      {(kpis || totalCount > 0) && (() => {
-        const k = kpis || { total: totalCount, quality: 0, companies: 0, valid: 0 };
-        const pct = k.total ? Math.round((k.valid / k.total) * 1000) / 10 : 0;
-        const CARDS: { icon: typeof Users; value: string; label: string; tone: string }[] = [
-          { icon: Users, value: fmtNum(k.total), label: "Contactos totales", tone: "bg-primary/10 text-primary" },
-          { icon: BarChart3, value: fmtNum(k.quality), label: "Calidad media/alta", tone: "bg-success/10 text-success" },
-          { icon: Layers, value: fmtNum(k.companies), label: "Empresas únicas", tone: "bg-primary/10 text-primary" },
-          { icon: Mail, value: fmtNum(k.valid), label: `Emails válidos (${pct.toLocaleString("es-ES")} %)`, tone: "bg-primary/10 text-primary" },
-        ];
-        return (
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {CARDS.map((c) => (
-              <div key={c.label} className="flex items-center gap-4 rounded-2xl border border-border/60 bg-card px-5 py-4 shadow-rest">
-                <span className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl ${c.tone}`} aria-hidden><c.icon className="h-7 w-7" strokeWidth={1.8} /></span>
-                <span className="min-w-0">
-                  <span className="block font-display text-[26px] font-semibold leading-tight tracking-[-0.03em]">{c.value}</span>
-                  <span className="block truncate text-[15px] text-muted-foreground">{c.label}</span>
-                </span>
-              </div>
-            ))}
+      {/* Crear lista */}
+      <Dialog open={showList} onOpenChange={setShowList}>
+        <DialogContent className="font-sans">
+          <DialogHeader><DialogTitle>Nueva lista</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1"><Label>Nombre</Label><Input value={listName} onChange={e => setListName(e.target.value)} placeholder="SaaS Founders" onKeyDown={(e) => { if (e.key === "Enter") void handleCreateList(); }} /></div>
+            <Button onClick={handleCreateList} className="w-full" disabled={!listName.trim()} variant={listName.trim() ? "default" : "secondary"}>Crear lista</Button>
           </div>
-        );
-      })()}
+        </DialogContent>
+      </Dialog>
+      {/* Añadir lead */}
+      <Dialog open={showAdd} onOpenChange={setShowAdd}>
+        <DialogContent className="font-sans">
+          <DialogHeader><DialogTitle>Añadir lead</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1"><Label>Email *</Label><Input value={form.email} onChange={e => setForm({...form, email: e.target.value})} placeholder="lead@empresa.com" /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Nombre</Label><Input value={form.first_name} onChange={e => setForm({...form, first_name: e.target.value})} placeholder="Juan" /></div>
+              <div className="space-y-1"><Label>Apellido</Label><Input value={form.last_name} onChange={e => setForm({...form, last_name: e.target.value})} placeholder="García" /></div>
+            </div>
+            <div className="space-y-1"><Label>Empresa</Label><Input value={form.company} onChange={e => setForm({...form, company: e.target.value})} placeholder="Empresa S.L." /></div>
+            {lists.length > 0 && (
+              <div className="space-y-1">
+                <Label>Lista</Label>
+                <Select value={form.list_id} onValueChange={v => setForm({...form, list_id: v})}>
+                  <SelectTrigger><SelectValue placeholder="Sin lista" /></SelectTrigger>
+                  <SelectContent>
+                    {lists.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <Button onClick={handleAddLead} className="w-full" disabled={!form.email.trim() || adding} variant={form.email.trim() ? "default" : "secondary"}>{adding ? "Añadiendo…" : "Añadir"}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Eliminar / bloquear por email o dominio */}
       <Dialog open={showRemove} onOpenChange={(o) => { setShowRemove(o); if (!o) { setRemoveInput(""); setRemoveMatch(null); } }}>
@@ -797,91 +850,22 @@ export default function Leads() {
         </div>
       )}
 
-      {/* Carpeta · buscador · columnas · eliminar todos */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="h-12 justify-between gap-2 rounded-xl border-primary/40 bg-primary/[0.04] px-4 text-[16px] font-semibold text-primary hover:bg-primary/[0.08] hover:text-primary lg:min-w-[240px]">
-              <span className="flex items-center gap-2.5 truncate">
-                {activeList === null ? <Folder className="h-5 w-5" /> : <FolderOpen className="h-5 w-5" />}
-                <span className="truncate">{activeList === null ? "Todos" : (lists.find((l) => l.id === activeList)?.name || "Carpeta")} ({fmtNum(activeList === null ? totalCount : (lists.find((l) => l.id === activeList)?.leads?.[0]?.count ?? totalCount))})</span>
-              </span>
-              <ChevronDown className="h-4 w-4 flex-shrink-0 opacity-70" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-72">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Carpetas</DropdownMenuLabel>
-            <DropdownMenuItem className="gap-2.5" onClick={() => { setActiveList(null); setPage(0); setSelectedLeads(new Set()); }}>
-              <Users className="h-4 w-4 text-muted-foreground" /><span className="flex-1">Todos</span>
-              <span className="text-xs text-muted-foreground">{fmtNum(kpis && activeList === null ? kpis.total : totalCount)}</span>
-              {activeList === null && <Check className="h-4 w-4 text-primary" />}
-            </DropdownMenuItem>
-            {lists.map((list) => (
-              <DropdownMenuItem key={list.id} className="group/f gap-2.5" onClick={() => { setActiveList(list.id); setPage(0); setSelectedLeads(new Set()); }}>
-                <Folder className="h-4 w-4 text-muted-foreground" /><span className="flex-1 truncate">{list.name}</span>
-                <span className="text-xs text-muted-foreground">{fmtNum(list.leads?.[0]?.count || 0)}</span>
-                {activeList === list.id && <Check className="h-4 w-4 text-primary" />}
-                <button type="button" className="rounded p-0.5 text-destructive opacity-0 hover:bg-destructive/10 group-hover/f:opacity-100 focus-visible:opacity-100" aria-label={`Eliminar la carpeta ${list.name}`} title="Eliminar carpeta"
-                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); void handleDeleteList(list.id); }}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2.5" onClick={() => setShowList(true)}><FolderPlus className="h-4 w-4 text-muted-foreground" /> Nueva carpeta</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Buscar por email, empresa o campaña…" className="h-12 rounded-xl pl-12 pr-10 text-[15px]" value={search} onChange={e => { setSearch(e.target.value); setSelectedLeads(new Set()); }} />
-          {searching && <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
-        </div>
-        {selectedLeads.size > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">{selectedLeads.size} sel.</span>
-            <Button variant="outline" className="h-12 gap-2 rounded-xl px-4" onClick={() => { setMoveTargetList(""); setShowMoveDialog(true); }}>
-              <ArrowRight className="h-4 w-4" /> Mover
-            </Button>
-            <Button variant="outline" className="h-12 gap-2 rounded-xl border-destructive/40 px-4 text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={handleBulkDelete} disabled={deleting}>
-              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              {deleting ? "…" : "Eliminar"}
-            </Button>
-          </div>
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="h-12 gap-2.5 rounded-xl px-4 text-[15px] font-semibold"><LayoutGrid className="h-5 w-5" /> Columnas <ChevronDown className="h-4 w-4 opacity-70" /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Columnas visibles</DropdownMenuLabel>
-            {COLUMNS.map((c) => (
-              <DropdownMenuCheckboxItem key={c.key} checked={c.fixed || visibleCols.includes(c.key)} disabled={c.fixed} onCheckedChange={() => toggleCol(c.key)} onSelect={(e) => e.preventDefault()}>
-                {c.label}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {totalCount > 0 && !inServerSearch && (
-          <Button variant="destructive" className="h-12 gap-2 rounded-xl px-5 text-[15px] font-semibold shadow-md shadow-destructive/20" onClick={handleDeleteAll} disabled={deleting}>
-            {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-[18px] w-[18px]" />}
-            Eliminar todos
-          </Button>
-        )}
-      </div>
-
       {/* Move Dialog */}
       <Dialog open={showMoveDialog} onOpenChange={setShowMoveDialog}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Mover {selectedLeads.size} leads</DialogTitle></DialogHeader>
+        <DialogContent className="max-w-sm font-sans">
+          <DialogHeader>
+            <DialogTitle>Guardar {fmtNum(selectedLeads.size)} contacto{selectedLeads.size === 1 ? "" : "s"} en una lista</DialogTitle>
+            <DialogDescription>Cada contacto está en una sola lista: se moverán a la que elijas.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-4">
             <Select value={moveTargetList} onValueChange={setMoveTargetList}>
-              <SelectTrigger><SelectValue placeholder="Selecciona carpeta destino" /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Elige la lista" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none__">Sin carpeta</SelectItem>
+                <SelectItem value="__none__">Sin lista</SelectItem>
                 {lists.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button onClick={handleBulkMove} className="w-full" disabled={!moveTargetList} variant={moveTargetList ? "default" : "secondary"}>Mover</Button>
+            <Button onClick={handleBulkMove} className="w-full" disabled={!moveTargetList} variant={moveTargetList ? "default" : "secondary"}>Guardar en lista</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -1037,59 +1021,79 @@ export default function Leads() {
 
       {/* Verify Progress */}
       {verifying && (
-        <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Verificando leads...</span>
-            <span>{verifyProgress.current} / {verifyProgress.total}</span>
+        <div className="mt-3 space-y-2 rounded-[14px] border border-[#E4E4E7] bg-white px-[18px] py-3">
+          <div className="flex items-center justify-between text-[14px]">
+            <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[#1D33FD]" /> Verificando emails…</span>
+            <span className="tabular-nums text-[#52525B]">{verifyProgress.current} / {verifyProgress.total}</span>
           </div>
-          <Progress value={verifyProgress.total > 0 ? (verifyProgress.current / verifyProgress.total) * 100 : 0} />
+          <Progress value={verifyProgress.total > 0 ? (verifyProgress.current / verifyProgress.total) * 100 : 0} className="h-1.5" />
+        </div>
+      )}
+
+      {/* Selección (diseño: «3 seleccionados · 3 emails verificados») */}
+      {selectedLeads.size > 0 && (
+        <div className="lds-rise mt-3 flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] bg-white py-2.5 pl-[18px] pr-3">
+          <span className="text-[15px]"><b className="font-semibold">{fmtNum(selectedLeads.size)}</b> seleccionado{selectedLeads.size === 1 ? "" : "s"}</span>
+          <span className="text-[14px] text-[#71717A]">· {fmtNum(selVerified)} email{selVerified === 1 ? "" : "s"} verificado{selVerified === 1 ? "" : "s"}</span>
+          <button type="button" className="text-[14px] text-[#71717A] underline decoration-[#D4D4D8] underline-offset-2 hover:text-[#18181B]" onClick={() => setSelectedLeads(new Set())}>Quitar selección</button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button type="button" className="lds-btn text-destructive" onClick={handleBulkDelete} disabled={deleting}>
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Eliminar
+            </button>
+            <button type="button" className="lds-btn" onClick={() => { setMoveTargetList(""); setShowMoveDialog(true); }}>Guardar en lista</button>
+            <button type="button" className="lds-btn-primary" onClick={() => setCampaignIds(Array.from(selectedLeads))}>Añadir a campaña</button>
+          </div>
         </div>
       )}
 
       {inServerSearch && (
-        <p className="text-[13px] text-muted-foreground" role="status">
-          <b className="text-foreground">{searchTotal.toLocaleString("es-ES")}</b> {searchTotal === 1 ? "coincidencia" : "coincidencias"} en toda tu cuenta, incluidos los leads que están dentro de campañas
+        <p className="mt-3 text-[13.5px] text-[#71717A]" role="status">
+          <b className="font-semibold text-[#18181B]">{searchTotal.toLocaleString("es-ES")}</b> {searchTotal === 1 ? "coincidencia" : "coincidencias"} en toda tu cuenta, incluidos los leads que están dentro de campañas
           {searchTotal > filtered.length ? ` · se muestran las ${filtered.length} más recientes (al eliminar, aparecen las siguientes)` : ""}.
         </p>
       )}
       {filtered.length === 0 ? (
-        <Card>
-          <CardContent className="p-12 text-center">
-            <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="font-display font-semibold mb-2">{search ? "Sin resultados" : "No tienes leads"}</h3>
-            <p className="text-[15px] text-muted-foreground">{search ? (searching ? "Buscando…" : "Prueba con un email, una empresa o el nombre de una campaña.") : "Importa leads desde un CSV o añádelos manualmente."}</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="overflow-hidden rounded-2xl border-border/60 shadow-rest">
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <ContactsTable rows={filtered} activity={activity} selected={selectedLeads} visible={visibleCols}
-                onToggle={(id, on) => setSelectedLeads(prev => { const next = new Set(prev); on ? next.add(id) : next.delete(id); return next; })}
-                onToggleAll={toggleSelectAll}
-                onDelete={(row) => handleDelete(row.id, row.email)} />
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Pagination */}
-      {totalPages > 1 && !inServerSearch && (
-        <div className="flex items-center justify-between">
-          <p className="text-[15px] text-muted-foreground">
-            Mostrando {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} de {totalCount} leads
+        <div className="lds-rise lds-rise-2 mt-3 rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-16 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#EEF0FF] text-[#1D33FD]" aria-hidden>
+            {search ? <Search className="h-6 w-6" strokeWidth={1.9} /> : <Users className="h-6 w-6" strokeWidth={1.9} />}
+          </span>
+          <h3 className="mt-4 text-[18px] font-semibold">{search ? (searching ? "Buscando…" : "Sin resultados") : activeList ? "Esta lista está vacía" : "Aún no tienes contactos"}</h3>
+          <p className="mx-auto mt-1 max-w-[440px] text-[15px] text-[#71717A]">
+            {search ? (searching ? "" : "Prueba con un email, una empresa o el nombre de una campaña.") : "Importa un CSV, añádelos a mano o busca decisores nuevos que encajen con tu cliente ideal."}
           </p>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => { setPage(p => p - 1); setSelectedLeads(new Set()); }}>
-              Anterior
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= totalPages - 1} onClick={() => { setPage(p => p + 1); setSelectedLeads(new Set()); }}>
-              Siguiente
-            </Button>
-          </div>
+          {!search && (
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button type="button" className="lds-btn" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" /> Importar CSV</button>
+              <button type="button" className="lds-btn" onClick={() => setShowAdd(true)}><Plus className="h-4 w-4" /> Añadir lead</button>
+              <Link to={appHref(canFind ? "/leads/contactos?tab=buscar" : "/leads")} className="lds-btn-primary"><Search className="h-4 w-4" strokeWidth={2.2} /> Buscar leads</Link>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="lds-rise lds-rise-2 mt-3 overflow-x-auto rounded-[14px] border border-[#E4E4E7] bg-white">
+          <ContactsTable rows={filtered} activity={activity} selected={selectedLeads} visible={visibleCols}
+            onToggle={(id, on) => setSelectedLeads(prev => { const next = new Set(prev); on ? next.add(id) : next.delete(id); return next; })}
+            onToggleAll={toggleSelectAll}
+            onOpen={(row) => setDrawerLead(row as DrawerLead)}
+            onDelete={(row) => handleDelete(row.id, row.email)} />
         </div>
       )}
-      </>)}
+
+      {/* Páginas (abajo también, para listas largas) */}
+      {totalPages > 1 && !inServerSearch && filtered.length > 0 && (
+        <div className="mt-4 flex justify-end">{pager}</div>
+      )}
+      </div>)}
+
+      {/* Ficha del contacto y «Añadir a campaña» */}
+      <ContactDrawer lead={drawerLead} activity={drawerLead ? activity.get(drawerLead.id) : undefined}
+        onClose={() => setDrawerLead(null)}
+        onAddToCampaign={(ids) => setCampaignIds(ids)}
+        onOpenLead={(l) => setDrawerLead(l)}
+        onOpenCompany={(domain) => { setDrawerLead(null); setSearch(`@${domain}`); setSelectedLeads(new Set()); }}
+        onDelete={(l) => { setDrawerLead(null); void handleDelete(l.id, l.email); }} />
+      <AddToCampaignDialog leadIds={campaignIds} onOpenChange={(o) => { if (!o) setCampaignIds(null); }}
+        onDone={() => { setSelectedLeads(new Set()); load(); }} />
     </div>
   );
 }

@@ -47,7 +47,7 @@ describe("Estadísticas: segmentar por campañas", () => {
     await screen.findByRole("button", { name: /Todas las campañas/ });
     await waitFor(() => expect(screen.getByText("801")).toBeInTheDocument()); // 361 + 440 contactados
     // media de 3,32 % y 1,14 % = 2,2 %
-    expect(screen.getByText("2.2%")).toBeInTheDocument();
+    expect(screen.getByText("2,2%")).toBeInTheDocument();
     expect(screen.getByText("Por campaña")).toBeInTheDocument();
     expect(rpcCalls.some((c) => c.fn === "user_daily_sends")).toBe(true);
   });
@@ -57,7 +57,7 @@ describe("Estadísticas: segmentar por campañas", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Todas las campañas/ }));
     fireEvent.click(await screen.findByRole("option", { name: /SAMUEL ONEPULSO/ }));
     await waitFor(() => expect(screen.getByText("361")).toBeInTheDocument());
-    expect(screen.getByText("3.3%")).toBeInTheDocument(); // 12 / 361
+    expect(screen.getByText("3,3%")).toBeInTheDocument(); // 12 / 361
     expect(screen.queryByText("Por campaña")).not.toBeInTheDocument(); // con una sola no hace falta tabla
     await waitFor(() => {
       const daily = rpcCalls.filter((c) => c.fn === "campaigns_daily_sends").pop();

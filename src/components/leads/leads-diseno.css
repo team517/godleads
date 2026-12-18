@@ -1,0 +1,140 @@
+/* Buscar leads · Listas · Empresas · Ficha (diseño «Funnyleads rebranding», 18-12-2026).
+   Clases con prefijo `lds-` para no chocar con otras zonas. */
+
+/* Barra de pestañas de arriba (Buscar · Listas): ocupa todo el ancho de la zona principal. */
+.lds-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 60px;
+  padding: 0 28px;
+  border-bottom: 1px solid #ECECEE;
+  margin: -10px -10px 0;
+}
+@media (min-width: 768px) {
+  .lds-tabs { margin: -28px -32px 0; }
+}
+.lds-tab {
+  font-size: 16px;
+  color: #52525B;
+  padding: 0 12px 18px;
+  border-bottom: 2px solid transparent;
+  transition: color .15s ease, border-color .2s ease;
+  white-space: nowrap;
+}
+.lds-tab:hover { color: #18181B; }
+.lds-tab[aria-current="page"] { font-weight: 600; color: #18181B; border-bottom-color: #1D33FD; }
+
+/* Entrada suave de los bloques (portada, resultados, filas). */
+@keyframes lds-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.lds-rise { animation: lds-rise .38s cubic-bezier(.2, .7, .2, 1) both; }
+.lds-rise-1 { animation-delay: .04s; }
+.lds-rise-2 { animation-delay: .08s; }
+.lds-rise-3 { animation-delay: .12s; }
+.lds-rise-4 { animation-delay: .16s; }
+
+/* Tarjetas de «Empieza desde». */
+.lds-sugg { transition: background-color .18s ease, transform .18s ease; }
+.lds-sugg:hover { background: #EFEFF1; }
+
+/* Ficha del lead: panel lateral que entra desde la derecha. */
+@keyframes lds-drawer-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lds-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.lds-drawer[data-state="open"] { animation: lds-drawer-in .28s cubic-bezier(.2, .7, .2, 1) both; }
+.lds-overlay[data-state="open"] { animation: lds-fade-in .2s ease both; }
+
+/* Celdas fantasma mientras carga. */
+@keyframes lds-shimmer { 0% { opacity: .55; } 50% { opacity: 1; } 100% { opacity: .55; } }
+.lds-ghost { animation: lds-shimmer 1.4s ease-in-out infinite; }
+
+/* Tabla del diseño (Resultados / Listas). */
+.lds-table { width: 100%; border-collapse: collapse; font-size: 15px; color: #18181B; }
+.lds-table th {
+  padding: 14px 18px;
+  border-bottom: 1px solid #ECECEE;
+  border-right: 1px solid #ECECEE;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #52525B;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: #FAFAFA;
+}
+.lds-table td {
+  padding: 12px 18px;
+  border-bottom: 1px solid #F1F1F3;
+  border-right: 1px solid #F1F1F3;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.lds-table th:last-child, .lds-table td:last-child { border-right: 0; }
+.lds-table tbody tr:last-child td { border-bottom: 0; }
+.lds-table tbody tr { transition: background-color .12s ease; }
+.lds-table tbody tr:hover { background: #FAFAFB; }
+.lds-table tbody tr[data-selected="true"] { background: #F7F8FF; }
+
+/* Casilla del diseño: 18 px, radio 5, azul con ✓ al marcar. */
+.lds-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid #D4D4D8;
+  background: #FFFFFF;
+  color: #FFFFFF;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.lds-check[aria-checked="true"], .lds-check[aria-checked="mixed"] { background: #1D33FD; border-color: #1D33FD; }
+.lds-check:focus-visible { outline: 2px solid rgba(29, 51, 253, .35); outline-offset: 2px; }
+
+/* Botón blanco del diseño. */
+.lds-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #E4E4E7;
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 14px;
+  color: #18181B;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.lds-btn:hover:not(:disabled) { background: #FAFAFA; border-color: #D4D4D8; }
+.lds-btn:disabled { opacity: .5; cursor: not-allowed; }
+.lds-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: #1D33FD;
+  color: #FFFFFF;
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+.lds-btn-primary:hover:not(:disabled) { background: #1527D9; box-shadow: 0 6px 16px -8px rgba(29, 51, 253, .6); }
+.lds-btn-primary:disabled { opacity: .6; cursor: not-allowed; }
+
+.lds-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #E4E4E7;
+  background: #FFFFFF;
+  color: #18181B;
+  transition: background-color .15s ease;
+}
+.lds-icon-btn:hover:not(:disabled) { background: #FAFAFA; }
+.lds-icon-btn:disabled { color: #A1A1AA; cursor: not-allowed; }

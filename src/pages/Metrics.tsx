@@ -157,7 +157,7 @@ export default function Metrics() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] flex items-center gap-2">
+            <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">
               <BarChart3 className="h-6 w-6 text-primary" /> Métricas
             </h1>
             <p className="text-[15px] text-muted-foreground">Análisis detallado de rendimiento</p>

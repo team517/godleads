@@ -189,7 +189,7 @@ export default function AdminPanel() {
       {/* Header */}
       <div className="flex items-center justify-between px-1 pb-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] flex items-center gap-2">
+          <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">
             <Shield className="h-6 w-6 text-primary" /> Admin Panel
           </h1>
           <p className="text-[15px] text-muted-foreground mt-1">

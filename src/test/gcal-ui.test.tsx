@@ -102,8 +102,8 @@ describe("Seguimiento › Reuniones", () => {
       meeting({ id: "m2", attendee_email: "pepe@cliente.test", attendee_name: "Pepe", partstat: "ACCEPTED", next: null, thanks_sent_at: future(-1) }),
     ];
     render(<MemoryRouter><ReunionesPanel /></MemoryRouter>);
-    expect(await screen.findByText("Sin aceptar", { selector: "span" })).toBeTruthy();
-    expect(screen.getByText("Aceptada", { selector: "span" })).toBeTruthy();
+    expect(await screen.findByText("Sin aceptar", { selector: "span.seg-mt-st" })).toBeTruthy();
+    expect(screen.getByText("Aceptada", { selector: "span.seg-mt-st" })).toBeTruthy();
     expect(screen.getByText(/Gracias enviadas/)).toBeTruthy();
     expect(screen.getByText("Envío manual")).toBeTruthy();
     // Enviar a mano: menú con los correos que tienen sentido para su estado.
@@ -127,7 +127,8 @@ describe("Seguimiento › Reuniones", () => {
     fx.meetings = [meeting({})];
     render(<MemoryRouter><ReunionesPanel /></MemoryRouter>);
     expect(await screen.findByText(/Próximo: Insistir/)).toBeTruthy();   // con envío automático, se ve qué paso viene
-    fireEvent.click(await screen.findByText(/Flujo de seguimiento · para los que no aceptan/));
+    // Rediseño 18-12-2026: en Reuniones el flujo sale ya abierto, como en el diseño.
+    expect(await screen.findByText(/Flujo de seguimiento · para los que no aceptan/)).toBeTruthy();
     expect(screen.getByText("20 minutos después de agendar")).toBeTruthy();
     expect(screen.getByText("2 días después del paso anterior")).toBeTruthy();
     expect(screen.getByText("30 minutos antes de la reunión")).toBeTruthy();

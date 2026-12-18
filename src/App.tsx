@@ -39,9 +39,12 @@ const UniboxContactoDiseno = import.meta.env.DEV ? lazyWithRetry(() => import(".
 const BuscadorDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/BuscadorDiseno")) : null;
 const MarcaDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/MarcaDiseno")) : null;
 const ContactosPaginaDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/Leads")) : null;
+const VistaDiseno = import.meta.env.DEV ? lazyWithRetry(() => import("./pages/dev/VistaDiseno")) : null;
 const Clientes = lazyWithRetry(() => import("./pages/Clientes"));
 const Unibox = lazyWithRetry(() => import("./pages/Unibox"));
 const Stats = lazyWithRetry(() => import("./pages/Stats"));
+const Actividad = lazyWithRetry(() => import("./pages/Actividad"));
+const Empresas = lazyWithRetry(() => import("./pages/Empresas"));
 const Personalizacion = lazyWithRetry(() => import("./pages/Personalizacion"));
 const DeliverabilityTest = lazyWithRetry(() => import("./pages/DeliverabilityTest"));
 const SettingsPage = lazyWithRetry(() => import("./pages/SettingsPage"));
@@ -99,6 +102,13 @@ const App = () => (
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/" element={<Landing />} />
+              {/* Web pública (18-12-2026): una página del diseño por dirección (src/lib/web-site.ts). */}
+              <Route path="/buscar-leads" element={<Landing />} />
+              <Route path="/agentes-ia" element={<Landing />} />
+              <Route path="/campanas" element={<Landing />} />
+              <Route path="/precios" element={<Landing />} />
+              <Route path="/formacion" element={<Landing />} />
+              <Route path="/programa-partners" element={<Landing />} />
               <Route path="/install" element={<Install />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/empezar" element={<Empezar />} />
@@ -115,6 +125,25 @@ const App = () => (
               {UniboxContactoDiseno && <Route path="/_diseno/unibox-contacto" element={<UniboxContactoDiseno />} />}
               {BuscadorDiseno && <Route path="/_diseno/buscador" element={<BuscadorDiseno />} />}
               {MarcaDiseno && <Route path="/_diseno/marca" element={<MarcaDiseno />} />}
+              {VistaDiseno && <Route path="/_diseno/vista/:name?" element={<VistaDiseno />} />}
+              {/* Sólo en desarrollo (18-12-2026): el portal con su menú, sin iniciar sesión, para revisar
+                  el diseño pantalla a pantalla (los datos salen vacíos). */}
+              {import.meta.env.DEV && (
+                <Route path="/_diseno/app" element={<AppLayout />}>
+                  <Route path="dashboard" element={<Dashboard />} />
+                  <Route path="actividad" element={<Actividad />} />
+                  <Route path="empresas" element={<Empresas />} />
+                  <Route path="campaigns" element={<Campaigns />} />
+                  <Route path="leads" element={<LeadsProcesamiento />} />
+                  <Route path="leads/contactos" element={<Leads />} />
+                  <Route path="unibox" element={<Unibox />} />
+                  <Route path="stats" element={<Stats />} />
+                  <Route path="ai-prompts" element={<AIPrompts />} />
+                  <Route path="seguimiento" element={<Seguimiento />} />
+                  <Route path="linkedin" element={<LinkedIn />} />
+                  <Route path="settings" element={<SettingsPage />} />
+                </Route>
+              )}
               {ContactosPaginaDiseno && <Route path="/_diseno/contactos-pagina" element={<ContactosPaginaDiseno />} />}
               {/* Bienvenida del primer acceso: ocupa toda la pantalla, sin menú ni barra. */}
               <Route path="/bienvenida" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
@@ -122,6 +151,8 @@ const App = () => (
               <Route path="/m" element={<ProtectedRoute><MobileGate /></ProtectedRoute>} />
               <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
                 <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/actividad" element={<Actividad />} />
+                <Route path="/empresas" element={<Empresas />} />
                 <Route path="/email-accounts" element={<EmailAccounts />} />
                 <Route path="/campaigns" element={<Campaigns />} />
                 <Route path="/leads" element={<LeadsProcesamiento />} />

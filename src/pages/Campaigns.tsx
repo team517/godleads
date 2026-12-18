@@ -8,17 +8,17 @@ import RetryNotice from "@/components/RetryNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Copy, Play, Pause, Trash2, Send, ChevronLeft, ChevronRight, Home, Pencil, Check, X, Shuffle, Loader2, AlertTriangle, RefreshCw } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Copy, Play, Pause, Trash2, Send, Pencil, Check, X, Shuffle, Loader2, AlertTriangle, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
-import CampaignDetail from "@/components/campaigns/CampaignDetail";
-import EmptyShowcase from "@/components/EmptyShowcase";
+import CampaignDetail, { type CampaignTab } from "@/components/campaigns/CampaignDetail";
+import CampaignCreateChooser, { type CreateMode, type CreateKind } from "@/components/campaigns/CampaignCreateChooser";
+import "@/components/campaigns/campaigns-design.css";
 import CampaignMetricsInline from "@/components/campaigns/CampaignMetricsInline";
 import CampaignProgressRing from "@/components/campaigns/CampaignProgressRing";
 import CampaignsTable, { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
@@ -100,10 +100,12 @@ export default function Campaigns() {
   const [healthMap, setHealthMap] = useState<Record<string, CampaignHealthRow>>({});
   // Progress per campaign = leads already emailed / total leads (count-only queries).
   const [progressMap, setProgressMap] = useState<Record<string, { sent: number; total: number }>>(() => cacheGet<Record<string, { sent: number; total: number }>>("campaigns:progress") || {});
+  // «Crear campaña» abre el selector del diseño («¿Qué quieres crear?»).
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: "" });
+  // Al abrir una campaña recién creada: en la Secuencia y, si la escribe Funny, con la IA lanzada.
+  const [openWith, setOpenWith] = useState<{ id: string; tab: CampaignTab; command: "generate" | null } | null>(null);
   // Remix: fusionar otra campaña dentro de `remixDest`.
   const [remixDest, setRemixDest] = useState<any | null>(null);
   const [remixRunning, setRemixRunning] = useState(false);
@@ -256,18 +258,21 @@ export default function Campaigns() {
     return c != null ? { ...mm, contacted: Math.max(c, fromSends) } : mm;
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async (mode: CreateMode, name: string, _kind: CreateKind) => {
     // `creating` evita que un doble clic cree dos campañas iguales.
-    if (!user || !form.name || creating) return;
+    if (!user || !name.trim() || creating) return;
     setCreating(true);
-    const { error } = await supabase.from("campaigns").insert({
-      user_id: user.id, name: form.name, status: "draft",
-    });
+    const { data, error } = await supabase.from("campaigns").insert({
+      user_id: user.id, name: name.trim(), status: "draft",
+    }).select().single();
     setCreating(false);
-    if (error) { toast.error(error.message); return; }
+    if (error || !data) { toast.error(error?.message || "No se pudo crear la campaña"); return; }
     toast.success("Campaña creada");
     setShowCreate(false);
-    setForm({ name: "" });
+    // Se abre ya: en la Secuencia y, con «Que Funny la escriba», con la IA lista para escribirla.
+    setCampaigns((prev) => [data as any, ...prev.filter((c) => c.id !== (data as any).id)]);
+    setOpenWith({ id: (data as any).id, tab: "editor", command: mode === "ai" ? "generate" : null });
+    setSelectedId((data as any).id);
     load();
   };
 
@@ -535,44 +540,41 @@ export default function Campaigns() {
         metrics={metricsFor(selectedCampaign.id)}
         health={healthMap[selectedCampaign.id] ?? null}
         rawMetrics={metricsMap[selectedCampaign.id]}
+        progress={progressMap[selectedCampaign.id] ?? null}
+        initialTab={openWith?.id === selectedCampaign.id ? openWith.tab : undefined}
+        initialCommand={openWith?.id === selectedCampaign.id ? openWith.command : null}
         metricsError={metricsError}
         onRetryMetrics={() => { void reloadMetrics(); }}
-        onBack={() => setSelectedId(null)}
+        onBack={() => { setSelectedId(null); setOpenWith(null); }}
         onToggleStatus={() => handleStatusToggle(selectedCampaign)}
         onMetricsStale={() => { void reloadMetrics(undefined, true); }}
       />
     );
   }
 
+  // «Crear campaña» y, sin campañas todavía, el propio selector del diseño hace de pantalla vacía.
+  if (showCreate || (campaigns.length === 0 && !loadError)) {
+    return (
+      <CampaignCreateChooser
+        creating={creating}
+        onCreate={(mode, name, kind) => { void handleCreate(mode, name, kind); }}
+        onBack={campaigns.length ? () => setShowCreate(false) : undefined}
+      />
+    );
+  }
+
   // Campaign list view
   return (
-    <div className="space-y-7">
-      {/* Dónde estoy */}
-      <nav aria-label="Ruta" className="flex items-center gap-2.5 text-[14px] text-[#6875ac] dark:text-muted-foreground">
-        <Home className="h-4 w-4" />
-        <ChevronRight className="h-3.5 w-3.5 opacity-70" />
-        <span className="font-medium text-foreground/80">Campañas</span>
-      </nav>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="fc-root fc-view space-y-5">
+      <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
         <div>
-          <h1 className="font-display text-[clamp(28px,3.2vw,38px)] font-semibold leading-[1.1] tracking-[-1.5px] text-[#080d35] dark:text-foreground">Campañas</h1>
-          <p className="mt-2 text-[17px] text-[#6672a7] dark:text-muted-foreground">Gestiona y sigue todas tus campañas</p>
+          <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}>Campañas</h1>
+          <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Todas tus campañas de email y sus resultados en un sitio</div>
         </div>
-        <Dialog open={showCreate} onOpenChange={setShowCreate}>
-          <DialogTrigger asChild>
-            <button type="button" className="soft-primary inline-flex items-center gap-2 self-start whitespace-nowrap">
-              <Plus className="h-5 w-5" /> Crear campaña
-            </button>
-          </DialogTrigger>
-          <DialogContent className="max-w-sm">
-            <DialogHeader><DialogTitle className="font-display tracking-[-0.03em]">Crear campaña</DialogTitle></DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-1"><Label>Nombre de la campaña</Label><Input value={form.name} onChange={e => setForm({ name: e.target.value })} placeholder="Prospección Q1" /></div>
-              <Button onClick={handleCreate} className="w-full" disabled={!form.name || creating} variant={form.name ? "default" : "secondary"}>{creating ? "Creando…" : "Crear"}</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <button type="button" className="fc-btn" style={{ marginLeft: "auto" }} onClick={() => setShowCreate(true)}>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Crear campaña
+        </button>
       </div>
 
       {loadError && (
@@ -593,29 +595,7 @@ export default function Campaigns() {
         <RetryNotice what="las métricas de las campañas" error={metricsError} onRetry={() => { void reloadMetrics(); }} stale={Object.keys(metricsMap).length > 0} />
       )}
 
-      {campaigns.length === 0 && !loadError ? (
-        <div className="space-y-5">
-          {/* La tabla vacía, como en el diseño: sus columnas y filas en gris. */}
-          <div aria-hidden className="hidden overflow-hidden rounded-[20px] border border-[#eceef7] bg-card/70 dark:border-border md:block">
-            <div className="grid grid-cols-[40px_2fr_1.2fr_1fr_1.2fr_1.2fr_1.4fr] gap-6 border-b border-[#eef0f8] px-6 py-3.5 text-[12.5px] font-semibold uppercase tracking-wide text-[#4b5382] dark:border-border dark:text-muted-foreground">
-              <span className="h-4 w-4 rounded border border-[#d9dcea]" />
-              {["Nombre", "Tipo", "Estado", "Actividad", "Resultados", "Creado"].map((h) => <span key={h}>{h}</span>)}
-            </div>
-            {[0, 1, 2, 3].map((r) => (
-              <div key={r} className="grid grid-cols-[40px_2fr_1.2fr_1fr_1.2fr_1.2fr_1.4fr] items-center gap-6 border-b border-[#f1f2f9] px-6 py-3.5 last:border-0 dark:border-border">
-                <span className="h-4 w-4 rounded border border-[#d9dcea]" />
-                {[70, 80, 70, 80, 75, 90].map((w, c) => <span key={c} className="h-5 rounded-full bg-[#eef0f8] dark:bg-muted" style={{ width: `${w - (r % 2) * 8}%` }} />)}
-              </div>
-            ))}
-          </div>
-          <EmptyShowcase
-            variant="campaigns"
-            title="Aún no tienes campañas"
-            text="Crea tu primera campaña de cold email y empieza a generar oportunidades."
-            cta={{ label: "Crear campaña", onClick: () => setShowCreate(true) }}
-          />
-        </div>
-      ) : campaigns.length === 0 ? null : (
+      {campaigns.length === 0 ? null : (
         <>
         {/* Desktop (≥ md): Smartlead-style table. Mobile keeps the cards below. */}
         <div className="hidden md:block">

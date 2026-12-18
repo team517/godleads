@@ -1,0 +1,8 @@
+/* Páginas nuevas del rediseño (18-12-2026) que heredan el permiso de otra para las cuentas con
+   allowed_routes (clientes): Actividad va con Inicio y Empresas con Leads. */
+const ALIAS: Record<string, string> = { "/actividad": "/dashboard", "/empresas": "/leads" };
+
+export function permisoDe(path: string): string {
+  for (const [k, v] of Object.entries(ALIAS)) if (path === k || path.startsWith(`${k}/`)) return v + path.slice(k.length);
+  return path;
+}

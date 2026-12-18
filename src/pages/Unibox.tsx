@@ -2801,7 +2801,7 @@ export default function Unibox() {
       <div className="rounded-md border border-border/60 bg-card px-3 py-2.5 shadow-rest md:px-4 md:py-3">
         <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
-            <h1 className="font-display text-xl font-semibold tracking-[-0.03em] md:text-2xl">Unibox</h1>
+            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Unibox</h1>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
             {filtered.length} mensajes · {unreadCount} sin leer
             {!isMobile && lastSyncAt && (

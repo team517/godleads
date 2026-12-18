@@ -237,7 +237,7 @@ export default function DeliverabilityTest() {
 
   const header = (
     <div>
-      <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.03em] flex items-center gap-2"><ShieldCheck className="h-6 w-6 text-primary" /> Entregabilidad</h1>
+      <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground"><ShieldCheck className="h-6 w-6 text-primary" /> Entregabilidad</h1>
       <p className="text-xs sm:text-[15px] text-muted-foreground">Prueba tu copy antes de lanzarlo: lo enviamos desde tu cuenta a buzones reales de prueba y te decimos si llega a <strong>Bandeja de entrada</strong> o a <strong>Spam</strong>.</p>
     </div>
   );

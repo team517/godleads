@@ -170,7 +170,7 @@ const GodTube = () => {
             <Tv className="h-5 w-5 text-destructive" />
           </div>
           <div>
-            <h1 className="font-display text-xl font-semibold tracking-[-0.03em] text-foreground">GodTube</h1>
+            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">GodTube</h1>
             <p className="text-xs text-muted-foreground">Videos y tutoriales de la comunidad</p>
           </div>
         </div>

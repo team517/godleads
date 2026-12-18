@@ -519,7 +519,7 @@ export default function Onboarding() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="flex items-center gap-2 font-display text-2xl font-semibold tracking-[-0.03em]">
+        <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">
           <Rocket className="h-6 w-6 text-primary" /> Onboarding
         </h1>
         <p className="mt-1 text-[15px] text-muted-foreground">

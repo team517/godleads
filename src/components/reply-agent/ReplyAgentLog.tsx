@@ -47,7 +47,9 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge variant="secondary" className="text-[10.5px] font-semibold">{label}</Badge>;
 }
 
-export function ReplyAgentLog() {
+/** Sin `ruleId`: todo el registro de la cuenta. Con `ruleId`: solo lo de ese agente (pestaña
+ *  «Conversaciones» del detalle, diseño 18-12-2026). */
+export function ReplyAgentLog({ ruleId }: { ruleId?: string } = {}) {
   const { user } = useAuth();
   const [logs, setLogs] = useState<LogRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,15 +58,17 @@ export function ReplyAgentLog() {
 
   const loadLogs = useCallback(async () => {
     if (!user) return;
-    const { data, error } = await supabase
+    let query = supabase
       .from("auto_reply_log")
       .select("id, to_email, subject, draft_subject, ai_response, status, mode, error_message, created_at, sent_at, reviewed_at")
-      .eq("user_id", user.id)
+      .eq("user_id", user.id);
+    if (ruleId) query = query.eq("rule_id", ruleId);
+    const { data, error } = await query
       .order("created_at", { ascending: false })
       .limit(200);
     if (!error) setLogs((data || []) as unknown as LogRow[]);
     setLoading(false);
-  }, [user]);
+  }, [user, ruleId]);
 
   useEffect(() => { loadLogs(); }, [loadLogs]);
 
@@ -84,11 +88,11 @@ export function ReplyAgentLog() {
   useEffect(() => {
     if (!user) return;
     const channel = supabase
-      .channel("reply-agent-log-realtime")
+      .channel(`reply-agent-log-realtime${ruleId ? `-${ruleId}` : ""}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "auto_reply_log", filter: `user_id=eq.${user.id}` }, () => { loadLogs(); })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [user, loadLogs]);
+  }, [user, loadLogs, ruleId]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -108,13 +112,13 @@ export function ReplyAgentLog() {
 
   if (logs.length === 0) {
     return (
-      <Card className="border-dashed">
+      <Card className="rounded-[22px] border-2 border-dashed border-[#E6E6EF] shadow-none dark:border-border">
         <CardContent className="flex flex-col items-center justify-center py-16">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-            <ScrollText className="h-8 w-8 text-primary" />
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[16px] bg-gradient-to-br from-[#1D33FD] to-[#6A1BFD] text-white">
+            <ScrollText className="h-7 w-7" />
           </div>
-          <h3 className="font-display tracking-[-0.03em] mb-2 text-lg font-semibold">Sin actividad del agente</h3>
-          <p className="max-w-sm text-center text-sm text-muted-foreground">
+          <h3 className="mb-1 text-[17px] font-bold tracking-[-0.01em]">Sin actividad del agente</h3>
+          <p className="max-w-sm text-center text-[14.5px] text-[#71717A]">
             Aquí verás cada respuesta que el agente redacte o envíe.
           </p>
         </CardContent>
@@ -129,8 +133,8 @@ export function ReplyAgentLog() {
           type="button"
           onClick={() => setFilter(null)}
           className={cn(
-            "rounded-md border px-3 py-1.5 text-[13px] font-semibold leading-none shadow-rest transition-colors",
-            filter === null ? "border-transparent bg-primary text-primary-foreground shadow-btn" : "border-border bg-card text-muted-foreground hover:bg-muted/60",
+            "rounded-full border px-3.5 py-2 text-[13.5px] font-semibold leading-none transition-colors",
+            filter === null ? "border-transparent bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white" : "border-[#E4E4EF] bg-card text-[#3F3F46] hover:border-[#C9CBF5] dark:border-border dark:text-muted-foreground",
           )}
         >
           Todas ({logs.length})
@@ -141,8 +145,8 @@ export function ReplyAgentLog() {
             type="button"
             onClick={() => setFilter(filter === s ? null : s)}
             className={cn(
-              "rounded-md border px-3 py-1.5 text-[13px] font-semibold leading-none shadow-rest transition-colors",
-              filter === s ? "border-transparent bg-primary text-primary-foreground shadow-btn" : "border-border bg-card text-muted-foreground hover:bg-muted/60",
+              "rounded-full border px-3.5 py-2 text-[13.5px] font-semibold leading-none transition-colors",
+              filter === s ? "border-transparent bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white" : "border-[#E4E4EF] bg-card text-[#3F3F46] hover:border-[#C9CBF5] dark:border-border dark:text-muted-foreground",
             )}
           >
             {LOG_STATUS_LABELS[s]} ({counts[s]})
@@ -150,7 +154,7 @@ export function ReplyAgentLog() {
         ))}
       </div>
 
-      <Card className="overflow-x-auto">
+      <Card className="overflow-x-auto rounded-[20px] border-[#E6E6EF] shadow-none dark:border-border">
         <Table>
           <TableHeader>
             <TableRow>

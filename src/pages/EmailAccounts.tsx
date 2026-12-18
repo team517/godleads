@@ -1586,7 +1586,7 @@ export default function EmailAccounts() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="font-display text-[clamp(26px,2.8vw,31px)] font-semibold leading-[1.1] tracking-[-1px] text-[#0b0d42] dark:text-foreground">Cuentas de Email</h1>
+          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Cuentas de Email</h1>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-[#6f7da7] dark:text-muted-foreground">
             <span>{accounts.length > 0 ? "Gestiona todas tus cuentas conectadas" : "Gestiona tus cuentas SMTP/IMAP"}</span>
           </p>

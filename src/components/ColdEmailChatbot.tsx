@@ -1,22 +1,22 @@
 import { useState, useRef, useEffect, useCallback, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { User, X, Send, Loader2, Maximize2, Minimize2, Paperclip, BarChart3, UsersRound, PencilLine, Mail, ChevronLeft, ChevronRight, MoreHorizontal, MessageSquare, CircleHelp, Plus } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Loader2, BarChart3, Mail } from "lucide-react";
 import { lazyWithRetry } from "@/lib/lazy-retry";
 import type { ChartData } from "@/components/chatbot/ChatbotCharts";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { FunnyMark } from "@/components/brand/FunnyMark";
-import { SparkMark } from "@/components/SparkMark";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { isMobileAppPath } from "@/lib/mobile-app";
 import { contextoParaPulseBot, esOrdenDeAplicar, esPeticionDeCambio, siguePulseBot } from "@/lib/chatbot-intent";
 import { TarjetaCambioMini, type AccionCambio, type TarjetaCambioT } from "@/components/chatbot/TarjetaCambioMini";
 import { TeamAvatars } from "@/components/chatbot/TeamAvatars";
 import { ChatMessagesList } from "@/components/chatbot/ChatMessagesList";
 import { ChatHelpCenter } from "@/components/chatbot/ChatHelpCenter";
-import { AiTile, ChatBottomTabs, HEADER_GRADIENT, HeaderTile, HeaderWave, TeamStack, type ChatScreen } from "@/components/chatbot/chat-ui";
+import { AiTile, Ico, ICO, OptionRow, TeamStack, type ChatScreen } from "@/components/chatbot/chat-ui";
+import { FunnyFab, FUNNY_ICON_SRC, chatbotWithoutFab } from "@/components/chatbot/FunnyFab";
+import { FunnyVideoCard } from "@/components/chatbot/FunnyVideoCard";
+import { useDictation } from "@/components/chatbot/useDictation";
 import { useProfile } from "@/contexts/ProfileContext";
 import { quiereHablarConElEquipo } from "../../supabase/functions/_shared/chat-hub-rules";
 import {
@@ -25,10 +25,11 @@ import {
   type ChatConversation, type StoredMessage, type TeamMessage,
 } from "@/lib/chat-hub-client";
 import type { IaTarjeta } from "@/lib/ia-mod-view";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format, subDays, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
-import { OPEN_CHATBOT } from "@/lib/chatbot-events";
+import { OPEN_CHATBOT, announceChatState, takeChatDraft } from "@/lib/chatbot-events";
+import { DEMO_URL } from "@/lib/landing-links";
 
 // recharts (~100 KB gz) y react-markdown (~50 KB gz) se bajan sólo cuando hay una gráfica o una
 // respuesta que pintar — no con el chat, y mucho menos con el botón flotante.
@@ -131,7 +132,11 @@ export function ColdEmailChatbot({ initialOpen = false, initialUnread = 0 }: { i
   const [open, setOpen] = useState(initialOpen);
   // «Pregunta a la IA» de la barra de arriba: abre el chat en el modo conversación.
   useEffect(() => {
-    const abrir = () => { setOpen(true); };
+    // Con texto (p. ej. «Funny te ayuda a elegir» en Campañas): conversación con la IA y el texto
+    // ya escrito en la caja, listo para enviar. También al montarse justo después del aviso.
+    const conTexto = () => { const t = takeChatDraft(); if (t) { setTeamOpen(false); setMode("chat"); setScreen("chat"); setInput(t); } };
+    const abrir = () => { setOpen(true); conTexto(); };
+    conTexto();
     window.addEventListener(OPEN_CHATBOT, abrir);
     return () => window.removeEventListener(OPEN_CHATBOT, abrir);
   }, []);
@@ -167,12 +172,18 @@ export function ColdEmailChatbot({ initialOpen = false, initialUnread = 0 }: { i
   const { user } = useAuth();
   const { profile } = useProfile();
   const location = useLocation();
+  const navigate = useNavigate();
   const isVisitor = !user;
+  // Micrófono del campo: el texto dictado se añade a lo que ya hubiera escrito.
+  const dictado = useDictation((t) => setInput((prev) => (prev.trim() ? `${prev.trimEnd()} ${t}` : t)));
   // The Unibox reader lives bottom-right too — hide this floating bubble there
   // so it never covers the "Responder" button. Y en la bienvenida del primer acceso tampoco
   // pinta nada: esa pantalla es sólo cuatro preguntas.
   // Modificaciones IA ya ES el chat de PulseBot: el botón flotante tapaba su panel derecho.
   // La app del móvil (/m) tiene su propia barra abajo: el botón flotante la taparía.
+  // Web pública: el botón de Funny lo pinta la propia página (el del diseño); aquí sólo el chat abierto.
+  const onWeb = chatbotWithoutFab(location.pathname);
+  useEffect(() => { announceChatState(open); }, [open]);
   const hideHere = location.pathname.startsWith("/unibox") || location.pathname.startsWith("/bienvenida") || location.pathname.startsWith("/modificaciones-ia") || isMobileAppPath(location.pathname);
 
   useEffect(() => {
@@ -790,43 +801,29 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
     setIsLoading(false);
   };
 
-  /** Avatar del asistente en las burbujas: el cuadrado lila con la marca, o las personas del equipo. */
+  /** Avatar del asistente en las burbujas: la baldosa de Funny, o las personas del equipo. */
   const BotAvatar = ({ team }: { team: boolean }) =>
-    team ? <TeamAvatars size={22} className="mt-1" /> : <AiTile size={36} />;
+    team ? <TeamAvatars size={22} className="mt-1" /> : <AiTile size={28} className="mt-0.5" />;
 
   const prompts = isVisitor ? visitorPrompts : mode === "edicion" ? editPrompts : quickPrompts;
   const nombre = isVisitor ? "" : String(profile?.full_name || "").trim().split(/\s+/)[0] || "";
   const puedeAdjuntar = !isVisitor && mode === "chat" && !teamOpen;
+  const enEquipo = screen === "chat" && teamOpen;
 
+  const cerrar = () => { setOpen(false); setExpanded(false); };
   /** "Habla con nuestro equipo": el chat en directo de siempre, en la pantalla de conversación. */
   const abrirEquipo = () => { setTeamOpen(true); setScreen("chat"); };
-  /** Desde Inicio: conversación con el Asistente IA con ese mensaje (consultor o, sin sesión, el
-   *  asistente de visitantes). Nunca al equipo ni al Modo edición. */
+  /** Desde Inicio: conversación con Funny con ese mensaje (consultor o, sin sesión, el asistente
+   *  de visitantes). Nunca al equipo ni al Modo edición. */
   const preguntarIA = (texto: string) => {
     if (!texto.trim() || isLoading) return;
     setTeamOpen(false); setMode("chat"); setScreen("chat");
     void sendMessage(texto, false, { ai: true });
   };
   const analizarCampanas = () => { setTeamOpen(false); setMode("chat"); setScreen("chat"); setMenuOpen(false); void injectAnalytics(); };
-
-  const tarjetaInicio = (icon: React.ReactNode, title: string, sub: string, onClick: () => void) => (
-    <button type="button" onClick={onClick}
-      className="flex min-h-[65px] w-full items-center gap-4 rounded-[18px] bg-white py-3 pl-4 pr-3.5 text-left shadow-[0_6px_18px_-10px_rgba(60,40,170,.22)] ring-1 ring-[#EEEBF8] transition hover:-translate-y-px hover:ring-[#D9D1FB] dark:bg-card dark:ring-border">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-[#F0EDFE] text-[#6E58F1] dark:bg-primary/15" aria-hidden="true">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-semibold leading-tight tracking-[-0.005em] text-[#0E1330] dark:text-foreground">{title}</span>
-        <span className="mt-[3px] block text-[12.5px] leading-snug tracking-[-0.005em] text-slate-500 dark:text-muted-foreground">{sub}</span>
-      </span>
-      <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#6E58F1]" strokeWidth={2.2} aria-hidden="true" />
-    </button>
-  );
-
-  const botonCerrar = (claro: boolean) => (
-    <button type="button" onClick={() => { setOpen(false); setExpanded(false); }} aria-label="Cerrar"
-      className={cn("rounded-full p-1.5 transition-colors", claro ? "text-white/95 hover:bg-white/15" : "text-slate-500 hover:bg-slate-100 dark:text-muted-foreground dark:hover:bg-muted")}>
-      <X className="h-6 w-6" strokeWidth={2} />
-    </button>
-  );
+  /** «Ver planes»: el visitante va a la página de precios; con sesión, a su plan en Ajustes. */
+  const verPlanes = () => { cerrar(); navigate(isVisitor ? "/precios" : "/settings?tab=plan"); };
+  const reservarDemo = () => { window.open(DEMO_URL, "_blank", "noopener,noreferrer"); };
 
   const renderChart = (chart: ChartData, isFullscreen: boolean) => (
     <Suspense fallback={<div style={{ height: isFullscreen ? 260 : 180 }} className="flex items-center justify-center text-xs text-muted-foreground"><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Cargando gráfico…</div>}>
@@ -834,272 +831,274 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
     </Suspense>
   );
 
-  /* ── Inicio ─────────────────────────────────────────────────────────────────────────────── */
-  const pantallaInicio = (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="relative shrink-0 overflow-hidden px-6 pb-[66px] pt-6 text-white"
-        style={{ background: HEADER_GRADIENT, WebkitMaskImage: "linear-gradient(to bottom, #000 70%, transparent 100%)", maskImage: "linear-gradient(to bottom, #000 70%, transparent 100%)" }}>
-        <HeaderWave />
-        <div className="relative flex items-center gap-3">
-          <HeaderTile size={38} />
-          <span className="min-w-0 flex-1 truncate font-display text-[18px] font-semibold tracking-[-0.01em]">Asistente IA</span>
-          <TeamStack size={36} />
-          {botonCerrar(true)}
-        </div>
-        <h2 className="relative mt-[34px] font-display text-[28px] font-semibold leading-[1.04] tracking-[-0.02em]">
-          Hola 👋{" "}<br />¿Cómo podemos{" "}<br />ayudarte?
-        </h2>
-      </div>
-      <div className="relative -mt-[42px] space-y-[5px] px-3">
-        {tarjetaInicio(<MessageSquare className="h-5 w-5" strokeWidth={1.9} />, "Habla con nuestro equipo", "Te respondemos en menos de 10 minutos", abrirEquipo)}
-        {tarjetaInicio(<FunnyMark size={20} mono="currentColor" />, "Descubre la plataforma", "Conoce todo lo que puedes hacer",
-          () => preguntarIA(isVisitor ? "¿Qué es Funnyleads y qué puedo hacer con la plataforma?" : "¿Qué puedo hacer con Funnyleads? Explícame la plataforma paso a paso"))}
-        {tarjetaInicio(<CircleHelp className="h-5 w-5" strokeWidth={1.9} />, "Centro de ayuda", "Encuentra respuestas rápidas", () => irA("help"))}
-      </div>
-      <form onSubmit={(e) => { e.preventDefault(); preguntarIA(input); }} className="mt-auto shrink-0 px-3 pb-[13px] pt-[21px]">
-        <div className="flex h-12 items-center gap-2 rounded-2xl border border-[#E4E0F5] bg-white pl-4 pr-[6px] focus-within:border-[#B9ABFA] dark:border-border dark:bg-card">
-          <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Escribe un mensaje..." aria-label="Escribe un mensaje"
-            className="min-w-0 flex-1 bg-transparent text-[14.5px] text-[#0E1330] outline-none placeholder:text-slate-400 dark:text-foreground" />
-          <button type="submit" aria-label="Enviar" disabled={!input.trim() || isLoading}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[#6E58F1] text-white shadow-[0_6px_14px_-6px_rgba(110,88,241,.9)] transition hover:bg-[#5F49E6]">
-            <Send className="h-[18px] w-[18px]" strokeWidth={2} />
-          </button>
-        </div>
-      </form>
+  /* ── Menú "⋮" de la cabecera: todo lo que no cabe en el Inicio del diseño ─────────────────── */
+  const itemMenu = (icon: React.ReactNode, label: string, onClick: () => void, n = 0) => (
+    <button key={label} type="button" role="menuitem" className="flc-mi" onClick={() => { setMenuOpen(false); onClick(); }}>
+      <span className="flc-mi-i" aria-hidden="true">{icon}</span>{label}
+      {n > 0 && <span className="flc-mi-n" aria-label={`${n} sin leer`}>{n > 9 ? "9+" : n}</span>}
+    </button>
+  );
+  const menu = (
+    <div role="menu" aria-label="Opciones del chat" className="flc-menu">
+      {!isVisitor && !enEquipo && itemMenu(<Ico d={ICO.pencil} size={16} />, mode === "edicion" ? "Salir del Modo edición" : "Modo edición",
+        () => { setMode(mode === "edicion" ? "chat" : "edicion"); setTeamOpen(false); setScreen("chat"); })}
+      {!isVisitor && itemMenu(analyticsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ico d={ICO.chart} size={16} />, "Analizar mis campañas con gráficos", analizarCampanas)}
+      {enEquipo
+        ? itemMenu(<AiTile size={16} />, "Volver a Funny IA", () => setTeamOpen(false))
+        : itemMenu(<Ico d={ICO.users} size={16} />, "Hablar con el equipo", abrirEquipo)}
+      {screen !== "messages" && itemMenu(<Ico d={ICO.inbox} size={16} />, "Tus conversaciones", () => irA("messages"), teamUnreadCount)}
+      {screen !== "help" && itemMenu(<Ico d={ICO.help} size={16} />, "Centro de ayuda", () => irA("help"))}
+      {itemMenu(<Ico d={expanded ? ICO.shrink : ICO.expand} size={16} />, expanded ? "Reducir" : "Ampliar", () => setExpanded(!expanded))}
+      {itemMenu(<Ico d={ICO.plus} size={16} />, "Nueva conversación", () => { nuevaConversacion(); setMode("chat"); setScreen("chat"); })}
+      {itemMenu(<Ico d={ICO.close} size={16} />, "Cerrar el chat", cerrar)}
     </div>
   );
 
-  /* ── Conversación ───────────────────────────────────────────────────────────────────────── */
-  const itemMenu = (icon: React.ReactNode, label: string, onClick: () => void) => (
-    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onClick(); }}
-      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] font-medium text-[#1A1D33] hover:bg-[#F3F0FE] dark:text-foreground dark:hover:bg-muted">
-      <span className="text-[#6E58F1]" aria-hidden="true">{icon}</span>{label}
-    </button>
+  /* ── Cabecera: Funny IA (o el equipo) con «⋮» y «×»; fuera del Inicio, la flecha de volver ── */
+  const cabecera = (
+    <div className={cn("flc-top", screen !== "home" && "flc-back")} style={{ zIndex: 25 }}>
+      {screen !== "home" && (
+        <button type="button" className="flc-ib" onClick={() => setScreen("home")} aria-label="Volver al inicio">
+          <Ico d={ICO.back} size={20} width={2.2} />
+        </button>
+      )}
+      {enEquipo ? <TeamStack size={26} /> : <img className="flc-top-icon" src={FUNNY_ICON_SRC} alt="" width={32} height={32} />}
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <b className="flc-top-title">{enEquipo ? "Equipo de Funnyleads" : "Funny IA"}</b>
+        <span className="flc-top-sub">
+          <span className="flc-dot" aria-hidden="true" />
+          {enEquipo ? "Respondemos en menos de 10 minutos" : "En línea · responde en segundos"}
+        </span>
+      </span>
+      <button type="button" className="flc-ib" onClick={() => setMenuOpen((v) => !v)} aria-label="Más opciones" aria-haspopup="menu" aria-expanded={menuOpen}>
+        <Ico d={ICO.more} size={20} width={2.6} />
+      </button>
+      <button type="button" className="flc-ib" onClick={cerrar} aria-label="Cerrar chat">
+        <Ico d={ICO.close} size={19} width={2} />
+      </button>
+      {menuOpen && menu}
+    </div>
   );
 
-  const pantallaChat = (isFullscreen: boolean) => (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      {menuOpen && <div className="absolute inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
-      {/* Cabecera violeta */}
-      <div className="relative shrink-0 overflow-hidden text-white" style={{ background: HEADER_GRADIENT }}>
-        <HeaderWave />
-        <div className="relative flex items-center gap-3 px-3 pb-[26px] pt-4">
-          <button type="button" onClick={() => setScreen("home")} aria-label="Volver al inicio" className="rounded-full p-1.5 text-white/95 hover:bg-white/15">
-            <ChevronLeft className="h-[22px] w-[22px]" strokeWidth={2.2} />
-          </button>
-          {teamOpen ? <TeamStack size={30} /> : <HeaderTile size={38} />}
-          <div className="min-w-0 flex-1 pr-9">
-            <p className="truncate font-display text-[17px] font-semibold leading-tight">{teamOpen ? "Equipo de Funnyleads" : "Asistente IA"}</p>
-            <p className="mt-0.5 text-[12.5px] leading-snug text-white/80">{teamOpen ? "Normalmente respondemos en menos de 10 minutos" : "El equipo también puede ayudarte"}</p>
-          </div>
+  /* ── Campo de abajo: «Pregúntale a Funny…», adjuntar, dictar y enviar ───────────────────── */
+  const composer = ({ onSubmit, placeholder, canAttach, canSend, disabled = false }: {
+    onSubmit: () => void; placeholder: string; canAttach: boolean; canSend: boolean; disabled?: boolean;
+  }) => (
+    <form className="flc-in" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+      {pendingImages.length > 0 && (
+        <div className="flc-thumbs">
+          {pendingImages.map((img, i) => (
+            <div key={i} className="group relative">
+              <img src={img} alt="" className="h-14 w-14 rounded-xl border border-[#ECECF4] object-cover" />
+              <button type="button" onClick={() => removePendingImage(i)} aria-label="Quitar imagen"
+                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#18181B] text-xs text-white">
+                ×
+              </button>
+            </div>
+          ))}
         </div>
-      </div>
-      <div className="absolute right-3 top-[23px] z-20">
-        <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label="Más opciones" aria-haspopup="menu" aria-expanded={menuOpen}
-          className="rounded-full p-1.5 text-white/95 hover:bg-white/15">
-          <MoreHorizontal className="h-6 w-6" strokeWidth={2.2} />
+      )}
+      <input ref={inputRef} className="flc-field" value={input} onChange={(e) => setInput(e.target.value)}
+        placeholder={placeholder} aria-label={placeholder} disabled={disabled} />
+      <div className="flc-row">
+        {canAttach && (
+          <button type="button" className="flc-ib" onClick={() => fileRef.current?.click()} aria-label="Adjuntar imagen" title="Adjuntar imagen">
+            <Ico d={ICO.attach} />
+          </button>
+        )}
+        <span style={{ flex: 1 }} />
+        {dictado.supported && (
+          <button type="button" className={cn("flc-ib", dictado.listening && "flc-on")} onClick={dictado.toggle}
+            aria-label={dictado.listening ? "Parar el dictado" : "Dictar"} aria-pressed={dictado.listening} title={dictado.listening ? "Parar el dictado" : "Dictar"}>
+            <Ico d={ICO.mic} />
+          </button>
+        )}
+        <button type="submit" className="flc-send" aria-label="Enviar" disabled={!canSend || isLoading}>
+          <Ico d={ICO.send} width={2.2} />
         </button>
-        {menuOpen && (
-          <div role="menu" aria-label="Opciones del chat"
-            className="absolute right-0 top-11 w-[252px] rounded-2xl bg-white p-1.5 shadow-[0_18px_40px_-12px_rgba(30,20,90,.35)] ring-1 ring-[#ECE8FA] dark:bg-popover dark:ring-border">
-            {!isVisitor && !teamOpen && itemMenu(<PencilLine className="h-4 w-4" />, mode === "edicion" ? "Salir del Modo edición" : "Modo edición", () => setMode(mode === "edicion" ? "chat" : "edicion"))}
-            {!isVisitor && itemMenu(analyticsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <BarChart3 className="h-4 w-4" />, "Analizar mis campañas con gráficos", analizarCampanas)}
-            {teamOpen
-              ? itemMenu(<FunnyMark size={16} mono="currentColor" />, "Volver al Asistente IA", () => setTeamOpen(false))
-              : itemMenu(<UsersRound className="h-4 w-4" />, "Hablar con el equipo", () => setTeamOpen(true))}
-            {itemMenu(expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />, expanded ? "Reducir" : "Ampliar", () => setExpanded(!expanded))}
-            {itemMenu(<Plus className="h-4 w-4" />, "Nueva conversación", () => { nuevaConversacion(); setMode("chat"); })}
-            {itemMenu(<X className="h-4 w-4" />, "Cerrar el chat", () => { setOpen(false); setExpanded(false); })}
-          </div>
-        )}
       </div>
+    </form>
+  );
 
-      {/* Cuerpo blanco que monta sobre la cabecera */}
-      <div className="relative -mt-3.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[22px] bg-white dark:bg-card">
-        {mode === "edicion" && !teamOpen && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#EEEAFB] bg-[#F7F5FF] px-4 py-2 text-[12.5px] text-[#4B3BD0] dark:border-border dark:bg-primary/10 dark:text-primary">
-            <span className="inline-flex min-w-0 items-center gap-1.5"><PencilLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> <span className="truncate">Modo edición · cambios en tus campañas con confirmación</span></span>
-            <button type="button" onClick={() => setMode("chat")} className="shrink-0 rounded-full px-2 py-0.5 font-semibold hover:bg-[#ECE7FE] dark:hover:bg-primary/15">Salir</button>
+  /* ── Inicio (el «ABIERTO» del diseño) ───────────────────────────────────────────────────── */
+  const pantallaInicio = (
+    <>
+      <div className="flc-body">
+        <FunnyVideoCard />
+        <div className="flc-h">Conoce el nuevo Funnyleads</div>
+        <div className="flc-hs">Te lo enseñamos en un minuto.</div>
+        <div className="flc-note">
+          <div style={{ display: "flex", gap: 10 }}>
+            <span style={{ color: "#6A1BFD", display: "flex", paddingTop: 1 }}><Ico d={ICO.coins} size={20} /></span>
+            <span>
+              <b style={{ display: "block", fontSize: 15, fontWeight: 600 }}>Preguntar a Funny es gratis</b>
+              <span style={{ display: "block", fontSize: 13.5, color: "#52525B", marginTop: 2, lineHeight: 1.4 }}>Buscar leads y enviar campañas usa créditos de tu plan.</span>
+            </span>
           </div>
-        )}
+          <button type="button" className="flc-note-btn" onClick={verPlanes}>Ver planes</button>
+        </div>
+        <OptionRow icon={<Ico d={ICO.chat} />} title="Habla con nuestro equipo" sub="Te respondemos en menos de 10 minutos" onClick={abrirEquipo} badge={teamUnreadCount} />
+        <OptionRow icon={<Ico d={ICO.calendar} />} title="Reserva una demo" sub="15 min · Google Meet" onClick={reservarDemo} />
+        <OptionRow icon={<Ico d={ICO.help} />} title="Centro de ayuda" sub="Encuentra respuestas rápidas" onClick={() => irA("help")} />
+        <OptionRow icon={<Ico d={ICO.inbox} />} title="Tus conversaciones" sub="Retoma una conversación anterior" onClick={() => irA("messages")} />
+      </div>
+      {composer({ onSubmit: () => preguntarIA(input), placeholder: "Pregúntale a Funny…", canAttach: !isVisitor, canSend: !!input.trim() })}
+    </>
+  );
 
-        <div ref={scrollRef} className={cn("min-h-0 flex-1 space-y-[18px] overflow-y-auto px-4 pb-4 pt-5", isFullscreen && "px-8")}>
-          {messages.length === 0 && !teamOpen && (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <BotAvatar team={false} />
-                <div className="max-w-[84%] rounded-[22px] bg-[#F5F4F9] px-[18px] py-3.5 text-[15px] leading-[1.5] text-[#1A1D33] dark:bg-muted dark:text-foreground">
-                  {mode === "edicion" ? (
-                    <p>Modo edición activo. Dime qué cambiar en tus campañas (asuntos, mensajes, esperas, variantes, leads) y te enseño el <strong>antes y el después</strong> para que lo confirmes antes de aplicarlo.</p>
-                  ) : (
-                    <>
-                      <p>Hola{nombre ? `, ${nombre}` : ""}, estás chateando con nuestro Asistente IA. Cuéntame qué necesitas hacer o en qué te gustaría que te ayudemos, y te guiaré paso a paso.</p>
-                      <p className="mt-3">Cuanta más información compartas, mejor podré ayudarte.</p>
-                    </>
-                  )}
-                </div>
-              </div>
-              <div className={cn("flex flex-wrap gap-2 pl-12", isFullscreen && "max-w-3xl")}>
-                {prompts.map((prompt) => (
-                  <button key={prompt} type="button"
-                    onClick={() => {
-                      if (prompt === ANALYTICS_PROMPT) void injectAnalytics();
-                      else if (isVisitor && /demo/i.test(prompt)) setTeamOpen(true);
-                      else void sendMessage(prompt);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E0F5] bg-white px-3.5 py-2 text-left text-[13px] font-medium text-[#4B3BD0] transition-colors hover:border-[#CFC6FA] hover:bg-[#F7F5FF] dark:border-border dark:bg-card dark:text-primary dark:hover:bg-muted">
-                    {prompt === ANALYTICS_PROMPT && <BarChart3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                    {prompt}
-                  </button>
-                ))}
+  /* ── Conversación ───────────────────────────────────────────────────────────────────────── */
+  const pantallaChat = (isFullscreen: boolean) => (
+    <>
+      {mode === "edicion" && !teamOpen && (
+        <div className="flc-edit">
+          <span className="inline-flex min-w-0 items-center gap-1.5"><Ico d={ICO.pencil} size={14} /> <span className="truncate">Modo edición · cambios en tus campañas con confirmación</span></span>
+          <button type="button" onClick={() => setMode("chat")}>Salir</button>
+        </div>
+      )}
+
+      <div ref={scrollRef} className={cn("flc-msgs", isFullscreen && "px-8")}>
+        {messages.length === 0 && !teamOpen && (
+          <>
+            <div className="flc-row-ai">
+              <BotAvatar team={false} />
+              <div className="flc-b-ai">
+                {mode === "edicion" ? (
+                  <p>Modo edición activo. Dime qué cambiar en tus campañas (asuntos, mensajes, esperas, variantes, leads) y te enseño el <strong>antes y el después</strong> para que lo confirmes antes de aplicarlo.</p>
+                ) : (
+                  <>
+                    <p>Hola{nombre ? `, ${nombre}` : ""}, soy Funny. Cuéntame qué necesitas hacer o en qué te gustaría que te ayudemos, y te guiaré paso a paso.</p>
+                    <p className="mt-2">Cuanta más información compartas, mejor podré ayudarte.</p>
+                  </>
+                )}
               </div>
             </div>
-          )}
+            <div className={cn("flex flex-wrap gap-2 pl-[38px]", isFullscreen && "max-w-3xl")}>
+              {prompts.map((prompt) => (
+                <button key={prompt} type="button" className="flc-chip"
+                  onClick={() => {
+                    if (prompt === ANALYTICS_PROMPT) void injectAnalytics();
+                    else if (isVisitor && /demo/i.test(prompt)) setTeamOpen(true);
+                    else void sendMessage(prompt);
+                  }}>
+                  {prompt === ANALYTICS_PROMPT && <BarChart3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
-          {messages.map((msg, i) => {
-            if (msg.role === "charts" && msg.charts) {
-              return (
-                <div key={i} className="flex items-start gap-3">
-                  <AiTile size={36} />
-                  <div className={cn("rounded-[22px] bg-[#F5F4F9] p-3 dark:bg-muted", isFullscreen ? "min-w-[500px] max-w-[85%]" : "max-w-[86%]")}>
-                    <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Analíticas de campañas</p>
-                    <div className="space-y-4">
-                      {msg.charts.map((chart, j) => (
-                        <div key={j} className="rounded-2xl border border-[#ECE8FA] bg-white p-3 dark:border-border dark:bg-background/60">
-                          <p className="mb-2 text-xs font-semibold">{chart.title}</p>
-                          {renderChart(chart, isFullscreen)}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              );
-            }
-
-            if (msg.role === "system") {
-              return (
-                <div key={msg.id || i} className="flex justify-center">
-                  <span className="rounded-full bg-[#F5F4F9] px-3 py-1 text-[12px] text-slate-500 dark:bg-muted dark:text-muted-foreground">{msg.content}</span>
-                </div>
-              );
-            }
-
-            if (msg.role === "user") {
-              return (
-                <div key={i} className="flex items-center justify-end gap-3">
-                  <div className={cn("rounded-[22px] bg-gradient-to-r from-[#8B66F8] to-[#6A4BEE] px-[18px] py-3.5 text-[15px] leading-[1.5] text-white shadow-[0_10px_22px_-12px_rgba(110,88,241,.8)]", isFullscreen ? "max-w-[70%]" : "max-w-[78%]")}>
-                    {msg.images && msg.images.length > 0 && (
-                      <div className="mb-2 flex flex-wrap gap-2">
-                        {msg.images.map((img, j) => <img key={j} src={img} alt="Adjunto" className="max-h-40 max-w-[200px] rounded-xl border border-white/30 object-cover" />)}
-                      </div>
-                    )}
-                    {msg.content ? <span className="whitespace-pre-wrap break-words">{msg.content}</span> : null}
-                  </div>
-                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#F0EDFE] text-[#6E58F1] dark:bg-primary/15" aria-hidden="true">
-                    <User className="h-[18px] w-[18px]" strokeWidth={1.9} />
-                  </span>
-                </div>
-              );
-            }
-
-            const teamBubble = msg.via === "equipo";
+        {messages.map((msg, i) => {
+          if (msg.role === "charts" && msg.charts) {
             return (
-              <div key={i} className="flex items-start gap-3">
-                <BotAvatar team={teamBubble} />
-                <div className={cn("min-w-0 rounded-[22px] bg-[#F5F4F9] px-[18px] py-3.5 text-[15px] leading-[1.5] text-[#1A1D33] dark:bg-muted dark:text-foreground", isFullscreen ? "max-w-[75%]" : "max-w-[84%]")}>
-                  <div className="prose max-w-none text-[15px] leading-[1.5] text-inherit dark:prose-invert prose-p:my-2 first:prose-p:mt-0 prose-strong:text-inherit prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-headings:text-inherit [&>h1]:text-base [&>h2]:text-[15px] [&>h3]:text-[15px] [&>blockquote]:rounded-lg [&>blockquote]:border-primary/30 [&>blockquote]:bg-primary/5 [&>blockquote]:py-1 [&>pre]:rounded-lg [&>pre]:bg-background/80 [&>pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                    {msg.via === "pulsebot" && <p className="!mb-1 !mt-0 text-[10.5px] font-semibold uppercase tracking-wider text-[#6E58F1]">Asistente IA · tus campañas</p>}
-                    {teamBubble && <p className="!mb-1 !mt-0 text-[10.5px] font-semibold uppercase tracking-wider text-[#6E58F1]">{msg.author && msg.author !== "Equipo de Funnyleads" ? `${msg.author} · Equipo de Funnyleads` : "Equipo de Funnyleads"}</p>}
-                    {/* Mientras baja react-markdown (sólo la primera vez) el texto se lee en plano. */}
-                    <Suspense fallback={<p className="whitespace-pre-wrap">{textoSinMarcas(msg.content)}</p>}>
-                      <ChatbotMarkdown>{msg.content}</ChatbotMarkdown>
-                    </Suspense>
-                    {(msg.cards || []).map((card, j) => (
-                      card.type === "cambio" || card.type === "pendiente"
-                        ? <TarjetaCambioMini key={card.change_id || j} t={card as TarjetaCambioT} estado={estadosCambio[card.change_id] || (card.type === "pendiente" ? "pending" : "applied")} onAccion={accionCambio} />
-                        : card.type === "adjunto" ? null
-                        : (card as { summary?: string }).summary
-                          ? <p key={j} className="mt-2 rounded-lg border border-border/60 bg-background/70 px-3 py-2 text-[12.5px] text-muted-foreground">{(card as { summary?: string }).summary}</p>
-                          : null
+              <div key={i} className="flc-row-ai">
+                <BotAvatar team={false} />
+                <div className={cn("flc-b-ai", isFullscreen ? "!max-w-[85%] min-w-[500px]" : "!max-w-[88%]")}>
+                  <p className="mb-3 text-[10.5px] font-extrabold uppercase tracking-[.06em] text-[#6A1BFD]">Analíticas de campañas</p>
+                  <div className="space-y-3">
+                    {msg.charts.map((chart, j) => (
+                      <div key={j} className="rounded-xl border border-[#ECECF4] bg-white p-3">
+                        <p className="mb-2 text-xs font-semibold">{chart.title}</p>
+                        {renderChart(chart, isFullscreen)}
+                      </div>
                     ))}
-                    {msg.action?.kind === "modo_edicion" && (
-                      <Button size="sm" className="not-prose mt-2 gap-1.5 rounded-xl bg-[#6E58F1] hover:bg-[#5F49E6]" onClick={() => void activarEdicionY((msg.action as { text: string }).text)} disabled={isLoading}>
-                        <PencilLine className="h-3.5 w-3.5" /> Activar Modo edición y aplicarlo
-                      </Button>
-                    )}
-                    {msg.action?.kind === "pedir_email" && <CorreoContacto onGuardar={guardarCorreoContacto} />}
-                    {msg.action?.kind === "equipo" && !teamOpen && (
-                      <Button size="sm" variant="outline" className="not-prose mt-2 gap-1.5 rounded-xl" onClick={() => setTeamOpen(true)}>
-                        <UsersRound className="h-3.5 w-3.5" /> Hablar con el equipo
-                      </Button>
-                    )}
                   </div>
                 </div>
               </div>
             );
-          })}
+          }
 
-          {isLoading && messages[messages.length - 1]?.role !== "assistant" && (
-            <div className="flex items-start gap-3">
-              <BotAvatar team={teamOpen} />
-              <div className="rounded-[22px] bg-[#F5F4F9] px-4 py-3 dark:bg-muted">
-                <span className="flex items-center gap-1.5 text-[13px] text-slate-500 dark:text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#6E58F1]" />
-                  {teamOpen ? "Enviando…" : viaPulseBot ? "Revisando tu campaña…" : "Pensando…"}
-                </span>
+          if (msg.role === "system") {
+            return <span key={msg.id || i} className="flc-sys">{msg.content}</span>;
+          }
+
+          if (msg.role === "user") {
+            return (
+              <div key={i} className={cn("flc-b-me", isFullscreen && "!max-w-[70%]")}>
+                {msg.images && msg.images.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {msg.images.map((img, j) => <img key={j} src={img} alt="Adjunto" className="max-h-40 max-w-[200px] rounded-xl border border-white/30 object-cover" />)}
+                  </div>
+                )}
+                {msg.content ? <span className="whitespace-pre-wrap break-words">{msg.content}</span> : null}
+              </div>
+            );
+          }
+
+          const teamBubble = msg.via === "equipo";
+          return (
+            <div key={i} className="flc-row-ai">
+              <BotAvatar team={teamBubble} />
+              <div className={cn("flc-b-ai", isFullscreen && "!max-w-[75%]")}>
+                <div className="prose max-w-none text-[14.5px] leading-[1.5] text-inherit prose-p:my-2 first:prose-p:mt-0 prose-strong:text-inherit prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-headings:text-inherit prose-a:text-[#1D33FD] [&>h1]:text-base [&>h2]:text-[15px] [&>h3]:text-[15px] [&>blockquote]:rounded-lg [&>blockquote]:border-[#1D33FD]/30 [&>blockquote]:bg-[#EEF0FF] [&>blockquote]:py-1 [&>pre]:rounded-lg [&>pre]:bg-white [&>pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                  {msg.via === "pulsebot" && <span className="flc-who not-prose">Funny IA · tus campañas</span>}
+                  {teamBubble && <span className="flc-who not-prose">{msg.author && msg.author !== "Equipo de Funnyleads" ? `${msg.author} · Equipo de Funnyleads` : "Equipo de Funnyleads"}</span>}
+                  {/* Mientras baja react-markdown (sólo la primera vez) el texto se lee en plano. */}
+                  <Suspense fallback={<p className="whitespace-pre-wrap">{textoSinMarcas(msg.content)}</p>}>
+                    <ChatbotMarkdown>{msg.content}</ChatbotMarkdown>
+                  </Suspense>
+                  {(msg.cards || []).map((card, j) => (
+                    card.type === "cambio" || card.type === "pendiente"
+                      ? <TarjetaCambioMini key={card.change_id || j} t={card as TarjetaCambioT} estado={estadosCambio[card.change_id] || (card.type === "pendiente" ? "pending" : "applied")} onAccion={accionCambio} />
+                      : card.type === "adjunto" ? null
+                      : (card as { summary?: string }).summary
+                        ? <p key={j} className="mt-2 rounded-lg border border-[#ECECF4] bg-white px-3 py-2 text-[12.5px] text-[#52525B]">{(card as { summary?: string }).summary}</p>
+                        : null
+                  ))}
+                  {msg.action?.kind === "modo_edicion" && (
+                    <button type="button" className="flc-act flc-primary not-prose" onClick={() => void activarEdicionY((msg.action as { text: string }).text)} disabled={isLoading}>
+                      <Ico d={ICO.pencil} size={14} /> Activar Modo edición y aplicarlo
+                    </button>
+                  )}
+                  {msg.action?.kind === "pedir_email" && <CorreoContacto onGuardar={guardarCorreoContacto} />}
+                  {msg.action?.kind === "equipo" && !teamOpen && (
+                    <button type="button" className="flc-act flc-outline not-prose" onClick={() => setTeamOpen(true)}>
+                      <Ico d={ICO.users} size={14} /> Hablar con el equipo
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          )}
+          );
+        })}
 
-          {teamOpen && !teamThreadId && (
-            <div className="flex items-start gap-3">
-              <BotAvatar team />
-              <div className="max-w-[84%] rounded-[22px] bg-[#F5F4F9] px-[18px] py-3.5 text-[15px] leading-[1.5] text-[#1A1D33] dark:bg-muted dark:text-foreground">
-                <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#6E58F1]">Equipo de Funnyleads</p>
-                Escríbenos aquí: te responde una persona del equipo en este mismo chat. Si cierras la ventana, te avisamos por correo.
-              </div>
-            </div>
-          )}
-        </div>
-
-        {pendingImages.length > 0 && (
-          <div className="flex shrink-0 flex-wrap gap-2 px-4 pt-2">
-            {pendingImages.map((img, i) => (
-              <div key={i} className="group relative">
-                <img src={img} alt="" className="h-16 w-16 rounded-xl border object-cover" />
-                <button type="button" onClick={() => removePendingImage(i)} aria-label="Quitar imagen"
-                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-xs text-destructive-foreground opacity-0 transition-opacity group-hover:opacity-100">
-                  ×
-                </button>
-              </div>
-            ))}
+        {isLoading && messages[messages.length - 1]?.role !== "assistant" && (
+          <div className="flc-row-ai">
+            <BotAvatar team={teamOpen} />
+            <span className="flc-typing" role="status">
+              <span className="flc-dots" aria-hidden="true"><i /><i /><i /></span>
+              {teamOpen ? "Enviando…" : viaPulseBot ? "Revisando tu campaña…" : "Funny está escribiendo…"}
+            </span>
           </div>
         )}
 
-        <form onSubmit={(e) => { e.preventDefault(); void sendMessage(input); }} className="shrink-0 px-4 pb-4 pt-2.5">
-          <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFileUpload} />
-          <div className="flex h-[52px] items-center gap-1 rounded-[18px] border border-[#E4E0F5] bg-white pl-4 pr-[6px] focus-within:border-[#B9ABFA] dark:border-border dark:bg-card">
-            <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Escribe un mensaje..." aria-label="Escribe un mensaje" disabled={isLoading}
-              className="min-w-0 flex-1 bg-transparent text-[15px] text-[#0E1330] outline-none placeholder:text-slate-400 disabled:opacity-60 dark:text-foreground" />
-            {puedeAdjuntar && (
-              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Adjuntar imagen" title="Adjuntar imagen"
-                className="rounded-xl p-2 text-slate-400 transition-colors hover:text-[#6E58F1]">
-                <Paperclip className="h-[19px] w-[19px]" strokeWidth={1.9} />
-              </button>
-            )}
-            <button type="submit" aria-label="Enviar" disabled={(!input.trim() && pendingImages.length === 0) || isLoading}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#6E58F1] text-white shadow-[0_6px_14px_-6px_rgba(110,88,241,.9)] transition hover:bg-[#5F49E6]">
-              <Send className="h-[18px] w-[18px]" strokeWidth={2} />
-            </button>
+        {teamOpen && !teamThreadId && (
+          <div className="flc-row-ai">
+            <BotAvatar team />
+            <div className="flc-b-ai">
+              <span className="flc-who">Equipo de Funnyleads</span>
+              Escríbenos aquí: te responde una persona del equipo en este mismo chat. Si cierras la ventana, te avisamos por correo.
+            </div>
           </div>
-        </form>
+        )}
       </div>
-    </div>
+
+      {composer({
+        onSubmit: () => void sendMessage(input),
+        placeholder: teamOpen ? "Escribe un mensaje al equipo…" : mode === "edicion" ? "Dime qué cambiar en tus campañas…" : "Pregúntale a Funny…",
+        canAttach: puedeAdjuntar,
+        canSend: !!input.trim() || pendingImages.length > 0,
+        disabled: isLoading,
+      })}
+    </>
   );
 
-  /* ── Panel: la pantalla activa y, fuera de la conversación, la barra de abajo ───────────── */
+  /* ── Panel: cabecera fija y la pantalla activa ──────────────────────────────────────────── */
   const chatContent = (isFullscreen: boolean) => (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#F6F4FD] font-sans dark:bg-background">
+    <div className={cn("flc-panel", isFullscreen && "flc-full")} role={isFullscreen ? undefined : "dialog"} aria-label="Chat con Funny">
+      {menuOpen && <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+      <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFileUpload} />
+      {cabecera}
       {screen === "home" && pantallaInicio}
       {screen === "messages" && (
         <ChatMessagesList
@@ -1115,8 +1114,6 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
       )}
       {screen === "help" && <ChatHelpCenter onTalkToTeam={abrirEquipo} />}
       {screen === "chat" && pantallaChat(isFullscreen)}
-      {(screen === "messages" || screen === "help") && <div className="absolute right-4 top-4">{botonCerrar(false)}</div>}
-      {screen !== "chat" && <ChatBottomTabs active={screen} unread={teamUnreadCount} onChange={irA} />}
     </div>
   );
 
@@ -1124,55 +1121,22 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 
   return (
     <>
-      {/* Botón flotante: la marca de Funnyleads */}
-      <AnimatePresence>
-        {!open && (
-          <motion.div
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
-            className="fixed bottom-6 right-6 z-50"
-          >
-            <button
-              type="button"
-              onClick={() => { setOpen(true); if (teamUnreadCount > 0) { setTeamOpen(true); setScreen("chat"); } }}
-              aria-label={teamUnreadCount > 0 ? `Abrir el chat: ${teamUnreadCount} respuesta(s) nueva(s) del equipo` : "Abrir el Asistente IA"}
-              className="relative block rounded-[16px] shadow-[0_10px_24px_rgba(98,64,255,.22)] transition-transform hover:-translate-y-[2px]"
-            >
-              <SparkMark size={58} boxed />
-              {teamUnreadCount > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white ring-2 ring-background">
-                  {teamUnreadCount > 9 ? "9+" : teamUnreadCount}
-                </span>
-              )}
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Botón flotante: la baldosa de Funny (en la web pública lo pinta la propia página) */}
+      {!open && !onWeb && (
+        <FunnyFab unread={teamUnreadCount}
+          onOpen={() => { setOpen(true); if (teamUnreadCount > 0) { setTeamOpen(true); setScreen("chat"); } }} />
+      )}
 
       {/* Ampliado */}
       <Dialog open={open && expanded} onOpenChange={(o) => { if (!o) setExpanded(false); }}>
-        <DialogContent className="h-[85vh] max-w-4xl gap-0 overflow-hidden rounded-[28px] p-0 sm:rounded-[28px] [&>button]:hidden">
+        <DialogContent className="h-[85vh] max-w-4xl gap-0 overflow-hidden rounded-[22px] border-[#ECECF4] p-0 sm:rounded-[22px] [&>button]:hidden">
+          <DialogTitle className="sr-only">Chat con Funny</DialogTitle>
           {chatContent(true)}
         </DialogContent>
       </Dialog>
 
-      {/* Ventana del chat: 380 px y esquinas de 28 px; en el móvil, pantalla completa */}
-      <AnimatePresence>
-        {open && !expanded && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.97 }}
-            transition={{ duration: 0.2 }}
-            role="dialog"
-            aria-label="Asistente IA"
-            className={cn("fixed bottom-6 right-6 z-50 flex w-[400px]", screen === "chat" ? "h-[min(680px,calc(100dvh-48px))]" : "h-[min(566px,calc(100dvh-48px))]", " max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[28px] shadow-[0_30px_70px_-22px_rgba(76,56,200,.5),0_10px_30px_-14px_rgba(76,56,200,.3)] ring-1 ring-[#6E58F1]/10 max-sm:inset-0 max-sm:h-[100dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-none")}
-          >
-            {chatContent(false)}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Ventana del chat: 420 px y esquinas de 22 px; en el móvil, pantalla completa */}
+      {open && !expanded && chatContent(false)}
     </>
   );
 }

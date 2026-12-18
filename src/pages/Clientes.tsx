@@ -513,7 +513,7 @@ export default function Clientes() {
       {/* Cabecera */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="font-display text-xl font-semibold tracking-[-0.03em] sm:text-2xl">Clientes</h1>
+          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Clientes</h1>
           {usage ? (
             <p className="text-[13px] text-muted-foreground">
               {usage.used} de {usage.slots} clientes · plan {tierLabel(usage.tier)}

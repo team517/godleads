@@ -35,8 +35,9 @@ export default {
         // DM Sans is the Smartlead face; Inter stays as the first fallback so
         // nothing shifts if DM Sans hasn't loaded yet.
         /* Diseño "Primary": Inter para el cuerpo, Schibsted Grotesk para titulares y cifras. */
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
-        display: ["Schibsted Grotesk", "Inter", "system-ui", "-apple-system", "sans-serif"],
+        /* Diseño «Funnyleads rebranding» (18-12-2026): Figtree en todo (portal y web). */
+        sans: ["Figtree", "Inter", "system-ui", "-apple-system", "sans-serif"],
+        display: ["Figtree", "Inter", "system-ui", "-apple-system", "sans-serif"],
         serif: ["Schibsted Grotesk", "Inter", "system-ui", "sans-serif"],
       },
       colors: {

@@ -1,41 +1,62 @@
-import { useState, useEffect, useRef } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
-import { BarChart3, Send, MessageSquare, Download, Share2, Loader2, Check, Palette, X, RotateCcw, History } from "lucide-react";
+import { Send, Download, Loader2, X, RotateCcw, History, Check } from "lucide-react";
 import { useConfirm } from "@/hooks/useConfirm";
-import { fetchCampaignMetrics, formatResetAt } from "@/lib/campaign-metrics";
+import { fetchCampaignMetrics, fetchBounceBreakdown, formatResetAt, type BounceBreakdown } from "@/lib/campaign-metrics";
 import { errorText, isMissingRpc } from "@/lib/widget-state";
 import { toDayPoints, type DailyRpcRow, type DayPoint } from "@/lib/daily-rows";
 import { buildStepRows, totalsFromRpcRow, type StepRow, type StepStatRow, type Totals } from "@/lib/campaign-analytics-rows";
+import { openChatbot } from "@/lib/chatbot-events";
 import RetryNotice from "@/components/RetryNotice";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import html2canvas from "html2canvas";
+import "./campaigns-design.css";
 // jsPDF (~350KB) is loaded on demand inside handleDownloadPDF — not at page load.
+
+const CampaignSentLog = lazy(() => import("./CampaignSentLog"));
+
+/** Periodos de la analítica (días). La ficha pide el doble para comparar con el periodo anterior. */
+export const ANALYTICS_PERIODS = [
+  { days: 7, label: "Últimos 7 días" },
+  { days: 14, label: "Últimas 2 semanas" },
+  { days: 28, label: "Últimas 4 semanas" },
+  { days: 90, label: "Últimos 3 meses" },
+];
+
+/* Analítica de la campaña con el diseño de Funnyleads (18-12-2026): periodo, % de la lista
+   contactada, Compartir / Diagnosticar / ajustes; tarjetas; «Rendimiento» con dos gráficas (y
+   «Comparar» con el periodo anterior); y Por paso · Actividad · Rebotes. Todo con datos reales:
+   lo que el diseño enseña y aquí no existe (oportunidades, ganadas, importes) no se pinta. */
 
 interface Props {
   campaignId: string;
+  /** La fila de la campaña (nombre, estado) para el informe y el diagnóstico. */
+  campaign?: any;
   /** Fila CRUDA de campaign_metrics_v2 de ESTA campaña desde la página (una sola RPC para todas;
    *  respeta "Reiniciar analíticas"). `undefined` = aún no cargada. */
   metrics?: { sent?: unknown; contacted?: unknown; replied?: unknown } | null;
+  /** Métricas de la lista (positivas, rebotes, aperturas…). */
+  listMetrics?: { positive?: number; bounced?: number; opened?: number; sent?: number } | null;
+  /** Leads ya escritos / total de la campaña. */
+  progress?: { sent: number; total: number } | null;
   /** Fallo de esa RPC en la página, para decirlo aquí con su Reintentar. */
   metricsError?: string | null;
   onRetryMetrics?: () => void;
-  /** Filas de campaign_daily_sends (14 días) que la ficha pide UNA vez para las dos gráficas. */
+  /** Filas de campaign_daily_sends (periodo × 2, para comparar) que pide la ficha. */
   daily?: DailyRpcRow[];
   dailyLoading?: boolean;
   dailyError?: string | null;
   onDailyReload?: () => void;
   /** Tras "Reiniciar analíticas" la página tiene que volver a pedir las métricas. */
   onMetricsStale?: () => void;
+  periodDays?: number;
+  onPeriodChange?: (days: number) => void;
 }
-
-const CHART_DAYS = 14;
 
 /** Recuentos por paso de ANTES (dos consultas por paso): sólo si el RPC campaign_step_stats aún no existe. */
 async function legacyStepCounts(campaignId: string, steps: { id: string }[], since: string | null): Promise<Record<string, { sent: number; replied: number }>> {
@@ -72,7 +93,83 @@ async function imgToPngDataUrl(src: string): Promise<{ data: string; w: number; 
   }
 }
 
-export default function CampaignAnalytics({ campaignId, metrics, metricsError, onRetryMetrics, daily, dailyLoading, dailyError, onDailyReload, onMetricsStale }: Props) {
+// Miles con punto también en 4 cifras (1.248), como en el diseño (es-ES no agrupa por debajo de 10.000).
+const fmt = (n: number) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const pct1 = (n: number) => `${n.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+
+/** Variación entre periodos: «+18,2%» / «−4,0%»; null si no hay base para comparar. */
+function delta(cur: number, prev: number): { txt: string; up: boolean } | null {
+  if (prev <= 0) return null;
+  const d = ((cur - prev) / prev) * 100;
+  return { txt: `${d >= 0 ? "+" : "−"}${Math.abs(d).toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`, up: d >= 0 };
+}
+
+/** Curva suave (Catmull-Rom → Bézier) por los puntos. */
+function smooth(pts: [number, number][]): string {
+  if (!pts.length) return "";
+  if (pts.length === 1) return `M${pts[0][0]} ${pts[0][1]}`;
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** Una gráfica de «Rendimiento» como la del diseño (línea, punto final y, si se pide, el periodo anterior). */
+function LineChart({ points, prev, color, area, label, compare }: { points: DayPoint[]; prev: DayPoint[]; color: string; area?: boolean; label: string; compare: boolean; }) {
+  const key = color === "#1D33FD" ? "envios" : "respuestas";
+  const W = 420, H = 150, top = 20, bottom = 125;
+  const vals = points.map((p) => p[key]);
+  const prevVals = prev.map((p) => p[key]);
+  const max = Math.max(1, ...vals, ...(compare ? prevVals : []));
+  const n = Math.max(1, points.length - 1);
+  const xy = (v: number, i: number): [number, number] => [(i / n) * W, bottom - (v / max) * (bottom - top)];
+  const pts = vals.map((v, i) => xy(v, i));
+  const prevPts = prevVals.map((v, i) => xy(v, i));
+  const line = smooth(pts);
+  const [hover, setHover] = useState<number | null>(null);
+  const ticks = points.length ? [0, 1, 2, 3, 4].map((k) => points[Math.round((k / 4) * (points.length - 1))]?.label ?? "") : [];
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = Math.round(((e.clientX - r.left) / r.width) * n);
+    setHover(Math.max(0, Math.min(points.length - 1, i)));
+  };
+  const last = pts[pts.length - 1];
+  const h = hover != null ? pts[hover] : null;
+  return (
+    <div style={{ position: "relative" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: 150, display: "block", marginTop: 10, overflow: "visible" }} role="img" aria-label={label}
+        onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+        <path d="M0 20H420M0 55H420M0 90H420M0 125H420" stroke="#ECECEE" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
+        {compare && prevPts.length > 1 && <path d={smooth(prevPts)} fill="none" stroke={color} strokeOpacity=".35" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />}
+        {area && pts.length > 1 && <path d={`${line} V${H} H0 Z`} fill={color} fillOpacity=".08" />}
+        {pts.length > 1 && <path className="fc-draw" d={line} fill="none" stroke={color} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />}
+        {h && <path d={`M${h[0]} ${top - 8}V${bottom}`} stroke="#D4D4D8" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
+      </svg>
+      {/* Puntos fuera del SVG estirado para que sean redondos. */}
+      {last && pts.length > 0 && hover == null && <span className="fc-dot" style={{ left: `${(last[0] / W) * 100}%`, top: 10 + (last[1] / H) * 150, borderColor: color }} />}
+      {h && hover != null && (
+        <>
+          <span className="fc-dot" style={{ left: `${(h[0] / W) * 100}%`, top: 10 + (h[1] / H) * 150, borderColor: color }} />
+          <span className="fc-tip" style={{ left: `${Math.min(86, Math.max(14, (h[0] / W) * 100))}%` }}>
+            <b>{fmt(vals[hover])}</b> · {points[hover].full}
+            {compare && prevVals[hover] != null && <span style={{ display: "block", color: "#71717A" }}>Periodo anterior: {fmt(prevVals[hover])}</span>}
+          </span>
+        </>
+      )}
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#52525B", marginTop: 6 }}>
+        {ticks.map((t, i) => <span key={i}>{t}</span>)}
+      </div>
+    </div>
+  );
+}
+
+const Info = ({ text }: { text: string }) => <i className="fc-kpi-i" title={text} aria-label={text}>i</i>;
+
+export default function CampaignAnalytics({ campaignId, campaign, metrics, listMetrics, progress, metricsError, onRetryMetrics, daily, dailyLoading, dailyError, onDailyReload, onMetricsStale, periodDays = 28, onPeriodChange }: Props) {
   const { user } = useAuth();
   const { profile } = useProfile();
   // Totales: la fila cruda de campaign_metrics_v2 que da la página (UNA RPC para todas las
@@ -85,17 +182,25 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
   const stats: Totals = totals ?? { contacted: 0, sent: 0, replied: 0 };
   const totalsPending = !totals;
   const totalsError = totals ? null : (metricsError || fallbackError);
-  const dayPoints: DayPoint[] = toDayPoints(daily);
+  // Periodo actual y anterior: la ficha pide el doble de días.
+  const allPoints: DayPoint[] = toDayPoints(daily);
+  const curPoints = allPoints.slice(-periodDays);
+  const prevPoints = allPoints.length > periodDays ? allPoints.slice(0, allPoints.length - periodDays).slice(-periodDays) : [];
   const dailyPending = daily === undefined && !!dailyLoading;
   const dailyFailed = daily === undefined && !!dailyError;
   const [stepStats, setStepStats] = useState<StepRow[]>([]);
   const [stepsError, setStepsError] = useState<string | null>(null);
-  const [campaignName, setCampaignName] = useState("");
+  const [campaignName, setCampaignName] = useState(campaign?.name || "");
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareEmail, setShareEmail] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [gearOpen, setGearOpen] = useState(false);
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [view, setView] = useState<"steps" | "activity" | "bounces">("steps");
   const analyticsRef = useRef<HTMLDivElement>(null);
+  const periodRef = useRef<HTMLDivElement>(null);
 
   // ── Report branding (logo + color + company) — saved in the browser ──
   const BRAND_KEY = "onepulso_report_branding";
@@ -103,11 +208,10 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
   const [branding, setBranding] = useState<Branding>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(BRAND_KEY) || "null");
-      if (saved && typeof saved === "object") return { logo: saved.logo ?? null, color: saved.color || "#7A5AF8", company: saved.company || "" };
+      if (saved && typeof saved === "object") return { logo: saved.logo ?? null, color: saved.color || "#1D33FD", company: saved.company || "" };
     } catch { /* ignore */ }
-    return { logo: null, color: "#7A5AF8", company: "" };
+    return { logo: null, color: "#1D33FD", company: "" };
   });
-  const [brandOpen, setBrandOpen] = useState(false);
   // "Reiniciar analíticas": desde cuándo cuentan los contadores (null = histórico completo).
   const [resetAt, setResetAt] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -141,10 +245,18 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
   };
   const hexToRgb = (hex: string): [number, number, number] => {
     const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
-    if (!m) return [79, 70, 229];
+    if (!m) return [29, 51, 253];
     const n = parseInt(m[1], 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   };
+
+  // Cerrar el desplegable de periodo al pulsar fuera.
+  useEffect(() => {
+    if (!periodOpen) return;
+    const onDown = (e: MouseEvent) => { if (periodRef.current && !periodRef.current.contains(e.target as Node)) setPeriodOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [periodOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -199,6 +311,22 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
   }, [campaignId, user, hasParentMetrics, reloadKey]);
   const retryTotals = () => { if (onRetryMetrics) onRetryMetrics(); if (!hasParentMetrics) setReloadKey((k) => k + 1); };
 
+  // ── Rebotes: desglose (RPC de la lista) y los últimos correos rebotados de ESTA campaña ──
+  const [bounceInfo, setBounceInfo] = useState<{ breakdown: BounceBreakdown | null; rows: { id: string; to_email: string; bounced_at: string | null; error_message: string | null }[]; error: string | null } | null>(null);
+  useEffect(() => {
+    if (view !== "bounces" || !user) return;
+    let alive = true;
+    (async () => {
+      const [bd, list] = await Promise.all([
+        fetchBounceBreakdown(supabase as any, user.id).catch(() => ({} as Record<string, BounceBreakdown>)),
+        supabase.from("sent_emails").select("id, to_email, bounced_at, error_message").eq("campaign_id", campaignId).not("bounced_at", "is", null).order("bounced_at", { ascending: false }).limit(50),
+      ]);
+      if (!alive) return;
+      setBounceInfo({ breakdown: bd[campaignId] ?? null, rows: (list.data || []) as any[], error: list.error ? errorText(list.error) : null });
+    })();
+    return () => { alive = false; };
+  }, [view, campaignId, user, reloadKey]);
+
   // Reiniciar = poner una marca de tiempo; NO se borra ningún correo ni respuesta (el motor los
   // necesita para no repetir pasos y el Unibox para sus hilos). Se puede deshacer cuando se quiera.
   const setAnalyticsReset = async (value: string | null) => {
@@ -214,6 +342,7 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
     toast.success(value ? "Analíticas reiniciadas: los contadores empiezan de cero" : "Histórico completo restaurado");
   };
   const handleResetAnalytics = async () => {
+    setGearOpen(false);
     const ok = await confirm({
       title: "Reiniciar analíticas",
       description: "Los contadores de esta campaña (enviados, contactados, respuestas, gráfica y pasos) empezarán de cero desde ahora. No se borra ningún correo ni respuesta y el envío sigue exactamente igual. Podrás volver a ver el histórico completo cuando quieras.",
@@ -293,7 +422,6 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
     if (!shareEmail.trim() || !user) return;
     setSharing(true);
     try {
-      const imgData = await captureAnalytics();
       const { data: { session } } = await supabase.auth.getSession();
 
       // Get first available email account to send from
@@ -314,21 +442,21 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
 
       const htmlBody = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #1a1a1a;">📊 Analítica — ${campaignName}</h2>
+          <h2 style="color: #1a1a1a;">Analítica — ${campaignName}</h2>
           <p style="color: #666; font-size: 14px;">Informe generado el ${new Date().toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
-          
+
           <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
             <tr>
               <td style="padding: 12px; text-align: center; border: 1px solid #eee;">
-                <div style="font-size: 24px; font-weight: bold; color: #7c3aed;">${stats.contacted}</div>
+                <div style="font-size: 24px; font-weight: bold; color: #1D33FD;">${stats.contacted}</div>
                 <div style="font-size: 12px; color: #888;">Contactados</div>
               </td>
               <td style="padding: 12px; text-align: center; border: 1px solid #eee;">
-                <div style="font-size: 24px; font-weight: bold; color: #22c55e;">${stats.sent}</div>
+                <div style="font-size: 24px; font-weight: bold; color: #2563EB;">${stats.sent}</div>
                 <div style="font-size: 12px; color: #888;">Emails enviados</div>
               </td>
               <td style="padding: 12px; text-align: center; border: 1px solid #eee;">
-                <div style="font-size: 24px; font-weight: bold; color: #3b82f6;">${stats.replied}</div>
+                <div style="font-size: 24px; font-weight: bold; color: #16A34A;">${stats.replied}</div>
                 <div style="font-size: 12px; color: #888;">Respuestas (${replyRate}%)</div>
               </td>
             </tr>
@@ -347,8 +475,8 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
                 <tr>
                   <td style="padding: 8px; font-size: 13px; border-bottom: 1px solid #eee;">${s._other ? "Otros" : `Paso ${s.step_order}`}</td>
                   <td style="padding: 8px; font-size: 13px; border-bottom: 1px solid #eee; color: #666;">${s.subject}</td>
-                  <td style="padding: 8px; text-align: center; font-size: 13px; border-bottom: 1px solid #eee; color: #22c55e;">${s.sent}</td>
-                  <td style="padding: 8px; text-align: center; font-size: 13px; border-bottom: 1px solid #eee; color: #3b82f6;">${s.replied}</td>
+                  <td style="padding: 8px; text-align: center; font-size: 13px; border-bottom: 1px solid #eee;">${s.sent}</td>
+                  <td style="padding: 8px; text-align: center; font-size: 13px; border-bottom: 1px solid #eee;">${s.replied}</td>
                 </tr>
               `).join("")}
             </table>
@@ -364,7 +492,7 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
         body: JSON.stringify({
           account_id: accounts[0].id,
           to_email: shareEmail.trim(),
-          subject: `📊 Analítica — ${campaignName}`,
+          subject: `Analítica — ${campaignName}`,
           body: htmlBody,
         }),
       });
@@ -381,232 +509,292 @@ export default function CampaignAnalytics({ campaignId, metrics, metricsError, o
     setSharing(false);
   };
 
-  const metricCards = [
-    { label: "Contactados", value: stats.contacted, icon: BarChart3, color: "text-primary" },
-    { label: "Emails enviados", value: stats.sent, icon: Send, color: "text-success" },
-    { label: "Respuestas", value: stats.replied, icon: MessageSquare, color: "text-info" },
+  // ── Números de las tarjetas ──
+  const sum = (pts: DayPoint[], k: "envios" | "respuestas") => pts.reduce((s, p) => s + p[k], 0);
+  const curSent = sum(curPoints, "envios"), prevSent = sum(prevPoints, "envios");
+  const curRep = sum(curPoints, "respuestas"), prevRep = sum(prevPoints, "respuestas");
+  const dSent = prevPoints.length ? delta(curSent, prevSent) : null;
+  const dRep = prevPoints.length ? delta(curRep, prevRep) : null;
+  const positive = Number(listMetrics?.positive) || 0;
+  const bounced = Number(listMetrics?.bounced) || 0;
+  const opened = Number(listMetrics?.opened) || 0;
+  const hasList = !!listMetrics;
+  const listPct = progress && progress.total > 0 ? Math.min(100, Math.round((progress.sent / progress.total) * 100)) : null;
+  const replyRate = stats.contacted > 0 ? (Math.min(stats.replied, stats.contacted) / stats.contacted) * 100 : 0;
+
+  type Kpi = { label: string; info: string; value: string; dot: string; size?: number; color?: string; delta?: string; deltaColor?: string; note?: string };
+  const dash = "—";
+  const kpis: Kpi[] = [
+    { label: "Secuencias iniciadas", info: "Personas a las que esta campaña ya ha escrito.", value: totalsPending ? dash : fmt(stats.contacted), dot: "#1D33FD", note: progress && progress.total > 0 ? `de ${fmt(progress.total)} leads en la campaña` : "leads en la campaña" },
+    { label: "Enviados", info: "Emails enviados por la campaña (todos los pasos).", value: totalsPending ? dash : fmt(stats.sent), dot: "#2563EB", delta: dSent?.txt, deltaColor: dSent?.up ? "#0C7A4B" : "#B91C1C", note: dSent ? "vs. periodo anterior" : undefined },
+    opened > 0
+      ? { label: "Tasa de apertura", info: "Personas que abrieron el email.", value: pct1(stats.sent > 0 ? (opened / stats.sent) * 100 : 0), dot: "#EAB308", note: `${fmt(opened)} aperturas` }
+      : { label: "Tasa de apertura", info: "Sin píxel de seguimiento: los emails llegan mejor a la bandeja principal.", value: "Desactivada", dot: "#EAB308", size: 24, color: "#71717A", note: "mejor entregabilidad" },
+    { label: "Respuestas únicas", info: "Personas que han respondido (una por persona).", value: totalsPending ? dash : fmt(stats.replied), dot: "#16A34A", delta: dRep?.txt ?? (stats.contacted > 0 ? `${pct1(replyRate)} de los contactados` : undefined), deltaColor: dRep ? (dRep.up ? "#0C7A4B" : "#B91C1C") : "#52525B", note: dRep ? "vs. periodo anterior" : undefined },
+    { label: "Positivas", info: "Respuestas marcadas como interesadas.", value: hasList ? fmt(positive) : dash, dot: "#22C55E", delta: hasList && stats.replied > 0 ? `${pct1((positive / stats.replied) * 100)} de las respuestas` : undefined, deltaColor: "#52525B" },
+    { label: "Rebotados", info: "Emails que no se pudieron entregar por la dirección del lead.", value: hasList ? fmt(bounced) : dash, dot: "#EF4444", delta: hasList && stats.sent > 0 ? `${pct1((bounced / stats.sent) * 100)} de los enviados` : undefined, deltaColor: hasList && stats.sent > 0 && bounced / stats.sent > 0.03 ? "#B91C1C" : "#52525B" },
   ];
 
-  // Reply rate over CONTACTED people (not emails sent) — the correct denominator.
-  const replyRate = stats.contacted > 0 ? ((Math.min(stats.replied, stats.contacted) / stats.contacted) * 100).toFixed(1) : "0";
+  const periodLabel = ANALYTICS_PERIODS.find((p) => p.days === periodDays)?.label || `Últimos ${periodDays} días`;
+
+  const diagnose = () => {
+    const parts = [
+      `Diagnostica mi campaña «${campaignName || "sin nombre"}».`,
+      totalsPending ? "" : `Lleva ${fmt(stats.sent)} emails enviados a ${fmt(stats.contacted)} personas, con ${fmt(stats.replied)} respuestas (${pct1(replyRate)}).`,
+      hasList ? `Positivas: ${fmt(positive)}. Rebotes: ${fmt(bounced)}.` : "",
+      stepStats.filter((s) => !s._other).length ? `Por paso: ${stepStats.filter((s) => !s._other).map((s) => `paso ${s.step_order} ${fmt(s.sent)} enviados / ${fmt(s.replied)} respuestas`).join("; ")}.` : "",
+      "¿Qué está fallando y qué cambiarías para conseguir más respuestas?",
+    ];
+    openChatbot(parts.filter(Boolean).join(" "));
+  };
+
+  const stepRows = useMemo(() => stepStats, [stepStats]);
 
   return (
-    <div className="space-y-6">
+    <div style={{ display: "flex", flexDirection: "column" }}>
       {resetAt && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[rgba(126,139,198,.18)] bg-white/70 px-3 py-2 text-[13px] dark:border-border dark:bg-muted/40" role="status">
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <History className="h-4 w-4 text-primary" />
-            Analíticas reiniciadas: contando desde el <b className="text-foreground">{formatResetAt(resetAt)}</b>. No se ha borrado nada.
+        <div className="fc-banner fc-banner-ok" style={{ marginBottom: 14, justifyContent: "space-between", flexWrap: "wrap", fontWeight: 500, fontSize: 14 }} role="status">
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <History className="h-4 w-4" />
+            Analíticas reiniciadas: contando desde el <b>{formatResetAt(resetAt)}</b>. No se ha borrado nada.
           </span>
-          <button type="button" className="font-semibold text-primary hover:underline disabled:opacity-50" disabled={resetting} onClick={() => setAnalyticsReset(null)}>
+          <button type="button" className="fc-crumb-link" style={{ fontWeight: 700 }} disabled={resetting} onClick={() => setAnalyticsReset(null)}>
             Ver histórico completo
           </button>
         </div>
       )}
-      {/* Share / Download actions */}
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col">
-          <h3 className="text-sm font-semibold text-muted-foreground">
-            Reply rate: <span className="text-foreground text-base font-bold">{totalsPending ? "—" : `${replyRate}%`}</span>
-          </h3>
-          <span className="text-[11px] text-muted-foreground">
-            {totalsPending ? (totalsError ? "Métricas no disponibles" : "Cargando métricas…") : `${stats.replied} respuestas de ${stats.contacted} contactados`}
-          </span>
-          {totalsError && <RetryNotice what="las métricas" error={totalsError} onRetry={retryTotals} className="mt-1 text-[12px]" />}
+
+      {/* Barra superior */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ position: "relative" }} ref={periodRef}>
+          <button type="button" className="fc-ghost" style={{ borderRadius: 12, padding: "10px 14px", gap: 10 }} aria-expanded={periodOpen} onClick={() => setPeriodOpen((v) => !v)}>
+            {periodLabel} <span style={{ color: "#71717A" }}>▾</span>
+          </button>
+          {periodOpen && (
+            <div className="fc-dd" role="listbox" aria-label="Periodo" style={{ right: "auto", minWidth: 220 }}>
+              {ANALYTICS_PERIODS.map((p) => (
+                <button key={p.days} type="button" role="option" aria-selected={p.days === periodDays} className="fc-opt" onClick={() => { onPeriodChange?.(p.days); setPeriodOpen(false); }}>
+                  <span style={{ flex: 1 }}>{p.label}</span>
+                  {p.days === periodDays && <Check className="h-4 w-4" style={{ color: "#1D33FD" }} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 text-xs"
-            onClick={handleResetAnalytics}
-            disabled={resetting}
-            title="Poner los contadores de esta campaña a cero (no borra nada)"
-          >
-            {resetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-            Reiniciar
-          </Button>
-          <Popover open={brandOpen} onOpenChange={setBrandOpen}>
+        {listPct != null && (
+          <>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{listPct}%</span>
+            <span className="fc-bar" style={{ width: 120 }}><i style={{ width: `${listPct}%`, background: "#1D33FD" }} /></span>
+            <span style={{ fontSize: 13.5, color: "#71717A" }}>de la lista contactada</span>
+          </>
+        )}
+        <span style={{ marginLeft: "auto", display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <Popover open={shareOpen} onOpenChange={setShareOpen}>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                <Palette className="h-3.5 w-3.5" style={{ color: branding.color }} />
-                Branding
-              </Button>
+              <button type="button" className="fc-ghost" style={{ borderRadius: 12, padding: "9px 14px" }}>
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" /></svg>
+                Compartir analítica
+              </button>
             </PopoverTrigger>
-            <PopoverContent className="w-72 space-y-3 p-3" align="end">
-              <p className="text-xs font-medium">Marca del informe</p>
-              {/* Logo */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] text-muted-foreground">Logo</label>
+            <PopoverContent className="w-80 p-3" align="end">
+              <p className="mb-2 text-xs font-medium">Enviar analítica por email</p>
+              <div className="flex gap-2">
+                <Input placeholder="email@ejemplo.com" className="h-8 text-sm" value={shareEmail} onChange={(e) => setShareEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleShareEmail()} aria-label="Email al que enviar la analítica" />
+                <button type="button" className="fc-btn-solid" style={{ padding: "0 10px", height: 32 }} onClick={handleShareEmail} disabled={sharing || totalsPending || !shareEmail.trim()} aria-label="Enviar">
+                  {sharing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">Se enviará un informe con las métricas de la campaña desde tu primera cuenta conectada.</p>
+            </PopoverContent>
+          </Popover>
+          <button type="button" className="fc-ghost" style={{ borderRadius: 12, padding: "9px 14px" }} onClick={diagnose}>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
+            Diagnosticar
+          </button>
+          <Popover open={gearOpen} onOpenChange={setGearOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label="Ajustes" title="Ajustes" className="fc-ghost" style={{ width: 42, height: 42, padding: 0, justifyContent: "center", borderRadius: 12 }}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 space-y-3 p-3" align="end">
+              <button type="button" className="fc-opt" onClick={handleDownloadPDF} disabled={downloading || totalsPending}>
+                {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Descargar PDF
+              </button>
+              <button type="button" className="fc-opt" onClick={() => void handleResetAnalytics()} disabled={resetting} title="Poner los contadores de esta campaña a cero (no borra nada)">
+                {resetting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Reiniciar analíticas
+              </button>
+              <div className="space-y-2 border-t border-border pt-3">
+                <p className="text-xs font-semibold">Marca del informe</p>
                 <div className="flex items-center gap-2">
                   {branding.logo && (
                     <div className="flex items-center gap-1">
                       <img src={branding.logo} alt="logo" className="h-9 max-w-[90px] rounded border border-border/60 object-contain" />
-                      <button onClick={() => saveBranding({ ...branding, logo: null })} className="text-muted-foreground hover:text-destructive" title="Quitar logo">
+                      <button type="button" onClick={() => saveBranding({ ...branding, logo: null })} className="text-muted-foreground hover:text-destructive" title="Quitar logo" aria-label="Quitar logo">
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/jpg,image/webp"
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) onLogoFile(f); }}
-                    className="text-[11px] file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-[11px]"
-                  />
+                  <input type="file" accept="image/png,image/jpeg,image/jpg,image/webp" aria-label="Logo del informe" onChange={(e) => { const f = e.target.files?.[0]; if (f) onLogoFile(f); }}
+                    className="text-[11px] file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-[11px]" />
                 </div>
-              </div>
-              {/* Color */}
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] text-muted-foreground">Color de marca</label>
-                <div className="flex items-center gap-2">
-                  <input type="color" value={branding.color} onChange={(e) => saveBranding({ ...branding, color: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border/60 bg-transparent p-0" />
-                  <span className="text-[11px] text-muted-foreground">{branding.color}</span>
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] text-muted-foreground" htmlFor="fc-brand-color">Color de marca</label>
+                  <div className="flex items-center gap-2">
+                    <input id="fc-brand-color" type="color" value={branding.color} onChange={(e) => saveBranding({ ...branding, color: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border/60 bg-transparent p-0" />
+                    <span className="text-[11px] text-muted-foreground">{branding.color}</span>
+                  </div>
                 </div>
+                <Input value={branding.company} onChange={(e) => saveBranding({ ...branding, company: e.target.value })} placeholder="Nombre de tu empresa" aria-label="Nombre de empresa" className="h-8 text-sm" />
+                <p className="text-[11px] text-muted-foreground">Se guarda solo y se aplica al PDF.</p>
               </div>
-              {/* Company name */}
-              <div className="space-y-1">
-                <label className="text-[11px] text-muted-foreground">Nombre de empresa</label>
-                <Input value={branding.company} onChange={(e) => saveBranding({ ...branding, company: e.target.value })} placeholder="Tu empresa" className="h-8 text-sm" />
-              </div>
-              <p className="text-[10px] text-muted-foreground">Se guarda automáticamente y se aplica al PDF descargado.</p>
             </PopoverContent>
           </Popover>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 text-xs"
-            onClick={handleDownloadPDF}
-            disabled={downloading || totalsPending}
-            title={totalsPending ? "Espera a que carguen las métricas" : undefined}
-          >
-            {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            Descargar PDF
-          </Button>
-          <Popover open={shareOpen} onOpenChange={setShareOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                <Share2 className="h-3.5 w-3.5" />
-                Compartir
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-80 p-3" align="end">
-              <p className="text-xs font-medium mb-2">Enviar analítica por email</p>
-              <div className="flex gap-2">
-                <Input
-                  placeholder="email@ejemplo.com"
-                  className="h-8 text-sm"
-                  value={shareEmail}
-                  onChange={e => setShareEmail(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleShareEmail()}
-                />
-                <Button
-                  size="sm"
-                  className="h-8 gap-1.5"
-                  onClick={handleShareEmail}
-                  disabled={sharing || totalsPending || !shareEmail.trim()}
-                  variant={!shareEmail.trim() ? "secondary" : "default"}
-                >
-                  {sharing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                </Button>
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-2">Se enviará un informe HTML con todas las métricas de la campaña</p>
-            </PopoverContent>
-          </Popover>
-        </div>
+        </span>
       </div>
+      {totalsError && <RetryNotice what="las métricas" error={totalsError} onRetry={retryTotals} className="mt-3 text-[13px]" />}
 
-      {/* Analytics content - captured for PDF */}
-      <div ref={analyticsRef}>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          {metricCards.map(m => (
-            <Card key={m.label}>
-              <CardContent className="p-4 text-center">
-                <m.icon className={`h-5 w-5 mx-auto mb-2 ${m.color}`} />
-                <p className="text-2xl font-bold">{totalsPending ? "—" : m.value}</p>
-                <p className="text-xs text-muted-foreground">{m.label}</p>
-              </CardContent>
-            </Card>
+      {/* Contenido que se captura para el PDF */}
+      <div ref={analyticsRef} style={{ display: "flex", flexDirection: "column" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginTop: 18 }}>
+          {kpis.map((k, i) => (
+            <div key={k.label} className="fc-kpi" style={{ animationDelay: `${i * 40}ms` }}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 15, color: "#27272A", lineHeight: 1.3 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 2, background: k.dot, display: "block", marginTop: 5, flex: "none" }} />
+                <span style={{ flex: 1 }}>{k.label}</span>
+                <Info text={k.info} />
+              </div>
+              <div style={{ marginTop: "auto", fontSize: k.size ?? 40, fontWeight: 600, color: k.color ?? "#18181B", letterSpacing: "-.01em" }}>{k.value}</div>
+              {k.delta && <div style={{ fontSize: 14, color: k.deltaColor ?? "#52525B", marginTop: 4 }}>{k.delta}</div>}
+              {k.note && <div style={{ fontSize: 14, color: "#52525B" }}>{k.note}</div>}
+            </div>
           ))}
         </div>
 
-        {/* Envíos + respuestas por día — mismo gráfico que la página de Estadísticas */}
-        <Card className="mt-6">
-          <CardContent className="p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold">Envíos por día · últimos {CHART_DAYS} días</p>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "hsl(var(--brand-cyan))" }} /> {dayPoints.reduce((s, p) => s + p.envios, 0).toLocaleString("es")} envíos</span>
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "hsl(var(--success))" }} /> {dayPoints.reduce((s, p) => s + p.respuestas, 0).toLocaleString("es")} respuestas</span>
+        {/* Rendimiento */}
+        <div className="fc-panel" style={{ padding: "22px 26px", marginTop: 16 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 600 }}>Rendimiento</div>
+              <div style={{ fontSize: 15, color: "#52525B", marginTop: 2 }}>Métricas de la campaña en el tiempo · {periodLabel.toLowerCase()}</div>
+            </div>
+            <button type="button" className={cn("fc-ghost", compare && "on")} aria-pressed={compare} disabled={!prevPoints.length}
+              style={{ marginLeft: "auto", borderRadius: 12, padding: "8px 14px", ...(compare ? { borderColor: "#1D33FD", color: "#1D33FD", background: "#F1F3FF" } : {}) }}
+              title={prevPoints.length ? "Ver el periodo anterior con línea discontinua" : undefined} onClick={() => setCompare((v) => !v)}>
+              ⇄ Comparar
+            </button>
+          </div>
+          {dailyError && onDailyReload && <RetryNotice what="la gráfica diaria" error={dailyError} onRetry={onDailyReload} stale={daily !== undefined} className="mt-3" />}
+          {dailyPending ? (
+            <div style={{ height: 200, marginTop: 18 }} className="animate-pulse rounded-xl bg-muted/50" />
+          ) : dailyFailed ? (
+            <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#71717A" }}>Gráfica no disponible ahora mismo.</div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 40, marginTop: 18 }}>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, flexWrap: "wrap" }}>
+                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: "#1D33FD", display: "block" }} />Enviados
+                  <b style={{ fontSize: 18, fontWeight: 600, marginLeft: 4 }}>{fmt(curSent)}</b>
+                  {dSent && <span style={{ fontSize: 13, color: dSent.up ? "#0C7A4B" : "#B91C1C", fontWeight: 600 }}>{dSent.up ? "↗" : "↘"} {dSent.txt.replace(/^[+−]/, "")}</span>}
+                </div>
+                {curSent === 0 && curRep === 0 && !compare
+                  ? <div style={{ height: 150, marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#71717A", border: "1px dashed #E4E4E7", borderRadius: 14 }}>Aún no hay envíos en este periodo.</div>
+                  : <LineChart points={curPoints} prev={prevPoints} color="#1D33FD" label="Enviados por día" compare={compare} />}
+              </div>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, flexWrap: "wrap" }}>
+                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: "#16A34A", display: "block" }} />Respuestas
+                  <b style={{ fontSize: 18, fontWeight: 600, marginLeft: 4 }}>{fmt(curRep)}</b>
+                  {dRep && <span style={{ fontSize: 13, color: dRep.up ? "#0C7A4B" : "#B91C1C", fontWeight: 600 }}>{dRep.up ? "↗" : "↘"} {dRep.txt.replace(/^[+−]/, "")}</span>}
+                </div>
+                {curSent === 0 && curRep === 0 && !compare
+                  ? <div style={{ height: 150, marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#71717A", border: "1px dashed #E4E4E7", borderRadius: 14 }}>Aún no hay respuestas en este periodo.</div>
+                  : <LineChart points={curPoints} prev={prevPoints} color="#16A34A" area label="Respuestas por día" compare={compare} />}
               </div>
             </div>
-            {dailyError && onDailyReload && (
-              <RetryNotice what="la gráfica diaria" error={dailyError} onRetry={onDailyReload} stale={daily !== undefined} className="mb-2" />
-            )}
-            {dailyPending ? (
-              <div className="h-[200px] animate-pulse rounded bg-muted/50" />
-            ) : dailyFailed ? (
-              <div className="flex h-[200px] items-center justify-center text-xs text-muted-foreground">Gráfica no disponible ahora mismo.</div>
-            ) : dayPoints.length === 0 ? (
-              <div className="flex h-[200px] items-center justify-center text-xs text-muted-foreground">Aún no hay envíos en este periodo.</div>
-            ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <AreaChart data={dayPoints} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-                  <defs>
-                    <linearGradient id="caSent" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--brand-cyan))" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="hsl(var(--brand-cyan))" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="caReply" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--success))" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="hsl(var(--success))" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={44} />
-                  <Tooltip
-                    cursor={{ stroke: "hsl(var(--border))" }}
-                    content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null;
-                      const p = payload[0].payload as DayPoint;
-                      return (
-                        <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-raised">
-                          <p className="mb-1 font-medium capitalize">{p.full}</p>
-                          <p className="font-semibold" style={{ color: "hsl(var(--brand-cyan))" }}>{p.envios.toLocaleString("es")} {p.envios === 1 ? "envío" : "envíos"}</p>
-                          {p.respuestas > 0 && <p style={{ color: "hsl(var(--success))" }}>{p.respuestas} {p.respuestas === 1 ? "respuesta" : "respuestas"}</p>}
-                        </div>
-                      );
-                    }}
-                  />
-                  <Area type="monotone" dataKey="envios" stroke="hsl(var(--brand-cyan))" strokeWidth={2} fill="url(#caSent)" />
-                  <Area type="monotone" dataKey="respuestas" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#caReply)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
+          )}
+        </div>
 
-        {stepsError && (
-          <RetryNotice what="la analítica por paso" error={stepsError} onRetry={() => setReloadKey((k) => k + 1)} className="mt-6" />
-        )}
-        {stepStats.length > 0 && (
-          <div className="mt-6">
-            <h4 className="text-sm font-semibold mb-3">Analítica por paso</h4>
-            <div className="space-y-2">
-              {stepStats.map((s: any) => (
-                <div key={s.id} className={`flex items-center gap-4 rounded-md border p-3 text-sm ${s._other ? "bg-muted/40" : ""}`}>
-                  <span className="font-medium text-primary whitespace-nowrap">
-                    {s._other ? "Otros" : `Paso ${s.step_order}`}
-                  </span>
-                  <span className="flex-1 truncate text-muted-foreground">{s.subject}</span>
-                  <span className="text-success whitespace-nowrap">{s.sent} enviados</span>
-                  <span className="text-info whitespace-nowrap">{s.replied} respuestas</span>
-                </div>
-              ))}
+        <div className="fc-seg2" role="tablist" aria-label="Detalle" style={{ marginTop: 22, alignSelf: "flex-start" }} data-html2canvas-ignore>
+          <button type="button" role="tab" aria-selected={view === "steps"} className={view === "steps" ? "on" : ""} onClick={() => setView("steps")}>Por paso</button>
+          <button type="button" role="tab" aria-selected={view === "activity"} className={view === "activity" ? "on" : ""} onClick={() => setView("activity")}>Actividad</button>
+          <button type="button" role="tab" aria-selected={view === "bounces"} className={view === "bounces" ? "on" : ""} onClick={() => setView("bounces")}>Rebotes</button>
+        </div>
+
+        {view === "steps" && (
+          <>
+            {stepsError && <RetryNotice what="la analítica por paso" error={stepsError} onRetry={() => setReloadKey((k) => k + 1)} className="mt-3" />}
+            <div className="fc-panel" style={{ borderRadius: 14, marginTop: 12, overflowX: "auto" }}>
+              <table className="fc-table" style={{ minWidth: 720 }}>
+                <thead><tr><th>Paso</th><th>Asunto</th><th>Enviados</th><th>Respuestas</th><th>Tasa de respuesta</th></tr></thead>
+                <tbody>
+                  {stepRows.length === 0 ? (
+                    <tr><td colSpan={5} style={{ color: "#71717A", textAlign: "center", padding: "28px 16px" }}>Aún no hay pasos en la secuencia.</td></tr>
+                  ) : stepRows.map((s) => (
+                    <tr key={s.id} style={s._other ? { background: "#FAFAFB" } : undefined}>
+                      <td style={{ fontWeight: 600 }}>{s._other ? "Otros" : `Paso ${s.step_order}`}</td>
+                      <td style={{ color: "#52525B", maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis" }} title={s.subject}>{s.subject || <span style={{ color: "#A1A1AA" }}>Mismo hilo (sin asunto)</span>}</td>
+                      <td>{fmt(s.sent)}</td>
+                      <td>{fmt(s.replied)}</td>
+                      <td>{s.sent > 0 ? pct1((s.replied / s.sent) * 100) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
+          </>
         )}
       </div>
+
+      {view === "activity" && (
+        <div style={{ marginTop: 12 }}>
+          <Suspense fallback={<div className="py-10 text-center text-sm text-muted-foreground">Cargando…</div>}>
+            <CampaignSentLog campaignId={campaignId} />
+          </Suspense>
+        </div>
+      )}
+
+      {view === "bounces" && (
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+          {!bounceInfo ? (
+            <div className="py-10 text-center text-sm text-muted-foreground">Cargando…</div>
+          ) : (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+                {[
+                  { t: "Buzón inexistente", v: bounceInfo.breakdown?.recipient_gone ?? null, c: "#EF4444", i: "La dirección no existe: quítala de tus listas." },
+                  { t: "Temporales", v: bounceInfo.breakdown?.temporary ?? null, c: "#F59E0B", i: "Buzón lleno o servidor ocupado: se puede volver a intentar." },
+                  { t: "Bloqueo del servidor", v: bounceInfo.breakdown?.policy ?? null, c: "#6A1BFD", i: "Lista negra o reputación del emisor: no cuenta como rebote del lead." },
+                  { t: "Otros", v: bounceInfo.breakdown?.other ?? null, c: "#71717A", i: "Otros motivos." },
+                ].map((b) => (
+                  <div key={b.t} className="fc-panel" style={{ padding: "14px 16px" }} title={b.i}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#3F3F46" }}><span style={{ width: 8, height: 8, borderRadius: 2, background: b.c }} />{b.t}</div>
+                    <div style={{ fontSize: 28, fontWeight: 600, marginTop: 6 }}>{b.v == null ? "—" : fmt(b.v)}</div>
+                  </div>
+                ))}
+              </div>
+              {bounceInfo.error && <RetryNotice what="los rebotes" error={bounceInfo.error} onRetry={() => setReloadKey((k) => k + 1)} />}
+              <div className="fc-panel" style={{ borderRadius: 14, overflowX: "auto" }}>
+                <table className="fc-table" style={{ minWidth: 640 }}>
+                  <thead><tr><th>Email</th><th>Fecha</th><th>Motivo</th></tr></thead>
+                  <tbody>
+                    {bounceInfo.rows.length === 0 ? (
+                      <tr><td colSpan={3} style={{ color: "#71717A", textAlign: "center", padding: "28px 16px" }}>Sin rebotes en esta campaña.</td></tr>
+                    ) : bounceInfo.rows.map((r) => (
+                      <tr key={r.id}>
+                        <td style={{ fontWeight: 500 }}>{r.to_email}</td>
+                        <td style={{ color: "#52525B" }}>{r.bounced_at ? new Date(r.bounced_at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</td>
+                        <td style={{ color: "#52525B", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis" }} title={r.error_message || undefined}>{r.error_message || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {bounceInfo.rows.length >= 50 && <span className="fc-note">Se muestran los 50 rebotes más recientes.</span>}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

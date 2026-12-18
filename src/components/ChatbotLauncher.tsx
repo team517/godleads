@@ -1,6 +1,6 @@
 import { useEffect, useState, Suspense } from "react";
 import { useLocation } from "react-router-dom";
-import { SparkMark } from "@/components/SparkMark";
+import { FunnyFab, chatbotWithoutFab } from "@/components/chatbot/FunnyFab";
 import { isMobileAppPath, isPhoneDevice } from "@/lib/mobile-app";
 import { lazyWithRetry } from "@/lib/lazy-retry";
 import { useAuth } from "@/contexts/AuthContext";
@@ -39,25 +39,7 @@ export const CHATBOT_WARM_DELAY_MS = 5_000;
 export const LAUNCHER_UNREAD_POLL_MS = 30_000;
 
 function Bubble({ onOpen, unread = 0 }: { onOpen: () => void; unread?: number }) {
-  return (
-    <div className="fixed bottom-6 right-6 z-50 chip-pop">
-      <button
-        type="button"
-        onClick={onOpen}
-        onMouseEnter={() => { void loadChatbot().catch(() => {}); }}
-        onFocus={() => { void loadChatbot().catch(() => {}); }}
-        aria-label={unread > 0 ? `Abrir el chat: ${unread} respuesta(s) nueva(s) del equipo` : "Abrir el Asistente IA de Funnyleads"}
-        className="relative block rounded-[16px] shadow-[0_10px_24px_rgba(98,64,255,.22)] transition-transform hover:-translate-y-[2px]"
-      >
-        <SparkMark size={58} boxed />
-        {unread > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white ring-2 ring-background">
-            {unread > 9 ? "9+" : unread}
-          </span>
-        )}
-      </button>
-    </div>
-  );
+  return <FunnyFab unread={unread} onOpen={onOpen} onWarm={() => { void loadChatbot().catch(() => {}); }} />;
 }
 
 export function ChatbotLauncher() {
@@ -103,11 +85,12 @@ export function ChatbotLauncher() {
     // Mientras baja el trozo (primer clic) el botón sigue ahí; el chat decide por sí mismo si se
     // esconde en las rutas de arriba, igual que antes, sin perder la conversación.
     return (
-      <Suspense fallback={hidden ? null : <Bubble onOpen={() => {}} />}>
+      <Suspense fallback={hidden || chatbotWithoutFab(location.pathname) ? null : <Bubble onOpen={() => {}} />}>
         <ColdEmailChatbot initialOpen initialUnread={unread} />
       </Suspense>
     );
   }
-  if (hidden) return null;
+  // Web pública: el botón de Funny es el de la propia página (abre este chat al pulsarlo).
+  if (hidden || chatbotWithoutFab(location.pathname)) return null;
   return <Bubble unread={unread} onOpen={() => setMounted(true)} />;
 }

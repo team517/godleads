@@ -1,51 +1,14 @@
-import { FunnyBotTile } from "./FunnyBotMark";
-import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  ArrowLeft,
-  Briefcase,
-  Building2,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Coffee,
-  Crosshair,
-  Eye,
-  Filter,
-  Info,
-  Layers,
-  Link2,
-  ListFilter,
-  Loader2,
-  Megaphone,
-  MessageSquareQuote,
-  MessagesSquare,
-  Monitor,
-  PenLine,
-  Plus,
-  Plug,
-  ShieldQuestion,
-  Smile,
-  Tag,
-  Target,
-  Trash2,
-  Type,
-  UserCheck,
-  X,
-  Zap,
-} from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConfirm } from "@/hooks/useConfirm";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { calendlyCall, type CalendlyStatus } from "@/components/settings/CalendlyCard";
+import { gcalCall, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
+import { openChatbot } from "@/lib/chatbot-events";
+import { BUSCADOR_HREF, type AgentAccess } from "@/lib/agents-view";
+import { AgentTile, Chip, Glyph, GRAD, InfoTip, P, ReplyDemo, Switch } from "@/components/agents/AgentParts";
 import {
   agentToDraft,
   emptyAgentDraft,
@@ -54,9 +17,7 @@ import {
   MAX_CONTEXT_CHARS,
   NEVER_REPLY_CATEGORIES,
   REPLYABLE_CATEGORIES,
-  TONE_OPTIONS,
   validateAgentDraft,
-  type CategoryMode,
   type PrimaryGoal,
   type ReplyAgent,
   type ReplyAgentDraft,
@@ -66,282 +27,85 @@ import {
   type Tone,
 } from "./types";
 
+/* Crear / configurar un agente de respuestas con el diseño «Crear agente» (paginas/Agentes.html,
+   vista «create», 18-12-2026): pasos Tipo › Comportamiento › Conocimiento › Integraciones y, a la
+   derecha, la vista previa con el vídeo del agente. Guarda en auto_reply_rules exactamente lo mismo
+   que el editor anterior (objetivo, alcance, categorías, modo, tono, longitud, ritmo, contexto,
+   recursos y firma). Los otros tipos del paso 1 llevan a su pantalla real. */
+
 export interface CampaignOption {
   id: string;
   name: string;
   status: string;
 }
 
-type IconType = ComponentType<{ className?: string }>;
+type Step = 1 | 2 | 3 | 4;
+type TypeKey = "reply" | "assistant" | "find" | "follow" | "meet";
 
-const SECTIONS = [
-  { key: "goal", label: "Objetivo y alcance", icon: Crosshair },
-  { key: "categories", label: "Categorías de lead", icon: Tag },
-  { key: "mode", label: "Modo de respuesta", icon: MessagesSquare },
-  { key: "tone", label: "Tono y longitud", icon: Type },
-  { key: "context", label: "Contexto y guía", icon: Layers },
-  { key: "integrations", label: "Integraciones", icon: Plug },
-] as const;
+const STEPS = ["Tipo", "Comportamiento", "Conocimiento", "Integraciones"] as const;
 
-type SectionKey = (typeof SECTIONS)[number]["key"];
-
-const STATUS_LABELS: Record<string, string> = {
-  active: "Activa",
-  paused: "Pausada",
-  draft: "Borrador",
-  completed: "Completada",
-  stopped: "Detenida",
-};
-
-const SCOPE_OPTIONS: { value: ScopeType; label: string; desc: string; icon: IconType }[] = [
-  { value: "account", label: "Toda la cuenta", desc: "Se aplica a todas las respuestas que recibes", icon: Monitor },
-  { value: "campaign", label: "Por campaña", desc: "Solo a las respuestas de las campañas elegidas", icon: Layers },
-  { value: "tags", label: "Por etiquetas de buzón", desc: "Solo a los buzones con estas etiquetas", icon: Tag },
+const TONES: { value: Tone; label: string; d: string; ex: string }[] = [
+  { value: "friendly", label: "Cercano", d: P.smile, ex: "¡Genial! Te dejo mi Calendly y elegimos un hueco que te venga bien." },
+  { value: "casual", label: "Informal", d: P.coffee, ex: "¡Claro! Te cuento los precios por aquí y, si te encaja, lo vemos el jueves." },
+  { value: "direct", label: "Directo", d: P.bolt, ex: "El plan cuesta 420 €/mes. ¿Jueves a las 10 para verlo?" },
+  { value: "professional", label: "Profesional", d: P.briefcase, ex: "Será un placer mostrarle cómo podemos ayudarle a conseguir sus objetivos." },
+];
+const LENS: { value: ReplyLength; label: string; ex: string }[] = [
+  { value: "short", label: "Breve", ex: "¿Jueves a las 10?" },
+  { value: "medium", label: "Estándar", ex: "Te escribo para proponerte una llamada de seguimiento sobre la propuesta." },
+  { value: "long", label: "Detallado", ex: "Te escribo para proponerte una llamada, repasar la propuesta punto por punto y resolver cualquier duda antes de empezar." },
+];
+const SCOPES: { value: ScopeType; label: string }[] = [
+  { value: "account", label: "Toda la cuenta" },
+  { value: "campaign", label: "Por campaña" },
+  { value: "tags", label: "Por etiquetas" },
 ];
 
-const TONE_ICONS: Record<Tone, IconType> = { professional: Briefcase, casual: Coffee, friendly: Smile, direct: Target };
-const LENGTH_LINES: Record<ReplyLength, number> = { short: 1, medium: 2, long: 3 };
+const STATUS_LABELS: Record<string, string> = { active: "Activa", paused: "Pausada", draft: "Borrador", completed: "Completada", stopped: "Detenida" };
 
-/* ── Piezas del diseño ─────────────────────────────────────────────────────────────── */
+interface TypeOption { k: TypeKey; name: string; desc: string; d: string; bg: string; cta?: string; where?: string }
 
-/** Bloque con su icono, título y explicación (las tarjetas de dentro del panel). */
-function Panel({
-  icon: Icon,
-  title,
-  desc,
-  art,
-  children,
-}: {
-  icon: IconType;
-  title: string;
-  desc?: string;
-  art?: ReactNode;
-  children?: ReactNode;
-}) {
+/* ── Piezas ─────────────────────────────────────────────────────────────────────────── */
+
+function Section({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-[#ebe8f8] bg-gradient-to-br from-white via-white to-[#f8f6ff] p-4 shadow-[0_1px_2px_rgba(16,24,64,.04)] dark:border-border dark:from-card dark:via-card dark:to-card sm:p-5">
-      {art && (
-        <div className="pointer-events-none absolute -bottom-2 right-0 hidden h-[120%] w-[230px] lg:block" aria-hidden="true">
-          {art}
-        </div>
-      )}
-      <div className="relative flex items-start gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f2effe] text-primary ring-1 ring-[#e6e0fd] dark:bg-primary/15 dark:ring-primary/25">
-          <Icon className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 pt-0.5">
-          <h3 className="text-[16px] font-semibold leading-tight tracking-[-0.01em] text-[#0b1040] dark:text-foreground">{title}</h3>
-          {desc && <p className="mt-1 text-[13px] leading-snug text-[#6470a8] dark:text-muted-foreground">{desc}</p>}
-        </div>
+    <div className="ag-box" style={{ marginTop: 18 }}>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>{title}</div>
+      {desc && <div style={{ fontSize: 14, color: "#71717A", marginTop: 2 }}>{desc}</div>}
+      {children}
+    </div>
+  );
+}
+
+function Counter({ value, onChange, placeholder, rows = 4, label }: { value: string; onChange: (v: string) => void; placeholder?: string; rows?: number; label: string }) {
+  return (
+    <div style={{ marginTop: 10 }}>
+      <textarea className="ag-input" aria-label={label} value={value} placeholder={placeholder} rows={rows} maxLength={MAX_CONTEXT_CHARS}
+        onChange={(e) => onChange(e.target.value.slice(0, MAX_CONTEXT_CHARS))} />
+      <div style={{ textAlign: "right", fontSize: 12, color: "#A1A1AA", marginTop: 4 }}>
+        {value.length.toLocaleString("es-ES")} / {MAX_CONTEXT_CHARS.toLocaleString("es-ES")}
       </div>
-      {children && <div className="relative mt-4 sm:pl-[58px]">{children}</div>}
-    </section>
+    </div>
   );
 }
 
-/** Opción en forma de tarjeta (icono arriba, círculo de selección a la derecha). */
-function OptionCard({
-  selected,
-  onSelect,
-  icon,
-  title,
-  description,
-}: {
-  selected: boolean;
-  onSelect: () => void;
-  icon?: ReactNode;
-  title: string;
-  description?: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cn(
-        "group relative flex h-full w-full flex-col items-start rounded-2xl border p-4 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-        selected
-          ? "border-primary bg-gradient-to-br from-[#f5f2ff] to-[#ece7ff] shadow-[0_0_0_3px_rgba(110,88,241,.13),0_10px_24px_-12px_rgba(91,69,232,.45)] dark:from-primary/20 dark:to-primary/10"
-          : "border-[#e6e8f2] bg-white hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[0_10px_22px_-14px_rgba(16,24,64,.35)] dark:border-border dark:bg-card",
-      )}
-    >
-      <span
-        className={cn(
-          "absolute right-3.5 top-3.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 transition-colors",
-          selected ? "border-primary bg-primary text-white" : "border-[#cfd3e6] bg-white dark:border-border dark:bg-card",
-        )}
-        aria-hidden="true"
-      >
-        {selected && <Check className="h-3 w-3" strokeWidth={3} />}
-      </span>
-      {icon && (
-        <span className={cn("mb-3 flex h-7 items-center transition-colors", selected ? "text-primary" : "text-[#5b6190] group-hover:text-primary dark:text-muted-foreground")}>
-          {icon}
-        </span>
-      )}
-      <span className="block pr-7 text-[15px] font-semibold leading-tight text-[#0b1040] dark:text-foreground">{title}</span>
-      {description && <span className="mt-1.5 block text-[13px] leading-snug text-[#6470a8] dark:text-muted-foreground">{description}</span>}
-    </button>
-  );
-}
-
-/** Campo numérico con flechas y sufijo opcional ("min"), como en la referencia. */
-function NumberField({
-  value,
-  onChange,
-  min,
-  max,
-  suffix,
-  label,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  suffix?: string;
-  label: string;
-}) {
+function NumberRow({ label, value, min, max, suffix, onChange, tip }: { label: string; value: number; min: number; max: number; suffix?: string; onChange: (v: number) => void; tip?: string }) {
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   return (
-    <div className="flex h-11 w-full max-w-[240px] overflow-hidden rounded-xl border border-[#e3e6f2] bg-white shadow-[0_1px_2px_rgba(16,24,64,.04)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 dark:border-border dark:bg-background">
-      <input
-        type="number"
-        inputMode="numeric"
-        aria-label={label}
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => onChange(clamp(parseInt(e.target.value) || min))}
-        className="min-w-0 flex-1 bg-transparent px-3.5 text-[15px] font-medium text-[#0b1040] outline-none [appearance:textfield] dark:text-foreground [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      />
-      <div className="flex w-8 flex-col items-center justify-center">
-        <button type="button" aria-label={`Subir ${label.toLowerCase()}`} onClick={() => onChange(clamp(value + 1))} className="flex h-4 w-6 items-center justify-center rounded text-[#6470a8] hover:bg-[#f2effe] hover:text-primary">
-          <ChevronUp className="h-3.5 w-3.5" />
-        </button>
-        <button type="button" aria-label={`Bajar ${label.toLowerCase()}`} onClick={() => onChange(clamp(value - 1))} className="flex h-4 w-6 items-center justify-center rounded text-[#6470a8] hover:bg-[#f2effe] hover:text-primary">
-          <ChevronDown className="h-3.5 w-3.5" />
-        </button>
-      </div>
-      {suffix && (
-        <span className="flex items-center border-l border-[#e3e6f2] bg-[#f4f1ff] px-4 text-[14px] font-semibold text-primary dark:border-border dark:bg-primary/15">
-          {suffix}
-        </span>
-      )}
+    <div className="ag-row" style={{ flexWrap: "wrap" }}>
+      <span style={{ flex: 1, minWidth: 180 }}>{label}</span>
+      {tip && <InfoTip text={tip} />}
+      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <input type="number" inputMode="numeric" aria-label={label} min={min} max={max} value={value}
+          onChange={(e) => onChange(clamp(parseInt(e.target.value) || min))}
+          className="ag-input" style={{ width: 92, padding: "8px 10px", fontSize: 15, textAlign: "right" }} />
+        {suffix && <span style={{ fontSize: 14, color: "#71717A" }}>{suffix}</span>}
+      </span>
     </div>
   );
 }
 
-/** Icono de "renglones" para la longitud de la respuesta. */
-function Lines({ n }: { n: number }) {
-  return (
-    <span className="flex w-6 flex-col gap-[3px]" aria-hidden="true">
-      {Array.from({ length: n }).map((_, i) => (
-        <span key={i} className={cn("h-[3px] rounded-full bg-current", i === n - 1 && n > 1 ? "w-3/5" : "w-full")} />
-      ))}
-    </span>
-  );
-}
-
-/** Diana con flecha (ilustración del objetivo). */
-function TargetArt() {
-  return (
-    <svg viewBox="0 0 230 150" className="h-full w-full" fill="none">
-      <defs>
-        <linearGradient id="ra-face" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#B9A9FF" />
-          <stop offset="1" stopColor="#6E58F1" />
-        </linearGradient>
-        <linearGradient id="ra-side" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#6E58F1" />
-          <stop offset="1" stopColor="#4330C9" />
-        </linearGradient>
-        <linearGradient id="ra-wave" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#6E58F1" stopOpacity="0" />
-          <stop offset="1" stopColor="#6E58F1" stopOpacity=".22" />
-        </linearGradient>
-      </defs>
-      <path d="M0 150 C 60 120, 120 140, 230 70 L230 150 Z" fill="url(#ra-wave)" />
-      <g transform="translate(118 18) rotate(-8)">
-        <rect x="6" y="10" width="96" height="96" rx="24" fill="url(#ra-side)" />
-        <rect x="0" y="0" width="96" height="96" rx="24" fill="url(#ra-face)" />
-        <circle cx="48" cy="48" r="32" fill="#fff" fillOpacity=".95" />
-        <circle cx="48" cy="48" r="23" fill="#8B78F7" />
-        <circle cx="48" cy="48" r="15" fill="#fff" />
-        <circle cx="48" cy="48" r="7" fill="#5B45E8" />
-        <path d="M50 46 L92 4" stroke="#3B2BB8" strokeWidth="4" strokeLinecap="round" />
-        <path d="M86 2 l10 -2 l-2 10 z M92 8 l10 -2 l-2 10 z" fill="#B9A9FF" />
-      </g>
-      <g stroke="#8B78F7" strokeWidth="3.5" strokeLinecap="round">
-        <path d="M86 30 l12 8" />
-        <path d="M80 50 h13" />
-        <path d="M94 14 l7 10" />
-      </g>
-    </svg>
-  );
-}
-
-/** Ola violeta suave de la cabecera. */
-function HeaderWave() {
-  return (
-    <svg viewBox="0 0 520 170" className="h-full w-full" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="ra-hw1" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#6E58F1" stopOpacity="0" />
-          <stop offset=".55" stopColor="#7B66F5" stopOpacity=".28" />
-          <stop offset="1" stopColor="#B9A9FF" stopOpacity=".05" />
-        </linearGradient>
-        <linearGradient id="ra-hw2" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#6E58F1" stopOpacity="0" />
-          <stop offset=".6" stopColor="#5B45E8" stopOpacity=".18" />
-          <stop offset="1" stopColor="#5B45E8" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d="M0 160 C 120 150, 170 110, 230 70 S 330 -10, 400 20 S 470 60, 520 10 L520 0 L0 0 Z" fill="url(#ra-hw2)" opacity=".5" />
-      <path d="M40 170 C 150 160, 200 120, 260 80 S 360 10, 420 40 S 490 70, 520 40" stroke="url(#ra-hw1)" strokeWidth="26" strokeLinecap="round" />
-      <path d="M60 170 C 170 165, 220 130, 280 92 S 370 30, 430 58" stroke="url(#ra-hw2)" strokeWidth="10" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function CounterTextarea({
-  value,
-  onChange,
-  placeholder,
-  rows = 5,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  rows?: number;
-}) {
-  return (
-    <div>
-      <Textarea
-        value={value}
-        placeholder={placeholder}
-        rows={rows}
-        maxLength={MAX_CONTEXT_CHARS}
-        onChange={(e) => onChange(e.target.value.slice(0, MAX_CONTEXT_CHARS))}
-        className="resize-y rounded-xl border-[#e3e6f2] bg-white text-[14px] dark:border-border dark:bg-background"
-      />
-      <p className="mt-1 text-right text-[11px] text-muted-foreground">
-        {value.length.toLocaleString("es-ES")} / {MAX_CONTEXT_CHARS.toLocaleString("es-ES")}
-      </p>
-    </div>
-  );
-}
-
-function InfoNote({ tone = "info", children }: { tone?: "info" | "warning"; children: ReactNode }) {
-  return (
-    <div className={cn("flex gap-2.5 rounded-xl border p-3", tone === "warning" ? "border-warning/30 bg-warning/10" : "border-[#e2ddfd] bg-[#f7f5ff] dark:border-primary/25 dark:bg-primary/10")}>
-      <Info className={cn("mt-0.5 h-4 w-4 shrink-0", tone === "warning" ? "text-warning" : "text-primary")} />
-      <p className="text-[12.5px] leading-relaxed text-foreground/80">{children}</p>
-    </div>
-  );
-}
-
-/* ── Editor ────────────────────────────────────────────────────────────────────────── */
+/* ── Editor ─────────────────────────────────────────────────────────────────────────── */
 
 export function ReplyAgentEditor({
   agent,
@@ -349,79 +113,118 @@ export function ReplyAgentEditor({
   availableTags,
   onClose,
   onSaved,
+  initialStep,
+  access,
+  onPickAssistant,
+  mailboxes,
 }: {
   agent: ReplyAgent | null;
   campaigns: CampaignOption[];
   availableTags: string[];
   onClose: () => void;
-  onSaved: () => void;
+  /** `id` del agente guardado y si quedó activo. */
+  onSaved: (id?: string, active?: boolean) => void;
+  initialStep?: Step;
+  /** A qué otros agentes llega la cuenta (paso 1 al crear). Sin esto solo se ofrece el de respuestas. */
+  access?: AgentAccess;
+  /** Abre el asistente del Unibox (otro tipo de agente, con su propio formulario). */
+  onPickAssistant?: () => void;
+  /** Buzones conectados (para el paso «Integraciones»). */
+  mailboxes?: number;
 }) {
   const { user } = useAuth();
   const confirm = useConfirm();
+  const navigate = useNavigate();
+  const editing = !!agent;
   const [draft, setDraft] = useState<ReplyAgentDraft>(() => (agent ? agentToDraft(agent) : emptyAgentDraft()));
-  const [section, setSection] = useState<SectionKey>("goal");
+  const [step, setStep] = useState<Step>(initialStep || (editing ? 2 : 1));
+  const [type, setType] = useState<TypeKey>("reply");
   const [saving, setSaving] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [campaignSearch, setCampaignSearch] = useState("");
-  const [campaignOpen, setCampaignOpen] = useState(false);
-  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [newRes, setNewRes] = useState({ name: "", url: "" });
+  const [cal, setCal] = useState<CalendlyStatus | null>(null);
+  const [gcal, setGcal] = useState<GcalStatus | null>(null);
 
-  const set = <K extends keyof ReplyAgentDraft>(key: K, value: ReplyAgentDraft[K]) =>
-    setDraft((prev) => ({ ...prev, [key]: value }));
+  useEffect(() => { if (initialStep) setStep(initialStep); }, [initialStep]);
 
-  const campaignById = useMemo(() => {
-    const map: Record<string, CampaignOption> = {};
-    campaigns.forEach((c) => { map[c.id] = c; });
-    return map;
-  }, [campaigns]);
+  // Estado real de Calendly y Google Calendar, solo al llegar a «Integraciones».
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    if (step !== 4 || checked) return;
+    setChecked(true);
+    calendlyCall({ action: "status" }).then(setCal).catch(() => setCal({ connected: false }));
+    gcalCall({ action: "status" }).then(setGcal).catch(() => setGcal({ connected: false }));
+  }, [step, checked]);
 
-  const filteredCampaigns = useMemo(() => {
+  const set = <K extends keyof ReplyAgentDraft>(key: K, value: ReplyAgentDraft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
+  const toggleIn = (key: "campaign_ids" | "account_tags" | "categories", v: string) =>
+    set(key, draft[key].includes(v) ? draft[key].filter((x) => x !== v) : [...draft[key], v]);
+
+  const campaignById = useMemo(() => Object.fromEntries(campaigns.map((c) => [c.id, c])), [campaigns]);
+  const shownCampaigns = useMemo(() => {
     const q = campaignSearch.trim().toLowerCase();
     return q ? campaigns.filter((c) => c.name.toLowerCase().includes(q)) : campaigns;
   }, [campaigns, campaignSearch]);
 
-  const toggleCampaign = (id: string) =>
-    set("campaign_ids", draft.campaign_ids.includes(id)
-      ? draft.campaign_ids.filter((c) => c !== id)
-      : [...draft.campaign_ids, id]);
+  const types: TypeOption[] = useMemo(() => {
+    const out: (TypeOption | false)[] = [
+      { k: "reply", name: "Agente de respuestas", desc: "Contesta a los interesados, resuelve dudas y propone hora.", d: P.reply, bg: GRAD.reply },
+      !!onPickAssistant && { k: "assistant", name: "Asistente del Unibox", desc: "Te sugiere respuestas en el Unibox para los buzones con sus etiquetas.", d: P.inbox, bg: GRAD.assistant, cta: "Crear asistente", where: "Se crea con su nombre, la información de tu empresa y las etiquetas de buzón." },
+      !!access?.canLeads && { k: "find", name: "Agente buscador", desc: "Busca leads con tu perfil de cliente ideal.", d: P.search, bg: GRAD.find, cta: "Abrir el buscador", where: access.canFind ? "Vive en Buscar leads: describe a tu cliente ideal y Funny encuentra los contactos." : "Pide los leads que necesitas y el equipo los prepara para ti." },
+      !!access?.canFollow && { k: "follow", name: "Agente de seguimiento", desc: "Persigue propuestas y reactiva leads que se enfriaron.", d: P.follow, bg: GRAD.follow, cta: "Ir a Seguimiento", where: "Trabaja en Seguimiento, con tu embudo y tus reuniones." },
+      !!access?.canMeet && { k: "meet", name: "Agente de reuniones", desc: "Agenda en tu Calendly y confirma la reunión por ti.", d: P.calendar, bg: GRAD.meet, cta: "Conectar calendario", where: "Se activa al conectar Calendly o Google Calendar en Configuración › Conexiones." },
+    ];
+    return out.filter(Boolean) as TypeOption[];
+  }, [access, onPickAssistant]);
+  const selType = types.find((t) => t.k === type) || types[0];
+  const isReply = type === "reply";
 
-  const toggleTag = (tag: string) =>
-    set("account_tags", draft.account_tags.includes(tag)
-      ? draft.account_tags.filter((t) => t !== tag)
-      : [...draft.account_tags, tag]);
-
-  const toggleCategory = (cat: string) =>
-    set("categories", draft.categories.includes(cat)
-      ? draft.categories.filter((c) => c !== cat)
-      : [...draft.categories, cat]);
+  const tone = TONES.find((t) => t.value === draft.tone) || TONES[3];
+  const len = LENS.find((l) => l.value === draft.length) || LENS[1];
+  const words = LENGTH_OPTIONS.find((l) => l.value === draft.length)?.description;
+  const scopeText = draft.scope_type === "campaign"
+    ? (draft.campaign_ids.length ? (draft.campaign_ids.length <= 2 ? draft.campaign_ids.map((id) => campaignById[id]?.name || "Campaña eliminada").join(", ") : `${draft.campaign_ids.length} campañas`) : "Sin campañas elegidas")
+    : draft.scope_type === "tags"
+      ? (draft.account_tags.length ? `Etiquetas: ${draft.account_tags.join(", ")}` : "Sin etiquetas elegidas")
+      : "Todas las campañas y buzones";
+  const agentName = draft.name.trim() || (isReply ? "Agente de respuestas" : selType.name);
+  const calResource = cal?.scheduling_url ? draft.resources.some((r) => r.url.trim() === cal.scheduling_url) : false;
 
   /** Pasar a envío automático es irreversible de cara al lead: confirmar siempre. */
-  const handleModeChange = async (mode: ReplyMode) => {
+  const setMode = async (mode: ReplyMode) => {
     if (mode === "auto" && draft.reply_mode !== "auto") {
       const ok = await confirm({
-        title: "Las respuestas se enviarán sin revisión. ¿Activar envío automático?",
-        description:
-          "El agente responderá a los leads por su cuenta, sin que tú apruebes cada mensaje. Puedes volver a borradores cuando quieras.",
-        confirmText: "Activar envío automático",
+        title: "Las respuestas se enviarán sin revisión. ¿Activar el piloto automático?",
+        description: "El agente responderá a los leads por su cuenta, sin que tú apruebes cada mensaje. Puedes volver a la revisión humana cuando quieras.",
+        confirmText: "Activar piloto automático",
       });
       if (!ok) return;
     }
     set("reply_mode", mode);
   };
 
-  const handleSave = async () => {
+  const addResource = (name: string, url: string) => {
+    if (!url.trim()) { toast.error("Pon el enlace"); return false; }
+    set("resources", [...draft.resources, { name: name.trim() || url.trim(), url: url.trim() }]);
+    return true;
+  };
+
+  const save = async (activate: boolean) => {
     if (!user) return;
     const problem = validateAgentDraft(draft);
-    if (problem) { toast.error(problem); return; }
-
+    if (problem) {
+      toast.error(problem);
+      setStep(/recurso/i.test(problem) ? 3 : 2);
+      return;
+    }
     setSaving(true);
     const payload = {
       name: draft.name.trim(),
       primary_goal: draft.primary_goal,
       custom_goal: draft.primary_goal === "custom" ? draft.custom_goal.trim() : "",
       scope_type: draft.scope_type,
-      // account_ids/account_tags/campaign_ids se guardan tal cual: `scope_type` es
-      // quien manda, así que cambiar de alcance no borra la selección anterior.
+      // account_ids/account_tags/campaign_ids se guardan tal cual: `scope_type` es quien manda,
+      // así que cambiar de alcance no borra la selección anterior.
       account_ids: draft.account_ids,
       account_tags: draft.account_tags,
       campaign_ids: draft.campaign_ids,
@@ -438,550 +241,352 @@ export function ReplyAgentEditor({
       resources: draft.resources.filter((r) => r.name.trim() || r.url.trim()),
       signature_name: draft.signature_name.trim(),
     };
-
     if (agent) {
       const { error } = await supabase.from("auto_reply_rules").update(payload).eq("id", agent.id);
       setSaving(false);
       if (error) { toast.error(error.message); return; }
       toast.success("Agente actualizado");
+      onSaved(agent.id, agent.is_active);
     } else {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("auto_reply_rules")
-        .insert({ ...payload, user_id: user.id, is_active: draft.is_active });
+        .insert({ ...payload, user_id: user.id, is_active: activate })
+        .select("id")
+        .single();
       setSaving(false);
       if (error) { toast.error(error.message); return; }
-      toast.success("Agente creado");
+      toast.success(activate ? "Agente activado" : "Agente guardado en pausa");
+      onSaved((data as { id: string } | null)?.id, activate);
     }
-    onSaved();
   };
 
-  /* Resumen para la vista previa */
-  const scopeText =
-    draft.scope_type === "campaign"
-      ? draft.campaign_ids.length
-        ? draft.campaign_ids.map((id) => campaignById[id]?.name || "Campaña eliminada").join(", ")
-        : "Por campaña (sin campañas elegidas)"
-      : draft.scope_type === "tags"
-        ? draft.account_tags.length ? `Etiquetas: ${draft.account_tags.join(", ")}` : "Por etiquetas (sin etiquetas elegidas)"
-        : "Toda la cuenta";
-  const previewRows: { icon: IconType; label: string; value: string }[] = [
-    { icon: Crosshair, label: "Objetivo", value: draft.primary_goal === "custom" ? draft.custom_goal.trim() || "Personalizado (sin describir)" : GOAL_LABELS[draft.primary_goal] },
-    { icon: Layers, label: "Alcance", value: scopeText },
-    { icon: Tag, label: "Responde a", value: draft.category_mode === "specific" ? (draft.categories.join(", ") || "Ninguna categoría") : `Todas (${REPLYABLE_CATEGORIES.join(", ")})` },
-    { icon: MessagesSquare, label: "Modo", value: draft.reply_mode === "auto" ? "Envío automático, sin revisión" : "Borrador para que lo revises en el Unibox" },
-    { icon: Type, label: "Tono y longitud", value: `${TONE_OPTIONS.find((t) => t.value === draft.tone)?.label ?? draft.tone} · ${LENGTH_OPTIONS.find((l) => l.value === draft.length)?.label ?? draft.length} (${LENGTH_OPTIONS.find((l) => l.value === draft.length)?.description ?? ""})` },
-    { icon: Clock, label: "Ritmo", value: `Espera ${draft.delay_minutes} min · máximo ${draft.max_replies_per_day} respuestas al día` },
-    { icon: PenLine, label: "Firma", value: draft.signature_name.trim() || "La del buzón que responde" },
-  ];
+  const goOther = () => {
+    if (type === "assistant") onPickAssistant?.();
+    else if (type === "find") navigate(access?.canFind ? BUSCADOR_HREF : "/leads");
+    else if (type === "follow") navigate("/seguimiento");
+    else if (type === "meet") navigate("/settings?tab=conexiones");
+  };
+
+  const prev = () => (step === 1 || (editing && step === 2) ? onClose() : setStep((step - 1) as Step));
+  const prevLabel = step === 1 || (editing && step === 2) ? "Cancelar" : "Atrás";
 
   return (
-    <div className="relative space-y-6">
-      {/* Cabecera */}
-      <div className="relative">
-        <div className="pointer-events-none absolute -top-8 right-[18%] hidden h-[170px] w-[520px] md:block" aria-hidden="true">
-          <HeaderWave />
-        </div>
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3.5">
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Volver"
-              className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-[#e3e6f2] bg-white text-[#3b3f8f] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:border-primary/50 hover:text-primary dark:border-border dark:bg-card dark:text-foreground"
-            >
-              <ArrowLeft className="h-[18px] w-[18px]" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="font-display text-[clamp(26px,2.6vw,34px)] font-semibold leading-tight tracking-[-0.03em] text-[#0b1040] dark:text-foreground">
-                {agent ? "Editar agente" : "Nuevo agente"}
-              </h1>
-              <p className="mt-1 text-[15px] text-[#6470a8] dark:text-muted-foreground">
-                Configura el comportamiento, alcance y estilo de tu agente de IA.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(true)}
-              className="inline-flex h-11 items-center gap-2 rounded-[14px] border border-[#e3e6f2] bg-white px-4 text-[14.5px] font-medium text-[#3b3f8f] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:border-primary/50 dark:border-border dark:bg-card dark:text-foreground"
-            >
-              <Eye className="h-[18px] w-[18px] text-primary" /> Vista previa
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex h-11 items-center gap-2 rounded-[14px] bg-gradient-to-r from-[#7B66F5] to-[#5B45E8] px-5 text-[14.5px] font-semibold text-white shadow-[0_10px_22px_-8px_rgba(91,69,232,.6)] transition-all hover:brightness-110 disabled:opacity-60"
-            >
-              {saving ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Check className="h-[18px] w-[18px]" strokeWidth={2.5} />}
-              {agent ? "Guardar cambios" : "Crear agente"}
-            </button>
-          </div>
-        </div>
+    <div className="fl-agentes ag-view ag-pad">
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <button type="button" className="ag-ghost" onClick={onClose} style={{ padding: "8px 12px" }}><Glyph d={P.chevLeft} size={16} />Agentes</button>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-.02em" }}>{editing ? "Configurar agente" : "Crear agente"}</h1>
       </div>
 
-      {/* Nombre */}
-      <div className="flex items-center gap-4">
-        <FunnyBotTile size={72} radius={18} />
-        <div className="min-w-0 flex-1">
-          <label htmlFor="ra-name" className="mb-1.5 block text-[13px] font-medium text-[#6470a8] dark:text-muted-foreground">Nombre del agente</label>
-          <Input
-            id="ra-name"
-            autoFocus={!agent}
-            value={draft.name}
-            placeholder="Ej: Agente de soporte"
-            onChange={(e) => set("name", e.target.value)}
-            className="h-12 max-w-[600px] rounded-xl border-[#e3e6f2] bg-white text-[16px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.04)] dark:border-border dark:bg-background dark:text-foreground"
-          />
-          <p className="mt-1.5 text-[13px] text-[#6470a8] dark:text-muted-foreground">
-            Elige objetivo, alcance, tono y contexto para que las respuestas encajen.
-          </p>
-        </div>
-      </div>
+      {/* Pasos */}
+      <nav aria-label="Pasos" style={{ display: "flex", gap: 6, marginTop: 18, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid #ECECF2", paddingBottom: 12 }}>
+        {STEPS.map((t, i) => {
+          const n = (i + 1) as Step;
+          const locked = (editing && n === 1) || (!isReply && n > 1);
+          const cls = n === step ? "ag-step on" : n < step || (editing && n === 1) ? "ag-step done" : "ag-step";
+          return (
+            <span key={t} style={{ display: "contents" }}>
+              <button type="button" className={cls} disabled={locked} aria-current={n === step ? "step" : undefined} onClick={() => setStep(n)}>
+                <b>{n < step || (editing && n === 1) ? "✓" : n}</b>{t}
+              </button>
+              {i < STEPS.length - 1 && <span style={{ color: "#D4D4DC", margin: "0 4px" }}>›</span>}
+            </span>
+          );
+        })}
+      </nav>
 
-      <div className="grid gap-5 md:grid-cols-[236px_minmax(0,1fr)]">
-        {/* Menú de secciones (fila deslizable en móvil) */}
-        <nav aria-label="Secciones del agente" className="self-start md:sticky md:top-4">
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:overflow-visible md:rounded-2xl md:border md:border-[#ebe8f8] md:bg-white md:p-2 md:pb-2 md:shadow-[0_1px_2px_rgba(16,24,64,.04)] md:dark:border-border md:dark:bg-card">
-            {SECTIONS.map((s) => {
-              const Icon = s.icon;
-              const active = section === s.key;
-              return (
-                <button
-                  key={s.key}
-                  type="button"
-                  onClick={() => setSection(s.key)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex h-11 shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3.5 text-[14.5px] transition-all md:w-full",
-                    active
-                      ? "bg-gradient-to-r from-[#7B66F5] to-[#5B45E8] font-semibold text-white shadow-[0_8px_18px_-8px_rgba(91,69,232,.65)]"
-                      : "border border-[#ebe8f8] bg-white text-[#3b3f6b] hover:bg-[#f5f3ff] hover:text-primary md:border-transparent md:bg-transparent dark:border-border dark:bg-card dark:text-muted-foreground md:dark:bg-transparent",
-                  )}
-                >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        {/* Contenido */}
-        <div className="min-w-0 space-y-4 rounded-3xl border border-[#ebe8f8] bg-[#fbfaff]/80 p-3 dark:border-border dark:bg-card/40 sm:p-4">
-          {section === "goal" && (
+      <div style={{ display: "flex", gap: 26, marginTop: 22, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 520px", minWidth: 0 }}>
+          {/* 1 · Tipo */}
+          {step === 1 && (
             <>
-              <Panel icon={Crosshair} title="Objetivo principal" desc="Hacia dónde empuja el agente cada conversación." art={<TargetArt />}>
-                <div className="lg:pr-[200px]">
-                  <Select value={draft.primary_goal} onValueChange={(v) => set("primary_goal", v as PrimaryGoal)}>
-                    <SelectTrigger className="h-11 max-w-[560px] rounded-xl border-[#e3e6f2] bg-white text-[14.5px] dark:border-border dark:bg-background">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(Object.keys(GOAL_LABELS) as PrimaryGoal[]).map((g) => (
-                        <SelectItem key={g} value={g}>{GOAL_LABELS[g]}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {draft.primary_goal === "custom" && (
-                    <Textarea
-                      value={draft.custom_goal}
-                      onChange={(e) => set("custom_goal", e.target.value.slice(0, MAX_CONTEXT_CHARS))}
-                      placeholder="Describe qué debe conseguir el agente en cada conversación…"
-                      className="mt-3 min-h-[90px] max-w-[560px] resize-y rounded-xl border-[#e3e6f2] bg-white dark:border-border dark:bg-background"
-                    />
-                  )}
+              <div style={{ fontSize: 18, fontWeight: 700 }}>¿Qué quieres que haga tu agente?</div>
+              <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Puedes crear más agentes y combinarlos después.</div>
+              <div role="radiogroup" aria-label="Tipo de agente" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))", gap: 12, marginTop: 16 }}>
+                {types.map((t) => (
+                  <button key={t.k} type="button" role="radio" aria-checked={t.k === type} className={`ag-type${t.k === type ? " on" : ""}`} onClick={() => setType(t.k)}>
+                    <span className="ag-ic" style={{ background: t.bg }}><Glyph d={t.d} size={20} sw={2} /></span>
+                    <b style={{ fontSize: 16.5 }}>{t.name}</b>
+                    <span style={{ fontSize: 14, color: "#52525B", lineHeight: 1.45 }}>{t.desc}</span>
+                  </button>
+                ))}
+              </div>
+              {!isReply && selType.where && (
+                <div style={{ display: "flex", gap: 10, background: "#F3F1FF", border: "1px solid #DCD5FF", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.45, marginTop: 16 }}>
+                  <span style={{ color: "#6A1BFD", display: "flex" }}><Glyph d={P.info} size={18} /></span>
+                  <span><b>{selType.name} ya trabaja dentro de Funnyleads.</b> {selType.where}</span>
                 </div>
-              </Panel>
-
-              <Panel icon={Layers} title="Alcance del agente" desc="A qué respuestas se aplica este agente.">
-                <div role="radiogroup" aria-label="Alcance del agente" className="grid gap-3 sm:grid-cols-3">
-                  {SCOPE_OPTIONS.map((o) => {
-                    const Icon = o.icon;
-                    return (
-                      <OptionCard
-                        key={o.value}
-                        selected={draft.scope_type === o.value}
-                        onSelect={() => set("scope_type", o.value)}
-                        icon={<Icon className="h-6 w-6" />}
-                        title={o.label}
-                        description={o.desc}
-                      />
-                    );
-                  })}
-                </div>
-
-                {draft.scope_type === "campaign" && (
-                  <div className="mt-4 rounded-xl border border-[#ebe8f8] bg-white p-4 dark:border-border dark:bg-background">
-                    <p className="mb-2 text-[13.5px] font-semibold text-[#0b1040] dark:text-foreground">Campañas</p>
-                    {draft.campaign_ids.length > 0 && (
-                      <div className="mb-2 flex flex-wrap gap-1.5">
-                        {draft.campaign_ids.map((id) => (
-                          <Badge key={id} variant="secondary" className="gap-1 text-[10.5px] font-semibold">
-                            <Megaphone className="h-2.5 w-2.5" />
-                            {campaignById[id]?.name || "Campaña eliminada"}
-                            <button type="button" onClick={() => toggleCampaign(id)} aria-label="Quitar campaña">
-                              <X className="h-3 w-3" />
-                            </button>
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                    <Popover open={campaignOpen} onOpenChange={setCampaignOpen}>
-                      <PopoverTrigger asChild>
-                        <Button variant="outline" size="sm" className="gap-2 rounded-lg text-xs">
-                          <Plus className="h-3.5 w-3.5" /> Añadir campaña <ChevronDown className="h-3 w-3" />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="z-50 w-80 border border-border bg-popover p-0 shadow-float" align="start">
-                        <div className="border-b border-border p-2">
-                          <Input
-                            placeholder="Buscar campaña…"
-                            value={campaignSearch}
-                            onChange={(e) => setCampaignSearch(e.target.value)}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                        <div className="max-h-56 overflow-y-auto p-1">
-                          {filteredCampaigns.length === 0 ? (
-                            <p className="py-3 text-center text-xs text-muted-foreground">Sin campañas</p>
-                          ) : (
-                            filteredCampaigns.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => toggleCampaign(c.id)}
-                                className={cn(
-                                  "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
-                                  draft.campaign_ids.includes(c.id)
-                                    ? "bg-primary/10 font-medium text-primary"
-                                    : "text-foreground hover:bg-muted",
-                                )}
-                              >
-                                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                                <Badge variant="outline" className="shrink-0 text-[10.5px] font-semibold">
-                                  {STATUS_LABELS[c.status] || c.status}
-                                </Badge>
-                                {draft.campaign_ids.includes(c.id) && <Check className="h-3.5 w-3.5 shrink-0" />}
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-                )}
-
-                {draft.scope_type === "tags" && (
-                  <div className="mt-4 rounded-xl border border-[#ebe8f8] bg-white p-4 dark:border-border dark:bg-background">
-                    <p className="mb-2 text-[13.5px] font-semibold text-[#0b1040] dark:text-foreground">Etiquetas de buzón</p>
-                    {availableTags.length === 0 ? (
-                      <p className="text-xs italic text-muted-foreground">No hay etiquetas en tus cuentas de email.</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {availableTags.map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => toggleTag(tag)}
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-[13px] font-semibold leading-none transition-all",
-                              draft.account_tags.includes(tag)
-                                ? "border-transparent bg-primary text-primary-foreground shadow-btn"
-                                : "border-border bg-card text-muted-foreground hover:bg-muted/60",
-                            )}
-                          >
-                            <Tag className="h-3 w-3" />
-                            {tag}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="mt-5 grid gap-5 border-t border-[#ebe8f8] pt-5 dark:border-border sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-[#ebe8f8] sm:dark:divide-border">
-                  <div className="sm:pr-6">
-                    <p className="mb-2 flex items-center gap-2 text-[14.5px] font-semibold text-[#0b1040] dark:text-foreground">
-                      <Clock className="h-[18px] w-[18px] text-[#6470a8]" /> Esperar X minutos antes de responder
-                    </p>
-                    <NumberField label="Minutos de espera" value={draft.delay_minutes} min={0} max={1440} suffix="min" onChange={(v) => set("delay_minutes", v)} />
-                  </div>
-                  <div className="sm:pl-6">
-                    <p className="mb-2 flex items-center gap-2 text-[14.5px] font-semibold text-[#0b1040] dark:text-foreground">
-                      <Zap className="h-[18px] w-[18px] text-primary" /> Máximo de respuestas al día
-                    </p>
-                    <NumberField label="Respuestas al día" value={draft.max_replies_per_day} min={1} max={1000} onChange={(v) => set("max_replies_per_day", v)} />
-                  </div>
-                </div>
-              </Panel>
+              )}
             </>
           )}
 
-          {section === "categories" && (
+          {/* 2 · Comportamiento */}
+          {step === 2 && (
             <>
-              <Panel icon={Tag} title="Categorías de lead" desc="Decide si el agente contesta a todo o solo a ciertas categorías.">
-                <div role="radiogroup" aria-label="Categorías de lead" className="grid gap-3 sm:grid-cols-2">
-                  {([
-                    { value: "all", label: "Todas las respuestas", desc: "El agente valora cualquier respuesta que llegue", icon: MessagesSquare },
-                    { value: "specific", label: "Categorías concretas", desc: "Solo responde a las categorías que elijas", icon: Filter },
-                  ] as { value: CategoryMode; label: string; desc: string; icon: IconType }[]).map((o) => {
-                    const Icon = o.icon;
-                    return (
-                      <OptionCard
-                        key={o.value}
-                        selected={draft.category_mode === o.value}
-                        onSelect={() => set("category_mode", o.value)}
-                        icon={<Icon className="h-6 w-6" />}
-                        title={o.label}
-                        description={o.desc}
-                      />
-                    );
-                  })}
-                </div>
+              <label style={{ display: "block" }}>
+                <span className="ag-label">Nombre del agente</span>
+                <input className="ag-input" autoFocus={!editing} value={draft.name} placeholder="Ej: Agente de respuestas · Funny" onChange={(e) => set("name", e.target.value)} />
+              </label>
 
+              <Section title="Tono de voz">
+                <div className="ag-seg" role="radiogroup" aria-label="Tono de voz" style={{ marginTop: 10 }}>
+                  {TONES.map((o) => (
+                    <button key={o.value} type="button" role="radio" aria-checked={o.value === draft.tone} className={o.value === draft.tone ? "on" : ""} onClick={() => set("tone", o.value)}>
+                      <Glyph d={o.d} size={16} sw={2} />{o.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: 14, color: "#52525B", fontStyle: "italic", marginTop: 10 }}>Ejemplo: “{tone.ex}”</div>
+                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 18 }}>Largo de las respuestas</div>
+                <div className="ag-seg" role="radiogroup" aria-label="Largo de las respuestas" style={{ marginTop: 10 }}>
+                  {LENS.map((o) => (
+                    <button key={o.value} type="button" role="radio" aria-checked={o.value === draft.length} className={o.value === draft.length ? "on" : ""} onClick={() => set("length", o.value)}>{o.label}</button>
+                  ))}
+                </div>
+                <div style={{ fontSize: 14, color: "#52525B", fontStyle: "italic", marginTop: 10 }}>Ejemplo: “{len.ex}”{words && <span style={{ fontStyle: "normal", color: "#A1A1AA" }}> · {words}</span>}</div>
+              </Section>
+
+              <Section title="Objetivo principal" desc="Hacia dónde empuja el agente cada conversación.">
+                <div className="ag-seg" role="radiogroup" aria-label="Objetivo principal" style={{ marginTop: 10 }}>
+                  {(Object.keys(GOAL_LABELS) as PrimaryGoal[]).map((g) => (
+                    <button key={g} type="button" role="radio" aria-checked={g === draft.primary_goal} className={g === draft.primary_goal ? "on" : ""} onClick={() => set("primary_goal", g)}>{GOAL_LABELS[g]}</button>
+                  ))}
+                </div>
+                {draft.primary_goal === "custom" && (
+                  <textarea className="ag-input" style={{ marginTop: 10 }} rows={3} aria-label="Objetivo personalizado" value={draft.custom_goal}
+                    placeholder="Describe qué debe conseguir el agente en cada conversación…"
+                    onChange={(e) => set("custom_goal", e.target.value.slice(0, MAX_CONTEXT_CHARS))} />
+                )}
+              </Section>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
+                <div className="ag-row">
+                  <span style={{ flex: 1 }}>Piloto automático: enviar sin revisión</span>
+                  <InfoTip text="El agente responde solo, sin que apruebes cada mensaje." />
+                  <span style={{ fontSize: 14, color: "#71717A", width: 26, textAlign: "right" }}>{draft.reply_mode === "auto" ? "Sí" : "No"}</span>
+                  <Switch on={draft.reply_mode === "auto"} label="Piloto automático: enviar sin revisión" onChange={() => void setMode(draft.reply_mode === "auto" ? "draft" : "auto")} />
+                </div>
+                {draft.reply_mode !== "auto" && (
+                  <div style={{ display: "flex", gap: 10, background: "#F3F1FF", border: "1px solid #DCD5FF", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.45 }}>
+                    <span style={{ color: "#6A1BFD", display: "flex" }}><Glyph d={P.info} size={18} /></span>
+                    <span><b>Revisión humana activada.</b> Funny prepara cada respuesta y tú la apruebas con un clic desde el Unibox.</span>
+                  </div>
+                )}
+                <div className="ag-row">
+                  <span style={{ flex: 1 }}>Responder a todo tipo de respuestas</span>
+                  <InfoTip text={`${NEVER_REPLY_CATEGORIES.join(", ")} nunca reciben respuesta del agente, elijas lo que elijas.`} />
+                  <span style={{ fontSize: 14, color: "#71717A", width: 26, textAlign: "right" }}>{draft.category_mode === "all" ? "Sí" : "No"}</span>
+                  <Switch on={draft.category_mode === "all"} label="Responder a todo tipo de respuestas" onChange={() => set("category_mode", draft.category_mode === "all" ? "specific" : "all")} />
+                </div>
                 {draft.category_mode === "specific" && (
-                  <div className="mt-4 rounded-xl border border-[#ebe8f8] bg-white p-4 dark:border-border dark:bg-background">
-                    <p className="mb-2 text-[13.5px] font-semibold text-[#0b1040] dark:text-foreground">Categorías</p>
-                    <div className="mb-2 flex flex-wrap gap-1.5">
-                      {draft.categories.length === 0 ? (
-                        <span className="text-xs italic text-muted-foreground">Ninguna categoría seleccionada</span>
-                      ) : (
-                        draft.categories.map((c) => (
-                          <Badge key={c} variant="secondary" className="gap-1 text-[10.5px] font-semibold">
-                            {c}
-                            <button type="button" onClick={() => toggleCategory(c)} aria-label={`Quitar ${c}`}>
-                              <X className="h-3 w-3" />
-                            </button>
-                          </Badge>
-                        ))
-                      )}
-                    </div>
-                    <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
-                      <PopoverTrigger asChild>
-                        <Button variant="outline" size="sm" className="gap-2 rounded-lg text-xs">
-                          <Plus className="h-3.5 w-3.5" /> Añadir categoría <ChevronDown className="h-3 w-3" />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="z-50 w-60 border border-border bg-popover p-1 shadow-float" align="start">
-                        {REPLYABLE_CATEGORIES.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => toggleCategory(c)}
-                            className={cn(
-                              "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
-                              draft.categories.includes(c)
-                                ? "bg-primary/10 font-medium text-primary"
-                                : "text-foreground hover:bg-muted",
-                            )}
-                          >
-                            <span className="flex-1">{c}</span>
-                            {draft.categories.includes(c) && <Check className="h-3.5 w-3.5" />}
-                          </button>
-                        ))}
-                      </PopoverContent>
-                    </Popover>
+                  <div className="ag-row" style={{ flexWrap: "wrap" }}>
+                    <span style={{ flex: "1 1 160px", fontSize: 14.5, color: "#3F3F46" }}>Solo responde a</span>
+                    <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {REPLYABLE_CATEGORIES.map((c) => (
+                        <button key={c} type="button" aria-pressed={draft.categories.includes(c)} className={`ag-pick${draft.categories.includes(c) ? " on" : ""}`} onClick={() => toggleIn("categories", c)}>{c}</button>
+                      ))}
+                    </span>
                   </div>
                 )}
-
-                <div className="mt-4">
-                  <InfoNote>{NEVER_REPLY_CATEGORIES.join(", ")} nunca reciben respuesta del agente, elijas lo que elijas aquí.</InfoNote>
-                </div>
-              </Panel>
-            </>
-          )}
-
-          {section === "mode" && (
-            <Panel icon={MessagesSquare} title="Modo de respuesta" desc="Cómo salen las respuestas que redacta el agente.">
-              <div role="radiogroup" aria-label="Modo de respuesta" className="grid gap-3 sm:grid-cols-2">
-                <OptionCard
-                  selected={draft.reply_mode === "auto"}
-                  onSelect={() => { void handleModeChange("auto"); }}
-                  icon={<Zap className="h-6 w-6" />}
-                  title="Envío automático"
-                  description="El agente responde solo, sin que revises nada"
-                />
-                <OptionCard
-                  selected={draft.reply_mode === "draft"}
-                  onSelect={() => { void handleModeChange("draft"); }}
-                  icon={<UserCheck className="h-6 w-6" />}
-                  title="Borrador para revisar"
-                  description="Tú apruebas cada respuesta antes de enviarla"
-                />
               </div>
-              <div className="mt-4">
-                <InfoNote tone={draft.reply_mode === "auto" ? "warning" : "info"}>
-                  {draft.reply_mode === "auto"
-                    ? "El agente responde al instante sin revisión; tú te mantienes al margen."
-                    : "El agente redacta y tú apruebas cada respuesta desde el Unibox antes de enviarla."}
-                </InfoNote>
-              </div>
-            </Panel>
-          )}
 
-          {section === "tone" && (
-            <>
-              <Panel icon={Type} title="Tono" desc="Cómo suena el agente al hablar con tus leads.">
-                <div role="radiogroup" aria-label="Tono" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {TONE_OPTIONS.map((o) => {
-                    const Icon = TONE_ICONS[o.value];
-                    return (
-                      <OptionCard
-                        key={o.value}
-                        selected={draft.tone === o.value}
-                        onSelect={() => set("tone", o.value as Tone)}
-                        icon={<Icon className="h-6 w-6" />}
-                        title={o.label}
-                        description={o.description}
-                      />
-                    );
-                  })}
-                </div>
-              </Panel>
-              <Panel icon={ListFilter} title="Longitud" desc="Cuánto escribe en cada respuesta.">
-                <div role="radiogroup" aria-label="Longitud" className="grid gap-3 sm:grid-cols-3">
-                  {LENGTH_OPTIONS.map((o) => (
-                    <OptionCard
-                      key={o.value}
-                      selected={draft.length === o.value}
-                      onSelect={() => set("length", o.value as ReplyLength)}
-                      icon={<Lines n={LENGTH_LINES[o.value]} />}
-                      title={o.label}
-                      description={o.description}
-                    />
+              <Section title="Dónde responde" desc="A qué respuestas se aplica este agente.">
+                <div className="ag-seg" role="radiogroup" aria-label="Alcance del agente" style={{ marginTop: 10 }}>
+                  {SCOPES.map((o) => (
+                    <button key={o.value} type="button" role="radio" aria-checked={o.value === draft.scope_type} className={o.value === draft.scope_type ? "on" : ""} onClick={() => set("scope_type", o.value)}>{o.label}</button>
                   ))}
                 </div>
-              </Panel>
-            </>
-          )}
+                {draft.scope_type === "campaign" && (
+                  <div style={{ marginTop: 12 }}>
+                    {campaigns.length > 8 && (
+                      <input className="ag-input" style={{ padding: "9px 12px", fontSize: 14.5, marginBottom: 10 }} placeholder="Buscar campaña…" aria-label="Buscar campaña" value={campaignSearch} onChange={(e) => setCampaignSearch(e.target.value)} />
+                    )}
+                    {campaigns.length === 0 ? (
+                      <div style={{ fontSize: 14, color: "#71717A" }}>Aún no tienes campañas.</div>
+                    ) : (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", maxHeight: 220, overflowY: "auto" }}>
+                        {shownCampaigns.map((c) => (
+                          <button key={c.id} type="button" aria-pressed={draft.campaign_ids.includes(c.id)} className={`ag-pick${draft.campaign_ids.includes(c.id) ? " on" : ""}`} onClick={() => toggleIn("campaign_ids", c.id)} title={STATUS_LABELS[c.status] || c.status}>
+                            {draft.campaign_ids.includes(c.id) && <Glyph d={P.check} size={13} sw={2.6} />}{c.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {draft.scope_type === "tags" && (
+                  <div style={{ marginTop: 12 }}>
+                    {availableTags.length === 0 ? (
+                      <div style={{ fontSize: 14, color: "#71717A" }}>No hay etiquetas en tus cuentas de email.</div>
+                    ) : (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {availableTags.map((t) => (
+                          <button key={t} type="button" aria-pressed={draft.account_tags.includes(t)} className={`ag-pick${draft.account_tags.includes(t) ? " on" : ""}`} onClick={() => toggleIn("account_tags", t)}>
+                            <Glyph d={P.tag} size={13} />{t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Section>
 
-          {section === "context" && (
-            <>
-              <Panel icon={MessageSquareQuote} title="Estilo de comunicación" desc="Cómo debe sonar el agente: expresiones que usas, lo que nunca dirías…">
-                <CounterTextarea value={draft.style_prompt} onChange={(v) => set("style_prompt", v)} placeholder="Ej: Tutea siempre, frases cortas, sin tecnicismos…" rows={4} />
-              </Panel>
-              <Panel icon={Building2} title="Contexto y lógica de negocio" desc="Qué vendes, a quién, precios, plazos y reglas que el agente debe respetar.">
-                <CounterTextarea value={draft.business_context} onChange={(v) => set("business_context", v)} placeholder="Ej: Somos una agencia de cold email; el plan base son 500 €/mes…" />
-              </Panel>
-              <Panel icon={ShieldQuestion} title="Referencia para objeciones" desc="Cómo responder a las dudas que más se repiten.">
-                <CounterTextarea value={draft.objection_handling} onChange={(v) => set("objection_handling", v)} placeholder='Ej: "Ya tenemos proveedor" → propón una comparativa sin compromiso…' rows={4} />
-              </Panel>
-              <Panel icon={Link2} title="Recursos para compartir" desc="Enlaces que el agente puede incluir cuando encajen (calendario, caso de éxito, web…).">
-                <div className="space-y-2">
-                  {draft.resources.map((r, i) => (
-                    <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <Input
-                        placeholder="Nombre"
-                        aria-label="Nombre del recurso"
-                        value={r.name}
-                        onChange={(e) => {
-                          const next = [...draft.resources];
-                          next[i] = { ...next[i], name: e.target.value };
-                          set("resources", next);
-                        }}
-                        className="h-10 rounded-xl border-[#e3e6f2] bg-white dark:border-border dark:bg-background sm:max-w-[200px]"
-                      />
-                      <Input
-                        placeholder="https://…"
-                        aria-label="Enlace del recurso"
-                        value={r.url}
-                        onChange={(e) => {
-                          const next = [...draft.resources];
-                          next[i] = { ...next[i], url: e.target.value };
-                          set("resources", next);
-                        }}
-                        className="h-10 flex-1 rounded-xl border-[#e3e6f2] bg-white dark:border-border dark:bg-background"
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-10 w-10 shrink-0 text-destructive"
-                        onClick={() => set("resources", draft.resources.filter((_, idx) => idx !== i))}
-                        aria-label="Eliminar recurso"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2 gap-2 rounded-lg text-xs"
-                  onClick={() => set("resources", [...draft.resources, { name: "", url: "" }])}
-                >
-                  <Plus className="h-3.5 w-3.5" /> Añadir recurso
-                </Button>
-              </Panel>
-              <Panel icon={PenLine} title="Firma" desc="Nombre con el que firma; si lo dejas vacío, usa el del buzón.">
-                <Input
-                  value={draft.signature_name}
-                  onChange={(e) => set("signature_name", e.target.value)}
-                  placeholder="Ej: Laura, del equipo comercial"
-                  aria-label="Firma"
-                  className="h-11 max-w-[420px] rounded-xl border-[#e3e6f2] bg-white dark:border-border dark:bg-background"
-                />
-              </Panel>
-            </>
-          )}
-
-          {section === "integrations" && (
-            <Panel icon={Plug} title="Integraciones" desc="Conecta el agente con tus herramientas.">
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9d4f7] bg-white py-12 text-center dark:border-border dark:bg-background">
-                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f2effe] text-primary dark:bg-primary/15">
-                  <Plug className="h-7 w-7" />
-                </div>
-                <h3 className="font-display text-base font-semibold tracking-[-0.03em]">Próximamente</h3>
-                <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-                  Calendario, CRM y otras integraciones para que el agente reserve y registre por ti.
-                </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
+                <NumberRow label="Esperar antes de responder" value={draft.delay_minutes} min={0} max={1440} suffix="min" onChange={(v) => set("delay_minutes", v)} tip="Una respuesta al instante parece de robot: unos minutos de espera suenan más naturales." />
+                <NumberRow label="Máximo de respuestas al día" value={draft.max_replies_per_day} min={1} max={1000} onChange={(v) => set("max_replies_per_day", v)} />
               </div>
-            </Panel>
+            </>
           )}
+
+          {/* 3 · Conocimiento */}
+          {step === 3 && (
+            <>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>Conocimiento</div>
+              <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Enlaces que el agente puede compartir y lo que debe saber de tu negocio.</div>
+              <form
+                onSubmit={(e) => { e.preventDefault(); if (addResource(newRes.name, newRes.url)) setNewRes({ name: "", url: "" }); }}
+                style={{ display: "flex", gap: 12, marginTop: 16, flexWrap: "wrap", alignItems: "center", border: "1.5px dashed #D6D3F5", background: "#FBFAFF", borderRadius: 18, padding: 18 }}
+              >
+                <span style={{ width: 42, height: 42, borderRadius: "50%", background: "#FFFFFF", border: "1px solid #E6E6EF", color: "#1D33FD", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Glyph d={P.link} size={18} /></span>
+                <input className="ag-input" style={{ flex: "1 1 150px", padding: "10px 12px", fontSize: 15 }} placeholder="Nombre (ej: Tarifas y planes)" aria-label="Nombre del recurso" value={newRes.name} onChange={(e) => setNewRes({ ...newRes, name: e.target.value })} />
+                <input className="ag-input" style={{ flex: "2 1 220px", padding: "10px 12px", fontSize: 15 }} placeholder="https://…" aria-label="Enlace del recurso" value={newRes.url} onChange={(e) => setNewRes({ ...newRes, url: e.target.value })} />
+                <button type="submit" className="ag-ghost" style={{ borderRadius: 14 }}><Glyph d={P.plus} size={17} />Añadir enlace</button>
+              </form>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
+                {draft.resources.map((r, i) => (
+                  <div key={i} className="ag-row">
+                    <span style={{ width: 38, height: 38, borderRadius: 11, background: "#E7F6EE", color: "#0C7A4B", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Glyph d={P.link} size={18} /></span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <b style={{ display: "block", fontSize: 15 }}>{r.name || "Sin nombre"}</b>
+                      <span style={{ fontSize: 13.5, color: r.url ? "#71717A" : "#DC2626", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.url || "Falta el enlace"}</span>
+                    </span>
+                    <button type="button" aria-label={`Quitar ${r.name || "recurso"}`} onClick={() => set("resources", draft.resources.filter((_, idx) => idx !== i))}
+                      style={{ color: "#A1A1AA", display: "flex", border: 0, background: "none", cursor: "pointer", padding: 4 }}><Glyph d={P.x} size={16} /></button>
+                  </div>
+                ))}
+              </div>
+
+              <Section title="Contexto y lógica de negocio" desc="Qué vendes, a quién, precios, plazos y reglas que el agente debe respetar.">
+                <Counter label="Contexto y lógica de negocio" value={draft.business_context} onChange={(v) => set("business_context", v)} rows={5} placeholder="Ej: Somos una agencia de cold email; el plan base son 500 €/mes…" />
+              </Section>
+              <Section title="Estilo de comunicación" desc="Expresiones que usas, lo que nunca dirías…">
+                <Counter label="Estilo de comunicación" value={draft.style_prompt} onChange={(v) => set("style_prompt", v)} placeholder="Ej: Tutea siempre, frases cortas, sin tecnicismos…" />
+              </Section>
+              <Section title="Referencia para objeciones" desc="Cómo responder a las dudas que más se repiten.">
+                <Counter label="Referencia para objeciones" value={draft.objection_handling} onChange={(v) => set("objection_handling", v)} placeholder='Ej: "Ya tenemos proveedor" → propón una comparativa sin compromiso…' />
+              </Section>
+              <Section title="Firma" desc="Nombre con el que firma; si lo dejas vacío, usa el del buzón.">
+                <input className="ag-input" style={{ marginTop: 10 }} aria-label="Firma" value={draft.signature_name} placeholder="Ej: Laura, del equipo comercial" onChange={(e) => set("signature_name", e.target.value)} />
+              </Section>
+            </>
+          )}
+
+          {/* 4 · Integraciones */}
+          {step === 4 && (
+            <>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>Integraciones</div>
+              <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Conecta tu agente con las apps que ya usas.</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
+                <div className="ag-box">
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <img src="/brand/calendly.svg" alt="" style={{ width: 34, height: 34 }} />
+                    <span style={{ flex: 1 }}><b style={{ display: "block" }}>Calendly</b><span style={{ fontSize: 14, color: "#71717A" }}>El agente ofrece tu enlace de reserva para agendar la reunión</span></span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
+                    {cal === null ? (
+                      <span style={{ fontSize: 14, color: "#71717A" }}>Comprobando la conexión…</span>
+                    ) : cal.connected ? (
+                      <>
+                        {cal.scheduling_url && !calResource ? (
+                          <button type="button" className="ag-btn" onClick={() => { addResource("Calendly", cal.scheduling_url || ""); toast.success("El agente ofrecerá tu enlace de Calendly"); }}>
+                            <Glyph d={P.plus} size={16} sw={2.4} />Ofrecer mi Calendly
+                          </button>
+                        ) : (
+                          <Link to="/settings?tab=conexiones" className="ag-ghost">✓ Calendly conectado</Link>
+                        )}
+                        <span style={{ fontSize: 13.5, color: "#71717A" }}>{calResource ? "El agente ya ofrece este enlace: " : ""}{cal.scheduling_url || cal.email || "Cuenta conectada"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link to="/settings?tab=conexiones" className="ag-btn">+ Conectar Calendly</Link>
+                        <span style={{ fontSize: 13.5, color: "#71717A" }}>Se conecta en Configuración › Conexiones.</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 12 }}>
+                  <div className="ag-box" style={{ display: "flex", alignItems: "center", gap: 12, padding: 16, borderRadius: 18 }}>
+                    <img src="/brand/gmail.png" alt="" style={{ width: 28, height: 28, objectFit: "contain" }} />
+                    <span style={{ flex: 1 }}>
+                      <b style={{ display: "block", fontSize: 15 }}>Buzones{typeof mailboxes === "number" ? ` · ${mailboxes.toLocaleString("es-ES")}` : ""}</b>
+                      {mailboxes ? <span style={{ fontSize: 13, color: "#0C7A4B", fontWeight: 600 }}>● Conectados</span>
+                        : <Link to="/email-accounts" style={{ fontSize: 13, fontWeight: 600 }}>Conectar un buzón</Link>}
+                    </span>
+                  </div>
+                  <div className="ag-box" style={{ display: "flex", alignItems: "center", gap: 12, padding: 16, borderRadius: 18 }}>
+                    <img src="/brand/google-calendar-icon.png" alt="" style={{ width: 28, height: 28, objectFit: "contain" }} />
+                    <span style={{ flex: 1 }}>
+                      <b style={{ display: "block", fontSize: 15 }}>Google Calendar</b>
+                      {gcal === null ? <span style={{ fontSize: 13, color: "#71717A" }}>Comprobando…</span>
+                        : gcal.connected ? <span style={{ fontSize: 13, color: "#0C7A4B", fontWeight: 600 }}>● Conectado</span>
+                          : <Link to="/settings?tab=conexiones" style={{ fontSize: 13, fontWeight: 600 }}>Conectar</Link>}
+                    </span>
+                  </div>
+                </div>
+                <button type="button" onClick={() => openChatbot()} style={{ alignSelf: "flex-start", border: 0, background: "none", padding: 2, font: "inherit", fontSize: 14, color: "#71717A", cursor: "pointer" }}>
+                  ¿Necesitas otra integración? <b style={{ color: "#1D33FD" }}>Pregúntale a Funny</b>
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* Botones */}
+          <div style={{ display: "flex", gap: 10, marginTop: 24, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <button type="button" className="ag-ghost" onClick={prev}>{prevLabel}</button>
+            {!isReply ? (
+              <button type="button" className="ag-btn" onClick={goOther}>{selType.cta}<Glyph d={P.chevRight} size={16} sw={2.4} /></button>
+            ) : editing ? (
+              <>
+                {step < 4 && <button type="button" className="ag-ghost" onClick={() => setStep((step + 1) as Step)}>Siguiente<Glyph d={P.chevRight} size={16} sw={2.2} /></button>}
+                <button type="button" className="ag-btn" disabled={saving} onClick={() => void save(false)}><Glyph d={P.check} size={16} sw={2.4} />{saving ? "Guardando…" : "Guardar cambios"}</button>
+              </>
+            ) : step < 4 ? (
+              <button type="button" className="ag-btn" onClick={() => setStep((step + 1) as Step)}>Siguiente<Glyph d={P.chevRight} size={16} sw={2.4} /></button>
+            ) : (
+              <>
+                <button type="button" className="ag-ghost" disabled={saving} onClick={() => void save(false)}>Guardar en pausa</button>
+                <button type="button" className="ag-btn" disabled={saving} onClick={() => void save(true)}><Glyph d={P.bolt} size={16} sw={2.2} />{saving ? "Activando…" : "Activar agente"}</button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Vista previa */}
+        <div style={{ flex: "1 1 360px", minWidth: 0, position: "sticky", top: 20 }}>
+          <div className="ag-box" style={{ borderRadius: 22 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {isReply ? <AgentTile bg={GRAD.reply} size={36} radius={11} inner={20} /> : <AgentTile bg={selType.bg} size={36} radius={11} inner={20} icon={selType.d} />}
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ display: "block", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{agentName}</b>
+                <span style={{ fontSize: 13, color: "#71717A" }}>{isReply ? `Agente de respuestas · tono ${tone.label.toLowerCase()}` : "Ya trabaja dentro de Funnyleads"}</span>
+              </span>
+              <Chip>Vista previa</Chip>
+            </div>
+            {isReply ? (
+              <>
+                <div style={{ marginTop: 14 }}><ReplyDemo reply={tone.ex} /></div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14, fontSize: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Modo</span><b>{draft.reply_mode === "auto" ? "Piloto automático" : "Revisión humana"}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Respuestas</span><b>{len.label}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Objetivo</span><b style={{ textAlign: "right" }}>{draft.primary_goal === "custom" ? draft.custom_goal.trim() || "Personalizado" : GOAL_LABELS[draft.primary_goal]}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Campañas</span><b style={{ textAlign: "right", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{scopeText}</b></div>
+                </div>
+              </>
+            ) : (
+              <div style={{ marginTop: 14, fontSize: 14.5, color: "#52525B", lineHeight: 1.5 }}>{selType.desc}</div>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Vista previa: cómo trabajará el agente con lo elegido */}
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <div className="mb-1 flex items-center gap-3">
-              <FunnyBotTile size={44} radius={12} />
-              <div className="min-w-0 text-left">
-                <DialogTitle className="truncate font-display tracking-[-0.03em]">{draft.name.trim() || "Agente sin nombre"}</DialogTitle>
-                <DialogDescription>Así trabajará con lo que has elegido.</DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <ul className="divide-y divide-border rounded-2xl border border-border">
-            {previewRows.map(({ icon: Icon, label, value }) => (
-              <li key={label} className="flex gap-3 px-4 py-3">
-                <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                <div className="min-w-0">
-                  <p className="text-[12px] font-medium uppercase tracking-[0.04em] text-muted-foreground">{label}</p>
-                  <p className="break-words text-[14px] text-foreground">{value}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="text-[12.5px] text-muted-foreground">
-            {[
-              draft.style_prompt.trim() && "estilo propio",
-              draft.business_context.trim() && "contexto del negocio",
-              draft.objection_handling.trim() && "guía de objeciones",
-              draft.resources.some((r) => r.url.trim()) && `${draft.resources.filter((r) => r.url.trim()).length} recurso(s)`,
-            ].filter(Boolean).join(" · ") || "Sin contexto todavía: añádelo en «Contexto y guía» para que responda mejor."}
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setPreviewOpen(false)}>Seguir editando</Button>
-            <Button onClick={() => { setPreviewOpen(false); void handleSave(); }} disabled={saving} className="gap-2">
-              <Check className="h-4 w-4" /> {agent ? "Guardar cambios" : "Crear agente"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -1,0 +1,87 @@
+/* Web pública de Funnyleads (18-12-2026): las páginas del diseño «Funnyleads rebranding».
+   Cada una es un HTML propio en public/landing/web/ (ver scripts/build-landing.mjs) y aquí se decide
+   qué dirección enseña cuál y qué se manda al equipo desde sus formularios. Todo puro, con prueba. */
+import webManifest from "../../landing-src/web/manifest.json";
+
+export type WebPage = { path: string; file: string; title: string; description: string };
+
+export const WEB_PAGES: WebPage[] = [
+  { path: "/", file: "index.html", title: "Funnyleads · Reuniones con tu cliente ideal, en piloto automático",
+    description: "Encuentra leads, escríbeles por email y LinkedIn y responde a los interesados. Todo desde una conversación con Funny o desde el portal." },
+  { path: "/buscar-leads", file: "buscar-leads.html", title: "Buscar leads · Funnyleads",
+    description: "Encuentra a tu cliente ideal en segundos: filtra por cargo, sector y señales de compra, o descríbeselo a Funny. Emails verificados." },
+  { path: "/agentes-ia", file: "agentes-ia.html", title: "Agentes IA · Funnyleads",
+    description: "Agentes especializados que buscan leads, lanzan campañas, responden y agendan reuniones." },
+  { path: "/campanas", file: "campanas.html", title: "Campañas de email y LinkedIn · Funnyleads",
+    description: "Secuencias de email y LinkedIn que llegan a la bandeja de entrada, con Funny respondiendo a los interesados." },
+  { path: "/precios", file: "precios.html", title: "Precios · Funnyleads",
+    description: "Un plan a tu medida, sin sorpresas: cuéntanos qué quieres conseguir y te enviamos una propuesta cerrada en menos de 24 horas." },
+  { path: "/formacion", file: "formacion.html", title: "Formación · Funny Academy",
+    description: "Rutas de vídeo para aprender a montar campañas que consiguen reuniones." },
+  { path: "/programa-partners", file: "partners.html", title: "Partners · Funnyleads",
+    description: "Crece con nosotros y cobra por ello: afiliados, agencias partner y recomienda a un amigo." },
+];
+
+const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
+
+/** La página de la web para una dirección (sin «?» ni «#»), o null si no es de la web. */
+export function webPageFor(pathname: string): WebPage | null {
+  const p = norm(pathname.split(/[?#]/)[0] || "/");
+  return WEB_PAGES.find((w) => w.path === p) ?? null;
+}
+
+export function isWebPath(pathname: string): boolean {
+  return webPageFor(pathname) !== null;
+}
+
+/** Versión de una página: cambia si cambia ella o el archivo que la conecta (web.js). */
+export function webPageVersion(file: string): string {
+  const files = (webManifest as { files: { path: string; sha256: string }[] }).files;
+  const sha = (p: string) => files.find((f) => f.path === p)?.sha256 ?? "0";
+  return `${sha(file).slice(0, 8)}${sha("web.js").slice(0, 4)}`;
+}
+
+export function webPageSrc(page: WebPage): string {
+  return `/landing/web/${page.file}?v=${webPageVersion(page.file)}`;
+}
+
+/** Lo que manda web.js al enviar un formulario de la web. */
+export type WebRequest = {
+  page: string; name: string; email: string; company?: string; web?: string;
+  select?: string; message?: string; chips?: string[];
+};
+
+const TOPICS: Record<string, string> = {
+  precios: "Web · Pide tu propuesta",
+  partners: "Web · Quiero ser partner",
+};
+
+/** Texto del mensaje para el equipo (en las mismas palabras que el formulario). */
+export function mensajeWeb(r: WebRequest): string {
+  const lines: string[] = [];
+  const add = (label: string, v?: string) => { if (v && v.trim()) lines.push(`${label}: ${v.trim()}`); };
+  add("Empresa", r.company);
+  add("Web", r.web);
+  if (r.page === "partners") {
+    add("Programa", (r.chips ?? []).join(", "));
+    add("Empresas a las que llega", r.select);
+  } else {
+    add("Tamaño del equipo comercial", r.select);
+    add("Qué necesita", (r.chips ?? []).join(", "));
+  }
+  if (r.message && r.message.trim()) lines.push("", r.message.trim());
+  return lines.join("\n");
+}
+
+/** Cuerpo para chat-hub (create_request): llega a Mensajes y por email al equipo. */
+export function cuerpoSolicitudWeb(r: WebRequest, visitor: string) {
+  return {
+    action: "create_request",
+    visitor_id: visitor,
+    name: r.name.trim().slice(0, 120),
+    email: r.email.trim().slice(0, 200),
+    company: (r.company ?? "").trim().slice(0, 160),
+    topic: TOPICS[r.page] ?? `Web · ${r.page || "formulario"}`,
+    message: mensajeWeb(r).slice(0, 4000),
+  };
+}

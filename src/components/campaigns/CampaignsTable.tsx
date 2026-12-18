@@ -32,6 +32,7 @@ import {
 } from "@/lib/campaign-health";
 import CampaignProgressRing from "@/components/campaigns/CampaignProgressRing";
 import BulkEditCampaigns from "@/components/campaigns/BulkEditCampaigns";
+import "./campaigns-design.css";
 
 export type CampaignMetrics = {
   sent: number;
@@ -118,6 +119,9 @@ const statusPill: Record<string, { label: string; className: string; dot: string
 };
 
 /** Ring colour mirrors the state: green running, amber paused, blue done, grey draft. */
+/** Color del estado en la fila (punto + texto), como en las tablas del diseño. */
+const statusFg: Record<string, string> = { active: "#16A34A", paused: "#D97706", draft: "#71717A", completed: "#1D33FD" };
+
 const ringColor: Record<string, string> = {
   // Tokens, not literals: each one is already lifted in `.dark` so the ring and its
   // centred % label keep their contrast on a dark row.
@@ -161,10 +165,8 @@ function HeadCell({
   title?: string;
 }) {
   return (
-    <th scope="col" title={title} className={cn("px-4 py-2.5 text-left font-semibold whitespace-nowrap", className)}>
-      <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" /> {label}
-      </span>
+    <th scope="col" title={title} className={className}>
+      {label}
     </th>
   );
 }
@@ -191,8 +193,8 @@ function Metric({
   return (
     <span className="inline-flex items-baseline gap-1 whitespace-nowrap" title={title}>
       {Icon && <Icon className={cn("h-3.5 w-3.5 self-center", className)} />}
-      <span className={cn("text-[15px] font-semibold tabular-nums", className)}>{value === null ? "—" : value}</span>
-      {value !== null && pct && <span className="text-[13px] font-semibold text-muted-foreground">{pct}</span>}
+      <span className="text-[15px] font-bold tabular-nums text-[#18181B] dark:text-foreground">{value === null ? "—" : value}</span>
+      {value !== null && pct && <span className="text-[12.5px] font-semibold text-[#71717A] dark:text-muted-foreground">{pct}</span>}
       {value !== null && extra && <span className="text-[11.5px] font-medium text-muted-foreground">{extra}</span>}
       {warn && <AlertTriangle className="h-3.5 w-3.5 self-center text-warning" aria-label="Tasa de rebote alta" />}
     </span>
@@ -278,96 +280,95 @@ export default function CampaignsTable({
   const selectedIds = useMemo(() => [...selected], [selected]);
 
   return (
-    <div className="space-y-3">
-      {/* Tabs + search */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-2.5" role="tablist" aria-label="Filtrar campañas por estado">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => { setTab(t.key); setPage(1); }}
-              className={cn("soft-tab", tab === t.key && "soft-tab-on")}
-            >
-              {t.label} ({counts[t.key] ?? 0})
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Botón SIEMPRE visible: es la puerta de entrada a la edición masiva. Antes
-              solo salía una barra al marcar una casilla, así que parecía que no existía.
-              Sin nada seleccionado edita TODAS las visibles; con selección, solo esas. */}
-          <button
-            type="button"
-            className="soft-control inline-flex items-center gap-2 whitespace-nowrap px-5 disabled:opacity-50"
-            disabled={visibleIds.length === 0}
-            onClick={() => {
-              if (selected.size === 0) {
-                if (visibleIds.length === 0) return;
-                setSelected(new Set(visibleIds));
-              }
-              setBulkOpen(true);
-            }}
-            title="Edita las opciones de varias campañas a la vez"
-          >
-            <Pencil className="h-4 w-4" />
-            {selected.size > 0 ? `Editar (${selected.size})` : "Editar en masa"}
-          </button>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7b84ad]" />
-            <input
-              value={q}
-              onChange={(e) => { setQ(e.target.value); setPage(1); }}
-              placeholder="Buscar campaña…"
-              aria-label="Buscar campaña"
-              className="soft-control w-full pl-11 pr-4 font-normal sm:w-[300px]"
-            />
-          </div>
-        </div>
-      </div>
-
+    <div className="fc-root space-y-3">
       {/* Bulk action bar — appears when at least one campaign is selected. */}
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-2.5">
-          <span className="text-[13px] font-semibold text-foreground">{selected.size} seleccionada{selected.size === 1 ? "" : "s"}</span>
-          <Button size="sm" className="h-8 gap-1.5" onClick={() => setBulkOpen(true)}>
+        <div className="fc-banner" style={{ background: "#F3F5FF", color: "#18181B", flexWrap: "wrap", fontSize: 14 }}>
+          <span>{selected.size} seleccionada{selected.size === 1 ? "" : "s"}</span>
+          <button type="button" className="fc-btn-solid" style={{ padding: "6px 12px", fontSize: 13.5 }} onClick={() => setBulkOpen(true)}>
             <Pencil className="h-3.5 w-3.5" /> Editar ({selected.size})
-          </Button>
-          <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-muted-foreground" onClick={clearSelection}>
+          </button>
+          <button type="button" className="fc-add" style={{ padding: "6px 12px", fontSize: 13.5 }} onClick={clearSelection}>
             <X className="h-3.5 w-3.5" /> Quitar selección
-          </Button>
+          </button>
         </div>
       )}
 
-      {/* Table */}
-      <div className="soft-panel overflow-hidden">
+      {/* Tabla con sus pestañas, como las tablas del diseño */}
+      <div className="fc-panel" style={{ borderRadius: 22, borderColor: "#E6E6EF", overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "4px 18px 0", borderBottom: "1px solid #ECECF2", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 22, flexWrap: "wrap" }} role="tablist" aria-label="Filtrar campañas por estado">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.key}
+                aria-label={`${t.label} (${counts[t.key] ?? 0})`}
+                onClick={() => { setTab(t.key); setPage(1); }}
+                className={cn("fc-ltab", tab === t.key && "on")}
+              >
+                {t.label}<span className="n">{counts[t.key] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, padding: "8px 0", flexWrap: "wrap" }}>
+            {/* Botón SIEMPRE visible: es la puerta de entrada a la edición masiva. Sin nada
+                seleccionado edita TODAS las visibles; con selección, solo esas. */}
+            <button
+              type="button"
+              className="fc-add"
+              style={{ padding: "6px 12px", fontSize: 13 }}
+              disabled={visibleIds.length === 0}
+              onClick={() => {
+                if (selected.size === 0) {
+                  if (visibleIds.length === 0) return;
+                  setSelected(new Set(visibleIds));
+                }
+                setBulkOpen(true);
+              }}
+              title="Edita las opciones de varias campañas a la vez"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {selected.size > 0 ? `Editar (${selected.size})` : "Editar en masa"}
+            </button>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #E4E4E7", borderRadius: 10, padding: "6px 10px", color: "#71717A", background: "#FFFFFF" }} className="dark:!bg-card dark:!border-border">
+              <Search className="h-4 w-4 shrink-0" />
+              <input
+                value={q}
+                onChange={(e) => { setQ(e.target.value); setPage(1); }}
+                placeholder="Buscar campaña…"
+                aria-label="Buscar campaña"
+                style={{ border: 0, outline: "none", background: "transparent", font: "inherit", fontSize: 13.5, width: 200, color: "inherit" }}
+              />
+            </label>
+          </div>
+        </div>
        <div className="overflow-x-auto">
-        <table className="w-full min-w-[1100px] border-collapse text-[15px]">
+        <table className="w-full min-w-[1000px] border-collapse text-[15px]">
           <thead>
-            <tr className="soft-thead">
-              <th scope="col" className="h-[66px] w-12 px-4">
+            <tr className="fc-lth">
+              <th scope="col" style={{ width: 44 }}>
                 <Checkbox
                   checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}
                   onCheckedChange={toggleAll}
                   aria-label="Seleccionar todas las campañas visibles"
                 />
               </th>
-              <HeadCell icon={Megaphone} label="Campaña" className="min-w-[280px]" />
-              <HeadCell icon={Users} label="Leads" />
+              <HeadCell icon={Megaphone} label="Campaña" className="min-w-[230px]" />
+              <HeadCell icon={Users} label="Progreso" className="min-w-[140px]" />
               <HeadCell icon={Send} label="Enviados" title="Aceptados por el servidor de correo (no garantiza la entrega). Los rebotes confirmados salen aparte en «Rebotados»." />
               <HeadCell icon={UserCheck} label="Contactados" />
               <HeadCell icon={MessageSquareReply} label="Respondidos" title={REPLIES_TOOLTIP} />
               <HeadCell icon={Smile} label="Positivos" />
               <HeadCell icon={AlertTriangle} label="Rebotados" title="Direcciones que han rebotado (no existen o no aceptan correo). Los bloqueos del servidor emisor no cuentan aquí." />
-              <HeadCell icon={Settings2} label="Acciones" className="text-right" />
+              <HeadCell icon={Settings2} label="" className="text-right" />
             </tr>
           </thead>
           <tbody>
             {pageRows.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-14 text-center text-[14px] text-muted-foreground">
+                <td colSpan={9} className="px-4 py-14 text-center text-[14px] text-[#71717A]">
                   {q.trim()
                     ? `Ninguna campaña coincide con «${q.trim()}».`
                     : "No hay campañas en esta pestaña."}
@@ -397,13 +398,10 @@ export default function CampaignsTable({
                   data-tour="campaign-row"
                   data-campaign-id={campaign.id}
                   onClick={() => onSelect(campaign.id)}
-                  className={cn(
-                    "soft-row cursor-pointer border-t border-[rgba(126,139,198,.12)] dark:border-border/60",
-                    selected.has(campaign.id) && "bg-primary/5 hover:bg-primary/10",
-                  )}
+                  className={cn("fc-lrow dark:border-border/60", selected.has(campaign.id) && "sel")}
                 >
                   {/* Selección */}
-                  <td className="w-12 px-4 py-[17px]" onClick={(e) => e.stopPropagation()}>
+                  <td style={{ width: 44 }} onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selected.has(campaign.id)}
                       onCheckedChange={() => toggleOne(campaign.id)}
@@ -411,16 +409,11 @@ export default function CampaignsTable({
                     />
                   </td>
                   {/* Campaña */}
-                  <td className="px-4 py-[17px]">
+                  <td>
                     <div className="flex items-center gap-3">
-                      <CampaignProgressRing sent={prog.sent} total={prog.total} color={ringColor[status]} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-[15px] font-semibold text-foreground">{campaign.name}</span>
-                          <span className={cn(STATUS_PILL_BASE, pill.className)} title={(campaign as any).admin_paused ? "Pausada por el administrador: sólo él puede reanudarla" : status === "paused" && (campaign as any).auto_paused_reason ? (campaign as any).auto_paused_reason : undefined}>
-                            <span className={cn("h-1.5 w-1.5 rounded-full", pill.dot)} />
-                            {(campaign as any).admin_paused ? "Pausada por el admin" : status === "paused" && (campaign as any).auto_paused_reason ? "Pausada automáticamente" : pill.label}
-                          </span>
+                          <span className="block max-w-[220px] truncate text-[15px] font-bold text-[#18181B] dark:text-foreground" title={campaign.name}>{campaign.name}</span>
                           {/* Por qué una "Activa" no envía (sin buzones, fuera de horario, tope…). */}
                           <CampaignHealthChip reason={campaignHealthReason(campaign.status, healthFor?.(campaign.id))} />
                           {/* Cliente de la campaña — chip CUADRADO (6px), no pastilla. */}
@@ -452,28 +445,44 @@ export default function CampaignsTable({
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[13px] text-muted-foreground">
-                          {steps} {steps === 1 ? "secuencia" : "secuencias"}
-                          {created && !isNaN(created.getTime()) && (
-                            <> · Creada {format(created, "d MMM, HH:mm", { locale: es })}</>
-                          )}
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                          <span
+                            className="inline-flex items-center gap-1.5 font-bold"
+                            style={{ color: statusFg[status] }}
+                            title={(campaign as any).admin_paused ? "Pausada por el administrador: sólo él puede reanudarla" : status === "paused" && (campaign as any).auto_paused_reason ? (campaign as any).auto_paused_reason : undefined}
+                          >
+                            <span className="h-[7px] w-[7px] rounded-full" style={{ background: statusFg[status] }} />
+                            {(campaign as any).admin_paused ? "Pausada por el admin" : status === "paused" && (campaign as any).auto_paused_reason ? "Pausada automáticamente" : pill.label}
+                          </span>
+                          <span className="font-medium text-[#71717A] dark:text-muted-foreground">
+                            · {steps} {steps === 1 ? "secuencia" : "secuencias"}
+                            {created && !isNaN(created.getTime()) && (
+                              <> · Creada {format(created, "d MMM, HH:mm", { locale: es })}</>
+                            )}
+                          </span>
                         </p>
                       </div>
                     </div>
                   </td>
 
                   {/* Numbers */}
-                  <td className="px-4 py-[17px]">
-                    <Metric value={prog.total} className="text-violet-600 dark:text-violet-400" />
+                  <td>
+                    {/* Progreso: parte de la lista ya contactada (barra) y el total de leads. */}
+                    <span className="fc-bar" style={{ height: 7 }} title={prog.total > 0 ? `${Math.min(prog.sent, prog.total)} de ${prog.total} leads contactados` : undefined}>
+                      <i style={{ width: `${prog.total > 0 ? Math.min(100, (prog.sent / prog.total) * 100) : 0}%` }} />
+                    </span>
+                    <span className="mt-1 inline-flex items-baseline gap-1 text-[12.5px] text-[#71717A] dark:text-muted-foreground">
+                      <span className="font-bold text-[#18181B] dark:text-foreground">{prog.total}</span> leads
+                    </span>
                   </td>
-                  <td className="px-4 py-[17px]">
+                  <td>
                     <Metric
                       value={m === null ? null : sent}
                       className="text-indigo-600 dark:text-indigo-400"
                       title={m === null ? undefined : sentTooltip(sent, m.sentUnconfirmed)}
                     />
                   </td>
-                  <td className="px-4 py-[17px]">
+                  <td>
                     {/* Contactados = leads distintos alcanzados (no cuenta los follow-ups),
                         con su cobertura sobre el total de leads de la campaña. */}
                     <Metric
@@ -482,7 +491,7 @@ export default function CampaignsTable({
                       className="text-sky-600 dark:text-sky-400"
                     />
                   </td>
-                  <td className="px-4 py-[17px]">
+                  <td>
                     <Metric
                       value={m === null ? null : replied}
                       pct={pctOf(replied, contacted)}
@@ -491,7 +500,7 @@ export default function CampaignsTable({
                       title={m === null ? undefined : REPLIES_TOOLTIP}
                     />
                   </td>
-                  <td className="px-4 py-[17px]">
+                  <td>
                     <Metric
                       value={m === null ? null : m.positive}
                       pct={pctOf(m?.positive ?? 0, replied)}
@@ -499,7 +508,7 @@ export default function CampaignsTable({
                       className="text-emerald-600 dark:text-emerald-400"
                     />
                   </td>
-                  <td className="px-4 py-[17px]">
+                  <td>
                     {/* El desglose por causa separa el bloqueo del servidor emisor (infraestructura:
                         el 2-10-2026 IONOS enrutó por un servidor en Spamhaus y rebotó el 42 %) del
                         buzón inexistente (lista). La cifra es la real; aquí se explica. */}
@@ -513,11 +522,11 @@ export default function CampaignsTable({
                   </td>
 
                   {/* Acciones */}
-                  <td className="px-4 py-[17px]">
-                    <div className="flex items-center justify-end gap-[7px]" onClick={(e) => e.stopPropagation()}>
+                  <td>
+                    <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        className="soft-action"
+                        className="fc-act"
                         aria-label={campaign.status === "active" ? `Pausar la campaña ${campaign.name}` : `Activar la campaña ${campaign.name}`}
                         title={campaign.admin_paused ? "Pausada por el administrador" : campaign.status === "active" ? "Pausar" : "Activar"}
                         disabled={!!campaign.admin_paused}
@@ -525,13 +534,13 @@ export default function CampaignsTable({
                       >
                         {campaign.status === "active" ? <Pause className="h-[17px] w-[17px]" /> : <Play className="h-[17px] w-[17px]" />}
                       </button>
-                      <button type="button" className="soft-action" aria-label={`Duplicar la campaña ${campaign.name}`} title="Duplicar" onClick={() => onDuplicate(campaign)}>
+                      <button type="button" className="fc-act" aria-label={`Duplicar la campaña ${campaign.name}`} title="Duplicar" onClick={() => onDuplicate(campaign)}>
                         <Copy className="h-[17px] w-[17px]" />
                       </button>
-                      <button type="button" className="soft-action" aria-label={`Remix — fusionar otra campaña en ${campaign.name}`} title="Remix — fusionar otra campaña aquí" onClick={() => onRemix(campaign)}>
+                      <button type="button" className="fc-act" aria-label={`Remix — fusionar otra campaña en ${campaign.name}`} title="Remix — fusionar otra campaña aquí" onClick={() => onRemix(campaign)}>
                         <Shuffle className="h-[17px] w-[17px]" />
                       </button>
-                      <button type="button" className="soft-action soft-action-danger" aria-label={`Eliminar la campaña ${campaign.name}`} title="Eliminar" onClick={() => onDelete(campaign.id)}>
+                      <button type="button" className="fc-act danger" aria-label={`Eliminar la campaña ${campaign.name}`} title="Eliminar" onClick={() => onDelete(campaign.id)}>
                         <Trash2 className="h-[17px] w-[17px]" />
                       </button>
                     </div>
@@ -545,7 +554,7 @@ export default function CampaignsTable({
       </div>
 
       {/* Pie: cuántas se ven y, si hacen falta, las páginas. */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#6975a6] dark:text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#71717A] dark:text-muted-foreground">
         <span>
           Mostrando {pageRows.length} de {rows.length} {rows.length === 1 ? "campaña" : "campañas"}
           {rows.length !== campaigns.length && ` · ${campaigns.length} en total`}

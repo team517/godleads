@@ -1,5 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { FL_TABLE, FlCard, FlKpi, FlPageHeader, FlSegment } from "@/components/fl/kit";
+import { FlLineChart } from "@/components/fl/FlLineChart";
 import { supabase } from "@/integrations/supabase/client";
 import { cachedOr } from "@/lib/campaign-metrics";
 import { useAuth } from "@/contexts/AuthContext";
@@ -108,28 +109,28 @@ export default function Stats() {
   );
 
   const pieData = [
-    { name: "Entregados", value: stats.delivered || 1, color: "hsl(var(--brand-cyan))" },
-    { name: "Respondidos", value: stats.replied, color: "hsl(var(--success))" },
-    { name: "Rebotados", value: stats.bounced, color: "hsl(var(--destructive))" },
-    { name: "Fallidos", value: stats.failed, color: "hsl(var(--warning))" },
+    { name: "Entregados", value: stats.delivered || 1, color: "#06B6D4" },
+    { name: "Respondidos", value: stats.replied, color: "#16A34A" },
+    { name: "Rebotados", value: stats.bounced, color: "#7C3AED" },
+    { name: "Fallidos", value: stats.failed, color: "#EAB308" },
   ];
 
   // Tasa global = media de los % de la columna «Respondidos» de Campañas (decisión del dueño).
   const replyRate = globalReplyRate(t);
 
-  // Primary — the numbers that matter, each with a clarifying sub-label so "leads" (personas)
-  // is never confused with "correos" (con follow-ups) again.
-  const primaryStats = [
-    { label: "Leads contactados", value: stats.contacted.toLocaleString("es"), sub: "personas únicas", highlight: false },
-    { label: "Correos enviados", value: stats.sent.toLocaleString("es"), sub: "con follow-ups", highlight: false },
-    { label: "Respuestas", value: stats.replied.toLocaleString("es"), sub: "recibidas", highlight: false },
-    { label: "Tasa de respuesta", value: `${replyRate.toFixed(1)}%`, sub: t && t.ratedCampaigns ? `media de ${t.ratedCampaigns} ${t.ratedCampaigns === 1 ? "campaña" : "campañas"}` : "por lead contactado", highlight: true },
+  const pct = (n: number) => `${n.toFixed(1).replace(".", ",")}%`;
+  const fmt = (n: number) => n.toLocaleString("es");
+  // Las siete cifras, como las tarjetas de Analítica del diseño (leads ≠ correos, con su nota).
+  const kpis = [
+    { label: "Leads contactados", value: fmt(stats.contacted), dot: "#1D33FD", note: "personas únicas" },
+    { label: "Enviados", value: fmt(stats.sent), dot: "#2563EB", note: "correos, con follow-ups" },
+    { label: "Respuestas", value: fmt(stats.replied), dot: "#16A34A", note: "recibidas" },
+    { label: "Tasa de respuesta", value: pct(replyRate), dot: "#22C55E", note: t && t.ratedCampaigns ? `media de ${t.ratedCampaigns} ${t.ratedCampaigns === 1 ? "campaña" : "campañas"}` : "por lead contactado", title: "Media de la columna «Respondidos» de Campañas" },
+    { label: "Entregados", value: fmt(stats.delivered), dot: "#06B6D4", note: stats.sent ? `${pct((stats.delivered / stats.sent) * 100)} de los enviados` : "de los enviados" },
+    { label: "Rebotes", value: fmt(stats.bounced), dot: "#7C3AED", note: stats.sent ? `${pct((stats.bounced / stats.sent) * 100)} de los enviados` : "de los enviados" },
+    { label: "Fallidos", value: fmt(stats.failed), dot: "#EAB308", note: "no salieron del buzón" },
   ];
-  const secondaryStats = [
-    { label: "Entregados", value: stats.delivered.toLocaleString("es") },
-    { label: "Rebotes", value: stats.bounced.toLocaleString("es") },
-    { label: "Fallidos", value: stats.failed.toLocaleString("es") },
-  ];
+  const [tab, setTab] = useState<"campanas" | "distribucion">("campanas");
 
   const totalWindow = sumPoints(daily, "envios");
   const totalReplies = sumPoints(daily, "respuestas");
@@ -145,7 +146,18 @@ export default function Stats() {
     ? breakdownW.data === undefined && !!breakdownW.error
     : summary.data === undefined && !!summary.error;
   const dailyFailed = dailyW.data === undefined && !!dailyW.error;
-  const skeleton = "animate-pulse text-transparent bg-muted rounded";
+
+  const header = (
+    <FlPageHeader
+      icon={<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18M8 17V10M13 17V6M18 17v-4" /></svg>}
+      title="Analítica"
+      subtitle={filtered
+        ? (selected.length === 1
+          ? <>Sólo la campaña <b className="font-semibold text-foreground">{nameOf.get(selected[0])}</b></>
+          : <>Sólo {selected.length} campañas elegidas</>)
+        : "El rendimiento de todas tus campañas: envíos, respuestas y entregabilidad."}
+    />
+  );
 
   // Sin ningún envío todavía (las DOS cargas fueron bien): la pantalla vacía del diseño.
   const allZero = !filtered && summary.data !== undefined && !summary.error && dailyW.data !== undefined && !dailyW.error
@@ -153,13 +165,10 @@ export default function Stats() {
   if (allZero) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em]">Estadísticas</h1>
-          <p className="text-[15px] text-muted-foreground">Mide el rendimiento de tus campañas, agentes y oportunidades.</p>
-        </div>
+        {header}
         <EmptyShowcase
           variant="analytics"
-          title="Aún no hay datos en Estadísticas"
+          title="Aún no hay datos en Analítica"
           text="Lanza tu primera campaña y empieza a ver aquí el rendimiento de tus emails, leads y oportunidades."
           cta={{ label: "Crear campaña", onClick: () => navigate("/campaigns") }}
         />
@@ -167,202 +176,135 @@ export default function Stats() {
     );
   }
 
+  const dayTip = (p: DayPoint) => {
+    const dayRate = p.envios > 0 ? (Math.min(p.respuestas, p.envios) / p.envios) * 100 : null;
+    return (
+      <>
+        <p className="mb-1 font-semibold capitalize">{p.full}</p>
+        <p className="font-semibold text-[#1D33FD]">{fmt(p.envios)} {p.envios === 1 ? "envío" : "envíos"}</p>
+        <p className="text-[#71717A]">· {fmt(p.nuevos)} leads nuevos</p>
+        <p className="text-[#71717A]">· {fmt(p.followups)} follow-ups</p>
+        {p.respuestas > 0 && <p className="text-[#16A34A]">{p.respuestas} {p.respuestas === 1 ? "respuesta" : "respuestas"}</p>}
+        <p className="mt-1 border-t border-[#ECECEE] pt-1 font-semibold text-[#0C7A4B]">Tasa de respuesta: {dayRate === null ? "—" : pct(dayRate)}</p>
+      </>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em]">Estadísticas</h1>
-          <p className="truncate text-[15px] text-muted-foreground">
-            {filtered
-              ? (selected.length === 1
-                ? <>Sólo la campaña <b className="font-semibold text-foreground">{nameOf.get(selected[0])}</b></>
-                : <>Sólo {selected.length} campañas elegidas</>)
-              : "Análisis detallado de rendimiento · todas las campañas"}
-          </p>
-        </div>
+    <div className="flex flex-col">
+      {header}
+
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         {campaigns.length > 0 && <CampaignPicker campaigns={campaigns} selected={selected} onChange={choose} className="w-full sm:w-auto sm:min-w-[220px]" />}
+        <span className="text-[14px] text-[#71717A]">Últimos {DAYS} días en la gráfica · totales desde el inicio</span>
       </div>
 
-      {/* Resumen: su propio aviso si falló (con dato viejo = discreto; sin dato = en su sitio) */}
       {!filtered && summary.error && (
-        <RetryNotice what="el resumen" error={summary.error} onRetry={summary.reload} stale={summary.data !== undefined} />
+        <RetryNotice what="el resumen" error={summary.error} onRetry={summary.reload} stale={summary.data !== undefined} className="mt-4" />
       )}
       {breakdownW.error && (filtered || !summary.error) && (
-        <RetryNotice what="las cifras de las campañas" error={breakdownW.error} onRetry={breakdownW.reload} stale={breakdownW.data !== undefined} />
+        <RetryNotice what="las cifras de las campañas" error={breakdownW.error} onRetry={breakdownW.reload} stale={breakdownW.data !== undefined} className="mt-4" />
       )}
       {summaryFailed ? (
-        <Card><CardContent className="p-8 text-center text-[15px] text-muted-foreground">Resumen no disponible ahora mismo.</CardContent></Card>
+        <FlCard className="mt-[18px] p-8 text-center text-[15px] text-muted-foreground">Resumen no disponible ahora mismo.</FlCard>
       ) : (
-        <>
-          {/* Primary — leads vs correos claramente separados + la tasa que importa */}
-          <div className="grid gap-3 grid-cols-2 lg:grid-cols-4" aria-busy={summaryPending}>
-            {primaryStats.map((stat, i) => (
-              <Card key={i} className={stat.highlight ? "border-primary/40 bg-primary/5" : undefined}>
-                <CardContent className="p-4">
-                  <p className="text-[13px] font-semibold text-muted-foreground">{stat.label}</p>
-                  <p className={`font-display text-2xl font-semibold tracking-[-0.03em] mt-1 ${summaryPending ? skeleton : stat.highlight ? "text-primary" : "text-foreground"}`}>{stat.value}</p>
-                  <p className="text-[12px] text-muted-foreground mt-0.5">{stat.sub}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {/* Secondary — números de apoyo, más discretos */}
-          <div className="grid gap-3 grid-cols-3">
-            {secondaryStats.map((stat, i) => (
-              <Card key={i} className="bg-muted/30">
-                <CardContent className="p-3 text-center">
-                  <p className={`font-display text-lg font-semibold tracking-[-0.02em] ${summaryPending ? skeleton : "text-foreground"}`}>{stat.value}</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">{stat.label}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </>
+        <div className="mt-[18px] grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(138px,1fr))]" aria-busy={summaryPending}>
+          {kpis.map((k) => <FlKpi key={k.label} {...k} busy={summaryPending} />)}
+        </div>
       )}
 
-      {/* Time series — envíos + respuestas por día (últimos 14 días), estilo panel */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-          <CardTitle className="font-display text-[17px] font-semibold tracking-[-0.02em]">Envíos por día · últimos {DAYS} días</CardTitle>
-          {!dailyFailed && (
-            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground ${dailyPending ? skeleton : ""}`}>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "hsl(var(--brand-cyan))" }} /> {totalWindow.toLocaleString("es")} envíos</span>
-              <span>· {totalNuevos.toLocaleString("es")} leads nuevos</span>
-              <span>· {totalFollowups.toLocaleString("es")} follow-ups</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "hsl(var(--success))" }} /> {totalReplies.toLocaleString("es")} respuestas</span>
+      <div className="mt-4 rounded-[18px] border border-[#E4E4E7] bg-card px-[26px] py-[22px] dark:border-border">
+        <div className="flex items-start">
+          <div>
+            <div className="text-[18px] font-semibold">Rendimiento</div>
+            <div className="mt-0.5 text-[15px] text-[#52525B] dark:text-muted-foreground">Envíos y respuestas por día · últimos {DAYS} días</div>
+          </div>
+          {!dailyFailed && !dailyPending && (
+            <div className="ml-auto hidden text-right text-[13.5px] text-[#71717A] sm:block">
+              {fmt(totalNuevos)} leads nuevos · {fmt(totalFollowups)} follow-ups
             </div>
           )}
-        </CardHeader>
-        <CardContent>
-          {dailyW.error && (
-            <RetryNotice what="la gráfica diaria" error={dailyW.error} onRetry={dailyW.reload} stale={dailyW.data !== undefined} className="mb-3" />
-          )}
-          {dailyFailed ? (
-            <div className="flex h-[200px] items-center justify-center text-[15px] text-muted-foreground">Gráfica no disponible ahora mismo.</div>
-          ) : dailyPending ? (
-            <div className="h-[280px] animate-pulse rounded bg-muted/50" />
-          ) : (
-            <ResponsiveContainer width="100%" height={280}>
-              <AreaChart data={daily} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-                <defs>
-                  <linearGradient id="gSent" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="hsl(var(--brand-cyan))" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="hsl(var(--brand-cyan))" stopOpacity={0.02} />
-                  </linearGradient>
-                  <linearGradient id="gReply" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="hsl(var(--success))" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="hsl(var(--success))" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={44} />
-                <Tooltip
-                  cursor={{ stroke: "hsl(var(--border))" }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const p = payload[0].payload as DayPoint;
-                    // Reply rate = respuestas ÷ envíos de ESE día (guardado contra división por
-                    // cero). Si ese día no hubo envíos no se puede calcular un % → se muestra "—".
-                    const dayRate = p.envios > 0 ? (Math.min(p.respuestas, p.envios) / p.envios) * 100 : null;
-                    return (
-                      <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-raised">
-                        <p className="mb-1 font-medium capitalize">{p.full}</p>
-                        <p className="font-semibold" style={{ color: "hsl(var(--brand-cyan))" }}>{p.envios.toLocaleString("es")} {p.envios === 1 ? "envío" : "envíos"}</p>
-                        <p className="text-muted-foreground">· {p.nuevos.toLocaleString("es")} leads nuevos</p>
-                        <p className="text-muted-foreground">· {p.followups.toLocaleString("es")} follow-ups</p>
-                        {p.respuestas > 0 && <p style={{ color: "hsl(var(--success))" }}>{p.respuestas} {p.respuestas === 1 ? "respuesta" : "respuestas"}</p>}
-                        <p className="mt-1 border-t border-border pt-1 font-semibold" style={{ color: "hsl(var(--success))" }}>
-                          Tasa de respuesta: {dayRate === null ? "—" : `${dayRate.toFixed(1).replace(".", ",")}%`}
-                        </p>
-                      </div>
-                    );
-                  }}
-                />
-                <Area type="monotone" dataKey="envios" stroke="hsl(var(--brand-cyan))" strokeWidth={2} fill="url(#gSent)" />
-                <Area type="monotone" dataKey="respuestas" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#gReply)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+        {dailyW.error && (
+          <RetryNotice what="la gráfica diaria" error={dailyW.error} onRetry={dailyW.reload} stale={dailyW.data !== undefined} className="mt-3" />
+        )}
+        {dailyFailed ? (
+          <div className="flex h-[200px] items-center justify-center text-[15px] text-muted-foreground">Gráfica no disponible ahora mismo.</div>
+        ) : dailyPending ? (
+          <div className="mt-[18px] h-[190px] animate-pulse rounded-xl bg-muted/50" />
+        ) : (
+          <div className="mt-[18px] grid gap-10 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
+            <FlLineChart data={daily} dataKey="envios" color="#1D33FD" label="Enviados" total={fmt(totalWindow)} tooltip={dayTip} />
+            <FlLineChart data={daily} dataKey="respuestas" color="#16A34A" label="Respuestas" total={fmt(totalReplies)} fill tooltip={dayTip} />
+          </div>
+        )}
+      </div>
 
-      {/* Por campaña: las mismas cifras de la tabla de Campañas, de las elegidas (o de todas) */}
-      {perCampaign.length > 1 && (
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="font-display text-[17px] font-semibold tracking-[-0.02em]">Por campaña</CardTitle></CardHeader>
-          <CardContent className="overflow-x-auto px-0 pb-2 sm:px-6">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
-                  <th className="px-4 py-2 font-semibold sm:pl-0">Campaña</th>
-                  <th className="px-3 py-2 text-right font-semibold">Contactados</th>
-                  <th className="px-3 py-2 text-right font-semibold">Enviados</th>
-                  <th className="px-3 py-2 text-right font-semibold">Respondidos</th>
-                  <th className="px-3 py-2 text-right font-semibold">% resp.</th>
-                  <th className="px-4 py-2 text-right font-semibold sm:pr-0">Rebotados</th>
-                </tr>
-              </thead>
-              <tbody>
-                {perCampaign.map((r) => (
-                  <tr key={r.id} className="border-b border-border/60 last:border-0">
-                    <td className="max-w-[260px] px-4 py-2 font-medium sm:pl-0">
-                      <button type="button" className="block max-w-full truncate text-left hover:text-primary hover:underline" title="Ver sólo esta campaña" onClick={() => choose([r.id])}>{nameOf.get(r.id)}</button>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.contacted.toLocaleString("es")}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.sent.toLocaleString("es")}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.replied.toLocaleString("es")}</td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-primary">{r.pct === null ? "—" : r.pct.toFixed(1).replace(".", ",") + "%"}</td>
-                    <td className="px-4 py-2 text-right tabular-nums sm:pr-0">{r.bounced.toLocaleString("es")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Distribución: sale del resumen; si el resumen no está, tampoco ella */}
       {!summaryFailed && (
-        <Card>
-          <CardHeader><CardTitle className="font-display text-[17px] font-semibold tracking-[-0.02em]">Distribución</CardTitle></CardHeader>
-          <CardContent>
-            {summaryPending ? (
-              <div className="h-[250px] animate-pulse rounded bg-muted/50" />
-            ) : (
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={90} dataKey="value" paddingAngle={4} stroke="hsl(var(--card))">
-                    {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      background: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: 6,
-                      fontSize: 12,
-                      color: "hsl(var(--popover-foreground))",
-                    }}
-                    itemStyle={{ color: "hsl(var(--popover-foreground))" }}
-                    labelStyle={{ color: "hsl(var(--popover-foreground))" }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-            <div className="mt-2 space-y-2">
-              {pieData.map((item, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <div className="h-3 w-3 rounded-full" style={{ backgroundColor: item.color }} />
-                    <span className="text-muted-foreground">{item.name}</span>
-                  </div>
-                  <span className={`font-medium ${summaryPending ? skeleton : ""}`}>{item.value.toLocaleString("es")}</span>
-                </div>
-              ))}
+        <>
+          <div className="mt-[22px]">
+            <FlSegment<"campanas" | "distribucion">
+              value={perCampaign.length > 1 ? tab : "distribucion"}
+              onChange={setTab}
+              items={[...(perCampaign.length > 1 ? [{ value: "campanas" as const, label: "Por campaña" }] : []), { value: "distribucion" as const, label: "Distribución" }]}
+            />
+          </div>
+          {perCampaign.length > 1 && tab === "campanas" ? (
+            <div className={`mt-3 ${FL_TABLE.wrap}`}>
+              <table className={`${FL_TABLE.table} min-w-[720px]`}>
+                <thead>
+                  <tr>
+                    <th className={FL_TABLE.th}>Campaña</th>
+                    <th className={`${FL_TABLE.th} text-right`}>Contactados</th>
+                    <th className={`${FL_TABLE.th} text-right`}>Enviados</th>
+                    <th className={`${FL_TABLE.th} text-right`}>Respuestas</th>
+                    <th className={`${FL_TABLE.th} text-right`}>Tasa de respuesta</th>
+                    <th className={`${FL_TABLE.th} text-right`}>Rebotes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {perCampaign.map((r) => (
+                    <tr key={r.id} className="last:[&>td]:border-0 hover:bg-[#FAFAFC] dark:hover:bg-secondary/40">
+                      <td className={`${FL_TABLE.td} max-w-[300px] font-semibold`}>
+                        <button type="button" className="block max-w-full truncate text-left hover:text-[#1D33FD]" title="Ver sólo esta campaña" onClick={() => choose([r.id])}>{nameOf.get(r.id)}</button>
+                      </td>
+                      <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.contacted)}</td>
+                      <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.sent)}</td>
+                      <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.replied)}</td>
+                      <td className={`${FL_TABLE.td} text-right font-semibold tabular-nums text-[#1D33FD]`}>{r.pct === null ? "—" : pct(r.pct)}</td>
+                      <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.bounced)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </CardContent>
-        </Card>
+          ) : (
+            <FlCard className="mt-3 grid items-center gap-6 p-6 sm:grid-cols-[260px_1fr]">
+              {summaryPending ? (
+                <div className="h-[220px] animate-pulse rounded-xl bg-muted/50 sm:col-span-2" />
+              ) : (
+                <>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <PieChart>
+                      <Pie data={pieData} cx="50%" cy="50%" innerRadius={62} outerRadius={92} dataKey="value" paddingAngle={3} stroke="hsl(var(--card))">
+                        {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                      </Pie>
+                      <Tooltip contentStyle={{ background: "#fff", border: "1px solid #E4E4E7", borderRadius: 12, fontSize: 13 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="space-y-3">
+                    {pieData.map((item) => (
+                      <div key={item.name} className="flex items-center justify-between border-b border-[#F4F4F5] pb-3 text-[15px] last:border-0 dark:border-border/60">
+                        <span className="flex items-center gap-2.5"><span className="h-[9px] w-[9px] rounded-[2px]" style={{ background: item.color }} />{item.name}</span>
+                        <span className="font-semibold tabular-nums">{fmt(item.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </FlCard>
+          )}
+        </>
       )}
     </div>
   );

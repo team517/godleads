@@ -1,107 +1,183 @@
-import { useState, useEffect, useMemo, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
+import { useState, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { Progress } from "@/components/ui/progress";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
 import { campaignsUsingAccounts } from "@/lib/account-usage";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CalendarClock, Mail, Settings, Tag, FlaskConical, Sparkles, Trash2, Loader2, TrendingUp, BarChart3, Shield, Zap, Users, RefreshCw, FileSignature, Minus, Plus, Check, GitBranch, Gauge, Split, ChevronDown, Ban, Upload, Building2 } from "lucide-react";
-import { Textarea } from "@/components/ui/textarea";
+import { Sparkles, Trash2, Loader2, TrendingUp, BarChart3, RefreshCw, Upload, Check, Minus, Plus, Search } from "lucide-react";
 import { effectiveDailyLimit, sendDaysMap } from "@/lib/warmup";
 import { LeadMixControl, type LeadMixValue } from "@/components/campaigns/LeadMixControl";
 import { OooOptions } from "@/components/campaigns/OooOptions";
+import { LAUNCH_TERMS } from "@/lib/launch-terms";
+import { openChatbot } from "@/lib/chatbot-events";
+import { cn } from "@/lib/utils";
+import "./campaigns-design.css";
 
-interface Props { campaignId: string; }
+const CampaignEmailAccounts = lazy(() => import("./CampaignEmailAccounts"));
+
+/* Opciones de la campaña con el diseño de Funnyleads (18-12-2026): secciones plegables (Cuentas de
+   envío · Horario y límites · Seguimiento y entregabilidad · Respuestas y paradas · Pruebas A/B ·
+   Avanzado), «Antes de lanzar» y, a la derecha, el resumen de envío y la salud de entrega calculados
+   con la configuración real. Todo lo de antes sigue aquí (también el horario, que era otra pestaña). */
+
+interface Props {
+  campaignId: string;
+  /** «Guardar» de la cabecera de la campaña: cada cambio del número guarda. */
+  saveSignal?: number;
+  /** «Antes de lanzar»: las 3 condiciones (las guarda la ficha, que es la que bloquea «Lanzar»). */
+  terms?: boolean[];
+  onTermsChange?: (next: boolean[]) => void;
+  /** Sólo en borradores se insiste en aceptarlas (las campañas ya lanzadas no se bloquean). */
+  launchHint?: boolean;
+}
 
 // Paleta para los responsables — un color bonito y distinto por nombre, asignado al crearlo.
 const MANAGER_COLORS = ["#7A5AF8", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#14B8A6", "#F97316", "#6366F1", "#84CC16"];
 
-/* ── Smartlead-style design primitives ─────────────────────────── */
+const DAYS = [
+  { value: "mon", label: "L" }, { value: "tue", label: "M" }, { value: "wed", label: "X" }, { value: "thu", label: "J" },
+  { value: "fri", label: "V" }, { value: "sat", label: "S" }, { value: "sun", label: "D" },
+];
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri"];
 
-/** Uppercase section label + a card that divides its rows cleanly. */
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-2">
-      <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <div className="divide-y divide-border/50 overflow-hidden rounded-md border border-border/60 bg-card shadow-rest">
-        {children}
-      </div>
-    </div>
-  );
+const TIMEZONES: { tz: string; city: string }[] = [
+  { tz: "Europe/Madrid", city: "Madrid, Barcelona" },
+  { tz: "Atlantic/Canary", city: "Canarias" },
+  { tz: "Europe/London", city: "Londres" },
+  { tz: "Europe/Lisbon", city: "Lisboa" },
+  { tz: "Europe/Paris", city: "París" },
+  { tz: "Europe/Berlin", city: "Berlín" },
+  { tz: "UTC", city: "UTC" },
+  { tz: "America/New_York", city: "Nueva York" },
+  { tz: "America/Chicago", city: "Chicago" },
+  { tz: "America/Denver", city: "Denver" },
+  { tz: "America/Los_Angeles", city: "Los Ángeles" },
+  { tz: "America/Mexico_City", city: "Ciudad de México" },
+  { tz: "America/Bogota", city: "Bogotá" },
+  { tz: "America/Lima", city: "Lima" },
+  { tz: "America/Santiago", city: "Santiago de Chile" },
+  { tz: "America/Argentina/Buenos_Aires", city: "Buenos Aires" },
+  { tz: "America/Sao_Paulo", city: "São Paulo" },
+  { tz: "Asia/Dubai", city: "Dubái" },
+  { tz: "Asia/Tokyo", city: "Tokio" },
+  { tz: "Asia/Shanghai", city: "Shanghái" },
+  { tz: "Australia/Sydney", city: "Sídney" },
+];
+
+/** «(UTC+01:00) Madrid, Barcelona» con el desfase de HOY (cambia con el horario de verano). */
+function tzLabel(tz: string): string {
+  const city = TIMEZONES.find((t) => t.tz === tz)?.city || tz;
+  try {
+    const part = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "shortOffset" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value || "GMT";
+    const m = /GMT([+-])?(\d{1,2})?(?::(\d{2}))?/.exec(part);
+    const sign = m?.[1] === "-" ? "−" : "+";
+    const hh = String(m?.[2] || "0").padStart(2, "0");
+    const mm = m?.[3] || "00";
+    return `(UTC${sign}${hh}:${mm}) ${city}`;
+  } catch { return city; }
+}
+const miles = (n: number) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const fmtH = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
+/* ── Piezas del diseño ─────────────────────────────────────────────────── */
+
+const ICONS = {
+  mail: "M3 6h18v12H3zM3 7l9 6 9-6",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  target: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z",
+  stop: "M7 3h10l4 4v10l-4 4H7l-4-4V7zM9 9h6v6H9z",
+  ab: "M4 18l4-12 4 12M5.5 14h5M15 6h3a3 3 0 0 1 0 6h-3zM15 12h3.5a3 3 0 0 1 0 6H15z",
+  sliders: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
+};
+
+function Svg({ d, size = 18, sw = 2, color = "currentColor" }: { d: string; size?: number; sw?: number; color?: string }) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 }
 
-/** A single option row: icon badge + title/description on the left, control on the right. */
-function Row({
-  icon, tint = "primary", title, desc, badge, control, children, className = "",
-}: {
-  icon?: React.ReactNode; tint?: "primary" | "emerald" | "amber" | "violet" | "blue" | "rose";
-  title: string; desc?: React.ReactNode; badge?: React.ReactNode; control?: React.ReactNode;
-  children?: React.ReactNode; className?: string;
+function Section({ id, open, onToggle, icon, grad, title, sub, chip, children }: {
+  id: string; open: boolean; onToggle: () => void; icon: string; grad: string; title: string; sub: string; chip?: ReactNode; children: ReactNode;
 }) {
-  const tints: Record<string, string> = {
-    primary: "bg-primary/10 text-primary",
-    emerald: "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
-    amber: "bg-amber-500/10 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
-    violet: "bg-violet-500/10 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400",
-    blue: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400",
-    rose: "bg-rose-500/10 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400",
-  };
   return (
-    <div className={`px-4 py-3.5 ${className}`} data-tour-row={title}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          {icon && <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${tints[tint]}`}>{icon}</span>}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-medium text-foreground">{title}</p>
-              {badge}
-            </div>
-            {desc && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{desc}</p>}
-          </div>
-        </div>
-        {control && <div className="shrink-0">{control}</div>}
-      </div>
-      {children && <div className="mt-3 pl-11">{children}</div>}
+    <div className={cn("fc-sec", open && "on")} data-section={id}>
+      <button type="button" className="fc-sec-h" onClick={onToggle} aria-expanded={open}>
+        <span className="fc-sec-ic" style={{ background: grad }}><Svg d={icon} /></span>
+        <span style={{ minWidth: 0 }}>
+          <b style={{ display: "block", fontSize: 17, fontWeight: 600 }}>{title}</b>
+          <span style={{ fontSize: 14, color: "#71717A" }}>{sub}</span>
+        </span>
+        {chip}
+        <span className="fc-sec-cv"><Svg d="M6 9l6 6 6-6" /></span>
+      </button>
+      {open && <div className="fc-sec-b">{children}</div>}
     </div>
   );
 }
 
-/** Number stepper (− value +) like the design reference. */
-function Stepper({ value, onChange, min = 0, max, step = 1 }: { value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
-  const dec = () => onChange(Math.max(min, value - step));
-  const inc = () => onChange(max != null ? Math.min(max, value + step) : value + step);
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <div className="inline-flex items-center overflow-hidden rounded-md border border-border bg-background">
-      <button type="button" onClick={dec} className="flex h-9 w-9 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><Minus className="h-3.5 w-3.5" /></button>
-      <input
-        type="number" value={value}
-        onChange={(e) => {
-          // Clamp to [min,max]: raw typing let NaN ("") and NEGATIVE values through into
-          // slow_ramp_max / increment / domain_daily_limit — a negative cap silently stops sending.
-          let v = parseInt(e.target.value);
-          if (Number.isNaN(v)) v = min;
-          v = Math.max(min, v);
-          if (max != null) v = Math.min(max, v);
-          onChange(v);
-        }}
-        className="h-9 w-12 border-x border-border bg-transparent text-center text-sm font-semibold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-      />
-      <button type="button" onClick={inc} className="flex h-9 w-9 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><Plus className="h-3.5 w-3.5" /></button>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={cn("fc-sw", on && "on")} onClick={() => onChange(!on)}><i /></button>
+  );
+}
+
+function Toggle({ title, desc, on, onChange, children, warn }: { title: string; desc: ReactNode; on: boolean; onChange: (v: boolean) => void; children?: ReactNode; warn?: ReactNode }) {
+  return (
+    <div className="fc-tog" data-tour-row={title}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <b>{title}</b>
+        <span className="d">{desc}</span>
+        {warn && <div className="fc-warn"><Svg d="M12 4l9 16H3zM12 10v4M12 17h.01" size={16} /><span>{warn}</span></div>}
+        {children && <div style={{ marginTop: 12 }}>{children}</div>}
+      </span>
+      <Switch on={on} onChange={onChange} label={title} />
     </div>
   );
 }
 
-const proBadge = <Badge className="h-4 bg-amber-500/15 px-1.5 text-[10.5px] font-semibold text-amber-600 dark:text-amber-400">Pro</Badge>;
+/** − valor + como en el diseño (también se puede escribir el número). */
+function Stepper({ value, onChange, min = 0, max, step = 1, label, display }: { value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; label: string; display?: string }) {
+  const clamp = (v: number) => { let n = Number.isFinite(v) ? v : min; n = Math.max(min, n); if (max != null) n = Math.min(max, n); return n; };
+  return (
+    <span className="fc-stp">
+      <button type="button" aria-label={`Menos: ${label}`} disabled={value <= min} onClick={() => onChange(clamp(value - step))}>−</button>
+      {display != null ? <b aria-label={label}>{display}</b> : (
+        <input type="number" aria-label={label} value={value} onChange={(e) => onChange(clamp(parseInt(e.target.value, 10)))} />
+      )}
+      <button type="button" aria-label={`Más: ${label}`} disabled={max != null && value >= max} onClick={() => onChange(clamp(value + step))}>+</button>
+    </span>
+  );
+}
 
-export default function CampaignOptions({ campaignId }: Props) {
+function Seg<T extends string | number>({ value, options, onChange, label }: { value: T; options: { v: T; t: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="fc-seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={String(o.v)} type="button" role="radio" aria-checked={value === o.v} className={value === o.v ? "on" : ""} onClick={() => onChange(o.v)}>{o.t}</button>
+      ))}
+    </div>
+  );
+}
+
+function Check2({ on, disabled }: { on: boolean; disabled?: boolean }) {
+  return <span className={cn("fc-cb", on && "on", disabled && "dis")}><Svg d="M5 12l5 5L20 7" size={13} sw={3} /></span>;
+}
+
+function MailLogo({ email }: { email: string }) {
+  const dom = String(email || "").split("@")[1] || "";
+  const google = /gmail|googlemail/i.test(dom);
+  const ms = /outlook|hotmail|live\.|office365|onmicrosoft/i.test(dom);
+  if (google) return <img src="/brand/gmail.png" alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} style={{ width: 14, height: 14, objectFit: "contain" }} />;
+  return (
+    <span style={{ width: 14, height: 14, borderRadius: 4, background: ms ? "#0A64D8" : "#1D33FD", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+      <Svg d="M6 8h12v9H6zM6 8.5l6 4.5 6-4.5" size={10} sw={2.4} color="#FFFFFF" />
+    </span>
+  );
+}
+
+export default function CampaignOptions({ campaignId, saveSignal, terms, onTermsChange, launchHint }: Props) {
   const confirm = useConfirm();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [accounts, setAccounts] = useState<any[]>([]);
   // Buzón → nombres de las OTRAS campañas donde ya envía (directo o por etiqueta), para no
@@ -125,13 +201,12 @@ export default function CampaignOptions({ campaignId }: Props) {
   const [slowRampEnabled, setSlowRampEnabled] = useState(false);
   const [slowRampMax, setSlowRampMax] = useState(2);
   const [slowRampIncrement, setSlowRampIncrement] = useState(2);
-  const [sendDays, setSendDays] = useState<string[]>(["mon", "tue", "wed", "thu", "fri"]);
-  const [campaignCreatedAt, setCampaignCreatedAt] = useState<string | null>(null);
-  // Anchor for the campaign-level slow ramp = first ACTUAL send (mirrors backend),
-  // not the creation date. A never-sent campaign stays at the starting cap.
-  const [campaignFirstSentAt, setCampaignFirstSentAt] = useState<string | null>(null);
+  // Horario (antes era la pestaña «Horario»): se guarda junto con el resto.
+  const [sendDays, setSendDays] = useState<string[]>(WEEKDAYS);
   const [sendStartHour, setSendStartHour] = useState(9);
   const [sendEndHour, setSendEndHour] = useState(18);
+  const [timezone, setTimezone] = useState("Europe/Madrid");
+  const [campaignFirstSentAt, setCampaignFirstSentAt] = useState<string | null>(null);
   // AB Testing
   const [abTestEnabled, setAbTestEnabled] = useState(false);
   const [abSteps, setAbSteps] = useState<any[]>([]);
@@ -140,7 +215,6 @@ export default function CampaignOptions({ campaignId }: Props) {
   const [abLoading, setAbLoading] = useState(false);
   const [abOptimizing, setAbOptimizing] = useState(false);
   const [abRemoving, setAbRemoving] = useState(false);
-  // NEW — Instantly-style options
   const [textOnlyEmails, setTextOnlyEmails] = useState(false);
   const [firstEmailTextOnly, setFirstEmailTextOnly] = useState(false);
   const [prioritizeNewLeads, setPrioritizeNewLeads] = useState(false);
@@ -154,6 +228,32 @@ export default function CampaignOptions({ campaignId }: Props) {
   const [signatureHtml, setSignatureHtml] = useState("");
   const [sigImgUploading, setSigImgUploading] = useState(false);
   const sigImgInputRef = useRef<HTMLInputElement | null>(null);
+  const [showSignaturePreview, setShowSignaturePreview] = useState(false);
+  const [breakThreadAfter, setBreakThreadAfter] = useState(0);
+  // Leads de la campaña para el resumen: total, sin primer correo y en secuencia.
+  const [leadCounts, setLeadCounts] = useState<{ total: number; pending: number; inProgress: number } | null>(null);
+  // Secciones abiertas (todas, como en el diseño) y desplegables.
+  const [open, setOpen] = useState<Record<string, boolean>>({ cuentas: true, horario: true, track: true, resp: true, ab: true, adv: true });
+  const toggleSec = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const [accOpen, setAccOpen] = useState(false);
+  const [accQuery, setAccQuery] = useState("");
+  const [tzOpen, setTzOpen] = useState(false);
+  const [showPerAccount, setShowPerAccount] = useState(false);
+  const accBoxRef = useRef<HTMLDivElement>(null);
+  const tzBoxRef = useRef<HTMLDivElement>(null);
+
+  // Cerrar los desplegables al pulsar fuera.
+  useEffect(() => {
+    if (!accOpen && !tzOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (accOpen && accBoxRef.current && !accBoxRef.current.contains(t)) setAccOpen(false);
+      if (tzOpen && tzBoxRef.current && !tzBoxRef.current.contains(t)) setTzOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [accOpen, tzOpen]);
+
   // Upload an image to Storage and insert a hosted <img> into the campaign signature HTML. A hosted
   // https URL renders in email (Gmail blocks data: URIs); the campaign engine keeps signature images
   // (sanitizeSignatureRich) so the logo lands as designed at the end of every email of this campaign.
@@ -173,9 +273,7 @@ export default function CampaignOptions({ campaignId }: Props) {
     } catch (e: any) { toast.error(`No se pudo subir la imagen: ${e?.message || e}`); }
     finally { setSigImgUploading(false); if (sigImgInputRef.current) sigImgInputRef.current.value = ""; }
   };
-  const [showSignaturePreview, setShowSignaturePreview] = useState(false);
-  const [breakThreadAfter, setBreakThreadAfter] = useState(0);
-  const [accountsExpanded, setAccountsExpanded] = useState(false);
+
   const handleCrossCampaignDedup = async () => {
     if (!user) return;
     setDeduping(true);
@@ -285,11 +383,6 @@ export default function CampaignOptions({ campaignId }: Props) {
     return ids;
   }, [accounts, selectedTags]);
 
-  const totalAccountsUsed = useMemo(() => {
-    const ids = new Set([...selectedAccounts, ...tagAccountIds]);
-    return ids.size;
-  }, [selectedAccounts, tagAccountIds]);
-
   useEffect(() => {
     const load = async () => {
       if (!user) return;
@@ -355,16 +448,15 @@ export default function CampaignOptions({ campaignId }: Props) {
         setSlowRampEnabled(d.slow_ramp_enabled ?? false);
         setSlowRampMax(d.slow_ramp_max ?? 2);
         setSlowRampIncrement(d.slow_ramp_increment ?? 2);
-        setSendDays(d.send_days || ["mon", "tue", "wed", "thu", "fri"]);
-        setCampaignCreatedAt(d.created_at || null);
+        setSendDays(d.send_days || WEEKDAYS);
         // First actual send anchors the campaign slow ramp (same as the backend).
         supabase.from("sent_emails").select("sent_at").eq("campaign_id", campaignId).eq("status", "sent")
           .order("sent_at", { ascending: true }).limit(1)
           .then(({ data }) => setCampaignFirstSentAt(data?.[0]?.sent_at || null));
         setSendStartHour(d.send_start_hour ?? 9);
         setSendEndHour(d.send_end_hour ?? 18);
+        setTimezone(d.timezone || "UTC");
         setAbTestEnabled(d.ab_test_enabled ?? false);
-        // New fields
         setTextOnlyEmails(d.text_only_emails ?? false);
         setFirstEmailTextOnly(d.first_email_text_only ?? false);
         setPrioritizeNewLeads(d.prioritize_new_leads ?? false);
@@ -381,18 +473,35 @@ export default function CampaignOptions({ campaignId }: Props) {
         setManagerId(d.manager_id ?? null);
         setClientId(d.client_id ?? null);
       }
+      setSaved(true);
+      // Recuentos para el resumen (sólo COUNT, sin bajar filas).
+      const cnt = (q: any) => q.then((r: any) => (r.error ? null : r.count ?? 0));
+      const base = () => supabase.from("campaign_leads").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId);
+      const [total, pending, inProgress] = await Promise.all([cnt(base()), cnt(base().eq("status", "pending")), cnt(base().eq("status", "in_progress"))]);
+      if (total != null) setLeadCounts({ total, pending: pending ?? 0, inProgress: inProgress ?? 0 });
     };
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId, user]);
 
   const toggleAccount = async (accountId: string) => {
     if (selectedAccounts.includes(accountId)) {
-      await supabase.from("campaign_accounts").delete().eq("campaign_id", campaignId).eq("account_id", accountId);
+      const { error } = await supabase.from("campaign_accounts").delete().eq("campaign_id", campaignId).eq("account_id", accountId);
+      if (error) { toast.error(`No se pudo quitar la cuenta: ${error.message}`); return; }
       setSelectedAccounts(prev => prev.filter(a => a !== accountId));
     } else {
-      await supabase.from("campaign_accounts").insert({ campaign_id: campaignId, account_id: accountId });
+      const { error } = await supabase.from("campaign_accounts").insert({ campaign_id: campaignId, account_id: accountId });
+      if (error) { toast.error(`No se pudo añadir la cuenta: ${error.message}`); return; }
       setSelectedAccounts(prev => [...prev, accountId]);
     }
+  };
+
+  const selectAllAccounts = async () => {
+    const missing = accounts.filter((a) => !selectedAccounts.includes(a.id) && !tagAccountIds.has(a.id)).map((a) => a.id);
+    if (!missing.length) return;
+    const { error } = await supabase.from("campaign_accounts").insert(missing.map((id) => ({ campaign_id: campaignId, account_id: id })));
+    if (error) { toast.error(`No se pudieron añadir las cuentas: ${error.message}`); return; }
+    setSelectedAccounts((prev) => [...prev, ...missing]);
   };
 
   const toggleTag = (tag: string) => {
@@ -432,6 +541,11 @@ export default function CampaignOptions({ campaignId }: Props) {
       break_thread_after: breakThreadAfter,
       manager_id: managerId,
       client_id: clientId,
+      // Horario (antes en su propia pestaña).
+      send_start_hour: sendStartHour,
+      send_end_hour: sendEndHour,
+      timezone,
+      send_days: sendDays,
     } as any).eq("id", campaignId);
     // Only confirm when the DB actually accepted the update — otherwise a failed
     // save used to still show "guardadas" and the options were silently lost.
@@ -443,17 +557,30 @@ export default function CampaignOptions({ campaignId }: Props) {
     toast.success("Opciones guardadas");
   };
 
+  // «Guardar» de la cabecera.
+  const lastSignal = useRef(saveSignal ?? 0);
+  useEffect(() => {
+    if (saveSignal == null || saveSignal === lastSignal.current) return;
+    lastSignal.current = saveSignal;
+    void save();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveSignal]);
+
+  const abCall = async (action: "get_stats" | "optimize" | "remove_worst", stepId: string) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ab-test-optimize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+      body: JSON.stringify({ campaign_id: campaignId, step_id: stepId, action }),
+    });
+    return resp.json();
+  };
+
   const loadAbStats = async (stepId: string) => {
     if (!stepId) return;
     setAbLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ab-test-optimize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ campaign_id: campaignId, step_id: stepId, action: "get_stats" }),
-      });
-      const result = await resp.json();
+      const result = await abCall("get_stats", stepId);
       if (result.error) toast.error(result.error);
       else setAbStats(result.variantStats || []);
     } catch (e: any) { toast.error(e.message); }
@@ -464,13 +591,7 @@ export default function CampaignOptions({ campaignId }: Props) {
     if (!abSelectedStep) return;
     setAbOptimizing(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ab-test-optimize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ campaign_id: campaignId, step_id: abSelectedStep, action: "optimize" }),
-      });
-      const result = await resp.json();
+      const result = await abCall("optimize", abSelectedStep);
       if (result.error) toast.error(result.error);
       else {
         toast.success(`${result.added} variante(s) nueva(s) creada(s) con IA`);
@@ -484,13 +605,7 @@ export default function CampaignOptions({ campaignId }: Props) {
     if (!abSelectedStep) return;
     setAbRemoving(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ab-test-optimize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ campaign_id: campaignId, step_id: abSelectedStep, action: "remove_worst" }),
-      });
-      const result = await resp.json();
+      const result = await abCall("remove_worst", abSelectedStep);
       if (result.error) toast.error(result.error);
       else {
         toast.success(result.message);
@@ -502,6 +617,7 @@ export default function CampaignOptions({ campaignId }: Props) {
 
   useEffect(() => {
     if (abSelectedStep && abTestEnabled) loadAbStats(abSelectedStep);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abSelectedStep, abTestEnabled]);
 
   const rampInfo = (() => {
@@ -514,7 +630,7 @@ export default function CampaignOptions({ campaignId }: Props) {
     let days = 0;
     if (anchor) {
       const DAY_ABBR = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-      const active = sendDays.length ? sendDays : ["mon", "tue", "wed", "thu", "fri"];
+      const active = sendDays.length ? sendDays : WEEKDAYS;
       const d = new Date(anchor); d.setHours(0, 0, 0, 0);
       const end = new Date(); end.setHours(0, 0, 0, 0);
       let guard = 0;
@@ -540,600 +656,625 @@ export default function CampaignOptions({ campaignId }: Props) {
     const r = effectiveDailyLimit(acc, acc?._sendDays);
     let limit = r.limit;
     if (rampInfo) limit = Math.min(limit, rampInfo.eff);
-    return { limit, accRampDay: r.accRampDay };
+    return { limit, accRampDay: r.accRampDay, warming: r.warming };
   };
   // Capacidad: sólo las que envían de verdad (el motor no usa las que no están conectadas).
   const liveUsedAccounts = usedAccounts.filter((a: any) => a.status === "connected");
+  const downUsedAccounts = usedAccounts.filter((a: any) => a.status !== "connected");
   const sentTodayTotal = liveUsedAccounts.reduce((s: number, a: any) => s + (a.sent_today || 0), 0);
   const capacityToday = liveUsedAccounts.reduce((s: number, a: any) => s + effLimitFor(a).limit, 0);
 
-  // Sending rhythm — same formula the backend uses to pace this campaign:
-  //   quota per account = total effective daily capacity / number of accounts
-  //   interval per account = sending window (minutes) / quota per account
-  // i.e. "1 email per account roughly every N minutes", auto-updates with slow ramp.
+  // Sending rhythm — same formula the backend uses to pace this campaign.
   const windowMinutes = Math.max(60, (sendEndHour - sendStartHour) * 60);
   const quotaPerAccount = usedAccounts.length > 0 ? capacityToday / usedAccounts.length : 0;
   const intervalPerAccountMin = quotaPerAccount > 0 ? Math.round(windowMinutes / quotaPerAccount) : 0;
   const fmtInterval = (m: number) => (m <= 0 ? "—" : m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + "min" : ""}`.trim());
 
-  // Daily limit modes:
-  //  • AUTO  (dailyLimit <= 0): the limit tracks the accounts' capacity and RISES on
-  //    its own each day as the warm-up ramps. Backend uses autoAccountCapTotal.
-  //  • MANUAL (dailyLimit > 0): a HARD ceiling you set. The campaign NEVER exceeds it
-  //    and STOPS when reached. Backend uses min(dailyLimit, capacity).
+  // AUTO (dailyLimit <= 0): sigue la capacidad de las cuentas. MANUAL: tope fijo que nunca se pasa.
   const autoLimit = !(dailyLimit > 0);
+  const capDay = autoLimit ? capacityToday : Math.min(dailyLimit, capacityToday);
+
+  // «Termina en»: estimación con los leads que faltan (sin primer correo × pasos, y los que están
+  // en secuencia × la mitad de los pasos que quedan), al ritmo de hoy y en días de envío.
+  const stepsN = Math.max(1, abSteps.length);
+  const remainingSends = leadCounts ? leadCounts.pending * stepsN + leadCounts.inProgress * Math.ceil((stepsN - 1) / 2) : null;
+  const sendDaysN = Math.max(1, sendDays.length);
+  const endDays = remainingSends == null ? null : remainingSends === 0 ? 0 : capDay > 0 ? Math.ceil((remainingSends / capDay) * (7 / sendDaysN)) : null;
+
+  // Modo del horario: Horario de oficina (L–V 9–18), Todo el día (todos los días 0–23) o Personalizado.
+  const isOffice = sendStartHour === 9 && sendEndHour === 18 && sendDays.length === 5 && WEEKDAYS.every((d) => sendDays.includes(d));
+  const isAllDay = sendStartHour === 0 && sendEndHour === 23 && sendDays.length === 7;
+  const sendMode: "office" | "all" | "custom" = isOffice ? "office" : isAllDay ? "all" : "custom";
+  const pickMode = (m: "office" | "all" | "custom") => {
+    if (m === "office") { setSendStartHour(9); setSendEndHour(18); setSendDays(WEEKDAYS); }
+    else if (m === "all") { setSendStartHour(0); setSendEndHour(23); setSendDays(DAYS.map((d) => d.value)); }
+    else if (sendMode !== "custom") { setSendStartHour(8); setSendEndHour(14); }
+    markDirty();
+  };
+  const sendHint = sendMode === "office" ? "De lunes a viernes en horario laboral, en la zona horaria elegida."
+    : sendMode === "all" ? "Envía a cualquier hora, todos los días (no recomendado en B2B)."
+    : "Tú decides días y horas.";
+
+  // Salud de entrega: con la configuración real (sin inventar nada que no exista en la campaña).
+  const perAccount = liveUsedAccounts.length ? capDay / liveUsedAccounts.length : 0;
+  const warmingUsed = liveUsedAccounts.filter((a: any) => effLimitFor(a).warming);
+  let score = 100;
+  if (usedAccounts.length === 0) score -= 30;
+  if (downUsedAccounts.length) score -= Math.min(20, 10 * downUsedAccounts.length);
+  if (!includeUnsubscribe) score -= 8;
+  if (!textOnlyEmails && !firstEmailTextOnly) score -= 4;
+  if (!stopOnReply) score -= 6;
+  if (perAccount > 45) score -= 8;
+  score = Math.max(30, score);
+  const scoreColor = score >= 85 ? "#16A34A" : score >= 70 ? "#D97706" : "#DC2626";
+  const scoreTxt = score >= 85 ? "Excelente" : score >= 70 ? "Mejorable" : "En riesgo";
+  const tips: { t: string; c: string }[] = [];
+  if (usedAccounts.length === 0) tips.push({ t: "Elige al menos una cuenta de envío.", c: "#DC2626" });
+  if (downUsedAccounts.length) tips.push({ t: `${downUsedAccounts.length === 1 ? downUsedAccounts[0].email + " no funciona" : downUsedAccounts.length + " cuentas no funcionan"} ahora: revísalas en Cuentas de email.`, c: "#D97706" });
+  if (warmingUsed.length) tips.push({ t: `${warmingUsed.length === 1 ? warmingUsed[0].email + " aún se está calentando" : warmingUsed.length + " cuentas aún se están calentando"}: envían menos cada día hasta su límite.`, c: "#D97706" });
+  if (perAccount > 45) tips.push({ t: `Unos ${Math.round(perAccount)} emails por cuenta al día: mejor no pasar de 40.`, c: "#D97706" });
+  if (!includeUnsubscribe) tips.push({ t: "Activa el enlace de baja: lo piden en España y la UE.", c: "#DC2626" });
+  if (includeUnsubscribe) tips.push({ t: "Enlace de baja incluido.", c: "#16A34A" });
+  if (textOnlyEmails) tips.push({ t: "Texto plano: parece escrito a mano.", c: "#16A34A" });
+  else if (firstEmailTextOnly) tips.push({ t: "Primer email en texto plano: entra mejor en la bandeja.", c: "#16A34A" });
+  if (stopOnReply) tips.push({ t: "La secuencia para cuando el lead responde.", c: "#16A34A" });
+  const tipsShown = tips.slice(0, 4);
+  const nLive = liveUsedAccounts.length;
+  const advice = nLive === 0
+    ? "elige al menos una cuenta conectada para que la campaña pueda enviar."
+    : `con ${nLive} ${nLive === 1 ? "cuenta" : "cuentas"}, no pases de ${nLive * 40} emails al día (40 por cuenta).`;
+
+  const termsList = terms ?? LAUNCH_TERMS.map(() => false);
+  const termsAccepted = termsList.filter(Boolean).length;
+
+  const q = accQuery.trim().toLowerCase();
+  const accountsShown = q ? accounts.filter((a) => String(a.email).toLowerCase().includes(q)) : accounts;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 pb-24">
+    <div className="fc-px" style={{ paddingTop: 22, paddingBottom: 40, display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 560px", minWidth: 0, maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>Opciones de la campaña</h1>
+          <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Configura cómo, cuándo y desde dónde se envía antes de lanzar</div>
+        </div>
 
-      {/* ── ENVÍO Y RITMO ── */}
-      <Section label="Envío y ritmo">
-        <Row icon={<Gauge className="h-4 w-4" />} tint="primary"
-          title="Límite diario de envíos"
-          desc={autoLimit
-            ? `Automático: sube solo cada día con el warm-up. Hoy la capacidad de tus cuentas es ${capacityToday} correos/día.`
-            : `Tope fijo: la campaña NUNCA lo sobrepasa — al llegar, para. Capacidad de tus cuentas hoy: ${capacityToday}${dailyLimit > capacityToday ? " (tu tope es mayor; manda la capacidad)" : ""}.`}
-          control={
-            <div className="flex items-center gap-3">
-              {autoLimit
-                ? <span className="text-base font-bold tabular-nums text-foreground">{capacityToday}</span>
-                : <Stepper value={dailyLimit} min={10} step={10} onChange={(v) => { setDailyLimit(v); markDirty(); }} />}
-              <label className="flex items-center gap-1.5">
-                <Switch checked={autoLimit} onCheckedChange={(v) => { setDailyLimit(v ? 0 : (capacityToday || 30)); markDirty(); }} />
-                <span className="text-[11px] text-muted-foreground">Auto</span>
-              </label>
+        {/* ── CUENTAS DE ENVÍO ── */}
+        <Section id="cuentas" open={open.cuentas} onToggle={() => toggleSec("cuentas")} icon={ICONS.mail} grad="linear-gradient(135deg,#1D33FD,#4F5BFF)"
+          title="Cuentas de envío" sub="Elige desde qué cuentas salen los emails"
+          chip={<span className="fc-chip" style={{ marginLeft: 8 }}>{usedAccounts.length} {usedAccounts.length === 1 ? "cuenta" : "cuentas"}</span>}>
+          <div style={{ position: "relative" }} ref={accBoxRef}>
+            <div role="button" tabIndex={0} className="fc-sel" aria-expanded={accOpen} aria-label="Elegir cuentas de envío"
+              onClick={() => { setAccOpen((v) => !v); setTzOpen(false); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAccOpen((v) => !v); } }}>
+              {usedAccounts.map((a: any) => {
+                const viaTag = tagAccountIds.has(a.id) && !selectedAccounts.includes(a.id);
+                return (
+                  <span key={a.id} className="fc-tag" title={viaTag ? "Incluida por su etiqueta" : a.status !== "connected" ? "Ahora no puede enviar: envía en cuanto se reconecte" : undefined}
+                    style={a.status !== "connected" ? { background: "#FFF4E5", borderColor: "#FDE2B8", color: "#92400E" } : undefined}>
+                    <MailLogo email={a.email} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.email}</span>
+                    {viaTag ? <span style={{ fontSize: 11, fontWeight: 600, opacity: .7 }}>etiqueta</span> : (
+                      <button type="button" className="fc-tag-x" aria-label={`Quitar ${a.email}`} onClick={(e) => { e.stopPropagation(); void toggleAccount(a.id); }}>
+                        <Svg d="M6 6l12 12M18 6L6 18" size={13} sw={2.4} />
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+              {usedAccounts.length === 0 && <span style={{ color: "#A1A1AA" }}>{accounts.length ? "Elige una o varias cuentas para enviar" : "Aún no tienes cuentas de email conectadas"}</span>}
+              <span style={{ marginLeft: "auto", color: "#71717A", display: "flex" }}><Svg d="M6 9l6 6 6-6" /></span>
             </div>
-          }
-        />
-        <Row icon={<Mail className="h-4 w-4" />} tint="emerald"
-          title="Parar al recibir respuesta"
-          desc="Si un lead contesta, se cancelan automáticamente sus follow-ups."
-          control={<Switch checked={stopOnReply} onCheckedChange={v => { setStopOnReply(v); markDirty(); }} />}
-        />
-        <Row icon={<CalendarClock className="h-4 w-4" />} tint="amber"
-          title="Fuera de oficina: esperar a que vuelva"
-          desc="Si alguien responde que está fuera hasta una fecha, no le enviamos nada mientras esté fuera y, cuando vuelve, recibe el siguiente correo de la secuencia en el mismo hilo. La fecha se lee sola en cualquier idioma."
-          control={<Switch checked={oooReschedule} onCheckedChange={v => { setOooReschedule(v); markDirty(); }} aria-label="Fuera de oficina: esperar a que vuelva" />}
-        >
-          {oooReschedule && (
-            <OooOptions
-              campaignId={campaignId}
-              delay={oooDelay}
-              noDate={oooNoDate}
-              onDelay={(v) => { setOooDelay(v); markDirty(); }}
-              onNoDate={(v) => { setOooNoDate(v); markDirty(); }}
-            />
+            {accOpen && (
+              <div className="fc-dd">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #E4E4EF", borderRadius: 10, padding: "8px 10px", margin: "4px 4px 6px", color: "#71717A" }}>
+                  <Search className="h-4 w-4 shrink-0" />
+                  <input autoFocus value={accQuery} onChange={(e) => setAccQuery(e.target.value)} placeholder="Buscar cuenta" aria-label="Buscar cuenta"
+                    style={{ flex: 1, minWidth: 0, border: 0, outline: "none", font: "inherit", fontSize: 14, background: "transparent", color: "#18181B" }} />
+                  <button type="button" onClick={() => void selectAllAccounts()} style={{ marginLeft: "auto", border: 0, background: "transparent", font: "inherit", fontSize: 13, fontWeight: 700, color: "#1D33FD", cursor: "pointer" }}>Todas</button>
+                </div>
+                {accountsShown.length === 0 && <p style={{ padding: "10px 12px", fontSize: 13.5, color: "#71717A" }}>{accounts.length ? "Ninguna cuenta coincide." : "No hay cuentas. Conéctalas en Cuentas de email."}</p>}
+                {accountsShown.map((acc: any) => {
+                  const fromTag = tagAccountIds.has(acc.id);
+                  const checked = selectedAccounts.includes(acc.id) || fromTag;
+                  const { limit, warming } = effLimitFor(acc);
+                  const ok = acc.status === "connected";
+                  const hc = !ok ? "#DC2626" : warming ? "#D97706" : "#16A34A";
+                  const others = usedElsewhere[acc.id] || [];
+                  return (
+                    <button key={acc.id} type="button" className="fc-opt" disabled={fromTag} onClick={() => void toggleAccount(acc.id)}
+                      title={fromTag ? "Incluida por una etiqueta elegida: quita la etiqueta para quitarla" : others.length ? `Este buzón ya envía en: ${others.join(", ")}` : undefined}>
+                      <Check2 on={checked} disabled={fromTag} />
+                      <MailLogo email={acc.email} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <b style={{ display: "block", fontSize: 14.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.email}</b>
+                        <span style={{ fontSize: 12.5, color: "#71717A" }}>
+                          {limit} emails/día{fromTag ? " · por etiqueta" : ""}{others.length ? ` · también en ${others.join(", ")}` : ""}{(acc.tags || []).length ? ` · ${(acc.tags || []).join(", ")}` : ""}
+                        </span>
+                      </span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: hc, whiteSpace: "nowrap" }}>
+                        <span style={{ width: 8, height: 8, borderRadius: 99, background: hc, display: "block" }} />
+                        {!ok ? (acc.status === "error" || acc.status === "auth_failed" ? "Con error" : "Sin conectar") : warming ? "Calentando" : "Lista"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {allTags.length > 0 && (
+            <div>
+              <span className="fc-lbl">Por etiqueta</span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {allTags.map((tag) => {
+                  const inTag = accounts.filter((a) => (a.tags || []).includes(tag));
+                  const live = inTag.filter((a) => a.status === "connected").length;
+                  const on = selectedTags.includes(tag);
+                  return (
+                    <button key={tag} type="button" className={cn("fc-add", on && "on")} style={{ padding: "6px 11px", fontSize: 13 }} onClick={() => toggleTag(tag)}
+                      title={live < inTag.length ? `${inTag.length} cuentas · ${live} funcionando ahora` : undefined}>
+                      {on && <Check className="h-3.5 w-3.5" />}{tag} <span style={{ color: "#71717A", fontWeight: 500 }}>({inTag.length}{live < inTag.length ? ` · ${live} activas` : ""})</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedTags.some((t) => accounts.filter((a) => (a.tags || []).includes(t)).length === 0) && (
+                <span className="fc-note" style={{ color: "#92400E" }}>Esa etiqueta no está en ninguna cuenta todavía. Asígnala en Cuentas de email para que se incluyan aquí.</span>
+              )}
+            </div>
           )}
-        </Row>
-        <Row icon={<Ban className="h-4 w-4" />} tint="rose"
-          title="Incluir enlace de baja"
-          desc="Añade abajo un pequeño enlace de baja. Si lo pulsan, salen de la lista y no se les vuelve a contactar en ninguna campaña."
-          control={<Switch checked={includeUnsubscribe} onCheckedChange={v => { setIncludeUnsubscribe(v); markDirty(); }} />}
-        >
-          {includeUnsubscribe && (
-            <div className="space-y-3">
-              <label className="flex items-center gap-2 text-sm">
-                <Switch checked={unsubAll} onCheckedChange={v => { setUnsubAll(v); markDirty(); }} />
-                <span>Todas las cuentas</span>
+
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <button type="button" className="fc-add" onClick={() => openChatbot("Quiero conseguir más cuentas de envío para mis campañas.")}>
+              <Svg d="M12 5v14M5 12h14" size={16} />Conseguir más cuentas
+            </button>
+            <button type="button" className="fc-add" onClick={() => navigate("/email-accounts")}>
+              <Svg d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" size={16} />Conectar cuenta propia
+            </button>
+            <span style={{ marginLeft: "auto", fontSize: 13.5, color: "#71717A" }}>Capacidad: {capacityToday} emails/día entre {liveUsedAccounts.length} {liveUsedAccounts.length === 1 ? "cuenta" : "cuentas"}</span>
+          </div>
+
+          <Toggle title="Rotar las cuentas automáticamente" desc="Funny reparte los envíos entre dominios y cuentas según su salud para mantener alta la reputación de todas."
+            on={expertRotation} onChange={(v) => { setExpertRotation(v); markDirty(); }} />
+
+          <div>
+            <button type="button" className="fc-add" onClick={() => setShowPerAccount((v) => !v)} aria-expanded={showPerAccount}>
+              <BarChart3 className="h-4 w-4" /> {showPerAccount ? "Ocultar envíos por cuenta" : "Ver envíos por cuenta"}
+            </button>
+            {showPerAccount && (
+              <div style={{ marginTop: 14 }}>
+                <Suspense fallback={<div className="py-6 text-center text-sm text-muted-foreground">Cargando…</div>}>
+                  <CampaignEmailAccounts campaignId={campaignId} />
+                </Suspense>
+              </div>
+            )}
+          </div>
+        </Section>
+
+        {/* ── HORARIO Y LÍMITES ── */}
+        <Section id="horario" open={open.horario} onToggle={() => toggleSec("horario")} icon={ICONS.clock} grad="linear-gradient(135deg,#F59E0B,#FBBF24)"
+          title="Horario y límites" sub="Cuándo y a qué ritmo se envían">
+          <div className="fc-card">
+            <div>
+              <span className="fc-lbl">Enviar</span>
+              <Seg value={sendMode} label="Cuándo enviar" onChange={pickMode} options={[{ v: "office", t: "Horario de oficina" }, { v: "all", t: "Todo el día" }, { v: "custom", t: "Personalizado" }]} />
+              <span className="fc-note">{sendHint}</span>
+            </div>
+            <div style={{ position: "relative" }} ref={tzBoxRef}>
+              <span className="fc-lbl">Zona horaria</span>
+              <button type="button" className="fc-sel" aria-expanded={tzOpen} onClick={() => { setTzOpen((v) => !v); setAccOpen(false); }}>
+                <Svg d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" />
+                <span>{tzLabel(timezone)}</span>
+                <span style={{ marginLeft: "auto", color: "#71717A", display: "flex" }}><Svg d="M6 9l6 6 6-6" /></span>
+              </button>
+              {tzOpen && (
+                <div className="fc-dd" role="listbox" aria-label="Zona horaria">
+                  {(TIMEZONES.some((t) => t.tz === timezone) ? TIMEZONES : [{ tz: timezone, city: timezone }, ...TIMEZONES]).map((z) => (
+                    <button key={z.tz} type="button" role="option" aria-selected={z.tz === timezone} className="fc-opt" onClick={() => { setTimezone(z.tz); setTzOpen(false); markDirty(); }}>
+                      <span style={{ flex: 1 }}>{tzLabel(z.tz)}</span>
+                      {z.tz === timezone && <span style={{ color: "#1D33FD", display: "flex" }}><Svg d="M5 12l5 5L20 7" /></span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div>
+              <span className="fc-lbl">Días</span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {DAYS.map((d) => {
+                  const on = sendDays.includes(d.value);
+                  return (
+                    <button key={d.value} type="button" aria-pressed={on} aria-label={d.value} className={cn("fc-day", on && "on")}
+                      onClick={() => { setSendDays((prev) => (on ? prev.filter((x) => x !== d.value) : [...prev, d.value])); markDirty(); }}>{d.label}</button>
+                  );
+                })}
+              </div>
+              {sendDays.length === 0 && <span className="fc-note" style={{ color: "#B91C1C" }}>Elige al menos un día: sin días no se envía nada.</span>}
+            </div>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 180px" }}>
+                <span className="fc-lbl">Desde</span>
+                <Stepper label="Hora de inicio" value={sendStartHour} min={0} max={Math.max(0, sendEndHour - 1)} display={fmtH(sendStartHour)} onChange={(v) => { setSendStartHour(v); markDirty(); }} />
+              </div>
+              <div style={{ flex: "1 1 180px" }}>
+                <span className="fc-lbl">Hasta</span>
+                <Stepper label="Hora de fin" value={sendEndHour} min={Math.min(23, sendStartHour + 1)} max={23} display={fmtH(sendEndHour)} onChange={(v) => { setSendEndHour(v); markDirty(); }} />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>Límites de envío</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))", gap: 16 }}>
+            <div>
+              <span className="fc-lbl">Límite diario de la campaña</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                {autoLimit
+                  ? <span className="fc-stp"><b style={{ minWidth: 92, padding: "0 12px", lineHeight: "40px" }}>{capacityToday}</b></span>
+                  : <Stepper label="Límite diario de la campaña" value={dailyLimit} min={10} step={10} onChange={(v) => { setDailyLimit(v); markDirty(); }} />}
+                <span style={{ fontSize: 14, color: "#71717A" }}>emails</span>
+              </span>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: "#52525B" }}>
+                <button type="button" role="switch" aria-checked={autoLimit} aria-label="Límite automático" className={cn("fc-sw fc-sw-sm", autoLimit && "on")}
+                  onClick={() => { setDailyLimit(autoLimit ? (capacityToday || 30) : 0); markDirty(); }}><i /></button>
+                Automático
               </label>
-              {!unsubAll && (
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">Elige por tag o cuentas individuales que llevarán el enlace de baja.</p>
-                  {allTags.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {allTags.map(tag => {
-                        const sel = unsubTags.includes(tag);
+              <span className="fc-note">{autoLimit ? "Sube solo cada día con el calentamiento de tus cuentas." : `Tope fijo: al llegar, para. Hoy tus cuentas dan ${capacityToday}.`}</span>
+            </div>
+            <div>
+              <span className="fc-lbl">Máximo por empresa al día</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Stepper label="Máximo de emails por empresa al día" value={domainDailyLimit} min={1} onChange={(v) => { setDomainDailyLimit(v); markDirty(); }} />
+                <span style={{ fontSize: 14, color: "#71717A" }}>emails</span>
+              </span>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: "#52525B" }}>
+                <button type="button" role="switch" aria-checked={domainLimitEnabled} aria-label="Limitar emails por empresa" className={cn("fc-sw fc-sw-sm", domainLimitEnabled && "on")}
+                  onClick={() => { setDomainLimitEnabled(!domainLimitEnabled); markDirty(); }}><i /></button>
+                Limitar por dominio
+              </label>
+              <span className="fc-note">Evita escribir a demasiadas personas de la misma empresa el mismo día.</span>
+            </div>
+          </div>
+
+          <div className="fc-tog" style={{ display: "block" }}>
+            <b>Leads nuevos y seguimientos</b>
+            <span className="d">Qué parte de los envíos de cada día son primeros correos y qué parte seguimientos. El total del día no cambia.</span>
+            <div style={{ marginTop: 12 }}>
+              <LeadMixControl campaignId={campaignId} capacityToday={capDay} value={leadMix} onChange={(v) => { setLeadMix(v); markDirty(); }} />
+            </div>
+          </div>
+          {leadMix.mode === "off" && (
+            <Toggle title="Priorizar leads nuevos" desc="Si el cupo no da para todo, primero el email 1 a leads nuevos y después los seguimientos."
+              on={prioritizeNewLeads} onChange={(v) => { setPrioritizeNewLeads(v); markDirty(); }} />
+          )}
+          <Toggle title="Aumento gradual" desc="Sube poco a poco el volumen diario por cuenta para calentar los buzones."
+            on={slowRampEnabled} onChange={(v) => { setSlowRampEnabled(v); markDirty(); }}>
+            {slowRampEnabled && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+                  <div><span className="fc-lbl" style={{ fontSize: 13 }}>Inicio (emails/cuenta/día)</span><Stepper label="Inicio del aumento gradual" value={slowRampMax} min={1} onChange={(v) => { setSlowRampMax(v); markDirty(); }} /></div>
+                  <div><span className="fc-lbl" style={{ fontSize: 13 }}>Incremento diario</span><Stepper label="Incremento diario" value={slowRampIncrement} min={1} onChange={(v) => { setSlowRampIncrement(v); markDirty(); }} /></div>
+                </div>
+                {rampInfo && (
+                  <span className="fc-note" style={{ marginTop: 0 }}>
+                    <TrendingUp className="mr-1 inline h-3 w-3" /> Día {rampInfo.days + 1} de campaña → límite efectivo hoy: <b style={{ color: "#18181B" }}>{rampInfo.eff} emails/cuenta</b>{dailyLimit > 0 && <> (máx. global: {dailyLimit})</>}
+                  </span>
+                )}
+              </div>
+            )}
+          </Toggle>
+
+          {/* Ritmo de hoy, por cuenta */}
+          <div className="fc-card" style={{ gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <b style={{ fontSize: 15 }}>Hoy</b>
+              <span style={{ fontSize: 14, color: "#52525B" }}><b style={{ color: "#18181B" }}>{sentTodayTotal}</b> enviados de {capacityToday} de capacidad</span>
+            </div>
+            {usedAccounts.length === 0 ? (
+              <span className="fc-note" style={{ marginTop: 0 }}>Elige cuentas para ver el ritmo de esta campaña.</span>
+            ) : (
+              <>
+                <span className="fc-note" style={{ marginTop: 0 }}>
+                  Aprox. <b style={{ color: "#18181B" }}>1 correo por cuenta cada {fmtInterval(intervalPerAccountMin)}</b> (~{Math.round(quotaPerAccount)}/cuenta/día) entre las {fmtH(sendStartHour)} y las {fmtH(sendEndHour)}.
+                  {slowRampEnabled && rampInfo ? ` Aumento gradual: día ${rampInfo.days + 1}, hoy ${rampInfo.eff} emails/cuenta.` : ""}
+                </span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto" }}>
+                  {usedAccounts.map((acc: any) => {
+                    const { limit, accRampDay } = effLimitFor(acc);
+                    const pct = Math.min(((acc.sent_today || 0) / Math.max(1, limit)) * 100, 100);
+                    return (
+                      <div key={acc.id} style={{ fontSize: 13 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.email}</span>
+                          <span style={{ display: "flex", gap: 6, alignItems: "center", flex: "none", color: "#52525B" }}>
+                            {acc.warmup_enabled && accRampDay && <span className="fc-chip" style={{ padding: "1px 8px", fontSize: 11 }}>Día {accRampDay}</span>}
+                            <b style={{ color: "#18181B" }}>{acc.sent_today || 0}/{limit}</b>
+                          </span>
+                        </div>
+                        <span className="fc-bar" style={{ marginTop: 5 }}><i style={{ width: `${pct}%` }} /></span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        </Section>
+
+        {/* ── SEGUIMIENTO Y ENTREGABILIDAD ── */}
+        <Section id="track" open={open.track} onToggle={() => toggleSec("track")} icon={ICONS.target} grad="linear-gradient(135deg,#03C8F0,#1D33FD)"
+          title="Seguimiento y entregabilidad" sub="Todo lo que ayuda a llegar a la bandeja principal">
+          <Toggle title="Enviar como texto plano" desc="Sin formato HTML: llega como un email escrito a mano." on={textOnlyEmails} onChange={(v) => { setTextOnlyEmails(v); markDirty(); }} />
+          <Toggle title="Primer email en texto plano" desc="El primer contacto, sin formato: entra más fácil en la bandeja principal." on={firstEmailTextOnly} onChange={(v) => { setFirstEmailTextOnly(v); markDirty(); }} />
+          <Toggle title="Incluir enlace de baja" desc="Un pequeño enlace al final del email. Si lo pulsan, no se les vuelve a escribir desde ninguna campaña. Recomendado en España y la UE."
+            on={includeUnsubscribe} onChange={(v) => { setIncludeUnsubscribe(v); markDirty(); }}>
+            {includeUnsubscribe && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+                  <button type="button" role="switch" aria-checked={unsubAll} aria-label="En todas las cuentas" className={cn("fc-sw fc-sw-sm", unsubAll && "on")} onClick={() => { setUnsubAll(!unsubAll); markDirty(); }}><i /></button>
+                  En todas las cuentas
+                </label>
+                {!unsubAll && (
+                  <>
+                    <span className="fc-note" style={{ marginTop: 0 }}>Elige por etiqueta o cuentas sueltas que llevarán el enlace de baja.</span>
+                    {allTags.length > 0 && (
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {allTags.map((tag) => {
+                          const sel = unsubTags.includes(tag);
+                          return <button key={tag} type="button" className={cn("fc-add", sel && "on")} style={{ padding: "5px 10px", fontSize: 13 }} onClick={() => { setUnsubTags((p) => (sel ? p.filter((t) => t !== tag) : [...p, tag])); markDirty(); }}>{tag}</button>;
+                        })}
+                      </div>
+                    )}
+                    <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #EEEEF4", borderRadius: 12, padding: 4 }}>
+                      {accounts.length === 0 ? <p className="fc-note" style={{ padding: 8 }}>No hay cuentas.</p> : accounts.map((acc) => {
+                        const viaTag = (acc.tags || []).some((t: string) => unsubTags.includes(t));
+                        const checked = unsubAccountIds.includes(acc.id) || viaTag;
                         return (
-                          <button key={tag} type="button"
-                            onClick={() => { setUnsubTags(p => sel ? p.filter(t => t !== tag) : [...p, tag]); markDirty(); }}
-                            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${sel ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:bg-muted"}`}>
-                            {tag}
+                          <button key={acc.id} type="button" className="fc-opt" disabled={viaTag} style={{ padding: "7px 8px" }}
+                            onClick={() => { setUnsubAccountIds((p) => (p.includes(acc.id) ? p.filter((i) => i !== acc.id) : [...p, acc.id])); markDirty(); }}>
+                            <Check2 on={checked} disabled={viaTag} /><span style={{ fontSize: 14 }}>{acc.email}</span>
+                            {viaTag && <span className="fc-chip" style={{ padding: "1px 8px", fontSize: 11 }}>por etiqueta</span>}
                           </button>
                         );
                       })}
                     </div>
-                  )}
-                  <div className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-border/60 bg-muted/20 p-2.5">
-                    {accounts.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No hay cuentas.</p>
-                    ) : accounts.map(acc => {
-                      const viaTag = (acc.tags || []).some((t: string) => unsubTags.includes(t));
-                      const checked = unsubAccountIds.includes(acc.id) || viaTag;
-                      return (
-                        <label key={acc.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                          <Checkbox checked={checked} disabled={viaTag}
-                            onCheckedChange={() => { setUnsubAccountIds(p => p.includes(acc.id) ? p.filter(i => i !== acc.id) : [...p, acc.id]); markDirty(); }} />
-                          <span className={viaTag ? "text-muted-foreground" : ""}>{acc.email}</span>
-                          {viaTag && <Badge variant="outline" className="px-1.5 py-0 text-[10.5px] font-semibold">vía tag</Badge>}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </Row>
-        <Row icon={<Split className="h-4 w-4" />} tint="blue"
-          title="Reparto del día: leads nuevos y seguimientos"
-          desc="Qué parte de los envíos de cada día son primeros correos y qué parte seguimientos. El total del día no cambia."
-        >
-          <LeadMixControl
-            campaignId={campaignId}
-            capacityToday={autoLimit ? capacityToday : Math.min(dailyLimit, capacityToday)}
-            value={leadMix}
-            onChange={(v) => { setLeadMix(v); markDirty(); }}
-          />
-        </Row>
-        {leadMix.mode === "off" && (
-          <Row icon={<Users className="h-4 w-4" />} tint="blue"
-            title="Priorizar nuevos leads"
-            desc="Contacta antes a los leads nuevos que a los follow-ups en cola."
-            control={<Switch checked={prioritizeNewLeads} onCheckedChange={v => { setPrioritizeNewLeads(!!v); markDirty(); }} />}
-          />
-        )}
-        <Row icon={<TrendingUp className="h-4 w-4" />} tint="violet"
-          title="Aumento gradual" badge={<Badge variant="secondary" className="h-4 px-1.5 text-[10.5px] font-semibold">SlowRamp</Badge>}
-          desc="Sube poco a poco el volumen diario por cuenta para calentar los buzones."
-          control={<Switch checked={slowRampEnabled} onCheckedChange={v => { setSlowRampEnabled(v); markDirty(); }} />}
-        >
-          {slowRampEnabled && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-5">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Inicio (emails/cuenta/día)</Label>
-                  <Stepper value={slowRampMax} min={1} onChange={(v) => { setSlowRampMax(v); markDirty(); }} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Incremento diario</Label>
-                  <Stepper value={slowRampIncrement} min={1} onChange={(v) => { setSlowRampIncrement(v); markDirty(); }} />
-                </div>
-              </div>
-              {rampInfo && (
-                <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                  <TrendingUp className="mr-1 inline h-3 w-3 text-violet-600 dark:text-violet-400" /> Día {rampInfo.days + 1} de campaña → límite efectivo hoy: <span className="font-semibold text-foreground">{rampInfo.eff} emails/cuenta</span>
-                  {dailyLimit > 0 && <span> (máx. global: {dailyLimit})</span>}
-                </p>
-              )}
-            </div>
-          )}
-        </Row>
-      </Section>
-
-      {/* ── PROGRESO DE ENVÍO ── */}
-      <Section label="Progreso de envío (hoy)">
-        <div className="space-y-3 px-1 py-1">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Enviado hoy</span>
-            <span className="font-semibold">{sentTodayTotal} <span className="text-xs font-normal text-muted-foreground">/ {capacityToday} capacidad hoy</span></span>
-          </div>
-
-          {/* Ritmo de envío (auto) — así reparte esta campaña, de forma independiente */}
-          <div className="rounded-md border border-violet-200/70 bg-violet-50/60 px-3 py-2.5 dark:border-violet-900/40 dark:bg-violet-950/20">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-              <span className="text-sm font-semibold text-foreground">Ritmo automático</span>
-              <Badge variant="secondary" className="h-4 px-1.5 text-[10.5px] font-semibold">
-                {slowRampEnabled ? "Slow Ramp activo" : "Ritmo pleno"}
-              </Badge>
-            </div>
-            {usedAccounts.length === 0 ? (
-              <p className="mt-2 text-xs text-muted-foreground">Selecciona cuentas para calcular el ritmo de esta campaña.</p>
-            ) : (
-              <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                <p>
-                  Aprox. <span className="font-semibold text-foreground">1 correo por cuenta cada {fmtInterval(intervalPerAccountMin)}</span>
-                  <span> (~{Math.round(quotaPerAccount)}/cuenta/día · {usedAccounts.length} cuentas)</span>
-                </p>
-                <p>
-                  Ventana de envío: <span className="font-medium text-foreground">{sendStartHour}:00–{sendEndHour}:00</span> ({Math.round(windowMinutes / 60)}h) · se auto-regula por horas
-                </p>
-                {slowRampEnabled && rampInfo ? (
-                  <p>
-                    Slow ramp: día <span className="font-medium text-foreground">{rampInfo.days + 1}</span> → hoy <span className="font-medium text-foreground">{rampInfo.eff} emails/cuenta</span>; el ritmo se acelera solo cada día.
-                  </p>
-                ) : (
-                  <p>Slow ramp desactivado — envía al límite diario configurado desde el primer día.</p>
+                  </>
                 )}
               </div>
             )}
-          </div>
-
-          {usedAccounts.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Selecciona cuentas abajo para ver el reparto y el slow ramp por cuenta.</p>
-          ) : (
-            <div className="max-h-72 space-y-2.5 overflow-y-auto rounded-md border border-border/60 bg-muted/20 p-2.5">
-              {usedAccounts.map((acc: any) => {
-                const { limit, accRampDay } = effLimitFor(acc);
-                const pct = Math.min(((acc.sent_today || 0) / Math.max(1, limit)) * 100, 100);
-                return (
-                  <div key={acc.id} className="text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate">{acc.email}</span>
-                      <span className="flex flex-shrink-0 items-center gap-1.5">
-                        {acc.warmup_enabled && accRampDay && (
-                          <span className="rounded-full bg-accent px-2 py-[3px] text-[10.5px] font-semibold text-accent-foreground">Día {accRampDay}</span>
-                        )}
-                        <span className="font-medium">{acc.sent_today || 0}/{limit}</span>
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1.5 rounded-full bg-muted">
-                      <div className="h-1.5 rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {rampInfo && (
-            <p className="text-[11px] text-muted-foreground">
-              <TrendingUp className="mr-1 inline h-3 w-3 text-violet-600 dark:text-violet-400" />
-              Slow ramp de campaña: día {rampInfo.days + 1} → {rampInfo.eff} emails/cuenta.
-            </p>
-          )}
-        </div>
-      </Section>
-
-      {/* ── CUENTAS DE ENVÍO ── */}
-      <Section label="Cuentas de envío">
-        <Row icon={<Tag className="h-4 w-4" />} tint="blue" title="Seleccionar por tag"
-          desc="Selecciona un tag e incluye automáticamente todas las cuentas que lo tengan.">
-          <div className="space-y-2">
-            {allTags.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Aún no tienes tags. Créalos y asígnalos a tus cuentas en <span className="font-medium text-foreground">Cuentas de email</span>.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {allTags.map(tag => {
-                  const inTag = accounts.filter(a => (a.tags || []).includes(tag));
-                  const count = inTag.length;
-                  const live = inTag.filter(a => a.status === "connected").length;
-                  const isSelected = selectedTags.includes(tag);
-                  return (
-                    <button key={tag} onClick={() => toggleTag(tag)}
-                      title={live < count ? `${count} cuentas · ${live} funcionando ahora` : undefined}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:bg-muted"}`}>
-                      {tag} ({count}){live < count && <span className={isSelected ? "opacity-80" : "text-amber-600 dark:text-amber-400"}> · {live} activas</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {selectedTags.map(t => {
-              const inTag = accounts.filter(a => (a.tags || []).includes(t));
-              const down = inTag.filter(a => a.status !== "connected").length;
-              if (inTag.length === 0 || down === 0) return null;
-              return (
-                <p key={t} className="text-[11px] text-amber-600 dark:text-amber-400">
-                  «{t}»: {down === inTag.length ? `ninguna de sus ${inTag.length} cuentas funciona ahora` : `${down} de ${inTag.length} cuentas no funcionan ahora`} (error de conexión o DNS). Quedan en la campaña y empiezan a enviar solas en cuanto se reconecten; revísalas en <span className="font-medium">Cuentas de email</span>.
-                </p>
-              );
-            })}
-            {selectedTags.some(t => accounts.filter(a => (a.tags || []).includes(t)).length === 0) && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                Ese tag no está asignado a ninguna cuenta todavía. Asígnalo a tus cuentas en <span className="font-medium">Cuentas de email</span> (puedes hacerlo en bloque) para que se incluyan aquí.
-              </p>
-            )}
-          </div>
-        </Row>
-
-        <Row icon={<Mail className="h-4 w-4" />} tint="primary" title="Cuentas individuales"
-          desc={accounts.length === 0 ? "No hay cuentas. Ve a Cuentas de Email primero." : "Elige qué buzones envían en esta campaña. Puedes añadir también las que ahora no funcionan: envían en cuanto se reconectan."}
-          badge={totalAccountsUsed > 0 ? <Badge variant="secondary" className="h-4 px-1.5 text-[10.5px] font-semibold">{totalAccountsUsed} en uso</Badge> : undefined}
-          control={accounts.length > 0 ? (
-            <button type="button" onClick={() => setAccountsExpanded(v => !v)} className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
-              {accountsExpanded ? "Ocultar" : `Ver ${accounts.length}`}
-              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${accountsExpanded ? "rotate-180" : ""}`} />
-            </button>
-          ) : undefined}>
-          {accounts.length > 0 && accountsExpanded && (
-            <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border border-border/60 bg-muted/20 p-2.5">
-              {accounts.map(acc => {
-                const fromTag = tagAccountIds.has(acc.id);
-                const isChecked = selectedAccounts.includes(acc.id) || fromTag;
-                return (
-                  <label key={acc.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                    <Checkbox checked={isChecked} disabled={fromTag} onCheckedChange={() => toggleAccount(acc.id)} />
-                    <span className={fromTag ? "text-muted-foreground" : ""}>{acc.email}</span>
-                    {fromTag && <Badge variant="outline" className="px-1.5 py-0 text-[10.5px] font-semibold">vía tag</Badge>}
-                    {acc.status !== "connected" && (
-                      <span className="shrink-0 rounded-md bg-red-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-red-700 dark:bg-red-500/20 dark:text-red-300" title="Ahora no puede enviar (error de conexión o DNS). Se queda en la campaña y envía en cuanto se reconecte.">
-                        {acc.status === "error" || acc.status === "auth_failed" ? "Con error" : "Sin conectar"}
-                      </span>
-                    )}
-                    {(usedElsewhere[acc.id] || []).length > 0 && (
-                      <span
-                        className="truncate rounded-md bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
-                        title={`Este buzón ya envía en: ${usedElsewhere[acc.id].join(", ")}`}
-                      >
-                        en {usedElsewhere[acc.id].join(", ")}
-                      </span>
-                    )}
-                    {(acc.tags || []).length > 0 && <span className="ml-auto truncate text-[10px] text-muted-foreground">{(acc.tags || []).join(", ")}</span>}
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </Row>
-      </Section>
-
-      {/* ── ENTREGABILIDAD ── */}
-      <Section label="Entregabilidad">
-        <Row icon={<Zap className="h-4 w-4" />} tint="emerald" title="Optimización de entrega"
-          badge={<Badge variant="outline" className="h-4 border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10.5px] font-semibold text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">Recomendado</Badge>}
-          desc="Desactiva el tracking de apertura para mejorar la entregabilidad.">
-          <div className="space-y-2.5">
-            <label className="flex cursor-pointer items-center gap-3">
-              <Checkbox checked={textOnlyEmails} onCheckedChange={(v) => { setTextOnlyEmails(!!v); markDirty(); }} />
-              <span className="text-sm">Enviar emails como solo texto (sin HTML)</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-3">
-              <Checkbox checked={firstEmailTextOnly} onCheckedChange={(v) => { setFirstEmailTextOnly(!!v); markDirty(); }} />
-              <span className="text-sm">Enviar primer email como solo texto</span>
-              {proBadge}
-            </label>
-          </div>
-        </Row>
-
-        <Row icon={<Shield className="h-4 w-4" />} tint="blue" title="Limitar emails por empresa"
-          desc="Limita cuántos correos se envían al mismo dominio por día para evitar marcas de spam."
-          control={<Switch checked={domainLimitEnabled} onCheckedChange={(v) => { setDomainLimitEnabled(v); markDirty(); }} />}>
-          {domainLimitEnabled && (
-            <div className="flex items-center gap-3">
-              <Label className="text-xs text-muted-foreground">Límite diario por dominio</Label>
-              <Stepper value={domainDailyLimit} min={1} onChange={(v) => { setDomainDailyLimit(v); markDirty(); }} />
-            </div>
-          )}
-        </Row>
-
-        <Row icon={<Split className="h-4 w-4" />} tint="violet" title="Emparejar proveedor"
-          desc="Empareja el proveedor del lead con tu buzón (Outlook → Outlook, Google → Google)."
-          control={<Switch checked={providerMatching} onCheckedChange={(v) => { setProviderMatching(!!v); markDirty(); }} />}
-        />
-
-        <Row icon={<GitBranch className="h-4 w-4" />} tint="primary" title="Romper hilo"
-          desc="Desde qué follow-up dejará de salir como respuesta y se enviará como email nuevo.">
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant={breakThreadAfter === 0 ? "default" : "outline"} className="h-8" onClick={() => { setBreakThreadAfter(0); markDirty(); }}>Mantener hilo siempre</Button>
+          </Toggle>
+          <Toggle title="Emparejar proveedor" desc="Gmail envía a Gmail y Outlook a Outlook cuando es posible." on={providerMatching} onChange={(v) => { setProviderMatching(v); markDirty(); }} />
+          <div className="fc-tog" style={{ display: "block" }}>
+            <b>Romper hilo</b>
+            <span className="d">Desde qué seguimiento deja de salir como respuesta y se envía como email nuevo.</span>
+            <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className={cn("fc-add", breakThreadAfter === 0 && "on")} style={{ padding: "7px 12px", fontSize: 13.5 }} onClick={() => { setBreakThreadAfter(0); markDirty(); }}>Mantener hilo siempre</button>
               {abSteps.slice(1).map((step: any, idx: number) => {
                 const n = idx + 1;
-                return <Button key={step.id} type="button" size="sm" variant={breakThreadAfter === n ? "default" : "outline"} className="h-8" onClick={() => { setBreakThreadAfter(n); markDirty(); }}>Romper en follow-up {n}</Button>;
+                return <button key={step.id} type="button" className={cn("fc-add", breakThreadAfter === n && "on")} style={{ padding: "7px 12px", fontSize: 13.5 }} onClick={() => { setBreakThreadAfter(n); markDirty(); }}>Romper en seguimiento {n}</button>;
               })}
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {abSteps.length <= 1 ? "Añade al menos un follow-up en Secuencias para poder romper el hilo." : breakThreadAfter === 0 ? "Todos los follow-ups seguirán en el mismo hilo." : `El follow-up ${breakThreadAfter} y los siguientes saldrán como mensaje nuevo.`}
-            </p>
+            <span className="fc-note">
+              {abSteps.length <= 1 ? "Añade al menos un seguimiento en la Secuencia para poder romper el hilo." : breakThreadAfter === 0 ? "Todos los seguimientos siguen en el mismo hilo." : `El seguimiento ${breakThreadAfter} y los siguientes salen como mensaje nuevo.`}
+            </span>
           </div>
-        </Row>
+        </Section>
 
-        <Row icon={<RefreshCw className="h-4 w-4" />} tint="amber" title="Rotación experta" badge={proBadge}
-          desc="Rota los dominios estratégicamente para mantener alta la reputación de todos tus buzones."
-          control={<Switch checked={expertRotation} onCheckedChange={(v) => { setExpertRotation(v); markDirty(); }} />}>
-          {expertRotation && (
-            <ul className="space-y-1 text-xs text-muted-foreground">
-              {["Calentamiento progresivo por dominio", "Distribución equilibrada entre dominios", "Pausas inteligentes para recuperar reputación", "Priorización de cuentas con mejor salud"].map(t => (
-                <li key={t} className="flex items-center gap-1.5"><Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> {t}</li>
-              ))}
-            </ul>
-          )}
-        </Row>
-      </Section>
-
-      {/* ── INTELIGENCIA ARTIFICIAL ── */}
-      <Section label="Inteligencia artificial">
-
-        <Row icon={<FlaskConical className="h-4 w-4" />} tint="rose" title="A/B Testing con IA"
-          desc="La IA analiza tus variantes y crea mejoras automáticamente (máx. 5)."
-          control={<Switch checked={abTestEnabled} onCheckedChange={v => { setAbTestEnabled(v); markDirty(); }} />}>
-        {abTestEnabled && (
-          <div className="space-y-4 pt-2">
-            {abSteps.length > 0 && (
-              <div className="space-y-2">
-                <Label className="text-xs">Selecciona un paso para optimizar</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {abSteps.map((s: any) => (
-                    <button
-                      key={s.id}
-                      onClick={() => setAbSelectedStep(s.id)}
-                      className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors border ${
-                        abSelectedStep === s.id
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background text-foreground border-border hover:bg-muted"
-                      }`}
-                    >
-                      Step {s.step_order}: {s.subject?.slice(0, 30) || "Sin asunto"}
-                    </button>
-                  ))}
-                </div>
-              </div>
+        {/* ── RESPUESTAS Y PARADAS ── */}
+        <Section id="resp" open={open.resp} onToggle={() => toggleSec("resp")} icon={ICONS.stop} grad="linear-gradient(135deg,#6A1BFD,#9B5CFF)"
+          title="Respuestas y paradas" sub="Qué pasa cuando un lead contesta">
+          <Toggle title="Parar la secuencia cuando el lead responda" desc="No se enviarán más pasos a quien ya te ha contestado." on={stopOnReply} onChange={(v) => { setStopOnReply(v); markDirty(); }} />
+          <Toggle title="Fuera de la oficina: esperar a que vuelva" desc="Si responde que está fuera hasta una fecha, no se le escribe mientras tanto y, a su vuelta, recibe el siguiente correo en el mismo hilo. La fecha se lee sola en cualquier idioma."
+            on={oooReschedule} onChange={(v) => { setOooReschedule(v); markDirty(); }}>
+            {oooReschedule && (
+              <OooOptions campaignId={campaignId} delay={oooDelay} noDate={oooNoDate} onDelay={(v) => { setOooDelay(v); markDirty(); }} onNoDate={(v) => { setOooNoDate(v); markDirty(); }} />
             )}
+          </Toggle>
+        </Section>
 
-            {abLoading ? (
-              <div className="flex items-center justify-center py-6">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              </div>
-            ) : abStats.length > 0 ? (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 mb-2">
-                  <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span className="text-xs font-semibold text-muted-foreground">Rendimiento por variante</span>
+        {/* ── PRUEBAS A/B ── */}
+        <Section id="ab" open={open.ab} onToggle={() => toggleSec("ab")} icon={ICONS.ab} grad="linear-gradient(135deg,#D001FB,#F05BFF)"
+          title="Pruebas A/B" sub="Cómo se elige la mejor variante">
+          <Toggle title="Optimizar con IA" desc="Funny analiza tus versiones por respuestas y crea mejoras automáticamente (máx. 5)." on={abTestEnabled} onChange={(v) => { setAbTestEnabled(v); markDirty(); }} />
+          {abTestEnabled && (
+            <>
+              {abSteps.length > 0 ? (
+                <div>
+                  <span className="fc-lbl">Paso que se optimiza</span>
+                  <div className="fc-seg">
+                    {abSteps.map((s: any) => (
+                      <button key={s.id} type="button" className={abSelectedStep === s.id ? "on" : ""} onClick={() => setAbSelectedStep(s.id)} title={s.subject || "Sin asunto"}>
+                        Paso {s.step_order}{s.subject ? `: ${String(s.subject).slice(0, 24)}` : ""}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                {abStats.map((v: any) => {
-                  const maxRate = Math.max(...abStats.map((s: any) => s.replyRate), 1);
-                  const isBest = v.replyRate === maxRate && v.sent >= 3;
-                  const isWorst = v.replyRate === Math.min(...abStats.map((s: any) => s.replyRate)) && abStats.length > 1 && v.sent >= 3;
-                  return (
-                    <div key={v.index} className={`rounded-md border p-3 space-y-2 ${isBest ? "border-green-500/50 bg-green-500/5 dark:border-green-400/50 dark:bg-green-500/10" : isWorst ? "border-destructive/30 bg-destructive/5" : ""}`}>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Badge variant={isBest ? "default" : "outline"} className="text-[10.5px] font-semibold h-5 px-1.5">
-                            {v.label}
-                          </Badge>
-                          {isBest && <Badge className="text-[10.5px] font-semibold h-5 px-1.5 bg-green-600 text-white dark:bg-green-500 dark:text-green-950">Mejor</Badge>}
-                          {isWorst && <Badge variant="destructive" className="text-[10.5px] font-semibold h-5 px-1.5">Peor</Badge>}
+              ) : <span className="fc-note">Escribe la secuencia para poder optimizar sus versiones.</span>}
+
+              {abLoading ? (
+                <div className="flex items-center justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+              ) : abStats.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <span className="fc-lbl" style={{ marginBottom: 0 }}>Rendimiento por versión · métrica: respuestas</span>
+                  {abStats.map((v: any) => {
+                    const maxRate = Math.max(...abStats.map((s: any) => s.replyRate), 1);
+                    const isBest = v.replyRate === maxRate && v.sent >= 3;
+                    const isWorst = v.replyRate === Math.min(...abStats.map((s: any) => s.replyRate)) && abStats.length > 1 && v.sent >= 3;
+                    return (
+                      <div key={v.index} className="fc-tog" style={{ display: "block", borderColor: isBest ? "#86EFAC" : isWorst ? "#FECACA" : undefined, background: isBest ? "#F0FDF4" : isWorst ? "#FEF2F2" : undefined }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <b style={{ display: "inline" }}>Versión {v.label}</b>
+                          {isBest && <span className="fc-chip" style={{ background: "#DCFCE7", color: "#15803D" }}>Mejor</span>}
+                          {isWorst && <span className="fc-chip" style={{ background: "#FEE2E2", color: "#B91C1C" }}>Peor</span>}
+                          <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 700 }}>{v.replyRate}% respuestas</span>
                         </div>
-                        <span className="text-xs font-bold">{v.replyRate}% reply</span>
+                        <span className="d" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.subject || "Sin asunto"} · {v.sent} enviados · {v.replied} respuestas</span>
+                        <Progress value={maxRate > 0 ? (v.replyRate / maxRate) * 100 : 0} className="mt-2 h-1.5" />
                       </div>
-                      <p className="text-[11px] text-muted-foreground truncate">{v.subject || "Sin asunto"}</p>
-                      <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                        <span>{v.sent} enviados</span>
-                        <span>{v.replied} replies</span>
-                      </div>
-                      <Progress value={maxRate > 0 ? (v.replyRate / maxRate) * 100 : 0} className="h-1.5" />
-                    </div>
-                  );
-                })}
-              </div>
-            ) : abSelectedStep ? (
-              <p className="text-xs text-muted-foreground text-center py-4">No hay datos de envío aún. Activa la campaña para empezar a recopilar datos.</p>
-            ) : null}
+                    );
+                  })}
+                </div>
+              ) : abSelectedStep ? (
+                <span className="fc-note">Aún no hay datos de envío. Lanza la campaña para empezar a comparar versiones.</span>
+              ) : null}
 
-            {abSelectedStep && (
-              <div className="flex flex-col gap-2">
-                <Button onClick={handleOptimize} disabled={abOptimizing} className="w-full gap-2" size="sm">
-                  {abOptimizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  {abOptimizing ? "Generando variantes con IA..." : "Generar variantes mejoradas con IA"}
-                </Button>
-                <Button onClick={handleRemoveWorst} disabled={abRemoving || abStats.length < 2} variant="outline" className="w-full gap-2 text-destructive hover:text-destructive" size="sm">
-                  {abRemoving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                  {abRemoving ? "Eliminando..." : "Eliminar variante con peor rendimiento"}
-                </Button>
-                <Button onClick={() => loadAbStats(abSelectedStep)} variant="ghost" size="sm" className="gap-2 text-xs">
-                  <TrendingUp className="h-3 w-3" /> Actualizar estadísticas
-                </Button>
+              {abSelectedStep && (
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button type="button" className="fc-btn" onClick={handleOptimize} disabled={abOptimizing} style={{ padding: "10px 14px", fontSize: 14 }}>
+                    {abOptimizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                    {abOptimizing ? "Creando versiones con IA…" : "Crear versiones mejores con IA"}
+                  </button>
+                  <button type="button" className="fc-add" onClick={handleRemoveWorst} disabled={abRemoving || abStats.length < 2} style={{ color: "#B91C1C" }}>
+                    {abRemoving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                    {abRemoving ? "Quitando…" : "Quitar la peor versión"}
+                  </button>
+                  <button type="button" className="fc-add" onClick={() => loadAbStats(abSelectedStep)}>
+                    <RefreshCw className="h-4 w-4" /> Actualizar
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </Section>
+
+        {/* ── AVANZADO ── */}
+        <Section id="adv" open={open.adv} onToggle={() => toggleSec("adv")} icon={ICONS.sliders} grad="linear-gradient(135deg,#52525B,#A1A1AA)"
+          title="Avanzado" sub="Cliente, responsable, firma y duplicados">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: 14 }}>
+            <label>
+              <span className="fc-lbl">Cliente</span>
+              <select className="fc-in" aria-label="Cliente de la campaña" value={clientId ?? "none"} onChange={(e) => { setClientId(e.target.value === "none" ? null : e.target.value); markDirty(); }} style={{ appearance: "auto" }}>
+                <option value="none">Sin cliente</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <span className="fc-note">{clients.length === 0 ? "Aún no tienes clientes. Créalos en Clientes y vuelve aquí." : "Sus resultados se agrupan en Clientes."}</span>
+            </label>
+            <div>
+              <span className="fc-lbl">Responsable de la campaña</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input className="fc-in" value={newManagerName} onChange={(e) => setNewManagerName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void createManager(); } }}
+                  placeholder="Crear nombre (p. ej. Lucía)…" aria-label="Nombre del nuevo responsable" />
+                <button type="button" className="fc-add" disabled={creatingManager || !newManagerName.trim()} onClick={() => void createManager()}>
+                  {creatingManager ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Crear
+                </button>
+              </div>
+              <span className="fc-note">Se ve en la lista de campañas y junto a cada mensaje en el Unibox.</span>
+            </div>
+          </div>
+          {managers.length > 0 && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className={cn("fc-add", managerId === null && "on")} style={{ padding: "6px 11px", fontSize: 13 }} onClick={() => { setManagerId(null); markDirty(); }}>Sin responsable</button>
+              {managers.map((m) => (
+                <span key={m.id} className="group relative inline-flex">
+                  <button type="button" className="fc-add" onClick={() => { setManagerId(managerId === m.id ? null : m.id); markDirty(); }}
+                    style={{ padding: "5px 11px 5px 5px", fontSize: 13, ...(managerId === m.id ? { background: m.color, borderColor: m.color, color: "#FFFFFF" } : { color: m.color }) }}>
+                    <span style={{ width: 20, height: 20, borderRadius: 99, background: managerId === m.id ? "rgba(255,255,255,.25)" : m.color, color: "#FFFFFF", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{m.name.charAt(0).toUpperCase()}</span>
+                    {m.name}{managerId === m.id && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                  <button type="button" title={"Eliminar " + m.name} aria-label={"Eliminar " + m.name} onClick={(e) => { e.stopPropagation(); void deleteManager(m.id); }}
+                    className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border group-hover:flex hover:text-red-500">
+                    <Minus className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div>
+            <span className="fc-lbl">Firma de email</span>
+            <textarea className="fc-in" value={signatureHtml} onChange={(e) => { setSignatureHtml(e.target.value); markDirty(); }}
+              placeholder='<p style="color:#555">— <br/>Tu nombre<br/>tu@empresa.com</p>' aria-label="Firma de email (HTML)"
+              style={{ minHeight: 110, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 13, resize: "vertical" }} />
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+              <input ref={sigImgInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadSigImage(f); }} />
+              <button type="button" className="fc-add" disabled={sigImgUploading} onClick={() => sigImgInputRef.current?.click()}>
+                {sigImgUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Subir imagen (logo)
+              </button>
+              {signatureHtml.trim() && (
+                <button type="button" className="fc-add" onClick={() => setShowSignaturePreview(!showSignaturePreview)}>{showSignaturePreview ? "Ocultar vista previa" : "Ver vista previa"}</button>
+              )}
+              <span className="fc-note" style={{ marginTop: 0 }}>Se añade al final de cada email de esta campaña (imagen: máx. 2 MB).</span>
+            </div>
+            {showSignaturePreview && signatureHtml.trim() && (
+              /* La firma es HTML del usuario pensado para un cliente de correo blanco: se previsualiza
+                 sobre papel blanco en los dos temas. */
+              <div className="mt-3 rounded-lg border border-zinc-200 bg-white p-3 text-zinc-900 [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline">
+                <div className="prose prose-sm max-w-none text-sm" dangerouslySetInnerHTML={{ __html: signatureHtml }} />
               </div>
             )}
+          </div>
+          <div className="fc-tog">
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b>Leads duplicados entre campañas</b>
+              <span className="d">Busca y quita de aquí los leads que también están en otras campañas.</span>
+            </span>
+            <button type="button" className="fc-add" disabled={deduping} onClick={() => void handleCrossCampaignDedup()}>
+              {deduping ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{deduping ? "Buscando…" : "Buscar y quitar"}
+            </button>
+          </div>
+        </Section>
+
+        {/* ── ANTES DE LANZAR ── */}
+        {onTermsChange && (
+          <div className="fc-launch-box">
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ color: "#6A1BFD", display: "flex" }}><Svg d="M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4" /></span>
+              <b style={{ fontSize: 17, fontWeight: 600 }}>Antes de lanzar</b>
+              <span style={{ marginLeft: "auto", fontSize: 13.5, color: "#71717A" }}>{termsAccepted} de {LAUNCH_TERMS.length} aceptadas</span>
+            </div>
+            {!launchHint && <span className="fc-note">Esta campaña ya se lanzó; puedes revisarlas igualmente.</span>}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
+              {LAUNCH_TERMS.map((t, i) => (
+                <button key={i} type="button" role="checkbox" aria-checked={!!termsList[i]} className="fc-opt" style={{ alignItems: "flex-start" }}
+                  onClick={() => onTermsChange(termsList.map((x, j) => (j === i ? !x : x)))}>
+                  <span style={{ marginTop: 1 }}><Check2 on={!!termsList[i]} /></span>
+                  <span style={{ fontSize: 14.5, lineHeight: 1.45 }}>{t}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
-        </Row>
-      </Section>
 
-      {/* ── CONTENIDO ── */}
-      <Section label="Contenido">
-        <Row icon={<FileSignature className="h-4 w-4" />} tint="primary" title="Firma de email"
-          desc="Pega tu firma en HTML. Se añade al final de cada email de esta campaña.">
-          <div className="space-y-2">
-            <Textarea
-              value={signatureHtml}
-              onChange={(e) => { setSignatureHtml(e.target.value); markDirty(); }}
-              placeholder='<p style="color:#555">— <br/>Tu Nombre<br/>tu@empresa.com</p>'
-              className="min-h-[110px] font-mono text-xs"
-            />
-            <div className="flex items-center gap-2">
-              <input ref={sigImgInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadSigImage(f); }} />
-              <Button type="button" variant="outline" size="sm" className="gap-1.5 h-8 text-xs" disabled={sigImgUploading} onClick={() => sigImgInputRef.current?.click()}>
-                {sigImgUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Subir imagen (logo)
-              </Button>
-              <span className="text-[11px] text-muted-foreground">Se inserta como imagen en la firma (máx. 2 MB).</span>
-            </div>
-            {signatureHtml.trim() && (
-              <div className="space-y-2">
-                <Button variant="outline" size="sm" className="text-xs" onClick={() => setShowSignaturePreview(!showSignaturePreview)}>
-                  {showSignaturePreview ? "Ocultar vista previa" : "Ver vista previa"}
-                </Button>
-                {showSignaturePreview && (
-                  /* The signature is the user's own HTML, written for a white email
-                     client (e.g. <p style="color:#555">) — so it previews on a sheet
-                     of white paper in BOTH themes, never on the dark surface. */
-                  <div className="rounded-lg border border-zinc-200 bg-white p-3 text-zinc-900 [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline">
-                    <p className="mb-2 text-[10px] text-zinc-500">Vista previa:</p>
-                    <div className="prose prose-sm max-w-none text-sm" dangerouslySetInnerHTML={{ __html: signatureHtml }} />
-                  </div>
-                )}
-              </div>
-            )}
+        {/* Cambios sin guardar */}
+        {!saved && (
+          <div className="fc-banner fc-banner-warn" style={{ position: "sticky", bottom: 12, zIndex: 20, justifyContent: "space-between", boxShadow: "0 12px 30px rgba(20,20,60,.12)" }}>
+            <span>Tienes cambios sin guardar.</span>
+            <button type="button" className="fc-btn-solid" onClick={() => void save()}>Guardar cambios</button>
           </div>
-        </Row>
-      </Section>
-
-      {/* ── EQUIPO: cliente y responsable de la campaña ── */}
-      <Section label="Equipo">
-        <Row icon={<Building2 className="h-4 w-4" />} tint="blue" title="Cliente"
-          desc="De qué cliente es esta campaña. Sus resultados se agrupan en Clientes; los envíos van en tu mismo plan."
-          control={
-            <Select
-              value={clientId ?? "none"}
-              onValueChange={(v) => { setClientId(v === "none" ? null : v); markDirty(); }}
-            >
-              <SelectTrigger className="h-9 w-[200px] text-sm" aria-label="Cliente de la campaña">
-                <SelectValue placeholder="Sin cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Sin cliente</SelectItem>
-                {clients.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          }
-        >
-          {clients.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              Aún no tienes clientes. Créalos en la sección <strong>Clientes</strong> y vuelve aquí para asignar esta campaña.
-            </p>
-          )}
-        </Row>
-        <Row icon={<Users className="h-4 w-4" />} tint="violet" title="Responsable de la campaña"
-          desc="Quién se encarga. Se muestra en la lista de campañas y junto a cada mensaje en el Unibox.">
-          <div className="space-y-3">
-            {managers.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => { setManagerId(null); markDirty(); }}
-                  className={"rounded-full border px-3 py-1 text-xs font-medium transition " + (managerId === null ? "border-foreground/50 bg-foreground/5 text-foreground" : "border-border/60 text-muted-foreground hover:border-foreground/30")}>
-                  Sin responsable
-                </button>
-                {managers.map((m) => (
-                  <span key={m.id} className="group relative inline-flex">
-                    <button type="button" onClick={() => { setManagerId(managerId === m.id ? null : m.id); markDirty(); }}
-                      className={"inline-flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-xs font-semibold transition " + (managerId === m.id ? "" : "border bg-[color-mix(in_srgb,var(--mgr)_9%,transparent)] border-[color-mix(in_srgb,var(--mgr)_22%,transparent)] text-[color:var(--mgr)] dark:bg-[color-mix(in_srgb,var(--mgr)_22%,transparent)] dark:border-[color-mix(in_srgb,var(--mgr)_42%,transparent)] dark:text-[color:color-mix(in_srgb,var(--mgr)_70%,white)]")}
-                      style={managerId === m.id
-                        ? { backgroundColor: m.color, color: "#fff", boxShadow: "0 0 0 2px " + m.color + "55" }
-                        : ({ "--mgr": m.color } as any)}>
-                      <span className="flex items-center justify-center rounded-full text-[10px] font-bold"
-                        style={managerId === m.id ? { backgroundColor: "#ffffff33", color: "#fff", width: 18, height: 18 } : { backgroundColor: m.color, color: "#fff", width: 18, height: 18 }}>
-                        {m.name.charAt(0).toUpperCase()}
-                      </span>
-                      {m.name}
-                      {managerId === m.id && <Check className="h-3 w-3" />}
-                    </button>
-                    <button type="button" title={"Eliminar " + m.name} onClick={(e) => { e.stopPropagation(); deleteManager(m.id); }}
-                      className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border group-hover:flex hover:text-red-500">
-                      <Minus className="h-2.5 w-2.5" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <Input value={newManagerName} onChange={(e) => setNewManagerName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); createManager(); } }}
-                placeholder="Crear nombre (p. ej. Samuel)…" className="h-8 max-w-[220px] text-sm" />
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" disabled={creatingManager || !newManagerName.trim()} onClick={createManager}>
-                {creatingManager ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Crear
-              </Button>
-            </div>
-          </div>
-        </Row>
-      </Section>
-
-      {/* ── MANTENIMIENTO ── */}
-      <Section label="Mantenimiento">
-        <Row icon={<Users className="h-4 w-4" />} tint="rose" title="Leads duplicados entre campañas"
-          desc="Busca y elimina de aquí los leads que también están en otras campañas.">
-          <Button variant="outline" size="sm" className="gap-2" disabled={deduping} onClick={handleCrossCampaignDedup}>
-            {deduping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            {deduping ? "Verificando…" : "Buscar y eliminar duplicados"}
-          </Button>
-        </Row>
-      </Section>
-
-      {/* Sticky save bar */}
-      <div className="sticky bottom-0 -mx-1 border-t border-border/60 bg-background/85 px-1 pb-1 pt-3 backdrop-blur">
-        <Button onClick={save} disabled={saved} variant={saved ? "secondary" : "default"} className="w-full gap-2">
-          {saved ? <><Check className="h-4 w-4" /> Guardado</> : "Guardar opciones"}
-        </Button>
+        )}
       </div>
+
+      {/* ── RESUMEN ── */}
+      <aside style={{ flex: "0 1 330px", minWidth: 260, position: "sticky", top: 20, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="fc-summary">
+          <div style={{ fontSize: 13, fontWeight: 700, opacity: .8, letterSpacing: ".04em" }}>RESUMEN DE ENVÍO</div>
+          <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-.03em", marginTop: 6, lineHeight: 1.15 }}>{miles(capDay)}</div>
+          <div style={{ fontSize: 14, opacity: .85 }}>emails al día con esta configuración</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
+            <div className="fc-summary-tile"><div style={{ fontSize: 12, opacity: .8 }}>Leads</div><b style={{ fontSize: 18 }}>{leadCounts ? miles(leadCounts.total) : "—"}</b></div>
+            <div className="fc-summary-tile" title="Estimación con los leads que faltan, al ritmo de hoy y en días de envío"><div style={{ fontSize: 12, opacity: .8 }}>Termina en</div><b style={{ fontSize: 18 }}>{endDays == null ? "—" : endDays === 0 ? "Hecho" : `~${endDays} ${endDays === 1 ? "día" : "días"}`}</b></div>
+            <div className="fc-summary-tile"><div style={{ fontSize: 12, opacity: .8 }}>Cuentas</div><b style={{ fontSize: 18 }}>{usedAccounts.length}</b></div>
+            <div className="fc-summary-tile"><div style={{ fontSize: 12, opacity: .8 }}>Horario</div><b style={{ fontSize: 18 }}>{fmtH(sendStartHour)}–{fmtH(sendEndHour)}</b></div>
+          </div>
+        </div>
+        <div className="fc-panel" style={{ borderRadius: 22, padding: "18px 20px", borderColor: "#E6E6EF" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ position: "relative", width: 58, height: 58, borderRadius: "50%", background: `conic-gradient(${scoreColor} ${Math.round(score * 3.6)}deg, #EEEEF4 0)`, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+              <span style={{ width: 46, height: 46, borderRadius: "50%", background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 700, color: "#18181B" }}>{score}</span>
+            </span>
+            <span><b style={{ display: "block", fontSize: 16, fontWeight: 600 }}>Salud de entrega</b><span style={{ fontSize: 13.5, color: scoreColor, fontWeight: 700 }}>{scoreTxt}</span></span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+            {tipsShown.map((t, i) => (
+              <div key={i} style={{ display: "flex", gap: 8, fontSize: 13.5, lineHeight: 1.4, color: "#3F3F46" }}>
+                <span style={{ color: t.c, display: "flex", marginTop: 1, flex: "none" }}><Svg d={t.c === "#16A34A" ? "M5 12l5 5L20 7" : "M12 4l9 16H3zM12 10v4M12 17h.01"} size={15} /></span>{t.t}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 10, background: "#F3F1FF", borderRadius: 18, padding: "14px 16px", fontSize: 14, lineHeight: 1.45, color: "#18181B" }}>
+          <img src="/brand/funny-icono-app.webp" alt="" style={{ width: 26, height: 26, borderRadius: 8, flex: "none" }} />
+          <span><b>Consejo de Funny:</b> {advice}</span>
+        </div>
+      </aside>
     </div>
   );
 }

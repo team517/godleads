@@ -165,7 +165,7 @@ describe("Editor de secuencia", { timeout: 20000 }, () => {
   it("apagar una variante la saca del envío, pero no la borra", async () => {
     tables.campaign_steps[0].variants = [{ subject: "B", body: "cuerpo B" }];
     await renderEditor();
-    fireEvent.click(screen.getByRole("button", { name: /^B$/ }));          // pestaña B
+    fireEvent.click(screen.getByRole("button", { name: /^Versión B$/ }));  // tarjeta de la versión B
     fireEvent.click(screen.getByTitle(/Apagar la versión B/));
 
     // Lo que lee el motor se queda sin ella; su texto se guarda aparte, con su letra.
@@ -179,7 +179,7 @@ describe("Editor de secuencia", { timeout: 20000 }, () => {
     tables.campaign_steps[0].variants = [];
     tables.campaign_steps[0].variants_off = [{ subject: "B", body: "cuerpo B", off_slot: 1 }];
     await renderEditor();
-    fireEvent.click(screen.getByRole("button", { name: /^B$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Versión B$/ }));
     fireEvent.click(screen.getByTitle(/Encender la versión B/));
     await waitFor(() => expect(lastFor("campaign_steps", "variants")).toEqual([{ subject: "B", body: "cuerpo B" }]));
     expect(lastFor("campaign_steps", "variants_off")).toEqual([]);

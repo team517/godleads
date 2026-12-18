@@ -1,3 +1,4 @@
+import { permisoDe } from "@/lib/route-alias";
 import { Outlet, Navigate, useLocation } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
 import { Topbar } from "./Topbar";
@@ -84,7 +85,7 @@ export function AppLayout() {
   const pathAllowed = !restricted
     || location.pathname === "/"
     || location.pathname.startsWith("/settings")
-    || allowed!.some((r) => location.pathname.startsWith(r));
+    || allowed!.some((r) => permisoDe(location.pathname).startsWith(r));
 
   const toggleCollapsed = () =>
     setCollapsed((c) => {
@@ -110,19 +111,16 @@ export function AppLayout() {
   }
 
   return (
-    <div className="soft-surface min-h-screen">
-      {/* Fondo del diseño: la ola y las retículas de puntos, siempre detrás del contenido. */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <span className="soft-wave-fixed" />
-        <span className="soft-dots-grid absolute bottom-10 left-6 hidden h-[120px] w-[120px] opacity-[.14] lg:block" />
-        <span className="soft-dots-grid absolute right-6 top-24 hidden h-[120px] w-[120px] opacity-[.14] lg:block" />
-      </div>
-      <Topbar
-        onMenuToggle={() => setSidebarOpen(true)}
-        isMobile={isMobile}
-        collapsed={isCollapsed}
-        onToggleCollapse={toggleCollapsed}
-      />
+    <div className="min-h-screen bg-background">
+      {/* Diseño «Funnyleads rebranding»: en escritorio no hay barra superior (todo va en el menú). */}
+      {isMobile && (
+        <Topbar
+          onMenuToggle={() => setSidebarOpen(true)}
+          isMobile={isMobile}
+          collapsed={isCollapsed}
+          onToggleCollapse={toggleCollapsed}
+        />
+      )}
 
       {/* Overlay for mobile */}
       {isMobile && sidebarOpen && (
@@ -137,14 +135,16 @@ export function AppLayout() {
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         collapsed={isCollapsed}
+        onToggleCollapse={toggleCollapsed}
+        footer={isMobile ? null : <Topbar variant="footer" collapsed={isCollapsed} />}
       />
 
       <div
         className={`flex min-h-screen flex-col pt-[calc(var(--topbar-h)+env(safe-area-inset-top))] transition-[margin] duration-200 ${
-          isMobile ? "ml-0" : isCollapsed ? "ml-16" : "ml-[270px]"
+          isMobile ? "ml-0" : isCollapsed ? "ml-16" : "ml-[248px]"
         }`}
       >
-        <main className={`relative z-[1] flex-1 ${isMobile ? "p-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))]" : "p-6"}`}>
+        <main className={`relative z-[1] flex-1 ${isMobile ? "p-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))]" : "px-8 py-7"}`}>
           {/* Aviso del 80 / 95 / 100 % de los envíos del mes (sólo el dueño del plan). */}
           <PlanUsageBanner />
           {pathAllowed

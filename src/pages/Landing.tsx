@@ -1,48 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { destinoChoose, landingIsPainted, landingTarget, textoDeTarjeta } from "@/lib/landing-links";
-import { engancharFormulario } from "@/lib/landing-request";
+import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { callChatHub, visitorId } from "@/lib/chat-hub-client";
-import landingManifest from "../../landing-src/funnyleads/manifest.json";
+import { CHAT_STATE_EVENT, openChatbot } from "@/lib/chatbot-events";
+import { cuerpoSolicitudWeb, webPageFor, webPageSrc, WEB_PAGES, type WebRequest } from "@/lib/web-site";
 
 /* =============================================================================
-   Landing pública: Funnyleads desde el 10-11-2026 (antes la de OnePulso, que sigue en /landing/onepulso-landing.html).
+   Web pública de Funnyleads (18-12-2026): diseño «Funnyleads rebranding».
 
-   Es el archivo que exporta Claude Design (`public/landing/onepulso-landing.html`), servido
-   TAL CUAL: no se toca ni un byte, así que lo que se ve es exactamente el diseño del
-   propietario. Ese archivo es una página autocontenida que se desempaqueta sola y sustituye
-   su propio documento, por eso vive en un marco a pantalla completa en vez de incrustarse.
-
-   Lo único que se añade desde FUERA:
-   · el destino de sus botones: en el diseño apuntan a anclas de maqueta (#login, #signup,
-     #demo…) y aquí llevan al acceso real. Las anclas de sección siguen desplazando la página.
-   · la espera: mientras se desempaqueta, el archivo pinta una pantalla entera de color violeta
-     (su "miniatura" de carga). El marco se mantiene oculto hasta que la página de verdad está
-     pintada, y entretanto se ve el fondo claro de la propia landing con la marca.
-
-   Para cambiar la landing: ver scripts/build-landing.mjs. La versión de la URL sale sola de la
-   huella de index.html en el manifiesto (14-11-2026): cada cambio da una URL nueva y nadie se
-   queda con la página vieja en caché (la landing se guarda 30 días).
+   Cada página (inicio, buscar leads, agentes IA, campañas, precios, formación, partners) es el
+   HTML del diseño servido TAL CUAL desde public/landing/web/ dentro de un marco a pantalla
+   completa. Lo único que se añade es la conexión con la aplicación, que hace su web.js llamando a
+   window.__flWeb (mismo origen):
+   · go(ruta): pasar de una página a otra (o a /auth, /empezar) sin recargar la aplicación;
+   · openChat(): el botón de Funny abre el chat de verdad (y el de la página se esconde mientras);
+   · request(datos): los formularios llegan al equipo (Mensajes + email), como «Hablar con el equipo».
+   Para cambiar una página: landing-src/web/ y `node scripts/build-landing.mjs --web-manifest`.
    ========================================================================== */
 
-const LANDING_VERSION = (landingManifest.files.find((f) => f.path === "index.html")?.sha256 || "2026-11-14").slice(0, 12);
-// Landing de Funnyleads (diseño de Claude Design servido tal cual; ver scripts/build-landing.mjs).
-const LANDING_SRC = `/landing/funnyleads/index.html?v=${LANDING_VERSION}`;
-/** Si algo impide detectar que está lista, se enseña igualmente pasado este tiempo. */
-const SHOW_ANYWAY_MS = 12000;
+type FlWeb = { go: (to: string) => void; openChat: () => void; request: (r: WebRequest) => void; ready: (doc: Document) => void };
 
 export default function Landing() {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const page = webPageFor(location.pathname) ?? WEB_PAGES[0];
+  const src = webPageSrc(page);
   const [ready, setReady] = useState(false);
+  const chatOpen = useRef(false);
+
   useEffect(() => {
     const prev = document.title;
-    document.title = "Funnyleads — Turn cold email into booked revenue";
-    return () => { document.title = prev; };
-  }, []);
+    document.title = page.title;
+    const meta = document.querySelector('meta[name="description"]');
+    const prevDesc = meta?.getAttribute("content") ?? null;
+    meta?.setAttribute("content", page.description);
+    return () => { document.title = prev; if (meta && prevDesc !== null) meta.setAttribute("content", prevDesc); };
+  }, [page]);
 
-  // La landing es un diseño en claro: con el modo oscuro del navegador, el chat flotante del
-  // visitante salía oscuro sobre la página blanca (11-11-2026). Mientras está abierta, en claro.
+  // El diseño es en claro: con el modo oscuro del navegador, el chat salía oscuro encima.
   useEffect(() => {
     const root = document.documentElement;
     const eraOscuro = root.classList.contains("dark");
@@ -50,73 +46,71 @@ export default function Landing() {
     return () => { if (eraOscuro) root.classList.add("dark"); };
   }, []);
 
-  // Vigila el documento del marco hasta que la página real está pintada.
-  useEffect(() => {
-    if (ready) return;
-    const started = Date.now();
-    const t = window.setInterval(() => {
-      let painted = false;
-      try { painted = landingIsPainted(frameRef.current?.contentDocument); } catch { /* aún sin acceso */ }
-      if (painted || Date.now() - started > SHOW_ANYWAY_MS) { window.clearInterval(t); setReady(true); }
-    }, 80);
-    return () => window.clearInterval(t);
-  }, [ready]);
+  const syncChatClass = useCallback(() => {
+    try { frameRef.current?.contentDocument?.documentElement.classList.toggle("fl-chat-open", chatOpen.current); } catch { /* */ }
+  }, []);
 
-  // El marco es del mismo origen, así que se puede escuchar su documento. El oyente va en el
-  // objeto Document (no en <html>, que la página sustituye al desempaquetarse) y en captura,
-  // para decidir antes que el propio enlace.
-  const wire = useCallback(() => {
-    const doc = frameRef.current?.contentDocument;
-    if (!doc || (doc as any).__opWired) return;
-    (doc as any).__opWired = true;
-    doc.addEventListener("click", (e) => {
-      if (e.defaultPrevented || (e as MouseEvent).button !== 0) return;
-      const a = (e.target as Element | null)?.closest?.("a[href]");
-      const href = a?.getAttribute("href");
-      // "Choose" de una tarjeta de precio → pago de ese plan (mensual o anual según la tarjeta).
-      const target = (href?.trim().toLowerCase() === "#signup" && destinoChoose(textoDeTarjeta(a))) || landingTarget(href, a?.textContent);
-      if (!target) return;
-      e.preventDefault();
-      if (target.kind === "route") navigate(target.to);
-      else window.location.href = target.to;
-    }, true);
-    // Formulario «Get started» (17-12-2026): va al equipo como «Hablar con el equipo» del chat.
-    engancharFormulario(doc, (body) => callChatHub(body), visitorId);
-  }, [navigate]);
+  // Mientras el chat de la aplicación está abierto, el botón de Funny de la página se esconde.
+  useEffect(() => {
+    const on = (e: Event) => { chatOpen.current = !!(e as CustomEvent<{ open: boolean }>).detail?.open; syncChatClass(); };
+    window.addEventListener(CHAT_STATE_EVENT, on);
+    return () => window.removeEventListener(CHAT_STATE_EVENT, on);
+  }, [syncChatClass]);
+
+  useEffect(() => {
+    const api: FlWeb = {
+      go: (to) => {
+        if (to.startsWith("/")) {
+          if (webPageFor(to)) window.scrollTo(0, 0);
+          navigate(to);
+        } else window.location.href = to;
+      },
+      openChat: () => { chatOpen.current = true; syncChatClass(); openChatbot(); },
+      request: (r) => {
+        callChatHub(cuerpoSolicitudWeb(r, visitorId())).catch(() => {
+          toast.error("No se ha podido enviar. Escríbenos por el chat de Funny y te respondemos enseguida.");
+        });
+      },
+      ready: () => { setReady(true); syncChatClass(); },
+    };
+    (window as unknown as { __flWeb?: FlWeb }).__flWeb = api;
+    return () => { delete (window as unknown as { __flWeb?: FlWeb }).__flWeb; };
+  }, [navigate, syncChatClass]);
+
+  // Si algo impide que la página avise, se enseña igualmente a los pocos segundos.
+  useEffect(() => {
+    setReady(false);
+    const t = window.setTimeout(() => setReady(true), 4000);
+    return () => window.clearTimeout(t);
+  }, [src]);
 
   return (
-    <div className="fixed inset-0 bg-[#FBFAFE]">
-      {/* Lo esencial de la portada en texto, igual que lo que se ve en el marco: para lectores de
-          pantalla y para que Google entienda de qué va la página sin depender del marco. */}
+    <div className="fixed inset-0 bg-[#FAFAFA]">
+      {/* Lo esencial de cada página en texto: para lectores de pantalla y para Google. */}
       <section className="sr-only">
-        <h1>Funnyleads — Turn cold email into booked revenue</h1>
-        <p>Your emails reach the primary inbox instead of spam, and the replies get answered and booked for you. More meetings from the same list, without hiring anyone. 14 days free, cancel anytime.</p>
-        <h2>A sending engine built for cold outreach</h2>
-        <p>Unlimited mailboxes and warmup, slow ramp handled for you, AI replies drafted the moment they land, one Master Inbox for every reply, and every email sent at 9am in each contact's own timezone. Send from Gmail, Outlook or your own servers.</p>
-        <h2>Email and LinkedIn in one flow</h2>
-        <p>Sequences that move from email to LinkedIn on their own, and every reply lands in the same inbox where the AI answers and books the call.</p>
-        <h2>Get started</h2>
-        <p>Tell us about your outreach (what you want to do and how many emails a month) and the team comes back within 24 hours with a setup built around your volume. Enterprise and 1:1 training available.</p>
-        <p><a href="/auth">Log in</a> · <a href="/auth?mode=signup">Start free trial</a></p>
+        <h1>{page.title}</h1>
+        <p>{page.description}</p>
+        <nav>
+          {WEB_PAGES.map((w) => <a key={w.path} href={w.path}>{w.title}</a>)}
+          <a href="/auth">Entrar</a> · <a href="/empezar">Empieza gratis</a>
+        </nav>
       </section>
-      {/* Espera (01-12-2026): la misma pantalla de carga con el logo que se ve al abrir la web y dentro de
-          la landing (public/brand/loader.css), así el paso de una a otra no se nota. */}
       <div
         aria-hidden={ready}
-        className={`absolute inset-0 flex items-center justify-center bg-[#FBFAFE] transition-opacity duration-300 ${ready ? "pointer-events-none opacity-0" : "opacity-100"}`}
+        className={`absolute inset-0 flex items-center justify-center bg-[#FAFAFA] transition-opacity duration-300 ${ready ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
         <div className="fl-ld">
           <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp?v=4" alt="" width={92} height={92} /></div>
           <div className="fl-ld-name">Funnyleads</div>
-          <div className="fl-ld-sub">Loading…</div>
         </div>
       </div>
       <iframe
+        key={src}
         ref={frameRef}
-        src={LANDING_SRC}
-        title="Funnyleads"
-        onLoad={wire}
-        className={`absolute inset-0 block h-[100dvh] w-full border-0 bg-[#FBFAFE] transition-opacity duration-500 ${ready ? "opacity-100" : "opacity-0"}`}
+        src={src}
+        title={page.title}
+        onLoad={() => { setReady(true); syncChatClass(); }}
+        className={`absolute inset-0 block h-[100dvh] w-full border-0 bg-[#FAFAFA] transition-opacity duration-300 ${ready ? "opacity-100" : "opacity-0"}`}
       />
     </div>
   );

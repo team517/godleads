@@ -1,8 +1,6 @@
-import { useState, useEffect, lazy, Suspense, type ReactNode } from "react";
-import { ArrowLeft, Eye, MoreVertical, Pause, Play, Rocket, Undo2, Redo2, SendHorizonal, Sparkles, ShieldCheck } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
+import { useState, useEffect, lazy, Suspense, useCallback, type ReactNode } from "react";
+import { ChevronRight, MoreHorizontal, Pause, Play, Redo2, SendHorizonal, ShieldCheck, Sparkles, Undo2, AlertTriangle } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { SparkMark } from "@/components/SparkMark";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -12,109 +10,99 @@ import { campaignHealthReason, type CampaignHealthRow } from "@/lib/campaign-hea
 import { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
 import { useAuth } from "@/contexts/AuthContext";
 import { canUseSchedule } from "@/lib/campaign-schedule";
+import { allTermsAccepted, readLaunchTerms, writeLaunchTerms } from "@/lib/launch-terms";
+import "./campaigns-design.css";
 
-/* Ficha de una campaña con el diseño del propietario (30-09-2026): barra de arriba con la chispa,
-   volver, nombre, pestañas en el centro (Analítica · Editor · Leads · Ajustes) y, a la derecha,
-   el estado, "Vista previa", "Lanzar" y el menú ⋮. Las secciones de antes siguen todas: Enviados
-   va dentro de Analítica; CRM dentro de Leads; Cuentas, Horario, Opciones y Bajas en Ajustes. */
+/* Ficha de una campaña con el diseño de Funnyleads (18-12-2026): ruta «Campañas › nombre · estado»,
+   «Guardar» y «Lanzar campaña» a la derecha y las pestañas Analítica · Leads · Secuencia ·
+   Calendario · Opciones. Todo lo de antes sigue: «Enviados» es la pestaña «Actividad» de Analítica;
+   CRM y Bajas van en Leads; Cuentas, Horario y Opciones son la página única «Opciones»; las órdenes
+   del menú ⋯ (prueba, IA, variables, deshacer) siguen actuando sobre el editor. */
 
 // Cada sección se carga sólo al abrirla (Analítica trae recharts, las demás también pesan).
 const CampaignAnalytics = lazy(() => import("./CampaignAnalytics"));
 const CampaignLeads = lazy(() => import("./CampaignLeads"));
 const CampaignSequences = lazy(() => import("./CampaignSequences"));
-const CampaignSchedule = lazy(() => import("./CampaignSchedule"));
 const CampaignOptions = lazy(() => import("./CampaignOptions"));
-const CampaignSentLog = lazy(() => import("./CampaignSentLog"));
-const CampaignEmailAccounts = lazy(() => import("./CampaignEmailAccounts"));
 const CampaignCRM = lazy(() => import("./CampaignCRM"));
 const CampaignUnsubscribes = lazy(() => import("./CampaignUnsubscribes"));
-const CampaignReportBar = lazy(() => import("./CampaignReportBar"));
-const CampaignSendsChart = lazy(() => import("./CampaignSendsChart"));
 const CampaignProgramacion = lazy(() => import("./CampaignProgramacion"));
 
-type Tab = "analytics" | "editor" | "leads" | "programacion" | "settings";
-type Command = { type: "undo" | "redo" | "fix" | "generate" | "test"; n: number };
+export type CampaignTab = "analytics" | "leads" | "editor" | "programacion" | "settings";
+type Command = { type: "undo" | "redo" | "fix" | "generate" | "test" | "save"; n: number };
 
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: CampaignTab; label: string }[] = [
   { id: "analytics", label: "Analítica" },
-  { id: "editor", label: "Editor" },
   { id: "leads", label: "Leads" },
-  { id: "programacion", label: "Programación" }, // solo hello@ y support@ (canUseSchedule)
-  { id: "settings", label: "Ajustes" },
+  { id: "editor", label: "Secuencia" },
+  { id: "programacion", label: "Calendario" }, // solo hello@ y support@ (canUseSchedule)
+  { id: "settings", label: "Opciones" },
 ];
 
-const STATUS: Record<string, { label: string; dot: string }> = {
-  active: { label: "Activa", dot: "bg-emerald-500" },
-  paused: { label: "Pausada", dot: "bg-amber-500" },
-  draft: { label: "Borrador", dot: "bg-[#9aa0c2]" },
-  completed: { label: "Completada", dot: "bg-sky-500" },
+const STATUS: Record<string, { label: string; cls: string }> = {
+  active: { label: "Activa", cls: "fc-pill-active" },
+  paused: { label: "Pausada", cls: "fc-pill-paused" },
+  draft: { label: "Borrador", cls: "fc-pill-draft" },
+  completed: { label: "Completada", cls: "fc-pill-completed" },
 };
+
 
 interface Props {
   campaign: any;
   /** El nombre editable (lo pinta la página, que sabe guardarlo). */
   nameSlot: ReactNode;
-  /** Métricas para la barra de informe (la lista mezcla `contacted` con el progreso de leads). */
+  /** Métricas de la lista (la página mezcla `contacted` con el progreso de leads). */
   metrics?: any;
   /** Salud de la campaña activa (campaign_health_mine): por qué no envía; null/ausente = sin chip. */
   health?: CampaignHealthRow | null;
   /** Fila CRUDA de campaign_metrics_v2 para la pestaña Analítica (respeta "Reiniciar analíticas"). */
   rawMetrics?: any;
+  /** Leads ya escritos / total de la campaña (campaign_lead_counts). */
+  progress?: { sent: number; total: number } | null;
   metricsError?: string | null;
   onRetryMetrics?: () => void;
   onBack: () => void;
   onToggleStatus: () => void;
   /** Tras "Reiniciar analíticas": la página vuelve a pedir las métricas de las campañas. */
   onMetricsStale?: () => void;
-}
-
-function SubTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: string }[] }) {
-  return (
-    <div className="mb-4 flex flex-wrap gap-1.5">
-      {items.map((it) => (
-        <button
-          key={it.id}
-          type="button"
-          onClick={() => onChange(it.id)}
-          className={cn(
-            "rounded-full px-4 py-1.5 text-[13.5px] font-semibold transition-colors",
-            value === it.id ? "bg-[#111633] text-white dark:bg-foreground dark:text-background" : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground",
-          )}
-        >
-          {it.label}
-        </button>
-      ))}
-    </div>
-  );
+  /** Pestaña con la que se abre (por defecto la Secuencia). */
+  initialTab?: CampaignTab;
+  /** Orden para el editor al abrir (p. ej. «generate» al crearla con «Que Funny la escriba»). */
+  initialCommand?: "generate" | null;
 }
 
 const Loading = () => <div className="py-12 text-center text-sm text-muted-foreground">Cargando…</div>;
 
-export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, metricsError, onRetryMetrics, onBack, onToggleStatus, onMetricsStale }: Props) {
+export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, progress, metricsError, onRetryMetrics, onBack, onToggleStatus, onMetricsStale, initialTab, initialCommand }: Props) {
   const campaignId: string = campaign.id;
   const { user } = useAuth();
   const scheduleOn = canUseSchedule(user?.email);
   const tabs = scheduleOn ? TABS : TABS.filter((t) => t.id !== "programacion");
-  const [tab, setTab] = useState<Tab>("editor");
-  // Envíos/respuestas por día: UNA llamada de 14 días al abrir Analítica, que alimenta la gráfica
-  // de barras (últimos 7) y la de área (14). Antes cada gráfica llamaba al RPC por su cuenta.
+  const [tab, setTab] = useState<CampaignTab>(initialTab ?? "editor");
+  const [periodDays, setPeriodDays] = useState(28);
+  // Envíos/respuestas por día del periodo y del anterior (para «vs. periodo anterior»): UNA llamada
+  // al abrir Analítica que alimenta las dos gráficas de «Rendimiento».
   const daily = useWidget<DailyRpcRow[]>({
     enabled: tab === "analytics",
-    load: () => (supabase as any).rpc("campaign_daily_sends", { p_campaign_id: campaignId, p_days: 14 }),
-    deps: [campaignId],
+    load: () => (supabase as any).rpc("campaign_daily_sends", { p_campaign_id: campaignId, p_days: periodDays * 2 }),
+    deps: [campaignId, periodDays],
   });
-  const [analyticsView, setAnalyticsView] = useState<"summary" | "sent">("summary");
-  const [leadsView, setLeadsView] = useState<"leads" | "crm">("leads");
-  const [settingsView, setSettingsView] = useState<"accounts" | "schedule" | "options" | "unsubscribes">("accounts");
+  const [leadsView, setLeadsView] = useState<"leads" | "crm" | "unsubscribes">("leads");
   const [crmEnabled, setCrmEnabled] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [command, setCommand] = useState<Command | null>(null);
+  const [command, setCommand] = useState<Command | null>(initialCommand ? { type: initialCommand, n: 1 } : null);
+  const [saveSignal, setSaveSignal] = useState(0);
+  // «Antes de lanzar»: las 3 condiciones, por campaña (en este navegador).
+  const [terms, setTerms] = useState<boolean[]>(() => readLaunchTerms(campaignId));
+  const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
-    setTab("editor"); setPreview(false); setCommand(null);
+    setTab(initialTab ?? "editor"); setPreview(false); setCommand(initialCommand ? { type: initialCommand, n: 1 } : null);
+    setTerms(readLaunchTerms(campaignId)); setBlocked(false);
     supabase.from("campaigns").select("crm_enabled").eq("id", campaignId).single().then(({ data }) => {
       if (data) setCrmEnabled((data as any).crm_enabled ?? false);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId]);
 
   const toggleCrm = async (val: boolean) => {
@@ -124,151 +112,165 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
     toast.success(val ? "CRM activado" : "CRM desactivado");
   };
 
-  /** Las órdenes del ⋮ actúan sobre el editor: se abre el editor y se le pasa la orden. */
-  const run = (type: Command["type"]) => { setTab("editor"); setCommand((c) => ({ type, n: (c?.n || 0) + 1 })); };
+  const changeTerms = useCallback((next: boolean[]) => {
+    setTerms(next);
+    writeLaunchTerms(campaignId, next);
+    if (allTermsAccepted(next)) setBlocked(false);
+  }, [campaignId]);
+
+  /** Las órdenes del ⋯ actúan sobre el editor: se abre el editor y se le pasa la orden. */
+  const run = (type: Exclude<Command["type"], "save">) => { setTab("editor"); setCommand((c) => ({ type, n: (c?.n || 0) + 1 })); };
+
+  const save = () => {
+    setSaveSignal((n) => n + 1);
+    if (tab === "editor") setCommand((c) => ({ type: "save", n: (c?.n || 0) + 1 }));
+    else if (tab !== "settings") toast.success("Todo está guardado");
+  };
 
   const st = STATUS[campaign.status] || STATUS.draft;
   const active = campaign.status === "active";
-  const launchLabel = active ? "Pausar" : campaign.status === "draft" ? "Lanzar" : "Reanudar";
+  const isDraft = !campaign.status || campaign.status === "draft";
+  const needsTerms = isDraft && !allTermsAccepted(terms);
+  const launchLabel = active ? "Pausar" : isDraft ? "Lanzar campaña" : "Reanudar";
+
+  const launch = () => {
+    // Primera vez (borrador): antes hay que aceptar las 3 condiciones de «Antes de lanzar».
+    if (needsTerms) { setTab("settings"); setBlocked(true); return; }
+    onToggleStatus();
+  };
 
   return (
-    <div className="space-y-5" data-tour-campaign={campaign.id}>
-      {/* Barra de la campaña */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] border border-[#e8eaf5] bg-card/90 px-3 py-2.5 shadow-[0_8px_24px_rgba(82,94,170,.05)] backdrop-blur dark:border-border sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:flex-none">
-          <span className="hidden sm:block"><SparkMark size={44} boxed className="drop-shadow-[0_8px_14px_rgba(98,64,255,.28)]" /></span>
-          <button type="button" onClick={onBack} aria-label="Volver a campañas" title="Volver a campañas"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#2a3052] transition-colors hover:bg-muted dark:text-foreground">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <div className="min-w-0">{nameSlot}</div>
+    <div className="fc-root fc-bleed" data-tour-campaign={campaign.id}>
+      <div className="fc-px" style={{ paddingTop: 18 }}>
+        <div className="fc-crumb">
+          <button type="button" className="fc-crumb-link" onClick={onBack} aria-label="Volver a campañas" title="Volver a campañas">Campañas</button>
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+          <span className="min-w-0">{nameSlot}</span>
+          <span className={cn("fc-pill", st.cls)}>{st.label}</span>
+          <CampaignHealthChip reason={campaignHealthReason(campaign.status, health)} compact />
+          <span style={{ marginLeft: "auto", display: "flex", gap: 10, alignItems: "center" }}>
+            <button type="button" className="fc-ghost" onClick={save}>Guardar</button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label="Más opciones" title="Más opciones" className="fc-icon-btn" style={{ width: 40, height: 40, borderRadius: 11 }}>
+                  <MoreHorizontal className="h-[18px] w-[18px]" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem onClick={() => run("test")}><SendHorizonal className="mr-2 h-4 w-4" /> Enviar prueba</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => run("generate")}><Sparkles className="mr-2 h-4 w-4" /> Generar secuencia con IA</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => run("fix")}><ShieldCheck className="mr-2 h-4 w-4" /> Corregir variables</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => run("undo")}><Undo2 className="mr-2 h-4 w-4" /> Deshacer último cambio</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => run("redo")}><Redo2 className="mr-2 h-4 w-4" /> Rehacer</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {active ? (
+              <button type="button" data-tour="campaign-launch" className="fc-ghost" onClick={onToggleStatus}>
+                <Pause className="h-[15px] w-[15px]" /> {launchLabel}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-tour="campaign-launch"
+                className="fc-btn-solid"
+                onClick={launch}
+                style={needsTerms ? { opacity: .55 } : undefined}
+                title={needsTerms ? "Antes, acepta las 3 condiciones de «Antes de lanzar» (en Opciones)" : undefined}
+              >
+                {isDraft
+                  ? <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l14-7-5 14-2-6z" /></svg>
+                  : <Play className="h-[15px] w-[15px]" />}
+                {launchLabel}
+              </button>
+            )}
+          </span>
         </div>
 
         {/* Pestañas */}
-        <nav className="order-last flex w-full justify-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] lg:order-none lg:w-auto lg:flex-1 lg:overflow-visible [&::-webkit-scrollbar]:hidden" aria-label="Secciones de la campaña">
+        <nav className="fc-tabs" aria-label="Secciones de la campaña">
           {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              aria-current={tab === t.id ? "page" : undefined}
-              className={cn(
-                "relative px-4 py-2.5 text-[15.5px] transition-colors sm:px-5",
-                tab === t.id ? "font-semibold text-primary" : "text-[#5f689f] hover:text-foreground dark:text-muted-foreground",
-              )}
-            >
+            <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? "page" : undefined} className={cn("fc-tab", tab === t.id && "on")}>
               {t.label}
-              {tab === t.id && <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-primary lg:-bottom-[11px]" />}
             </button>
           ))}
         </nav>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden items-center gap-1.5 px-1 text-[14.5px] text-[#5f689f] dark:text-muted-foreground sm:inline-flex">
-            <span className={cn("h-2 w-2 rounded-full", st.dot)} /> {st.label}
-          </span>
-          <CampaignHealthChip reason={campaignHealthReason(campaign.status, health)} />
-          <button
-            type="button"
-            onClick={() => { setTab("editor"); setPreview((p) => !p); }}
-            className={cn(
-              "inline-flex h-11 items-center gap-2 rounded-[14px] border px-3 text-[14.5px] font-medium transition-colors sm:px-4",
-              preview && tab === "editor" ? "border-primary bg-primary/5 text-primary" : "border-[#e3e6f2] bg-card text-[#1f2547] hover:border-primary/50 dark:border-border dark:text-foreground",
-            )}
-          >
-            <Eye className="h-[18px] w-[18px]" /> <span className="hidden sm:inline">Vista previa</span>
-          </button>
-          <button
-            type="button"
-            data-tour="campaign-launch"
-            onClick={onToggleStatus}
-            className={cn(
-              "inline-flex h-11 items-center gap-2 rounded-[14px] px-4 text-[15px] font-semibold transition-all sm:px-5",
-              active
-                ? "border border-[#e3e6f2] bg-card text-[#1f2547] hover:border-amber-400 dark:border-border dark:text-foreground"
-                : "bg-gradient-to-r from-[#6a4cff] to-[#7b5cff] text-white shadow-[0_8px_20px_rgba(106,76,255,.35)] hover:brightness-110",
-            )}
-          >
-            {active ? <Pause className="h-[18px] w-[18px]" /> : campaign.status === "draft" ? <Rocket className="h-[18px] w-[18px]" /> : <Play className="h-[18px] w-[18px]" />}
-            {launchLabel}
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" aria-label="Más opciones" className="grid h-11 w-11 place-items-center rounded-[14px] border border-[#e3e6f2] bg-card text-[#1f2547] transition-colors hover:border-primary/50 dark:border-border dark:text-foreground">
-                <MoreVertical className="h-5 w-5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem onClick={() => run("test")}><SendHorizonal className="mr-2 h-4 w-4" /> Enviar prueba</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => run("generate")}><Sparkles className="mr-2 h-4 w-4" /> Generar secuencia con IA</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => run("fix")}><ShieldCheck className="mr-2 h-4 w-4" /> Corregir variables</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => run("undo")}><Undo2 className="mr-2 h-4 w-4" /> Deshacer último cambio</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => run("redo")}><Redo2 className="mr-2 h-4 w-4" /> Rehacer</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
       </div>
 
-      {tab === "analytics" && (
-        <div className="space-y-4">
-          <Suspense fallback={<Loading />}>
-            <CampaignReportBar campaign={campaign} metrics={metrics} health={health} />
-            <CampaignSendsChart campaignId={campaignId} daily={daily.data} loading={daily.loading} error={daily.error} onRetry={daily.reload} />
-          </Suspense>
-          <SubTabs<"summary" | "sent"> value={analyticsView} onChange={setAnalyticsView} items={[{ id: "summary", label: "Resumen" }, { id: "sent", label: "Enviados" }]} />
-          <Suspense fallback={<Loading />}>
-            {analyticsView === "summary"
-              ? <CampaignAnalytics campaignId={campaignId} metrics={rawMetrics ?? undefined} metricsError={metricsError} onRetryMetrics={onRetryMetrics} daily={daily.data} dailyLoading={daily.loading} dailyError={daily.error} onDailyReload={daily.reload} onMetricsStale={onMetricsStale} />
-              : <CampaignSentLog campaignId={campaignId} />}
-          </Suspense>
-        </div>
+      {blocked && needsTerms && tab === "settings" && (
+        <div className="fc-px"><div className="fc-banner fc-banner-warn" style={{ marginTop: 16 }} role="alert">
+          <AlertTriangle className="h-[18px] w-[18px] shrink-0" />
+          Acepta las 3 condiciones de «Antes de lanzar» para poder lanzar la campaña.
+        </div></div>
       )}
 
-      {tab === "editor" && (
-        <Suspense fallback={<Loading />}>
-          <CampaignSequences campaignId={campaignId} preview={preview} onPreviewChange={setPreview} command={command} />
-        </Suspense>
-      )}
-
-      {tab === "leads" && (
-        <div>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            {crmEnabled
-              ? <SubTabs<"leads" | "crm"> value={leadsView} onChange={setLeadsView} items={[{ id: "leads", label: "Leads" }, { id: "crm", label: "CRM" }]} />
-              : <span />}
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Switch checked={crmEnabled} onCheckedChange={toggleCrm} /> Activar CRM (leads interesados)
-            </label>
+      <div key={tab} className="fc-view">
+        {tab === "analytics" && (
+          <div className="fc-px" style={{ paddingTop: 18, paddingBottom: 32 }}>
+            <Suspense fallback={<Loading />}>
+              <CampaignAnalytics
+                campaignId={campaignId}
+                campaign={campaign}
+                metrics={rawMetrics ?? undefined}
+                listMetrics={metrics}
+                progress={progress ?? null}
+                metricsError={metricsError}
+                onRetryMetrics={onRetryMetrics}
+                daily={daily.data}
+                dailyLoading={daily.loading}
+                dailyError={daily.error}
+                onDailyReload={daily.reload}
+                onMetricsStale={onMetricsStale}
+                periodDays={periodDays}
+                onPeriodChange={setPeriodDays}
+              />
+            </Suspense>
           </div>
-          <Suspense fallback={<Loading />}>
-            {leadsView === "crm" && crmEnabled ? <CampaignCRM campaignId={campaignId} /> : <CampaignLeads campaignId={campaignId} />}
-          </Suspense>
-        </div>
-      )}
+        )}
 
-      {tab === "programacion" && scheduleOn && (
-        <Suspense fallback={<Loading />}>
-          <CampaignProgramacion campaignId={campaignId} />
-        </Suspense>
-      )}
+        {tab === "editor" && (
+          <div className="fc-px" style={{ paddingTop: 28 }}>
+            <Suspense fallback={<Loading />}>
+              <CampaignSequences campaignId={campaignId} preview={preview} onPreviewChange={setPreview} command={command} />
+            </Suspense>
+          </div>
+        )}
 
-      {tab === "settings" && (
-        <div>
-          <SubTabs<"accounts" | "schedule" | "options" | "unsubscribes"> value={settingsView} onChange={setSettingsView} items={[
-            { id: "accounts", label: "Cuentas" },
-            { id: "schedule", label: "Horario" },
-            { id: "options", label: "Opciones" },
-            { id: "unsubscribes", label: "Bajas" },
-          ]} />
+        {tab === "leads" && (
+          <div className="fc-px" style={{ paddingTop: 18, paddingBottom: 32 }}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="fc-seg2" role="tablist" aria-label="Vista de leads">
+                <button type="button" role="tab" aria-selected={leadsView === "leads"} className={leadsView === "leads" ? "on" : ""} onClick={() => setLeadsView("leads")}>Leads</button>
+                {crmEnabled && <button type="button" role="tab" aria-selected={leadsView === "crm"} className={leadsView === "crm" ? "on" : ""} onClick={() => setLeadsView("crm")}>CRM</button>}
+                <button type="button" role="tab" aria-selected={leadsView === "unsubscribes"} className={leadsView === "unsubscribes" ? "on" : ""} onClick={() => setLeadsView("unsubscribes")}>Bajas</button>
+              </div>
+              <label className="flex items-center gap-2.5 text-[14px] text-[#52525B]">
+                <button type="button" role="switch" aria-checked={crmEnabled} aria-label="Activar CRM (leads interesados)" className={cn("fc-sw fc-sw-sm", crmEnabled && "on")} onClick={() => void toggleCrm(!crmEnabled)}><i /></button>
+                Activar CRM (leads interesados)
+              </label>
+            </div>
+            <Suspense fallback={<Loading />}>
+              {leadsView === "crm" && crmEnabled ? <CampaignCRM campaignId={campaignId} />
+                : leadsView === "unsubscribes" ? <CampaignUnsubscribes campaignId={campaignId} />
+                : <CampaignLeads campaignId={campaignId} />}
+            </Suspense>
+          </div>
+        )}
+
+        {tab === "programacion" && scheduleOn && (
+          <div className="fc-px" style={{ paddingTop: 18, paddingBottom: 32 }}>
+            <Suspense fallback={<Loading />}>
+              <CampaignProgramacion campaignId={campaignId} />
+            </Suspense>
+          </div>
+        )}
+
+        {tab === "settings" && (
           <Suspense fallback={<Loading />}>
-            {settingsView === "accounts" && <CampaignEmailAccounts campaignId={campaignId} />}
-            {settingsView === "schedule" && <CampaignSchedule campaignId={campaignId} />}
-            {settingsView === "options" && <CampaignOptions campaignId={campaignId} />}
-            {settingsView === "unsubscribes" && <CampaignUnsubscribes campaignId={campaignId} />}
+            <CampaignOptions campaignId={campaignId} saveSignal={saveSignal} terms={terms} onTermsChange={changeTerms} launchHint={isDraft} />
           </Suspense>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

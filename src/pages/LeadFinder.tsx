@@ -1,22 +1,25 @@
-// Lead Finder (16/17-12-2026): pestaña «Lead Finder» de Contactos sobre la búsqueda de Instantly.
-// Portada con búsquedas para empezar, filtros guiados (o clásicos), «Búsqueda con IA» que convierte una
-// frase en filtros y resultados por páginas. Solo buscar y ver: sin correos, sin exportar y sin copiar.
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+// Lead Finder (16/17-12-2026; diseño «Buscar» y «Resultados» del 18-12-2026): búsqueda de Instantly.
+// Portada «¿A quién quieres vender?» con la caja de IA (la frase se convierte en filtros), filtros en
+// el «+», sugerencias para empezar y resultados por páginas con la ficha de cada persona.
+// Solo buscar y ver: sin correos, sin exportar y sin copiar.
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  ArrowLeft, ArrowLeftRight, ArrowRight, BarChart3, Briefcase, Building2, ChevronDown, ChevronLeft, ChevronRight, History, Layers,
-  LayoutGrid, Linkedin, Loader2, MapPin, Search, Sparkles, Users, UsersRound, X, type LucideIcon,
+  ArrowLeft, ArrowRight, BarChart3, Briefcase, Building2, ChevronLeft, ChevronRight, History, Info, Layers, LayoutGrid,
+  Loader2, MapPin, Plus, Search, Users, UsersRound, X, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useProfile } from "@/contexts/ProfileContext";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CompanyLogo, ContactAvatar } from "@/components/leads/CompanyLogo";
+import { PhotoStack } from "@/components/leads/LeadsChrome";
+import { DetailGrid, LeadSheet, LinkedinButton, SheetSection } from "@/components/leads/LeadDrawer";
+import { shortLinkedin } from "@/components/leads/lead-fields";
 import {
   BUSINESS_ES, BUSINESS_TYPES, COUNTRIES, COUNTRY_ES, DEPARTMENTS, DEPT_ES, INDUSTRIES, INDUSTRY_ES, LEVELS, LEVEL_ES, PAGE_SIZE, SIZES, SIZE_ES,
   pageCount, pageToBatch, type FinderFilters, type FinderLead, type FinderLocation,
 } from "../../supabase/functions/_shared/lead-finder";
+import "@/components/leads/leads-diseno.css";
 
 /** Respuesta del servidor a una búsqueda (una tanda de hasta 50 contactos). */
 export type FinderResult = {
@@ -39,6 +42,8 @@ export function compact(n: number): string {
   if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1).replace(/\.0$/, "")}K`;
   return String(n);
 }
+/** «Obtener 1,2K leads» como en el diseño (coma decimal). */
+const compactEs = (n: number) => compact(n).replace(".", ",");
 function ago(iso: string): string {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   if (m < 60) return m <= 1 ? "ahora" : `hace ${m} min`;
@@ -59,89 +64,16 @@ async function callFinder<T>(body: Record<string, unknown>): Promise<T> {
   return payload;
 }
 
-// ── Piezas de la portada ────────────────────────────────────────────────────
-
-function hashOf(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-const BG = ["#ECE8FF", "#FCE9DC", "#DDEFFC", "#E4F4E8", "#F4E8FF", "#FFF1CC"];
-const SKIN = ["#F3CDAA", "#E3B08A", "#C98D66", "#9A6544", "#F6D9BF", "#D9A07A"];
-const HAIR = ["#2A1E16", "#4B3223", "#6E4C2F", "#1C1C20", "#8B6A47", "#3A2A20"];
-const SHIRT = ["#3D3A63", "#1F2A44", "#5B4BDB", "#2F4A40", "#5F5F6E", "#7A2E3B", "#2D5F8A"];
-
-/** Retrato ilustrado (decorativo) para las tarjetas: cabeza y hombros con colores según el nombre. */
-function PersonGlyph({ seed, size = 44 }: { seed: string; size?: number }) {
-  const id = useId().replace(/:/g, "");
-  const h = hashOf(seed || "x");
-  const bg = BG[h % BG.length], skin = SKIN[(h >>> 3) % SKIN.length], hair = HAIR[(h >>> 6) % HAIR.length], shirt = SHIRT[(h >>> 9) % SHIRT.length];
-  const long = ((h >>> 12) & 3) < 2;
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden className="block rounded-full">
-      <defs><clipPath id={`pg${id}`}><circle cx="50" cy="50" r="50" /></clipPath></defs>
-      <g clipPath={`url(#pg${id})`}>
-        <rect width="100" height="100" fill={bg} />
-        {long && <path d="M28 46 Q28 18 50 18 Q72 18 72 46 L74 84 Q50 92 26 84 Z" fill={hair} />}
-        <ellipse cx="50" cy="104" rx="38" ry="28" fill={shirt} />
-        <rect x="43" y="58" width="14" height="16" rx="6" fill={skin} />
-        <path d="M43 70 L50 80 L57 70 Z" fill="#fff" opacity="0.85" />
-        <ellipse cx="50" cy="45" rx="16" ry="19" fill={skin} />
-        {long
-          ? <path d="M33 44 Q33 22 50 22 Q67 22 67 44 Q60 30 50 31 Q40 31 33 44 Z" fill={hair} />
-          : <path d="M34 42 Q33 21 50 21 Q67 21 66 42 Q64 32 56 30 Q48 34 38 33 Q35 36 34 42 Z" fill={hair} />}
-      </g>
-    </svg>
-  );
-}
-
-function AvatarStack({ names }: { names: string[] }) {
-  const list = (names.length ? names : ["a", "b", "c"]).slice(0, 3);
-  return (
-    <div className="flex flex-shrink-0 items-center pl-2.5" aria-hidden>
-      {list.map((n, i) => (
-        <span key={`${n}-${i}`} className="-ml-2.5 rounded-full shadow-sm ring-[3px] ring-card"><PersonGlyph seed={n} size={44} /></span>
-      ))}
-    </div>
-  );
-}
-
-/** Ondas moradas de la esquina superior derecha. */
-function CornerWaves() {
-  const id = useId().replace(/:/g, "");
-  return (
-    <svg aria-hidden className="pointer-events-none absolute right-0 top-0 h-[300px] w-[520px] max-w-[70%]" viewBox="0 0 520 300" preserveAspectRatio="xMaxYMin slice">
-      <defs>
-        <linearGradient id={`w1${id}`} x1="0" y1="0" x2="1" y2="0.6">
-          <stop offset="0" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0 }} />
-          <stop offset="0.55" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0.16 }} />
-          <stop offset="1" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0.42 }} />
-        </linearGradient>
-        <linearGradient id={`w2${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0.05 }} />
-          <stop offset="1" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0.5 }} />
-        </linearGradient>
-        <filter id={`wb${id}`} x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6" /></filter>
-      </defs>
-      <g filter={`url(#wb${id})`}>
-        <path d="M520 0 H120 C210 30 250 110 350 140 C430 164 480 210 520 290 Z" fill={`url(#w1${id})`} />
-        <path d="M520 0 H300 C350 50 390 78 445 90 C485 99 506 120 520 150 Z" fill={`url(#w2${id})`} />
-        <path d="M520 0 H440 C470 18 492 32 520 40 Z" fill="hsl(var(--primary))" fillOpacity="0.45" />
-      </g>
-    </svg>
-  );
-}
-
-// ── Controles de filtro ─────────────────────────────────────────────────────
+// ── Controles de filtro (dentro del «+») ────────────────────────────────────
 
 function Chips({ items, onRemove, label }: { items: string[]; onRemove: (v: string) => void; label?: (v: string) => string }) {
   if (!items.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((v) => (
-        <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-[12.5px] font-medium text-primary">
+        <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#EEF0FF] py-0.5 pl-2.5 pr-1 text-[12.5px] font-medium text-[#1D33FD]">
           <span className="truncate">{label ? label(v) : v}</span>
-          <button type="button" onClick={() => onRemove(v)} className="rounded-full p-0.5 hover:bg-primary/15" aria-label={`Quitar ${label ? label(v) : v}`}><X className="h-3 w-3" /></button>
+          <button type="button" onClick={() => onRemove(v)} className="rounded-full p-0.5 hover:bg-[#1D33FD]/10" aria-label={`Quitar ${label ? label(v) : v}`}><X className="h-3 w-3" /></button>
         </span>
       ))}
     </div>
@@ -162,44 +94,38 @@ function TagInput({ values, onChange, placeholder }: { values: string[]; onChang
   };
   return (
     <div className="space-y-2">
-      <Input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onBlur={add} placeholder={placeholder} className="h-10 rounded-lg text-[14px]" />
+      <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onBlur={add} placeholder={placeholder}
+        className="h-10 w-full rounded-[10px] border border-[#E4E4E7] bg-white px-3 text-[14px] outline-none placeholder:text-[#A1A1AA] focus:border-[#1D33FD]/50" />
       <Chips items={values} onRemove={(v) => onChange(values.filter((x) => x !== v))} />
     </div>
   );
 }
 
-function MultiPick({ options, values, onChange, label, placeholder }: { options: readonly string[]; values: string[]; onChange: (v: string[]) => void; label: (v: string) => string; placeholder: string }) {
+/** Opciones como píldoras que se encienden (azul) y se apagan. */
+function PillPick({ options, values, onChange, label }: { options: readonly string[]; values: string[]; onChange: (v: string[]) => void; label: (v: string) => string }) {
   return (
-    <div className="space-y-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="h-10 w-full justify-between rounded-lg px-3 text-[14px] font-normal text-muted-foreground">
-            {values.length ? `${values.length} seleccionado${values.length > 1 ? "s" : ""}` : placeholder}
-            <ChevronDown className="h-4 w-4 opacity-60" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-72 w-[280px] overflow-y-auto">
-          {options.map((o) => (
-            <DropdownMenuCheckboxItem key={o} checked={values.includes(o)} onSelect={(e) => e.preventDefault()}
-              onCheckedChange={(c) => onChange(c ? [...values, o] : values.filter((x) => x !== o))}>
-              {label(o)}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Chips items={values} onRemove={(v) => onChange(values.filter((x) => x !== v))} label={label} />
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = values.includes(o);
+        return (
+          <button key={o} type="button" aria-pressed={on} onClick={() => onChange(on ? values.filter((x) => x !== o) : [...values, o])}
+            className={`rounded-full border px-2.5 py-1 text-[13px] transition-colors ${on ? "border-[#1D33FD] bg-[#EEF0FF] font-medium text-[#1D33FD]" : "border-[#E4E4E7] bg-white text-[#3F3F46] hover:border-[#D4D4D8]"}`}>
+            {label(o)}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 function FilterRow({ icon: Icon, label, count, open, onToggle, children }: { icon: LucideIcon; label: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <div className="border-b border-border/70">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left transition-colors hover:bg-muted/40">
-        <Icon className="h-5 w-5 flex-shrink-0 text-foreground/75" strokeWidth={1.7} />
-        <span className="flex-1 text-[16px] font-semibold text-foreground/90">{label}</span>
-        {count > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] font-bold leading-[18px] text-primary-foreground">{count}</span>}
-        <ChevronRight className={`h-[18px] w-[18px] text-foreground/70 transition-transform ${open ? "rotate-90" : ""}`} strokeWidth={2} />
+    <div className="border-b border-[#ECECEE] last:border-0">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAFAFA]">
+        <Icon className="h-[17px] w-[17px] flex-shrink-0 text-[#52525B]" strokeWidth={1.9} />
+        <span className="flex-1 text-[14.5px] font-medium text-[#18181B]">{label}</span>
+        {count > 0 && <span className="rounded-md bg-[#1D33FD] px-1.5 text-[11.5px] font-bold leading-[18px] text-white">{count}</span>}
+        <ChevronRight className={`h-4 w-4 text-[#A1A1AA] transition-transform ${open ? "rotate-90" : ""}`} strokeWidth={2} />
       </button>
       {open && <div className="space-y-2 px-4 pb-4">{children}</div>}
     </div>
@@ -208,47 +134,44 @@ function FilterRow({ icon: Icon, label, count, open, onToggle, children }: { ico
 
 // ── Resultados ──────────────────────────────────────────────────────────────
 
-/** Tabla de contactos. Sin copiar ni menú contextual: es para mirar, no para llevarse la lista. */
-function LeadsTable({ leads, mode, dim }: { leads: FinderLead[]; mode: Mode; dim?: boolean }) {
+/** Tabla del diseño. Sin copiar ni menú contextual: es para mirar, no para llevarse la lista. */
+function LeadsTable({ leads, mode, dim, onOpen }: { leads: FinderLead[]; mode: Mode; dim?: boolean; onOpen: (l: FinderLead) => void }) {
   const company = (l: FinderLead) => (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <CompanyLogo name={l.company || "?"} domain={l.company_domain} size={mode === "companies" ? 30 : 24} />
-      <span className={`truncate ${mode === "companies" ? "font-semibold text-foreground" : "text-foreground/90"}`}>{l.company || "—"}</span>
-    </div>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <CompanyLogo name={l.company || "?"} domain={l.company_domain} size={22} />
+      <span className="truncate">{l.company || "—"}</span>
+    </span>
   );
   const person = (l: FinderLead) => (
-    <div className="flex min-w-0 items-center gap-2.5">
-      {l.hidden ? (
-        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[12px] font-semibold text-muted-foreground" aria-hidden>?</span>
-      ) : <ContactAvatar name={l.name} size={28} />}
-      <span className={`truncate ${mode === "people" ? "font-semibold" : ""} ${l.hidden ? "italic text-muted-foreground" : "text-foreground"}`}>{l.name}</span>
-      {l.linkedin ? (
-        <a href={l.linkedin} target="_blank" rel="noopener noreferrer" className="flex-shrink-0 text-[#0A66C2] hover:opacity-80" aria-label={`LinkedIn de ${l.name}`}><Linkedin className="h-4 w-4" /></a>
-      ) : l.has_linkedin ? <Linkedin className="h-4 w-4 flex-shrink-0 text-[#0A66C2]/60" aria-label="Tiene LinkedIn" /> : null}
-    </div>
+    <button type="button" onClick={() => onOpen(l)} className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-[#1D33FD]">
+      {l.hidden
+        ? <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#F4F4F5] text-[12px] font-semibold text-[#71717A]" aria-hidden>?</span>
+        : <ContactAvatar name={l.name} size={28} />}
+      <span className={`truncate ${l.hidden ? "italic text-[#71717A]" : ""}`}>{l.name}</span>
+    </button>
   );
-  const cols = mode === "companies" ? ["Empresa", "Contacto", "Cargo", "Ubicación"] : ["Contacto", "Cargo", "Empresa", "Ubicación"];
+  const linkedin = (l: FinderLead) => l.linkedin
+    ? <a href={l.linkedin} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] underline decoration-[#A1A1AA] underline-offset-2 hover:text-[#1D33FD]">{shortLinkedin(l.linkedin)}</a>
+    : l.has_linkedin ? <span className="text-[#71717A]">Perfil disponible</span> : <span className="text-[#A1A1AA]">—</span>;
+  const cols = mode === "companies" ? ["Empresa", "Contacto", "Cargo", "Ubicación", "LinkedIn"] : ["Nombre", "Cargo", "Empresa", "Ubicación", "LinkedIn"];
   return (
-    <div className={`overflow-x-auto transition-opacity ${dim ? "opacity-50" : ""}`}
+    <div className={`overflow-x-auto rounded-[14px] border border-[#E4E4E7] bg-white transition-opacity ${dim ? "opacity-50" : ""}`}
       onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
-      <table className="w-full select-none text-[14px]" aria-label="Contactos encontrados">
-        <thead>
-          <tr className="h-11 border-b border-border/70 bg-muted/40 text-left">
-            {cols.map((c) => <th key={c} className="px-5 text-[12.5px] font-semibold uppercase tracking-wide text-muted-foreground">{c}</th>)}
-          </tr>
-        </thead>
+      <table className="lds-table min-w-[960px] select-none" aria-label="Contactos encontrados">
+        <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>
           {leads.map((l, i) => (
-            <tr key={`${l.name}-${l.company}-${i}`} className="h-[56px] border-b border-border/50 last:border-0 hover:bg-muted/30">
+            <tr key={`${l.name}-${l.company}-${i}`} className="cursor-pointer" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) onOpen(l); }}>
               {mode === "companies" ? (
                 <>
-                  <td className="max-w-[260px] px-5">{company(l)}</td>
-                  <td className="max-w-[240px] px-5">{person(l)}</td>
+                  <td className="max-w-[260px] font-medium">{company(l)}</td>
+                  <td className="max-w-[240px]">{person(l)}</td>
                 </>
-              ) : <td className="max-w-[280px] px-5">{person(l)}</td>}
-              <td className="max-w-[260px] truncate px-5 text-muted-foreground">{l.title || "—"}</td>
-              {mode === "people" && <td className="max-w-[240px] px-5">{company(l)}</td>}
-              <td className="max-w-[220px] truncate px-5 text-muted-foreground">{l.location || "—"}</td>
+              ) : <td className="max-w-[260px]">{person(l)}</td>}
+              <td className="max-w-[260px] truncate">{l.title || <span className="text-[#A1A1AA]">—</span>}</td>
+              {mode === "people" && <td className="max-w-[240px]">{company(l)}</td>}
+              <td className="max-w-[220px] truncate text-[#3F3F46]">{l.location || <span className="text-[#A1A1AA]">—</span>}</td>
+              <td className="max-w-[240px] truncate">{linkedin(l)}</td>
             </tr>
           ))}
         </tbody>
@@ -257,24 +180,19 @@ function LeadsTable({ leads, mode, dim }: { leads: FinderLead[]; mode: Mode; dim
   );
 }
 
-/** «‹ 1 2 3 … 20 ›» */
-function Pager({ page, pages, onGo, busy }: { page: number; pages: number; onGo: (p: number) => void; busy: boolean }) {
-  const nums: (number | "…")[] = [];
-  for (let p = 1; p <= pages; p++) {
-    const show = p === 1 || p === pages || Math.abs(p - page) <= 1;
-    if (show) nums.push(p);
-    else if (nums[nums.length - 1] !== "…") nums.push("…");
-  }
-  const btn = "flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-[14px] font-semibold transition-colors disabled:opacity-40";
+function GhostTable() {
   return (
-    <nav className="flex items-center gap-1" aria-label="Páginas">
-      <button type="button" className={`${btn} text-foreground/80 hover:bg-muted`} disabled={busy || page <= 1} onClick={() => onGo(page - 1)} aria-label="Página anterior"><ChevronLeft className="h-[18px] w-[18px]" /></button>
-      {nums.map((n, i) => n === "…"
-        ? <span key={`e${i}`} className="px-1 text-muted-foreground">…</span>
-        : <button key={n} type="button" disabled={busy} onClick={() => onGo(n)} aria-current={n === page ? "page" : undefined}
-            className={`${btn} ${n === page ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30" : "text-foreground/80 hover:bg-muted"}`}>{n}</button>)}
-      <button type="button" className={`${btn} text-foreground/80 hover:bg-muted`} disabled={busy || page >= pages} onClick={() => onGo(page + 1)} aria-label="Página siguiente"><ChevronRight className="h-[18px] w-[18px]" /></button>
-    </nav>
+    <div className="overflow-hidden rounded-[14px] border border-[#E4E4E7] bg-white" aria-hidden>
+      <div className="h-[46px] border-b border-[#ECECEE] bg-[#FAFAFA]" />
+      {Array.from({ length: 9 }, (_, i) => (
+        <div key={i} className="lds-ghost flex h-[53px] items-center gap-4 border-b border-[#F1F1F3] px-[18px] last:border-0" style={{ animationDelay: `${i * 60}ms` }}>
+          <span className="block h-7 w-7 rounded-full bg-[#EFEFF1]" />
+          <span className="block h-2.5 w-40 rounded-full bg-[#E4E4E7]" />
+          <span className="block h-2.5 w-52 rounded-full bg-[#EFEFF1]" />
+          <span className="block h-2.5 w-32 rounded-full bg-[#EFEFF1]" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -287,10 +205,12 @@ function sessionFrom(r: FinderResult, filters: FinderFilters, mode: Mode): Sessi
 }
 
 /**
- * El buscador. `embedded`: dentro de Contactos. `demo`: datos de ejemplo (vista de desarrollo) sin
- * llamar al servidor.
+ * El buscador. `embedded`: dentro de Leads. `header`: la barra de pestañas, que solo se ve en la
+ * portada (en «Resultados» manda el «← Volver», como en el diseño). `demo`: datos de ejemplo (vista
+ * de desarrollo) sin llamar al servidor.
  */
-export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean; demo?: { home?: FinderHome; result?: FinderResult } } = {}) {
+export function LeadFinderInner({ embedded = false, demo, header }: { embedded?: boolean; demo?: { home?: FinderHome; result?: FinderResult }; header?: ReactNode } = {}) {
+  const { profile } = useProfile();
   const [mode, setMode] = useState<Mode>("people");
   const [titles, setTitles] = useState<string[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
@@ -302,8 +222,8 @@ export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean
   const [companies, setCompanies] = useState<string[]>([]);
   const [businessTypes, setBusinessTypes] = useState<string[]>([]);
   const [keywords, setKeywords] = useState("");
-  const [classic, setClassic] = useState(false);
   const [open, setOpen] = useState<Set<SectionId>>(new Set());
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paging, setPaging] = useState(false);
   const [session, setSession] = useState<Session | null>(demo?.result ? sessionFrom(demo.result, { titles: ["CEO"] }, "people") : null);
@@ -313,9 +233,12 @@ export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean
   const [homeFailed, setHomeFailed] = useState(false);
   const [aiText, setAiText] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  const [person, setPerson] = useState<FinderLead | null>(null);
+  const [personTab, setPersonTab] = useState("resumen");
   const homeReq = useRef(0);
   const searchReq = useRef(0);
   const topRef = useRef<HTMLDivElement>(null);
+  const aiRef = useRef<HTMLTextAreaElement>(null);
 
   const filters = useMemo<FinderFilters>(() => {
     // Una ciudad va con el país si solo hay uno elegido («Madrid» + España); si no, sola.
@@ -362,6 +285,7 @@ export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean
 
   const runSearch = async (f: FinderFilters, m: Mode = mode) => {
     if (!Object.keys(f).length) { toast.error("Pon al menos un filtro"); return; }
+    setFiltersOpen(false);
     if (demo) return;
     const req = ++searchReq.current;
     setBusy(true); setError(null);
@@ -399,7 +323,10 @@ export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean
 
   const aiSearch = async () => {
     const q = aiText.trim();
-    if (q.length < 3) { toast.error("Escribe a quién quieres contactar"); return; }
+    if (q.length < 3) {
+      if (nFilters) { void runSearch(filters); return; }
+      toast.error("Describe a quién quieres vender"); aiRef.current?.focus(); return;
+    }
     if (demo) return;
     setAiBusy(true); setError(null);
     try {
@@ -412,40 +339,42 @@ export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean
     finally { setAiBusy(false); }
   };
 
-  const clear = () => { applyFilters({}); setSession(null); setError(null); };
+  const clear = () => { applyFilters({}); setError(null); };
+  const backHome = () => { searchReq.current++; setSession(null); setError(null); setBusy(false); };
   const switchMode = (m: Mode) => {
     if (m === mode) return;
     setMode(m);
     if (session) runSearch(session.filters, m);
   };
   const toggle = (id: SectionId) => setOpen((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const isOpen = (id: SectionId) => classic || open.has(id);
+  const openFilters = (id?: SectionId) => { if (id) setOpen(new Set([id])); setFiltersOpen(true); };
 
   const SECTIONS: { id: SectionId; icon: LucideIcon; label: string; count: number; body: ReactNode }[] = [
-    { id: "title", icon: Briefcase, label: "Cargo / Job Title", count: titles.length, body: <TagInput values={titles} onChange={setTitles} placeholder="CEO, Director comercial…" /> },
-    { id: "level", icon: BarChart3, label: "Nivel de gestión", count: levels.length, body: <MultiPick options={LEVELS} values={levels} onChange={setLevels} label={(v) => LEVEL_ES[v] || v} placeholder="Cualquier nivel" /> },
-    { id: "dept", icon: Layers, label: "Departamento", count: departments.length, body: <MultiPick options={DEPARTMENTS} values={departments} onChange={setDepartments} label={(v) => DEPT_ES[v] || v} placeholder="Cualquier departamento" /> },
+    { id: "title", icon: Briefcase, label: "Cargo", count: titles.length, body: <TagInput values={titles} onChange={setTitles} placeholder="CEO, Director comercial…" /> },
+    { id: "industry", icon: LayoutGrid, label: "Sector", count: industries.length, body: <PillPick options={INDUSTRIES} values={industries} onChange={setIndustries} label={(v) => INDUSTRY_ES[v] || v} /> },
     { id: "location", icon: MapPin, label: "Ubicación", count: countries.length + cities.length, body: (
       <>
-        <MultiPick options={COUNTRIES.map(([, en]) => en)} values={countries} onChange={setCountries} label={(v) => COUNTRY_ES[v] || v} placeholder="Cualquier país" />
+        <PillPick options={COUNTRIES.map(([, en]) => en)} values={countries} onChange={setCountries} label={(v) => COUNTRY_ES[v] || v} />
         <TagInput values={cities} onChange={setCities} placeholder="Ciudad: Madrid, Barcelona…" />
       </>
     ) },
-    { id: "industry", icon: LayoutGrid, label: "Industria", count: industries.length, body: <MultiPick options={INDUSTRIES} values={industries} onChange={setIndustries} label={(v) => INDUSTRY_ES[v] || v} placeholder="Cualquier industria" /> },
-    { id: "business", icon: Building2, label: "Tipo de empresa", count: businessTypes.length, body: <MultiPick options={BUSINESS_TYPES} values={businessTypes} onChange={setBusinessTypes} label={(v) => BUSINESS_ES[v] || v} placeholder="Cualquier tipo" /> },
-    { id: "size", icon: Users, label: "Tamaño de empresa", count: sizes.length, body: <MultiPick options={SIZES} values={sizes} onChange={setSizes} label={(v) => `${SIZE_ES[v] || v} empleados`} placeholder="Cualquier tamaño" /> },
+    { id: "size", icon: Users, label: "Tamaño de empresa", count: sizes.length, body: <PillPick options={SIZES} values={sizes} onChange={setSizes} label={(v) => `${SIZE_ES[v] || v} empleados`} /> },
+    { id: "level", icon: BarChart3, label: "Nivel de gestión", count: levels.length, body: <PillPick options={LEVELS} values={levels} onChange={setLevels} label={(v) => LEVEL_ES[v] || v} /> },
+    { id: "dept", icon: Layers, label: "Departamento", count: departments.length, body: <PillPick options={DEPARTMENTS} values={departments} onChange={setDepartments} label={(v) => DEPT_ES[v] || v} /> },
+    { id: "business", icon: Building2, label: "Tipo de empresa", count: businessTypes.length, body: <PillPick options={BUSINESS_TYPES} values={businessTypes} onChange={setBusinessTypes} label={(v) => BUSINESS_ES[v] || v} /> },
     { id: "keywords", icon: Search, label: "Palabras clave", count: (keywords.trim() ? 1 : 0) + companies.length, body: (
       <>
-        <Input value={keywords} onChange={(e) => setKeywords(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") runSearch(filters); }} placeholder="logística, SaaS, maquinaria…" className="h-10 rounded-lg text-[14px]" maxLength={100} />
+        <input value={keywords} onChange={(e) => setKeywords(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") runSearch(filters); }} placeholder="logística, SaaS, maquinaria…" maxLength={100}
+          className="h-10 w-full rounded-[10px] border border-[#E4E4E7] bg-white px-3 text-[14px] outline-none placeholder:text-[#A1A1AA] focus:border-[#1D33FD]/50" />
         <TagInput values={companies} onChange={setCompanies} placeholder="Empresa concreta (opcional)" />
       </>
     ) },
   ];
-
-  const MODES: { id: Mode | "creators"; icon: LucideIcon; label: string }[] = [
-    { id: "people", icon: UsersRound, label: "Personas" },
-    { id: "companies", icon: Building2, label: "Empresas" },
-    { id: "creators", icon: Users, label: "Creadores" },
+  const countOf = (id: SectionId) => SECTIONS.find((s) => s.id === id)?.count || 0;
+  // Pistas de la caja (como en el diseño); se encienden en azul las que ya tienen filtro.
+  const HINTS: { id: SectionId; label: string }[] = [
+    { id: "industry", label: "Sector" }, { id: "title", label: "Cargo" }, { id: "location", label: "Ubicación" },
+    { id: "size", label: "Tamaño" }, { id: "keywords", label: "Palabras clave" },
   ];
 
   // Página visible
@@ -455,180 +384,226 @@ export function LeadFinderInner({ embedded = false, demo }: { embedded?: boolean
     return (session.batches[batch] || []).slice(offset, offset + PAGE_SIZE);
   }, [session]);
   const firstIdx = session ? (session.page - 1) * PAGE_SIZE + 1 : 0;
+  const modeWord = mode === "companies" ? "EMPRESAS" : "PERSONAS";
+  const basedOn = profile.company_name?.trim();
 
-  const modeWord = mode === "companies" ? "Empresas" : "Personas";
+  const ModeToggle = ({ className = "" }: { className?: string }) => (
+    <div className={`inline-flex rounded-[10px] border border-[#E4E4E7] bg-white p-0.5 ${className}`} role="tablist" aria-label="Qué buscar">
+      {([["people", UsersRound, "Personas"], ["companies", Building2, "Empresas"]] as const).map(([id, Icon, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => switchMode(id)}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors ${mode === id ? "bg-[#EEF0FF] font-semibold text-[#1D33FD]" : "text-[#52525B] hover:text-[#18181B]"}`}>
+          <Icon className="h-4 w-4" strokeWidth={1.9} />{label}
+        </button>
+      ))}
+    </div>
+  );
 
-  return (
-    <div className={`grid overflow-hidden rounded-2xl border border-border/60 bg-card lg:grid-cols-[380px_minmax(0,1fr)] ${embedded ? "" : "mt-2"}`}>
-      {/* ── Panel izquierdo ── */}
-      <aside className="flex flex-col border-b border-border/60 px-6 pb-6 pt-8 lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-3 px-2">
-          <Search className="h-[22px] w-[22px] text-primary" strokeWidth={2.2} />
-          <h2 className="font-display text-[23px] font-bold tracking-[-0.03em] text-foreground">Lead Finder</h2>
+  const filterPanel = (
+    <PopoverContent align="start" sideOffset={8} className="w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-[14px] border-[#E4E4E7] p-0 font-sans shadow-[0_12px_40px_-12px_rgba(24,24,27,.25)]">
+      <div className="flex items-center justify-between border-b border-[#ECECEE] px-4 py-3">
+        <span className="flex items-center gap-2 text-[15px] font-semibold">Filtros {nFilters > 0 && <span className="rounded-md bg-[#1D33FD] px-1.5 text-[11.5px] font-bold leading-[18px] text-white">{nFilters}</span>}</span>
+        <div className="flex items-center gap-3">
+          <ModeToggle />
+          {nFilters > 0 && <button type="button" onClick={clear} className="text-[13.5px] text-[#71717A] hover:text-[#18181B]">Limpiar</button>}
         </div>
+      </div>
+      <div className="max-h-[min(56vh,460px)] overflow-y-auto">
+        {SECTIONS.map((s) => (
+          <FilterRow key={s.id} icon={s.icon} label={s.label} count={s.count} open={open.has(s.id)} onToggle={() => toggle(s.id)}>{s.body}</FilterRow>
+        ))}
+      </div>
+      <div className="border-t border-[#ECECEE] p-3">
+        <button type="button" className="lds-btn-primary w-full justify-center py-2.5 text-[14.5px]" disabled={!nFilters || busy} onClick={() => runSearch(filters)}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" strokeWidth={2.2} />}
+          {nFilters ? `Buscar con ${nFilters} filtro${nFilters > 1 ? "s" : ""}` : "Elige al menos un filtro"}
+        </button>
+      </div>
+    </PopoverContent>
+  );
 
-        <div className="mt-6 grid grid-cols-3 overflow-hidden rounded-xl bg-card shadow-[0_1px_3px_rgba(16,12,40,0.08),0_0_0_1px_rgba(16,12,40,0.05)]" role="tablist" aria-label="Qué buscar">
-          {MODES.map((m) => {
-            const active = m.id === mode;
-            return (
-              <button key={m.id} type="button" role="tab" aria-selected={active}
-                onClick={() => { if (m.id === "creators") toast("La búsqueda de creadores llegará pronto"); else switchMode(m.id); }}
-                className={`flex flex-col items-center gap-1 py-3 text-[15px] transition-colors ${active ? "bg-primary/10 font-semibold text-primary" : "font-medium text-foreground/80 hover:bg-muted/50"}`}>
-                <m.icon className="h-[22px] w-[22px]" strokeWidth={1.7} fill={active ? "currentColor" : "none"} fillOpacity={active ? 0.9 : 0} />
-                {m.label}
-              </button>
-            );
-          })}
-        </div>
+  const personSheet = person && (
+    <LeadSheet noCopy open={!!person} onOpenChange={(o) => { if (!o) setPerson(null); }}
+      avatar={person.hidden
+        ? <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F4F4F5] text-[28px] font-semibold text-[#71717A]">?</span>
+        : <ContactAvatar name={person.name} size={80} />}
+      name={person.name}
+      subtitle={[person.title, person.company].filter(Boolean).join(" @ ")}
+      actions={person.linkedin ? <LinkedinButton url={person.linkedin} /> : undefined}
+      tab={personTab} onTab={setPersonTab}
+      tabs={[
+        { id: "resumen", label: "Resumen", content: (
+          <SheetSection title="Detalles" last>
+            <DetailGrid items={[
+              { label: "Empresa", value: <span className="flex items-center gap-1.5"><CompanyLogo name={person.company || "?"} domain={person.company_domain} size={18} />{person.company || "—"}</span> },
+              { label: "Cargo", value: person.title || "—" },
+              { label: "Ubicación", value: person.location || "—" },
+              ...(person.company_domain ? [{ label: "Web", value: person.company_domain }] : []),
+              { label: "LinkedIn", value: person.linkedin ? shortLinkedin(person.linkedin) : person.has_linkedin ? "Perfil disponible" : "—" },
+            ]} />
+          </SheetSection>
+        ) },
+        { id: "companeros", label: "Compañeros", content: (() => {
+          const all = (session?.batches || []).flat().filter((l) => l && l !== person && l.company && l.company === person.company);
+          return all.length ? (
+            <ul className="pt-2">
+              {all.map((m, i) => (
+                <li key={`${m.name}-${i}`}>
+                  <button type="button" onClick={() => { setPerson(m); setPersonTab("resumen"); }} className="flex w-full items-center gap-3 border-b border-[#ECECEE] py-3 text-left transition-colors hover:bg-[#FAFAFA]">
+                    <ContactAvatar name={m.name} size={36} />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-medium">{m.name}</span><span className="block truncate text-[13.5px] text-[#71717A]">{m.title || "—"}</span></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="py-10 text-center text-[15px] text-[#71717A]">No hay más personas de {person.company || "esta empresa"} en esta búsqueda.</p>;
+        })() },
+      ]}
+    />
+  );
 
-        <div className="mt-[18px] flex items-center gap-3.5 rounded-xl bg-primary/[0.07] px-4 py-3.5">
-          <UsersRound className="h-[26px] w-[26px] flex-shrink-0 text-primary/75" strokeWidth={1.7} />
+  // ── Resultados ──
+  if (session || busy || error) {
+    const last = firstIdx + view.length - 1;
+    return (
+      <div ref={topRef} className={`scroll-mt-4 ${embedded ? "md:-mt-2" : ""}`}>
+        <button type="button" onClick={backHome} className="inline-flex items-center gap-2 text-[16px] text-[#52525B] transition-colors hover:text-[#18181B]">
+          <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2} /> Volver
+        </button>
+        <div className="mt-[18px] flex flex-wrap items-end gap-4">
           <div className="min-w-0">
-            <p className="text-[17px] font-bold leading-tight text-foreground">+450M leads</p>
-            <p className="text-[13px] leading-snug text-muted-foreground">Personas y empresas en todo el mundo</p>
+            <div className="text-[18px]">
+              {session && !busy ? <><b className="font-semibold">{fmtTotal(session.total)}</b> resultados encontrados</> : <span className="text-[#71717A]">Buscando…</span>}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              {session?.label && !busy && <span className="text-[15px] text-[#1D33FD]">{session.label}</span>}
+              <button type="button" className="lds-btn px-3 py-[7px]" onClick={() => { backHome(); setTimeout(() => aiRef.current?.focus(), 50); }}>Editar búsqueda</button>
+            </div>
           </div>
-        </div>
-
-        <div className="mt-7 flex items-center justify-between">
-          <span className="flex items-center gap-2.5 font-display text-[22px] font-bold tracking-[-0.02em] text-foreground">
-            Filtros <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-primary px-1.5 text-[12px] font-bold text-primary-foreground">{nFilters}</span>
-          </span>
-          <button type="button" onClick={clear} className="text-[15px] text-muted-foreground transition-colors hover:text-foreground">Limpiar</button>
-        </div>
-        <div className="mt-3">
-          {SECTIONS.map((s) => (
-            <FilterRow key={s.id} icon={s.icon} label={s.label} count={s.count} open={isOpen(s.id)} onToggle={() => toggle(s.id)}>{s.body}</FilterRow>
-          ))}
-        </div>
-
-        <div className="mt-6 space-y-3">
-          {nFilters > 0 && (
-            <Button className="h-12 w-full gap-2 rounded-xl text-[15.5px] font-semibold shadow-md shadow-primary/25" onClick={() => runSearch(filters)} disabled={busy}>
-              {busy ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Search className="h-[18px] w-[18px]" />} Buscar con {nFilters} filtro{nFilters > 1 ? "s" : ""}
-            </Button>
+          {session && !busy && view.length > 0 && (
+            <div className="ml-auto flex items-center gap-2.5">
+              <span className="border-b border-dashed border-[#A1A1AA] text-[15px] text-[#52525B]">
+                {paging ? "Cargando…" : `${nf.format(firstIdx)}–${nf.format(last)} de ${fmtTotal(session.total)}`}
+              </span>
+              <button type="button" className="lds-icon-btn" aria-label="Página anterior" disabled={paging || session.page <= 1} onClick={() => goPage(session.page - 1)}><ChevronLeft className="h-4 w-4" /></button>
+              <button type="button" className="lds-icon-btn" aria-label="Página siguiente" disabled={paging || session.page >= pages} onClick={() => goPage(session.page + 1)}><ChevronRight className="h-4 w-4" /></button>
+            </div>
           )}
-          <button type="button" onClick={() => setClassic((c) => !c)}
-            className="flex h-[54px] w-full items-center gap-3.5 rounded-xl bg-card px-5 text-[16px] font-medium text-foreground shadow-[0_1px_3px_rgba(16,12,40,0.08),0_0_0_1px_rgba(16,12,40,0.06)] transition-colors hover:bg-muted/40">
-            <ArrowLeftRight className="h-5 w-5 text-foreground/75" strokeWidth={1.8} /> {classic ? "Cambiar a filtros guiados" : "Cambiar a filtros clásicos"}
+        </div>
+
+        <div className="mt-[18px] flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] bg-white py-2.5 pl-[18px] pr-3">
+          <span className="text-[15px]">{session && !busy ? <><b className="font-semibold">{nf.format(view.length)}</b> en esta página</> : "Buscando contactos…"}</span>
+          {session?.remaining && !busy && <span className="text-[14px] text-[#71717A]">· Te quedan {session.remaining.day} búsquedas hoy</span>}
+          <ModeToggle className="ml-auto" />
+        </div>
+
+        <div className="mt-3">
+          {error ? (
+            <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-14 text-center text-[15px] font-medium text-destructive">{error}</div>
+          ) : busy || !session ? <GhostTable /> : view.length === 0 ? (
+            <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-16 text-center text-[15px] text-[#71717A]">No hay contactos con esos filtros. Prueba a quitar alguno.</div>
+          ) : <LeadsTable leads={view} mode={session.mode} dim={paging} onOpen={(l) => { setPerson(l); setPersonTab("resumen"); }} />}
+        </div>
+        {personSheet}
+      </div>
+    );
+  }
+
+  // ── Portada ──
+  return (
+    <>
+    {header}
+    <div ref={topRef} className="mx-auto w-full max-w-[864px] scroll-mt-4 pb-14 pt-9 md:pb-[52px]">
+      <div className="lds-rise text-[14px] font-bold tracking-[.02em] text-[#1D33FD]">{modeWord} · LEADS B2B VERIFICADOS</div>
+      <h1 className="lds-rise lds-rise-1 mt-2.5 text-[32px] font-semibold leading-[1.15] tracking-[-.02em] text-[#18181B] sm:text-[40px]">
+        {mode === "companies" ? "¿A qué empresas quieres vender?" : "¿A quién quieres vender?"}
+      </h1>
+
+      <form className="lds-rise lds-rise-2 mt-[26px] rounded-[20px] border border-[#E4E4E7] bg-white px-[18px] pb-3.5 pt-[18px] shadow-[0_1px_2px_rgba(0,0,0,.04)] transition-[border-color,box-shadow] focus-within:border-[#C7CCFE] focus-within:shadow-[0_0_0_4px_rgba(29,51,253,.06)]"
+        onSubmit={(e) => { e.preventDefault(); void aiSearch(); }}>
+        <label htmlFor="lds-ai" className="sr-only">Describe tu cliente ideal</label>
+        <textarea id="lds-ai" ref={aiRef} rows={2} value={aiText} maxLength={300} onChange={(e) => setAiText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void aiSearch(); } }}
+          placeholder="CEOs y Heads of Sales de empresas SaaS en España con 11–200 empleados que están contratando comerciales"
+          className="block w-full resize-none border-0 bg-transparent text-[17px] leading-[1.5] text-[#18181B] outline-none placeholder:text-[#A1A1AA]" />
+        <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label="Añadir filtro" title="Filtros"
+                className="relative flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:bg-[#FAFAFA]">
+                <Plus className="h-[18px] w-[18px]" strokeWidth={2} />
+                {nFilters > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#1D33FD] px-1 text-[11px] font-bold text-white">{nFilters}</span>}
+              </button>
+            </PopoverTrigger>
+            {filterPanel}
+          </Popover>
+          <span className="text-[13px] text-[#71717A]">
+            {HINTS.map((h, i) => (
+              <span key={h.id}>
+                {i > 0 && " · "}
+                <button type="button" onClick={() => openFilters(h.id)} className={`transition-colors hover:text-[#18181B] ${countOf(h.id) ? "font-semibold text-[#1D33FD]" : ""}`}>{h.label}</button>
+              </span>
+            ))}
+            {nFilters > 0 && <> · <button type="button" onClick={clear} className="underline decoration-[#D4D4D8] underline-offset-2 hover:text-[#18181B]">Quitar filtros</button></>}
+          </span>
+          <button type="submit" disabled={aiBusy || busy}
+            className="ml-auto flex items-center gap-2 rounded-[12px] bg-[#1D33FD] px-[18px] py-[11px] text-[15px] font-semibold text-white transition-[background-color,box-shadow] hover:bg-[#1527D9] hover:shadow-[0_8px_20px_-10px_rgba(29,51,253,.7)] disabled:opacity-70">
+            {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" strokeWidth={2.2} />}
+            {!aiText.trim() && nFilters ? "Buscar" : "Buscar con IA"}
           </button>
         </div>
-      </aside>
+      </form>
+      <div className="lds-rise lds-rise-2 mt-2.5 flex items-center gap-2 text-[13.5px] text-[#71717A]">
+        <Info className="h-[15px] w-[15px] flex-shrink-0" strokeWidth={2} />
+        Describe a tu cliente ideal y te damos una lista de decisores que encajan.
+      </div>
 
-      {/* ── Zona principal ── */}
-      <main className="relative flex min-w-0 flex-col overflow-hidden px-5 pb-10 pt-10 sm:px-10 lg:pt-[68px]">
-        <CornerWaves />
-        <div ref={topRef} className="relative mx-auto w-full max-w-[1040px] scroll-mt-4">
-          {session || busy || error ? (
-            <div>
-              <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-[14.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => { searchReq.current++; setSession(null); setError(null); setBusy(false); }}>
-                <ArrowLeft className="h-4 w-4" /> Nueva búsqueda
-              </button>
-              <div>
-                <span className="mt-4 inline-block rounded-md bg-primary/10 px-3 py-1 text-[15px] font-bold uppercase tracking-[0.02em] text-primary">
-                  {modeWord} · {session && !busy ? `${fmtTotal(session.total)} contactos` : "buscando…"}
-                </span>
-              </div>
-              <h1 className="mt-3 font-display text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[40px]">
-                {session && !busy ? session.label : "Buscando contactos…"}
-              </h1>
-              {session?.remaining && !busy && <p className="mt-1.5 text-[16px] text-muted-foreground">Te quedan {session.remaining.day} búsquedas hoy.</p>}
-
-              <div className="mt-8 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-[0_2px_10px_rgba(16,12,40,0.05)]">
-                {error ? (
-                  <div className="px-6 py-14 text-center font-medium text-destructive">{error}</div>
-                ) : busy || !session ? (
-                  <div className="flex items-center justify-center gap-2 py-28 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Buscando…</div>
-                ) : view.length === 0 ? (
-                  <div className="px-6 py-20 text-center text-muted-foreground">No hay contactos con esos filtros. Prueba a quitar alguno.</div>
-                ) : (
-                  <>
-                    <LeadsTable leads={view} mode={session.mode} dim={paging} />
-                    <div className="flex flex-col gap-3 border-t border-border/60 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="text-[13.5px] text-muted-foreground">
-                        {paging ? <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando…</span>
-                          : <>Mostrando <b className="font-semibold text-foreground">{nf.format(firstIdx)}–{nf.format(firstIdx + view.length - 1)}</b> de {fmtTotal(session.total)}</>}
-                      </p>
-                      <Pager page={session.page} pages={pages} onGo={goPage} busy={paging} />
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <span className="inline-block rounded-md bg-primary/10 px-3 py-1 text-[15px] font-bold uppercase tracking-[0.02em] text-primary">
-                {modeWord} · 450M+ contactos
-              </span>
-              <h1 className="mt-3 font-display text-[38px] font-bold leading-[1.08] tracking-[-0.04em] text-foreground sm:text-[50px]">
-                {mode === "companies" ? "¿A qué empresas quieres llegar?" : "¿A quién quieres contactar?"}
-              </h1>
-              <p className="mt-2 text-[18px] text-muted-foreground sm:text-[22px]">Encuentra leads cualificados para tu próxima campaña, en segundos.</p>
-
-              <div className="mt-12 flex items-center justify-between gap-3">
-                <span className="text-[16px] font-bold uppercase tracking-[0.02em] text-foreground/65">Empieza desde:</span>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button type="button" className="inline-flex h-[46px] items-center gap-2.5 rounded-xl bg-card px-5 text-[17px] font-semibold text-foreground shadow-[0_1px_3px_rgba(16,12,40,0.08),0_0_0_1px_rgba(16,12,40,0.08)] transition-colors hover:bg-muted/40">
-                      <History className="h-5 w-5" strokeWidth={1.9} /> Tus búsquedas
+      <div className="lds-rise lds-rise-3 mt-12 flex flex-wrap items-center gap-3">
+        <div className="text-[15px] text-[#52525B]"><b className="font-bold tracking-[.02em]">EMPIEZA DESDE</b> · Sugerencias {basedOn ? `basadas en ${basedOn}` : "para tu negocio"}</div>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" className="lds-btn ml-auto px-3.5 py-[9px] text-[15px]"><History className="h-4 w-4" strokeWidth={2} /> Tus búsquedas</button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-[380px] rounded-[14px] border-[#E4E4E7] p-0 font-sans">
+            <p className="border-b border-[#ECECEE] px-4 py-3 text-[14px] font-semibold">Tus búsquedas recientes</p>
+            {home?.history?.length ? (
+              <ul className="max-h-80 overflow-y-auto py-1">
+                {home.history.map((h, i) => (
+                  <li key={i}>
+                    <button type="button" onClick={() => fromCard(h.filters)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#FAFAFA]">
+                      <History className="h-4 w-4 flex-shrink-0 text-[#A1A1AA]" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-medium text-[#18181B]">{h.label}</span>
+                        <span className="text-[12.5px] text-[#71717A]">{fmtTotal(h.total)} contactos · {ago(h.created_at)}</span>
+                      </span>
+                      <ArrowRight className="h-4 w-4 flex-shrink-0 text-[#1D33FD]" />
                     </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-[380px] p-0">
-                    <p className="border-b border-border/60 px-4 py-3 text-sm font-semibold">Tus búsquedas recientes</p>
-                    {home?.history?.length ? (
-                      <ul className="max-h-80 overflow-y-auto py-1">
-                        {home.history.map((h, i) => (
-                          <li key={i}>
-                            <button type="button" onClick={() => fromCard(h.filters)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/60">
-                              <History className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[13.5px] font-medium text-foreground">{h.label}</span>
-                                <span className="text-[12px] text-muted-foreground">{fmtTotal(h.total)} contactos · {ago(h.created_at)}</span>
-                              </span>
-                              <ArrowRight className="h-4 w-4 flex-shrink-0 text-primary" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">Aún no has hecho ninguna búsqueda.</p>}
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              <div className="mt-4 space-y-3">
-                {home?.suggestions?.length ? home.suggestions.map((s, i) => (
-                  <div key={i} className="flex items-center gap-6 rounded-2xl bg-card px-7 py-[22px] shadow-[0_1px_4px_rgba(16,12,40,0.06),0_0_0_1px_rgba(16,12,40,0.05)] transition-shadow hover:shadow-[0_6px_20px_rgba(16,12,40,0.08),0_0_0_1px_rgba(16,12,40,0.06)]">
-                    <AvatarStack names={s.names} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[21px] font-bold tracking-[-0.02em] text-foreground">{s.label}</p>
-                      <p className="truncate text-[16.5px] text-muted-foreground">{s.subtitle}</p>
-                    </div>
-                    <button type="button" onClick={() => fromCard(s.filters)} disabled={busy}
-                      className="inline-flex h-[46px] flex-shrink-0 items-center gap-2.5 rounded-xl border-2 border-primary/55 bg-card px-6 text-[17px] font-bold text-primary transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-60">
-                      {s.total != null ? `Obtener ${compact(s.total)} leads` : "Obtener leads"} <ArrowRight className="h-5 w-5" strokeWidth={2.2} />
-                    </button>
-                  </div>
-                )) : homeBusy || (!home && !homeFailed) ? (
-                  [0, 1, 2].map((i) => <div key={i} className="h-[96px] animate-pulse rounded-2xl bg-muted/50" />)
-                ) : null}
-              </div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="px-4 py-6 text-center text-[13.5px] text-[#71717A]">Aún no has hecho ninguna búsqueda.</p>}
+          </PopoverContent>
+        </Popover>
+      </div>
+      <div className="mt-3.5 flex flex-col gap-2.5">
+        {home?.suggestions?.length ? home.suggestions.map((s, i) => (
+          <div key={i} className={`lds-sugg lds-rise lds-rise-${Math.min(4, i + 2)} flex flex-wrap items-center gap-5 rounded-[18px] bg-[#F4F4F5] px-[22px] py-[18px]`}>
+            <PhotoStack index={i} />
+            <div className="min-w-[220px] flex-1">
+              <div className="text-[18px] font-semibold leading-[1.35]">{s.label}</div>
+              <div className="mt-0.5 text-[15px] text-[#71717A]">{s.subtitle}</div>
             </div>
-          )}
-        </div>
-
-        {/* ── Búsqueda con IA ── */}
-        <form className="relative mx-auto mt-14 w-full max-w-[1160px]" onSubmit={(e) => { e.preventDefault(); aiSearch(); }}>
-          <div className="flex items-center gap-3 rounded-[20px] border-2 border-primary/30 bg-card p-[10px] pl-4 shadow-[0_10px_34px_hsl(var(--primary)/0.16)] transition-colors focus-within:border-primary/60">
-            <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Search className="h-[22px] w-[22px]" strokeWidth={2.1} /></span>
-            <input value={aiText} onChange={(e) => setAiText(e.target.value)} maxLength={300} aria-label="Describe a quién quieres contactar"
-              placeholder="Directores de Supply Chain en fabricantes de equipamiento de telecomunicaciones…"
-              className="min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-foreground/80 sm:text-[20px]" />
-            <Button type="submit" disabled={aiBusy} className="h-14 flex-shrink-0 gap-2.5 rounded-[14px] px-5 text-[17px] font-semibold shadow-md shadow-primary/35 sm:px-8 sm:text-[19px]">
-              {aiBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} <span className="hidden sm:inline">Búsqueda con IA</span>
-            </Button>
+            <button type="button" onClick={() => fromCard(s.filters)} disabled={busy}
+              className="lds-btn px-3.5 py-[9px] text-[15px] shadow-[0_1px_2px_rgba(0,0,0,.04)]">
+              {s.total != null ? `Obtener ${compactEs(s.total)} leads` : "Obtener leads"}
+            </button>
           </div>
-        </form>
-      </main>
+        )) : homeBusy || (!home && !homeFailed) ? (
+          [0, 1, 2].map((i) => <div key={i} className="lds-ghost h-[80px] rounded-[18px] bg-[#F4F4F5]" style={{ animationDelay: `${i * 90}ms` }} />)
+        ) : (
+          <div className="rounded-[18px] bg-[#F4F4F5] px-[22px] py-[18px] text-[15px] text-[#71717A]">Escribe arriba a quién quieres vender o abre los filtros con el «+».</div>
+        )}
+      </div>
     </div>
+    </>
   );
 }

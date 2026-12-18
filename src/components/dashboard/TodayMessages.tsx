@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Inbox, Bell } from "lucide-react";
+import { Inbox } from "lucide-react";
+import { FlCard } from "@/components/fl/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
@@ -27,7 +26,7 @@ interface InboxMessage {
 /** Same clean-bandeja filter the Unibox uses: no warmup codes, no bounce/noise senders,
  *  and no clearly-foreign mail from senders that aren't real leads. Keeps the dashboard
  *  glance showing only genuine replies. */
-function isRealMessage(m: Partial<InboxMessage>): boolean {
+export function isRealMessage(m: Partial<InboxMessage>): boolean {
   if (isBounceOrFailure(m.from_email || "")) return false;
   if (hasWarmupCodes(m.subject || "", m.body_text || "")) return false;
   // The dashboard glance shows ONLY genuine campaign replies. Warmup traffic is
@@ -123,83 +122,59 @@ export default function TodayMessages() {
   // same hue map as the Unibox (categoryConfig). "IA" is an internal marker, never shown.
   const labelColor = (label: string) => {
     switch (label) {
-      case "Interesado": return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
-      case "Pregunta": return "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300";
-      case "No interesado": return "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300";
-      case "No contactar": return "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
-      case "Derivado": return "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300";
-      case "Fuera / Auto": return "bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300";
-      case "Reunión": return "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300";
+      case "Interesado": return "bg-[#E7F6EE] text-[#0C7A4B] dark:bg-emerald-500/20 dark:text-emerald-300";
+      case "Pregunta": return "bg-[#EEF0FF] text-[#1D33FD] dark:bg-sky-500/20 dark:text-sky-300";
+      case "No interesado": return "bg-[#F4F4F5] text-[#52525B] dark:bg-red-500/20 dark:text-red-300";
+      case "No contactar": return "bg-[#FDECEC] text-[#B42318] dark:bg-rose-500/20 dark:text-rose-300";
+      case "Derivado": return "bg-[#FFF4E5] text-[#B45309] dark:bg-amber-500/20 dark:text-amber-300";
+      case "Fuera / Auto": return "bg-[#FFF4E5] text-[#B45309] dark:bg-pink-500/20 dark:text-pink-300";
+      case "Reunión": return "bg-[#F1EEFF] text-[#6A1BFD] dark:bg-violet-500/20 dark:text-violet-300";
       default: return "bg-muted text-muted-foreground";
     }
   };
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle className="font-display text-[17px] font-semibold tracking-[-0.02em] flex items-center gap-2">
-          <Bell className="h-4 w-4 text-primary" />
-          Mensajes de hoy
-          {messages.length > 0 && (
-            <Badge variant="secondary" className="ml-1 text-xs">
-              {messages.length}
-            </Badge>
-          )}
-        </CardTitle>
-        <button
-          onClick={() => navigate("/unibox")}
-          className="text-xs text-primary hover:underline"
-        >
-          Ver todos
+    <FlCard className="flex flex-col">
+      <div className="flex items-center gap-2 px-5 pb-3 pt-5">
+        <span className="text-[18px] font-semibold">Respuestas de hoy</span>
+        {messages.length > 0 && <span className="rounded-full bg-[#1D33FD] px-2 py-0.5 text-[12px] font-bold text-white">{messages.length}</span>}
+        <button onClick={() => navigate("/unibox")} className="ml-auto text-[14px] font-semibold text-[#1D33FD] hover:underline">
+          Abrir Unibox →
         </button>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="flex justify-center py-6">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          </div>
-        ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-            <Inbox className="h-8 w-8 mb-2 opacity-50" />
-            <p className="text-[15px]">No hay mensajes hoy</p>
-          </div>
-        ) : (
-          <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
-            {messages.map((msg) => (
-              <button
-                key={msg.id}
-                onClick={() => navigate("/unibox")}
-                className={`w-full text-left rounded-lg border p-3 transition-colors hover:bg-accent/50 ${
-                  !msg.is_read ? "border-primary/30 bg-primary/5" : ""
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className={`text-[15px] truncate ${!msg.is_read ? "font-semibold" : "font-medium"}`}>
-                      {msg.from_name || msg.from_email}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {msg.subject || "(sin asunto)"}
-                    </p>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground whitespace-nowrap mt-0.5">
-                    {formatDistanceToNow(new Date(msg.received_at), { addSuffix: true, locale: es })}
-                  </span>
-                </div>
-                {msg.labels && msg.labels.length > 0 && (
-                  <div className="flex gap-1 mt-1.5">
-                    {msg.labels.filter((l) => l !== "IA").map((l) => (
-                      <span key={l} className={`inline-flex h-[26px] items-center rounded-lg px-2.5 text-[13px] font-medium leading-none whitespace-nowrap ${labelColor(l)}`}>
-                        {l}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      </div>
+      {loading ? (
+        <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-muted/60" />)}</div>
+      ) : messages.length === 0 ? (
+        <div className="flex flex-col items-center justify-center px-5 pb-8 pt-4 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF0FF] text-[#1D33FD]"><Inbox className="h-6 w-6" /></span>
+          <p className="mt-3 text-[15px] font-semibold">Aún no ha respondido nadie hoy</p>
+          <p className="mt-0.5 text-[14px] text-[#71717A]">Las respuestas de tus campañas aparecerán aquí al momento.</p>
+        </div>
+      ) : (
+        <div className="max-h-[360px] divide-y divide-[#F0F0F4] overflow-y-auto border-t border-[#F0F0F4] dark:divide-border dark:border-border">
+          {messages.map((msg) => (
+            <button
+              key={msg.id}
+              onClick={() => navigate("/unibox")}
+              className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors last:rounded-b-2xl hover:bg-[#FAFAFC] dark:hover:bg-secondary/40"
+            >
+              <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${!msg.is_read ? "bg-[#1D33FD]" : "bg-transparent"}`} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className={`truncate text-[15px] ${!msg.is_read ? "font-semibold" : "font-medium"}`}>{msg.from_name || msg.from_email}</span>
+                  {(msg.labels || []).filter((l) => l !== "IA").slice(0, 2).map((l) => (
+                    <span key={l} className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[12px] font-semibold ${labelColor(l)}`}>{l}</span>
+                  ))}
+                </span>
+                <span className="block truncate text-[13.5px] text-[#71717A]">{msg.subject || "(sin asunto)"}</span>
+              </span>
+              <span className="mt-0.5 whitespace-nowrap text-[12.5px] text-[#71717A]">
+                {formatDistanceToNow(new Date(msg.received_at), { addSuffix: true, locale: es })}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </FlCard>
   );
 }

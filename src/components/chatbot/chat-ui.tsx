@@ -1,39 +1,20 @@
 import type { ReactNode } from "react";
-import { House, MessageSquareText, CircleHelp } from "lucide-react";
-import { SparkMark } from "@/components/SparkMark";
 import { TEAM_PHOTOS } from "@/components/chatbot/TeamAvatars";
+import { FUNNY_ICON_SRC } from "@/components/chatbot/FunnyFab";
 import { cn } from "@/lib/utils";
 
-/* Piezas comunes del chat flotante (rediseño 11-11-2026, calcado de las capturas del dueño):
-   la baldosa blanca de la cabecera, el cuadrado lila de las burbujas, la pila de fotos con el punto
-   verde, el degradado de la cabecera y la barra de abajo Inicio / Mensajes / Ayuda. */
+/* Piezas comunes del chat de Funny (rediseño 18-12-2026, «ChatWidget» del diseño Funnyleads
+   rebranding): la baldosa de Funny, la pila de fotos del equipo con el punto verde y los iconos de
+   trazo del diseño. */
 
-/** Pantallas del chat: las tres de la barra de abajo y la conversación. */
+/** Pantallas del chat: Inicio, la lista de conversaciones, el centro de ayuda y la conversación. */
 export type ChatScreen = "home" | "messages" | "help" | "chat";
 
-/** Degradado de la cabecera: índigo arriba a la izquierda → violeta → azul abajo. */
-export const HEADER_GRADIENT =
-  "radial-gradient(120% 90% at 78% 108%, rgba(86,156,255,.95) 0%, rgba(86,156,255,0) 52%), " +
-  "radial-gradient(90% 80% at 105% 30%, rgba(146,92,255,.9) 0%, rgba(146,92,255,0) 60%), " +
-  "linear-gradient(140deg, #2F1FCB 0%, #4B2FE0 42%, #6A45F0 100%)";
-
-/** Baldosa blanca con la marca (cabecera). */
-export function HeaderTile({ size = 44 }: { size?: number }) {
-  return (
-    <span className="flex shrink-0 items-center justify-center bg-white shadow-[0_4px_14px_rgba(20,10,80,.18)]"
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}>
-      <SparkMark variant="star" size={Math.round(size * 0.56)} />
-    </span>
-  );
-}
-
-/** Cuadrado lila con la marca (avatar del Asistente IA en las burbujas y en Mensajes). */
+/** La baldosa de Funny (degradado con ojos): avatar del asistente en cabecera, burbujas y listas. */
 export function AiTile({ size = 36, className }: { size?: number; className?: string }) {
   return (
-    <span className={cn("flex shrink-0 items-center justify-center bg-[#F0EDFE] dark:bg-primary/15", className)}
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }} aria-hidden="true">
-      <SparkMark variant="star" size={Math.round(size * 0.55)} />
-    </span>
+    <img src={FUNNY_ICON_SRC} alt="" aria-hidden="true" width={size} height={size} draggable={false}
+      className={cn("block shrink-0", className)} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }} />
   );
 }
 
@@ -57,45 +38,53 @@ export function TeamStack({ size = 36, online = true, border = "border-white" }:
   );
 }
 
-/** La onda clara de abajo a la derecha de la cabecera. */
-export function HeaderWave() {
+/** Icono de trazo como los del diseño (viewBox 24, trazo redondeado). */
+export function Ico({ d, size = 19, width = 1.9, className }: { d: string; size?: number; width?: number; className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 400 200" preserveAspectRatio="none" className="pointer-events-none absolute bottom-0 right-0 h-[62%] w-[78%]">
-      <path d="M0 200 C 90 170, 170 110, 260 92 C 320 80, 370 60, 400 34 L 400 200 Z" fill="rgba(255,255,255,.10)" />
-      <path d="M90 200 C 170 176, 240 140, 310 128 C 350 121, 380 108, 400 96 L 400 200 Z" fill="rgba(255,255,255,.08)" />
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={width}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d={d} />
     </svg>
   );
 }
 
-const TABS: { key: Exclude<ChatScreen, "chat">; label: string; icon: ReactNode }[] = [
-  { key: "home", label: "Inicio", icon: <House className="h-5 w-5" strokeWidth={1.9} /> },
-  { key: "messages", label: "Mensajes", icon: <MessageSquareText className="h-5 w-5" strokeWidth={1.9} /> },
-  { key: "help", label: "Ayuda", icon: <CircleHelp className="h-5 w-5" strokeWidth={1.9} /> },
-];
+/** Trazos del diseño (ChatWidget / Landing). */
+export const ICO = {
+  more: "M12 5h.01M12 12h.01M12 19h.01",
+  close: "M6 6l12 12M18 6L6 18",
+  back: "M15 18l-6-6 6-6",
+  chevron: "M9 6l6 6-6 6",
+  chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  coins: "M9 7a5 3 0 1 0 0 .01M4 7v4c0 1.7 2.2 3 5 3s5-1.3 5-3V7M10 14c.6 1.8 2.6 3 5 3 2.8 0 5-1.3 5-3v-4c0-1.6-2-2.9-4.6-3",
+  attach: "M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  send: "M12 19V5M6 11l6-6 6 6",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01",
+  inbox: "M3 13l3-8h12l3 8v6H3zM3 13h5l1 2h6l1-2h5",
+  spark: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  pencil: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
+  chart: "M4 20V10M10 20V4M16 20v-7",
+  expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
+  plus: "M12 5v14M5 12h14",
+  play: "M8 5v14l11-7z",
+} as const;
 
-/** Barra fija de abajo: Inicio, Mensajes (con los no leídos del equipo) y Ayuda. */
-export function ChatBottomTabs({ active, unread, onChange }: { active: ChatScreen; unread: number; onChange: (s: ChatScreen) => void }) {
+/** Fila de opción del Inicio (icono lila, título, subtítulo y flecha), como «Habla con nuestro equipo». */
+export function OptionRow({ icon, title, sub, onClick, badge = 0 }: { icon: ReactNode; title: string; sub: string; onClick: () => void; badge?: number }) {
   return (
-    <nav className="grid shrink-0 grid-cols-3 border-t border-[#F1EFF8] bg-white px-5 pb-[9px] pt-[10px] dark:border-border dark:bg-card" aria-label="Secciones del chat">
-      {TABS.map((t) => {
-        const on = active === t.key;
-        return (
-          <button key={t.key} type="button" onClick={() => onChange(t.key)} aria-current={on ? "page" : undefined}
-            className={cn("relative mx-auto flex h-[52px] w-[92px] flex-col items-center justify-center gap-[3px] rounded-2xl text-[12.5px] font-semibold transition-colors",
-              on ? "bg-[#F0EDFE] text-[#6E58F1] dark:bg-primary/15 dark:text-primary" : "text-slate-500 hover:text-slate-700 dark:text-muted-foreground dark:hover:text-foreground")}>
-            <span className="relative">
-              {t.icon}
-              {t.key === "messages" && unread > 0 && (
-                <span className="absolute -right-2.5 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#EF3B4C] px-1 text-[10.5px] font-bold leading-none text-white ring-2 ring-white dark:ring-card"
-                  aria-label={`${unread} sin leer`}>
-                  {unread > 9 ? "9+" : unread}
-                </span>
-              )}
-            </span>
-            {t.label}
-          </button>
-        );
-      })}
-    </nav>
+    <button type="button" className="flc-opt" onClick={onClick}>
+      <span className="flc-oi">
+        {icon}
+        {badge > 0 && <span className="flc-badge" aria-label={`${badge} sin leer`}>{badge > 9 ? "9+" : badge}</span>}
+      </span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="flc-ot">{title}</span>
+        <span className="flc-os">{sub}</span>
+      </span>
+      <span style={{ color: "#6A1BFD", display: "flex" }}><Ico d={ICO.chevron} size={17} width={2.2} /></span>
+    </button>
   );
 }

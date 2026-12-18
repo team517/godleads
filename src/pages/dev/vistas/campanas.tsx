@@ -1,0 +1,114 @@
+import { Route, Routes, useSearchParams } from "react-router-dom";
+import { AppLayout } from "@/components/layout/AppLayout";
+import CampaignDetail, { type CampaignTab } from "@/components/campaigns/CampaignDetail";
+import CampaignsTable from "@/components/campaigns/CampaignsTable";
+import CampaignCreateChooser from "@/components/campaigns/CampaignCreateChooser";
+import "@/components/campaigns/campaigns-design.css";
+import { supabase } from "@/integrations/supabase/client";
+
+/* Sólo en desarrollo: Campañas de email con datos de ejemplo (inventados, como los del diseño) para
+   compararlas con capturas/Crear.jpg, Editor.jpg, Opciones.jpg y Analitica.jpg.
+   /_diseno/vista/campanas?v=lista | v=crear | v=detalle&tab=editor|analytics|leads|settings
+   (los datos que cada pestaña pide al servidor salen vacíos sin sesión). */
+
+const CAMPAIGNS = [
+  { id: "d1", name: "SaaS Founders · Madrid", status: "active", created_at: "2026-11-20T10:00:00Z" },
+  { id: "d2", name: "Agencias de marketing · Barcelona", status: "paused", created_at: "2026-11-02T09:30:00Z" },
+  { id: "d3", name: "Reactivación · Q4", status: "draft", created_at: "2026-12-15T16:10:00Z" },
+];
+const METRICS: Record<string, any> = {
+  d1: { sent: 3912, contacted: 1248, opened: 0, replied: 141, positive: 46, bounced: 31, sequences: 3 },
+  d2: { sent: 1820, contacted: 760, opened: 0, replied: 52, positive: 12, bounced: 70, sequences: 4 },
+  d3: { sent: 0, contacted: 0, opened: 0, replied: 0, positive: 0, bounced: 0, sequences: 2 },
+};
+const PROGRESS: Record<string, { sent: number; total: number }> = { d1: { sent: 1248, total: 2000 }, d2: { sent: 760, total: 900 }, d3: { sent: 0, total: 640 } };
+const noop = () => {};
+
+/* Datos de ejemplo SÓLO para estas campañas de muestra (ids «d…»): se sirven en lugar de pedirlos al
+   servidor, para ver el editor, la analítica y las opciones rellenos. El resto va al cliente de siempre. */
+const STEPS = [
+  { id: "st1", campaign_id: "d1", step_order: 1, delay_days: 0, subject: "Una idea para {{company_name}} en {{industry}}", body: "Hola {{first_name}},\n\nHe visto que en {{company_name}} estáis contratando comerciales y quería compartirte una idea.\n\nAyudamos a equipos de {{industry}} a conseguir reuniones con su cliente ideal cada semana: buscamos, contactamos y hacemos el seguimiento por vosotros.\n\nNo sustituye lo que ya hacéis: suma un canal más de captación sin cargar a tu equipo.\n\n¿Te encaja una llamada de 15 minutos esta semana?\n\nUn saludo,\nLucía", variants: [{ subject: "{{first_name}}, un caso como el vuestro", body: "Hola {{first_name}}, ..." }], variants_off: [], attachments: [] },
+  { id: "st2", campaign_id: "d1", step_order: 2, delay_days: 3, subject: "", body: "Hola {{first_name}}, ¿pudiste verlo? Te dejo un caso de una empresa parecida a {{company_name}}.\n\nLucía", variants: [], variants_off: [], attachments: [] },
+];
+const DAILY = Array.from({ length: 56 }, (_, i) => {
+  const d = new Date(); d.setDate(d.getDate() - (55 - i));
+  const base = 40 + Math.round(i * 1.6 + 18 * Math.sin(i / 3));
+  return { day: d.toISOString().slice(0, 10), sends: Math.max(0, base), replies: Math.max(0, Math.round(base / 28 + 2 * Math.sin(i))) };
+});
+const ACCOUNTS = [
+  { id: "a1", email: "lucia@nexorahq.test", status: "connected", tags: ["Madrid"], sent_today: 14, daily_limit: 40, warmup_enabled: false, _sendDays: 30 },
+  { id: "a2", email: "marc@nexorahq.test", status: "connected", tags: ["Madrid"], sent_today: 9, daily_limit: 40, warmup_enabled: false, _sendDays: 30 },
+];
+const SAMPLE: Record<string, any[]> = {
+  campaign_steps: STEPS, email_accounts: ACCOUNTS, campaign_accounts: [{ account_id: "a1", campaign_id: "d1" }, { account_id: "a2", campaign_id: "d1" }],
+  campaigns: [{ id: "d1", name: "SaaS Founders · Madrid", status: "active", daily_limit: 0, send_start_hour: 9, send_end_hour: 18, timezone: "Europe/Madrid", send_days: ["mon", "tue", "wed", "thu", "fri"], include_unsubscribe: true, stop_on_reply: true, crm_enabled: false }],
+};
+const w = window as any;
+if (import.meta.env.DEV && !w.__fcVistaPatched) {
+  w.__fcVistaPatched = true;
+  const from = supabase.from.bind(supabase);
+  const rpc = (supabase as any).rpc.bind(supabase);
+  const fake = (rows: any[]) => {
+    let single = false;
+    const q: any = new Proxy({}, {
+      get: (_t, k) => {
+        if (k === "then") return (res: any, rej: any) => Promise.resolve({ data: single ? rows[0] ?? null : rows, error: null, count: rows.length }).then(res, rej);
+        if (k === "single" || k === "maybeSingle") return () => { single = true; return q; };
+        return () => q;
+      },
+    });
+    return q;
+  };
+  (supabase as any).from = (t: string) => (location.pathname.includes("/_diseno/vista/campanas") && SAMPLE[t] ? fake(SAMPLE[t]) : from(t));
+  (supabase as any).rpc = (fn: string, args: any) => {
+    if (location.pathname.includes("/_diseno/vista/campanas")) {
+      if (fn === "campaign_daily_sends") return Promise.resolve({ data: DAILY.slice(-(args?.p_days || 56)), error: null });
+      if (fn === "campaign_step_stats") return Promise.resolve({ data: [{ campaign_step_id: "st1", sent: 1248, replied: 62 }, { campaign_step_id: "st2", sent: 1402, replied: 51 }], error: null });
+    }
+    return rpc(fn, args);
+  };
+}
+
+function Vista() {
+  const [sp] = useSearchParams();
+  const v = sp.get("v") || "detalle";
+  if (v === "crear") return <CampaignCreateChooser creating={false} onCreate={noop} onBack={noop} />;
+  if (v === "lista") {
+    return (
+      <div className="fc-root fc-view space-y-5">
+        <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em" }}>Campañas</h1>
+            <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Todas tus campañas de email y sus resultados en un sitio</div>
+          </div>
+          <button type="button" className="fc-btn" style={{ marginLeft: "auto" }}>Crear campaña</button>
+        </div>
+        <CampaignsTable campaigns={CAMPAIGNS} progressMap={PROGRESS} metricsFor={(id) => METRICS[id]} onSelect={noop}
+          onToggleStatus={noop} onDuplicate={noop} onRemix={noop} onDelete={noop} />
+      </div>
+    );
+  }
+  const c = CAMPAIGNS.find((x) => x.id === (sp.get("id") || "d1")) || CAMPAIGNS[0];
+  return (
+    <CampaignDetail
+      campaign={c}
+      nameSlot={<span style={{ color: "#18181B", fontWeight: 600 }}>{c.name}</span>}
+      metrics={METRICS[c.id]}
+      rawMetrics={METRICS[c.id]}
+      progress={PROGRESS[c.id]}
+      onBack={noop}
+      onToggleStatus={noop}
+      initialTab={(sp.get("tab") as CampaignTab) || "editor"}
+    />
+  );
+}
+
+export default function CampanasVista() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="*" element={<Vista />} />
+      </Route>
+    </Routes>
+  );
+}
