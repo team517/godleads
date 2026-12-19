@@ -150,6 +150,7 @@ const App = () => (
                   <Route path="seguimiento" element={<Seguimiento />} />
                   <Route path="buzones" element={<CuentasCorreo />} />
                   <Route path="creditos" element={<FunnyCoins />} />
+                  <Route path="entregabilidad" element={<DeliverabilityTest />} />
                   <Route path="linkedin" element={<LinkedIn />} />
                   <Route path="settings" element={<SettingsPage />} />
                 </Route>

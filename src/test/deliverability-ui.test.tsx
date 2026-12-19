@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import DeliverabilityTest from "@/pages/DeliverabilityTest";
 
@@ -49,6 +49,7 @@ beforeEach(() => {
     campaign_leads: [{ leads: { email: "marta@acme.es", custom_fields: { first_name: "Marta", company_name: "Acme SL" } } }],
     placement_tests: [],
     placement_seeds: [],
+    domain_auth: [],
   };
   fn = {
     access: { allowed: true, agency: false, ready: true, providers: ["Gmail"], remaining: 9 },
@@ -99,7 +100,7 @@ describe("Entregabilidad (cliente)", () => {
     expect(run.fields).toMatchObject({ first_name: "Laura", company_name: "Talleres Martín", city: "Valencia" });
   });
 
-  it("resultado: veredicto y desglose por proveedor, sin ninguna dirección de buzón", async () => {
+  it("resultado: X de N en bandeja y desglose por proveedor, sin ninguna dirección de buzón", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       renderPage();
@@ -108,15 +109,52 @@ describe("Entregabilidad (cliente)", () => {
       fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Hola" } });
       fireEvent.change(screen.getByLabelText("Cuerpo del correo"), { target: { value: "Un texto de prueba suficientemente largo para no disparar el aviso de correo demasiado corto en la revisión." } });
       fireEvent.click(screen.getByRole("button", { name: /Probar entregabilidad/ }));
-      await waitFor(() => expect(screen.getByText(/Esperando a que llegue/)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText(/Miramos dónde ha caído/)).toBeInTheDocument());
+      expect(screen.getByText(/Enviado a 3 buzones de prueba desde ana@midominio\.es/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Probando/ })).toBeDisabled();
       await vi.advanceTimersByTimeAsync(41_000); // comprobación automática
-      await waitFor(() => expect(screen.getByText(/Resultado mixto/)).toBeInTheDocument());
-      expect(screen.getByText(/2 de 3 en bandeja de entrada \(67%\)/)).toBeInTheDocument();
-      expect(screen.getByText("Bandeja ×2")).toBeInTheDocument();
-      expect(screen.getAllByText("Spam").length).toBeGreaterThanOrEqual(2); // el de la cabecera + la etiqueta del resultado
+      await waitFor(() => expect(screen.getByText("2 de 3 en bandeja de entrada")).toBeInTheDocument());
+      expect(screen.getByText("1 en Spam")).toBeInTheDocument();
+      expect(screen.getByText("3 buzones de prueba")).toBeInTheDocument();
+      // Sólo los proveedores que de verdad tienen buzones (el vídeo del hero es una ilustración aparte).
+      const res = document.querySelector(".en-res") as HTMLElement;
+      expect(within(res).getByText("Gmail")).toBeInTheDocument();
+      expect(within(res).queryByText("Outlook")).toBeNull();
       expect(document.body.textContent).not.toMatch(/@gmail\.com/);
       expect(screen.queryByText(/Buzones semilla/)).toBeNull();
     } finally { vi.useRealTimers(); }
+  });
+
+  it("textos con los proveedores reales, gratis y pruebas que quedan hoy", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/buzones reales de prueba de Gmail\./)).toBeInTheDocument());
+    expect(screen.getByText(/Gratis · te quedan 9 pruebas hoy/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/24 buzones/);
+  });
+
+  it("estado del dominio: real si hay datos, neutro si no", async () => {
+    tables.domain_auth = [{ domain: "midominio.es", spf: "pass", dkim: "fail", dmarc: "pass", checked_at: "2026-12-18T10:00:00Z" }];
+    const { unmount } = renderPage();
+    await waitFor(() => expect(screen.getByText("Falta DKIM")).toBeInTheDocument());
+    expect(screen.getByText("Dominio midominio.es")).toBeInTheDocument();
+    expect(screen.queryByText(/DMARC OK/)).toBeNull();
+    unmount();
+    tables.domain_auth = [];
+    renderPage();
+    await waitFor(() => expect(screen.getByText("SPF · DKIM · DMARC sin comprobar")).toBeInTheDocument());
+    expect(screen.queryByText("Dominio verificado")).toBeNull();
+  });
+
+  it("«Arreglar con Funny» cambia la palabra de spam en el copy de la prueba", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("option", { name: "ana@midominio.es" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Escribir o pegar mi copy/ }));
+    fireEvent.change(screen.getByLabelText("Asunto"), { target: { value: "Una idea" } });
+    fireEvent.change(screen.getByLabelText("Cuerpo del correo"), { target: { value: "Hola {{first_name}}, te preparo una prueba gratis con veinte leads de tu sector para que veas cómo trabajamos." } });
+    expect(screen.getByText("Cambia «gratis» por «sin coste»")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Arreglar con Funny/ }));
+    expect(screen.getByLabelText("Cuerpo del correo")).toHaveValue("Hola {{first_name}}, te preparo una prueba sin coste con veinte leads de tu sector para que veas cómo trabajamos.");
+    expect(screen.queryByText("Cambia «gratis» por «sin coste»")).toBeNull();
   });
 
   it("sin plan de pago: muro con «Ver planes», sin formulario", async () => {

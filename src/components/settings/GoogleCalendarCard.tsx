@@ -64,7 +64,7 @@ export async function gcalCall<T = GcalStatus>(body: Record<string, unknown>): P
 }
 
 /** La «G» de Google, para el botón de iniciar sesión. */
-function GoogleG({ size = 18 }: { size?: number }) {
+export function GoogleG({ size = 18 }: { size?: number }) {
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0">
       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -106,8 +106,8 @@ const fmtSync = (iso?: string | null) => iso ? new Date(iso).toLocaleString("es-
 
 export function GoogleCalendarCard() {
   const { user } = useAuth();
-  // Seguimiento › Reuniones solo existe para el dueño (como el resto de Seguimiento).
-  const hasPanel = (user?.email || "").toLowerCase() === "hello@onepulso.blog";
+  // Seguimiento › Reuniones es para todos desde el 19-12-2026.
+  const hasPanel = !!user;
   const [st, setSt] = useState<GcalStatus | null>(null);
   const [busy, setBusy] = useState<null | "connect" | "save" | "off" | "sync">(null);
   const [showTpl, setShowTpl] = useState(false);
@@ -126,6 +126,10 @@ export function GoogleCalendarCard() {
     if (!res) return;
     if (res === "ok") toast.success("Google Calendar conectado");
     else toast.error(RETURN_REASONS[q.get("gcal_reason") || ""] || "No se ha podido conectar con Google. Inténtalo otra vez.");
+    // Si se conectó desde Seguimiento, de vuelta allí.
+    let back: string | null = null;
+    try { back = localStorage.getItem("gcal-back"); localStorage.removeItem("gcal-back"); } catch { /* nada */ }
+    if (res === "ok" && back === "/seguimiento") { window.location.assign("/seguimiento"); return; }
     q.delete("gcal"); q.delete("gcal_reason");
     const rest = q.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);

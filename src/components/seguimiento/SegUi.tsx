@@ -179,8 +179,10 @@ export function SegHero({ kind }: { kind: "fu" | "mt" | "fn" }) {
 export type SegTab = "followups" | "reuniones" | "embudo";
 
 /** Cabecera de la página: icono, título, buzón conectado, «Sincronizado hace…» y las pestañas con su cifra. */
-export function SegHeader({ mailbox, host, agoMin, tab, onTab, counts }: {
+export function SegHeader({ mailbox, host, boxes, boxId, onBox, agoMin, tab, onTab, counts }: {
   mailbox: string; host?: string; agoMin: number | null; tab: SegTab; onTab: (t: SegTab) => void; counts: Record<SegTab, number | null>;
+  /** Buzones del usuario: con más de uno se puede elegir desde cuál se trabaja. */
+  boxes?: { id: string; email: string }[]; boxId?: string; onBox?: (id: string) => void;
 }) {
   const h = (host || "").toLowerCase();
   return (
@@ -190,7 +192,12 @@ export function SegHeader({ mailbox, host, agoMin, tab, onTab, counts }: {
         <span style={{ width: 46, height: 46, borderRadius: 14, background: "linear-gradient(135deg, #1D33FD, #6A1BFD)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 22px rgba(29,51,253,.28)", flex: "none" }}><Ic d={D.cal} size={24} /></span>
         <div style={{ flex: 1, minWidth: 260 }}>
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.2 }}>Seguimiento</h1>
-          <div style={{ fontSize: 15, color: "#52525B", marginTop: 3, lineHeight: 1.5, maxWidth: 720 }}>Conectado a <b style={{ color: "#18181B" }}>{mailbox}</b>. Busca a una persona, importa la conversación y programa follow-ups en el calendario. Funny IA te propone la respuesta.</div>
+          <div style={{ fontSize: 15, color: "#52525B", marginTop: 3, lineHeight: 1.5, maxWidth: 720 }}>Conectado a {boxes && boxes.length > 1 && onBox ? (
+            <select aria-label="Buzón" value={boxId} onChange={(e) => onBox(e.target.value)}
+              style={{ font: "inherit", fontWeight: 700, color: "#18181B", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 10, padding: "2px 8px", maxWidth: 320 }}>
+              {boxes.map((b) => <option key={b.id} value={b.id}>{b.email}</option>)}
+            </select>
+          ) : <b style={{ color: "#18181B" }}>{mailbox}</b>}. Busca a una persona, importa la conversación y programa follow-ups en el calendario. Funny IA te propone la respuesta.</div>
         </div>
         {agoMin !== null && (
           <span className="seg-chip" style={{ background: "#E7F6EE", color: "#0C7A4B", marginTop: 6 }} title="Follow-ups y respuestas leídos de tu buzón">

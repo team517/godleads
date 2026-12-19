@@ -157,7 +157,6 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed, onToggleColla
     if (path === "/automatizacion") return canAutomation;
     // Copy (enviar el copy de las campañas a cada cliente): agencia — owner, managers (support@) y equipo@.
     if (path === "/copy") return isOwner || isManager || userEmail === "equipo@onepulso.online";
-    if (path === "/seguimiento") return isOwner;
     // Zapmail (pasar dominios de IONOS a Zapmail): sólo hello@ y support@.
     if (path === "/zapmail") return canUseZapmail(userEmail);
     // LinkedIn (campañas sobre Unipile): de momento sólo hello@.

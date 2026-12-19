@@ -17,7 +17,6 @@ export type CreateKind = "cold" | "reactivar";
 
 const FUNNY_ICON = "/brand/funny-icono-app.webp";
 /** Quién ve «Seguimiento» (igual que el menú lateral: AppSidebar → path === "/seguimiento"). */
-const SEGUIMIENTO_EMAILS = ["hello@onepulso.blog"];
 
 const MAIL = "M3 6h18v12H3zM3 7l9 6 9-6";
 const DOC = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5";
@@ -161,7 +160,7 @@ export default function CampaignCreateChooser({ creating, onCreate, onBack }: {
   const { user } = useAuth();
   const { tier } = useSubscription();
   const liOn = canUseLinkedIn(user?.email, tier);
-  const segOn = SEGUIMIENTO_EMAILS.includes(String(user?.email || "").trim().toLowerCase());
+  const segOn = !!user; // Seguimiento es para todos desde el 19-12-2026
   const [objective, setObjective] = useState("");
   const [modal, setModal] = useState<CreateKind | null>(null);
 

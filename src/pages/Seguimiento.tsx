@@ -1,5 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
-import { Navigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -9,14 +9,19 @@ import { EmbudoPanel, type FunnelLead } from "@/components/seguimiento/EmbudoPan
 import { ReunionesPanel, upcomingMeetings, type GcalMeeting } from "@/components/seguimiento/ReunionesPanel";
 import { FollowupsView, cleanBody, type SegConvMsg, type SegFollowup, type SegSearchResult, type SegThread } from "@/components/seguimiento/FollowupsView";
 import { D, Ic, SegHeader, type SegTab } from "@/components/seguimiento/SegUi";
-import { gcalCall } from "@/components/settings/GoogleCalendarCard";
+import { gcalCall, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
+import { SegConnectCalendar } from "@/components/seguimiento/SegConnectCalendar";
 import { PISTA_VARIACION, fechaReprogramacion, hiloTrasUltimo, ultimosEnvios, type EnvioReciente, type FollowUp } from "@/lib/seguimiento-log";
 
 // Seguimiento — busca EN VIVO (IMAP) los distintos hilos con una persona, importa SOLO el que
 // eliges, responde y programa follow-ups en un calendario del mes con arrastrar. Los follow-ups
 // los envía solo el cron send-followups (desde team@, con hilo). La IA propone la respuesta.
 // Rediseño 18-12-2026: 1:1 con el diseño «Seguimiento» (cabecera, pestañas con cifras, hero animado).
-const TEAM_ACCOUNT = "a638362a-dff1-4d44-9d27-f2e7390d15fc"; // team@onepulso.online
+const TEAM_ACCOUNT = "a638362a-dff1-4d44-9d27-f2e7390d15fc"; // team@onepulso.online (buzón por defecto del dueño)
+const OWNER_EMAIL = "hello@onepulso.blog";
+const BOX_KEY = "seg-box";
+/** Un buzón del usuario desde el que se buscan conversaciones y salen los follow-ups. */
+type SegBox = { id: string; email: string; host: string; name: string };
 const fmt = (v?: number | string) => v ? new Date(v).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 type Tab = SegTab;
 /** «2026-12-22T10:00» (para el campo de fecha y hora) de una fecha local. */
@@ -54,7 +59,15 @@ export default function Seguimiento() {
   const [convPreview, setConvPreview] = useState<{ fu: SegFollowup; messages: SegConvMsg[] } | null>(null); // conversación + follow-up
   const [convLoading, setConvLoading] = useState(false);
   const [calMonth, setCalMonth] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
-  const [mailbox, setMailbox] = useState<{ email: string; host: string }>({ email: "team@onepulso.online", host: "" });
+  // 19-12-2026: Seguimiento es para todos. Cada uno trabaja con SUS buzones (el dueño, team@ por defecto)
+  // y necesita su Google Calendar conectado (Reuniones y Embudo salen de ahí).
+  const isOwner = (user?.email || "").toLowerCase() === OWNER_EMAIL;
+  const [boxes, setBoxes] = useState<SegBox[] | null>(null);
+  const [boxId, setBoxIdState] = useState<string | null>(() => { try { return localStorage.getItem(BOX_KEY); } catch { return null; } });
+  const setBoxId = (id: string) => { setBoxIdState(id); try { localStorage.setItem(BOX_KEY, id); } catch { /* nada */ } };
+  const box: SegBox | null = boxes ? (boxes.find((b) => b.id === boxId) || boxes.find((b) => b.id === TEAM_ACCOUNT) || boxes[0] || null) : null;
+  const mailbox = { email: box?.email || "", host: box?.host || "" };
+  const [gcal, setGcal] = useState<GcalStatus | null>(null);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [, setTick] = useState(0);
   const [counts, setCounts] = useState<{ mt: number | null; fn: number | null }>({ mt: null, fn: null });
@@ -62,7 +75,8 @@ export default function Seguimiento() {
   const callImap = async (payload: Record<string, unknown>, timeoutMs = 55000) => {
     // Race the invoke against a timeout so a stalled IMAP call can NEVER leave the spinner hanging.
     // The backend already bails to a DB rebuild at ~28s, so this only fires in a real network stall.
-    const invoke = supabase.functions.invoke("imap-conversations", { body: payload });
+    if (!box) throw new Error("Elige un buzón");
+    const invoke = supabase.functions.invoke("imap-conversations", { body: { ...payload, account_id: box.id } });
     const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("La conexión tardó demasiado. Reintenta.")), timeoutMs));
     const { data, error } = await Promise.race([invoke, timeout]) as any;
     if (error) throw error;
@@ -124,14 +138,14 @@ export default function Seguimiento() {
       const historial = [...e.anteriores].reverse().concat(u)
         .map((f) => ({ role: "assistant", text: cleanBody(f.body).slice(0, 900) }));
       const { data, error } = await supabase.functions.invoke("client-service-agent", {
-        body: { action: "followup", strict: true, contact_name: u.contact_name || u.contact_email, history: historial, hint: PISTA_VARIACION },
+        body: { action: "followup", strict: true, contact_name: u.contact_name || u.contact_email, history: historial, hint: PISTA_VARIACION, sender_name: box?.name || "" },
       });
       const cuerpo = String((data as any)?.reply || "").trim();
       if (error || !cuerpo) { toast.error((data as any)?.error || "La IA no pudo preparar la variación. Inténtalo otra vez."); return; }
       const cuando = fechaReprogramacion(u.sent_at);
       const hilo = hiloTrasUltimo(u);
       const { data: nuevo, error: insErr } = await (supabase as any).from("follow_ups").insert({
-        account_id: (u as any).account_id || TEAM_ACCOUNT, contact_email: u.contact_email, contact_name: u.contact_name || null,
+        account_id: (u as any).account_id || box?.id, contact_email: u.contact_email, contact_name: u.contact_name || null,
         subject: u.subject || "Seguimiento", body: cuerpo, scheduled_at: cuando.toISOString(),
         in_reply_to: hilo.inReplyTo || null, references_hdr: hilo.references || null,
       }).select("*").single();
@@ -148,15 +162,21 @@ export default function Seguimiento() {
     void loadFollowups(); void loadSegThreads();
     const iv = setInterval(() => { void loadFollowups(); void loadSegThreads(); }, 60000);
     const tk = setInterval(() => setTick((x) => x + 1), 30000);
-    // El buzón desde el que salen los follow-ups (para la cabecera).
-    (supabase as any).from("email_accounts").select("email, imap_host").eq("id", TEAM_ACCOUNT).maybeSingle()
-      .then(({ data }: any) => { if (data?.email) setMailbox({ email: data.email, host: String(data.imap_host || "") }); }, () => undefined);
-    // Cifras de las pestañas Reuniones y Embudo (cada panel las pone al día cuando se abre).
+    // Los buzones del usuario con IMAP (para buscar conversaciones) y SMTP (para enviar).
+    if (user) {
+      (supabase as any).from("email_accounts").select("id, email, imap_host, smtp_host, first_name, last_name, status")
+        .eq("user_id", user.id).eq("status", "connected").not("imap_host", "is", null).not("smtp_host", "is", null).order("email").limit(1000)
+        .then(({ data }: any) => setBoxes(((data as any[]) || []).map((a) => ({
+          id: a.id, email: a.email, host: String(a.imap_host || ""), name: [a.first_name, a.last_name].filter(Boolean).join(" ").trim(),
+        }))), () => setBoxes([]));
+    }
+    // Google Calendar (obligatorio) y las cifras de Reuniones y Embudo.
     gcalCall({ action: "status" }).then(async (s) => {
+      setGcal(s);
       if (!s.connected) return;
       const [m, f] = await Promise.allSettled([gcalCall<{ meetings: GcalMeeting[] }>({ action: "meetings" }), gcalCall<{ leads: FunnelLead[] }>({ action: "funnel" })]);
       setCounts({ mt: m.status === "fulfilled" ? upcomingMeetings(m.value.meetings || []) : null, fn: f.status === "fulfilled" ? (f.value.leads || []).length : null });
-    }, () => undefined);
+    }, (e: any) => setGcal({ connected: false, error: e?.message } as GcalStatus));
     return () => { clearInterval(iv); clearInterval(tk); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -228,7 +248,7 @@ export default function Seguimiento() {
     try {
       const history = conv.map((c) => ({ role: c.direction === "inbound" ? "user" : "assistant", text: (c.body_text || cleanBody(c.body_html)).slice(0, 600) }));
       if (hint && bodyText.trim()) history.push({ role: "assistant", text: `(Propuesta anterior, sin enviar) ${bodyText.trim().slice(0, 600)}` });
-      const { data } = await supabase.functions.invoke("client-service-agent", { body: { action: "followup", contact_name: active.contact_name || active.contact_email, history, ...(hint ? { hint } : {}) } });
+      const { data } = await supabase.functions.invoke("client-service-agent", { body: { action: "followup", contact_name: active.contact_name || active.contact_email, history, ...(hint ? { hint } : {}), sender_name: box?.name || "" } });
       const reply = (data as any)?.reply;
       if (reply) { setBodyText(reply); toast.success("Propuesta lista — revísala antes de enviar"); }
       else toast.error("La IA no devolvió propuesta");
@@ -244,7 +264,7 @@ export default function Seguimiento() {
     if (!isNow && new Date(whenISO).getTime() < Date.now() - 60000) { toast.error("La fecha debe ser futura"); return; }
     setSending(true);
     try {
-      const { data: nuevo, error } = await (supabase as any).from("follow_ups").insert({ account_id: TEAM_ACCOUNT, contact_email: active.contact_email, contact_name: active.contact_name || null, subject: subject || "Seguimiento", body: bodyText, scheduled_at: whenISO, in_reply_to: refs.inReplyTo || null, references_hdr: refs.references || null }).select("id").single();
+      const { data: nuevo, error } = await (supabase as any).from("follow_ups").insert({ account_id: box?.id, contact_email: active.contact_email, contact_name: active.contact_name || null, subject: subject || "Seguimiento", body: bodyText, scheduled_at: whenISO, in_reply_to: refs.inReplyTo || null, references_hdr: refs.references || null }).select("id").single();
       if (error) throw error;
       if (isNow) {
         await supabase.functions.invoke("send-followups", { body: { limit: 5 } });
@@ -302,6 +322,8 @@ export default function Seguimiento() {
     finally { setFuSending(false); }
   };
   const [fuTesting, setFuTesting] = useState(false);
+  // La prueba llega a uno mismo: el dueño, a team@ (como siempre); los demás, a su email de acceso.
+  const testTo = isOwner ? "team@onepulso.online" : (user?.email || "");
   const sendFollowupTest = async (f: SegFollowup) => {
     // Send the SAME message to team@onepulso.online (to yourself), from team@, so you can SEE how it
     // arrives — WITHOUT sending anything to the real client and WITHOUT touching the follow-up (it
@@ -310,8 +332,8 @@ export default function Seguimiento() {
     try {
       const { data, error } = await supabase.functions.invoke("send-email", {
         body: {
-          account_id: f.account_id || TEAM_ACCOUNT,
-          to_email: "team@onepulso.online",
+          account_id: f.account_id || box?.id,
+          to_email: testTo,
           subject: `[PRUEBA] ${f.subject || "Seguimiento"}`,
           body: f.body || "",
           is_test: true,
@@ -319,7 +341,7 @@ export default function Seguimiento() {
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
-      toast.success("Prueba enviada a team@onepulso.online — el follow-up sigue programado, no se ha enviado al cliente");
+      toast.success(`Prueba enviada a ${testTo}: el follow-up sigue programado, no se ha enviado al cliente`);
     } catch (e: any) { toast.error(`No se pudo enviar la prueba: ${e?.message || e}`); }
     setFuTesting(false);
   };
@@ -357,7 +379,7 @@ export default function Seguimiento() {
       const inbound = ((ins as any[]) || []).map((m) => ({ at: Date.parse(m.received_at), role: "user", text: cleanBody(m.body_text || m.body_html).slice(0, 700) }));
       const history = [...sent, ...inbound].sort((a, b) => a.at - b.at).slice(-8).map(({ role, text }) => ({ role, text }));
       if (f.body) history.push({ role: "assistant", text: `(Follow-up programado, aún sin enviar) ${cleanBody(f.body).slice(0, 700)}` });
-      const { data, error } = await supabase.functions.invoke("client-service-agent", { body: { action: "followup", strict: true, contact_name: f.contact_name || f.contact_email, history, hint } });
+      const { data, error } = await supabase.functions.invoke("client-service-agent", { body: { action: "followup", strict: true, contact_name: f.contact_name || f.contact_email, history, hint, sender_name: box?.name || "" } });
       const reply = String((data as any)?.reply || "").trim();
       if (error || !reply) { toast.error((data as any)?.error || "Funny no pudo proponer otra versión. Inténtalo otra vez."); return null; }
       toast("Nueva versión lista: revísala y pulsa «Guardar cambios»");
@@ -371,14 +393,27 @@ export default function Seguimiento() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!user) return null;
-  if ((user.email || "").toLowerCase() !== "hello@onepulso.blog") return <Navigate to="/dashboard" replace />;
+  // Sin Google Calendar no se entra: Reuniones y Embudo salen de él.
+  if (!gcal || boxes === null) return <div className="seg-root"><p className="flex items-center justify-center gap-2 p-16 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p></div>;
+  if (!gcal.connected) return <SegConnectCalendar status={gcal} />;
+  if (!box) {
+    return (
+      <div className="seg-root">
+        <div className="seg-pad" style={{ textAlign: "center", padding: "70px 20px" }}>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Conecta un buzón de correo</h1>
+          <p style={{ margin: "8px auto 0", maxWidth: 460, color: "#52525B", fontSize: 15, lineHeight: 1.5 }}>Seguimiento busca tus conversaciones y envía los follow-ups desde tu propio buzón. Conecta uno (con IMAP y SMTP) en Cuentas email.</p>
+          <Link to="/email-accounts" className="seg-btn" style={{ display: "inline-flex", marginTop: 18, padding: "10px 18px", fontSize: 14 }}>Ir a Cuentas email</Link>
+        </div>
+      </div>
+    );
+  }
 
   const nProg = followups.filter((f) => f.status === "scheduled").length;
   const ago = syncedAt === null ? null : Math.floor((Date.now() - syncedAt) / 60000);
 
   return (
     <div className="seg-root">
-      <SegHeader mailbox={mailbox.email} host={mailbox.host} agoMin={ago} tab={tab} onTab={setTab} counts={{ followups: nProg, reuniones: counts.mt, embudo: counts.fn }} />
+      <SegHeader mailbox={mailbox.email} host={mailbox.host} boxes={boxes} boxId={box.id} onBox={(id) => { setBoxId(id); setActive(null); setConv([]); setThreads([]); setSearched(false); }} agoMin={ago} tab={tab} onTab={setTab} counts={{ followups: nProg, reuniones: counts.mt, embudo: counts.fn }} />
 
       {tab === "embudo" ? <EmbudoPanel key="fn" onCount={(n) => setCounts((c) => ({ ...c, fn: n }))} onFollowup={startFollowup} />
         : tab === "reuniones" ? <ReunionesPanel key="mt" onCount={(n) => setCounts((c) => ({ ...c, mt: n }))} onFollowup={startFollowup} />

@@ -173,7 +173,7 @@ export function useAgentAccess(): AgentAccess {
     canFind: isAdmin || !!profile.lead_finder_enabled,
     canDeliver: allowed("/deliverability"),
     canLinkedIn: allowed("/linkedin") && canUseLinkedIn(email, tier),
-    canFollow: allowed("/seguimiento") && email === "hello@onepulso.blog",
+    canFollow: allowed("/seguimiento"),
     canMeet: allowed("/settings") && !profile.client_login_of,
   };
 }

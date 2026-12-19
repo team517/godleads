@@ -19,6 +19,11 @@ import { encodeMimeHeaderFolded, foldHeader, threadHeaders } from "../_shared/mi
 import { assertPublicMailHost } from "../_shared/host-guard.ts";
 import { makeBudget, readSmtpReply, sanitizeServerText, withTimeout } from "../_shared/smtp-wire.ts";
 
+/** Nombre visible del remitente: entre comillas si es ASCII; si lleva tildes, como encoded-word UTF-8. */
+function displayName(name: string): string {
+  return /^[\x20-\x7E]*$/.test(name) ? `"${name}"` : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(name)))}?=`;
+}
+
 async function sendSmtp(host: string, port: number, username: string, password: string, from: string, fromName: string | null, to: string, subject: string, bodyHtml: string, opts?: { inReplyTo?: string; references?: string }): Promise<{ ok: boolean; error?: string; msgId?: string }> {
   let conn: Deno.Conn | null = null;
   try {
@@ -46,7 +51,7 @@ async function sendSmtp(host: string, port: number, username: string, password: 
     const thread = threadHeaders(opts?.inReplyTo, opts?.references);
     const threadHdrs = thread ? `In-Reply-To: ${thread.inReplyTo}\r\n${foldHeader("References", thread.references)}\r\n` : "";
     const ourId = `<${crypto.randomUUID()}@onepulso.online>`;
-    const msg = () => `From: ${fromName ? `"${fromName}" <${from}>` : from}\r\nTo: ${to}\r\nSubject: ${encodeMimeHeaderFolded(subject)}\r\nDate: ${new Date().toUTCString()}\r\nMessage-ID: ${ourId}\r\n${threadHdrs}Content-Type: text/html; charset=utf-8\r\nMIME-Version: 1.0\r\n\r\n${bodyHtml}\r\n.\r\n`;
+    const msg = () => `From: ${fromName ? `${displayName(fromName)} <${from}>` : from}\r\nTo: ${to}\r\nSubject: ${encodeMimeHeaderFolded(subject)}\r\nDate: ${new Date().toUTCString()}\r\nMessage-ID: ${ourId}\r\n${threadHdrs}Content-Type: text/html; charset=utf-8\r\nMIME-Version: 1.0\r\n\r\n${bodyHtml}\r\n.\r\n`;
     await read();
     if (port !== 465) {
       // Sin STARTTLS no se manda AUTH (usuario y clave irían en claro).
@@ -70,6 +75,13 @@ async function sendSmtp(host: string, port: number, username: string, password: 
     return /^250[ -]/m.test(data) ? { ok: true, msgId: ourId } : { ok: false, error: `send: ${sanitizeServerText(data, 60)}` };
   } catch (e) { return { ok: false, error: `smtp: ${sanitizeServerText((e as Error).message, 120)}` }; }
   finally { try { conn?.close(); } catch { /* */ } }
+}
+
+/** Quién firma el follow-up: el nombre del buzón (cada usuario el suyo); los de la agencia, OnePulso. */
+function senderName(a: { email?: string; first_name?: string | null; last_name?: string | null }): string | null {
+  if (/@onepulso\./i.test(a.email || "")) return "OnePulso"; // como siempre para los buzones de la agencia
+  const n = [a.first_name, a.last_name].filter(Boolean).join(" ").trim();
+  return n || null;
 }
 
 serve(async (req) => {
@@ -143,11 +155,11 @@ serve(async (req) => {
         canceled++; results.push({ id: f.id, canceled: true }); continue;
       }
       // Sending mailbox: the follow-up's account_id, else team@, else the owner's first connected.
-      const { data: accts } = await admin.from("email_accounts").select("id, email, smtp_host, smtp_port, smtp_username, smtp_password").eq("user_id", f.owner_id).eq("status", "connected");
+      const { data: accts } = await admin.from("email_accounts").select("id, email, first_name, last_name, smtp_host, smtp_port, smtp_username, smtp_password").eq("user_id", f.owner_id).eq("status", "connected");
       const acct = (accts || []).find((a: any) => a.id === f.account_id) || (accts || []).find((a: any) => /team@onepulso|support@onepulso/i.test(a.email)) || (accts || [])[0];
       if (!acct?.smtp_host) { await admin.from("follow_ups").update({ status: "error", note: "sin cuenta de envío" }).eq("id", f.id); results.push({ id: f.id, error: "no account" }); continue; }
       const subject = f.subject && f.subject.trim() ? f.subject : "Seguimiento";
-      const r = await sendSmtp(acct.smtp_host, acct.smtp_port, acct.smtp_username, acct.smtp_password, acct.email, "OnePulso", f.contact_email, subject, toHtml(f.body || ""), { inReplyTo: f.in_reply_to || "", references: f.references_hdr || f.in_reply_to || "" });
+      const r = await sendSmtp(acct.smtp_host, acct.smtp_port, acct.smtp_username, acct.smtp_password, acct.email, senderName(acct), f.contact_email, subject, toHtml(f.body || ""), { inReplyTo: f.in_reply_to || "", references: f.references_hdr || f.in_reply_to || "" });
       // Reset for retry ONLY if it's still 'sending' — never resurrect a follow-up the owner
       // canceled while the send was in flight (.eq status sending guards against that).
       if (!r.ok) {

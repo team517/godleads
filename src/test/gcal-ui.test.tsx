@@ -79,12 +79,12 @@ describe("tarjeta de Google Calendar", () => {
     expect(screen.getByLabelText("Enviar los correos solo")).toBeTruthy();
   });
 
-  it("a quien no es el dueño no le habla de Seguimiento (no lo tiene)", async () => {
+  it("cualquier usuario tiene Seguimiento › Reuniones (desde el 19-12-2026)", async () => {
     fx.email = "cliente@empresa.test";
     fx.status = { connected: true, auth_type: "oauth", calendar: "c@empresa.test", auto_send: true, mailboxes: [], templates: { ask_subject: "a", ask_body: "b", thanks_subject: "c", thanks_body: "d" } };
     render(<MemoryRouter><GoogleCalendarCard /></MemoryRouter>);
-    expect(await screen.findByText(/Apagado, no se envía nada/)).toBeTruthy();
-    expect(screen.queryByText(/Seguimiento › Reuniones/)).toBeNull();
+    expect(await screen.findByText(/Apagado, lo ves todo en/)).toBeTruthy();
+    expect(screen.queryByText(/Apagado, no se envía nada/)).toBeNull();
   });
 });
 

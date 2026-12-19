@@ -45,7 +45,7 @@ export function campaignTag(status: string): { tag: string; tone: ActItem["tone"
 export function buildFeed(
   replies: ActReply[], meetings: ActMeeting[], campaigns: ActCampaign[],
   campaignName: (id: string | null) => string | null = () => null,
-  /** Adónde lleva una reunión. Seguimiento sólo lo abre el dueño; el resto va al Unibox. */
+  /** Adónde lleva una reunión (Seguimiento, para todos). */
   meetingTo = "/seguimiento",
 ): ActItem[] {
   const items: ActItem[] = [];

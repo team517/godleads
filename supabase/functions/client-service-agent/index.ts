@@ -347,6 +347,10 @@ serve(async (req) => {
   // no header, so it's deployed --no-verify-jwt) → anyone could read any inbox, mark messages
   // auto-replied, and relay AI mail from a victim's mailbox. Gate on EITHER the cron shared
   // secret OR an authenticated agency user (the owner-only Automatización UI passes its JWT).
+  // Excepción (19-12-2026): «followup» solo redacta un texto con lo que le pasa la página (no lee
+  // buzones ni envía nada), así que vale para CUALQUIER usuario con sesión (Seguimiento es para todos).
+  // Los que no son de la agencia firman con su propio nombre, no como OnePulso.
+  let followupBrand: "agency" | "user" = "agency";
   {
     const CRON_SECRET = Deno.env.get("REPORTS_CRON_SECRET") || "";
     let authed = !!CRON_SECRET && input?.secret === CRON_SECRET;
@@ -357,6 +361,7 @@ serve(async (req) => {
         const email = (user?.email || "").toLowerCase();
         const AGENCY = new Set(["hello@onepulso.blog", "support@onepulso.online", "equipo@onepulso.online", "team@onepulso.online"]);
         if (user && AGENCY.has(email)) authed = true;
+        else if (user && input?.action === "followup") { authed = true; followupBrand = "user"; }
       }
     }
     if (!authed) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -366,14 +371,18 @@ serve(async (req) => {
   if (input.action === "followup") {
     const name = String(input.contact_name || "").split(/[ @]/)[0].trim();
     const hist = Array.isArray(input.history) ? input.history.map((h: any) => `${h.role === "user" ? "ELLOS" : "NOSOTROS"}: ${h.text}`).join("\n") : "";
-    const system = `Eres un comercial de OnePulso escribiendo un email de SEGUIMIENTO a un contacto con el que YA hay una conversación. Devuelve EXCLUSIVAMENTE el CUERPO del email, listo para enviarse tal cual.
+    // Firma: la agencia como siempre; el resto, con el nombre de su buzón (o solo «Un saludo,»).
+    const firmante = followupBrand === "agency" ? "Equipo de OnePulso"
+      : String(input.sender_name || "").replace(/[^\p{L}\p{M} .'-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const despedida = firmante ? `Un saludo,\n${firmante}` : "Un saludo,";
+    const system = `Eres ${followupBrand === "agency" ? "un comercial de OnePulso" : "un comercial"} escribiendo un email de SEGUIMIENTO a un contacto con el que YA hay una conversación. Devuelve EXCLUSIVAMENTE el CUERPO del email, listo para enviarse tal cual.
 REGLAS ESTRICTAS:
 - Empieza con "Hola ${name || "[nombre]"},".
 - NADA de meta-comentarios (nada de "te propongo", "aquí tienes una opción", "¿te encaja?", "puedo adaptarlo"). Solo el email.
 - NO escribas "Asunto:" ni ninguna línea de asunto. NO uses corchetes ni placeholders ([Nombre], [Tu nombre], [empresa]).
 - Retoma el hilo con naturalidad según la conversación previa. Breve: 3-6 líneas. Frases cortas, bien estructurado, párrafos separados por una línea en blanco.
 - Un solo CTA claro (una llamada corta o una respuesta). SIN emojis.
-- Termina exactamente con:\nUn saludo,\nEquipo de OnePulso
+- Termina exactamente con:\n${despedida}
 Devuelve solo el texto del email, sin comillas ni markdown.`;
     const user = `${hist ? "CONVERSACIÓN PREVIA (lo más reciente abajo):\n" + hist + "\n\n" : ""}${input.hint ? "Indicación del usuario: " + input.hint + "\n\n" : ""}Escribe el email de seguimiento para ${input.contact_name || "el contacto"}.`;
     let text = "";
@@ -387,11 +396,11 @@ Devuelve solo el texto del email, sin comillas ni markdown.`;
     } catch { /* */ }
     // Saneado: quita comillas envolventes, markdown, líneas "Asunto:", separadores y placeholders sobrantes.
     text = stripEmojis(text).replace(/^\s*["'`]+|["'`]+\s*$/g, "").replace(/\*\*/g, "").replace(/^\s*-{3,}\s*$/gm, "")
-      .replace(/^\s*asunto\s*:.*$/gim, "").replace(/\[tu nombre\]/gi, "Equipo de OnePulso").replace(/\n{3,}/g, "\n\n").trim();
+      .replace(/^\s*asunto\s*:.*$/gim, "").replace(/\[tu nombre\]/gi, firmante).replace(/\n{3,}/g, "\n\n").trim();
     // strict: quien programa el correo solo (Seguimiento → "Volver a programar") prefiere un error a
     // que salga el texto genérico de respaldo.
     if (!text && input.strict) return new Response(JSON.stringify({ error: "La IA no devolvió propuesta" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    return new Response(JSON.stringify({ reply: text || "Hola, retomo el hilo por si te viene bien que lo veamos. ¿Te va bien una llamada corta esta semana?\n\nUn saludo,\nEquipo de OnePulso" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ reply: text || `Hola, retomo el hilo por si te viene bien que lo veamos. ¿Te va bien una llamada corta esta semana?\n\n${despedida}` }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
   // ── CHAT: test a conversation with the agent (no email / campaign side effects) ──
