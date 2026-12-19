@@ -2364,19 +2364,25 @@ export default function EmailAccounts() {
         <div className="flex items-center justify-center gap-2 rounded-md border border-border bg-card py-16 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Cargando cuentas…
         </div>
-      ) : accounts.length === 0 && loadError ? (
-        <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-12 text-center text-sm">
-          <p className="font-medium text-foreground">No se pudieron cargar las cuentas de correo</p>
-          <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
-          <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={() => { setLoading(true); void loadAccounts(); }}>
-            <RefreshCw className="h-3.5 w-3.5" /> Reintentar
-          </Button>
-        </div>
       ) : accounts.length === 0 ? (
-        <AccountsEmptyState
-          onAdd={() => { setAddMode("single"); setShowAdd(true); }}
-          onBulk={isAgency ? () => { setAddMode("bulk"); setShowAdd(true); } : undefined}
-        />
+        <>
+          {/* Sin cuentas en pantalla: siempre la invitación a conectar la primera, nunca un error
+              rojo. Si la lista no se pudo leer, solo una línea discreta para reintentar (por si
+              alguien ya tenía cuentas y no le salen). */}
+          {loadError && (
+            <div className="mb-3 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+              <span>¿Ya habías conectado cuentas y no salen?</span>
+              <button type="button" className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                onClick={() => { setLoading(true); void loadAccounts(); }} title={loadError}>
+                <RefreshCw className="h-3 w-3" /> Volver a cargar
+              </button>
+            </div>
+          )}
+          <AccountsEmptyState
+            onAdd={() => { setAddMode("single"); setShowAdd(true); }}
+            onBulk={isAgency ? () => { setAddMode("bulk"); setShowAdd(true); } : undefined}
+          />
+        </>
       ) : (
         <>
         {/* Escritorio: tabla de cuentas conectadas (estilo Smartlead, con la autenticación del
