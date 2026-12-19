@@ -4,8 +4,8 @@
 import { Link, useLocation } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { fmtNum } from "@/lib/coins";
-import { openCreditStore, useCreditStatus } from "@/lib/credits";
+import { FunnyBill } from "@/components/funny-coins/FunnyBill";
+import { fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
 import alvaro from "@/assets/personas/alvaro.webp";
 import clara from "@/assets/personas/clara.webp";
 import david from "@/assets/personas/david.webp";
@@ -27,13 +27,13 @@ export function useAppHref() {
 /** «Créditos: 12.000» — saldo real; al pulsar se abre la tienda de créditos. */
 export function CreditsPill() {
   const { user } = useAuth();
-  const { status } = useCreditStatus(!!user);
+  const { status } = useCoinStatus(!!user);
   if (!status) return null;
   return (
-    <button type="button" onClick={openCreditStore} title="Comprar créditos"
+    <button type="button" onClick={openCoinStore} title="Comprar coins"
       className="flex items-center gap-2 rounded-[10px] border border-[#E4E4E7] bg-white px-3 py-[7px] text-[14px] text-[#18181B] transition-colors hover:bg-[#FAFAFA]">
-      <span className="block h-3.5 w-3.5 rounded-full bg-[#FFC83D]" aria-hidden />
-      Créditos: {status.free ? "ilimitados" : fmtNum(status.credits)}
+      <FunnyBill size={24} />
+      {status.free ? "Coins ilimitados" : `${fmtNum(status.coins)} coins`}
     </button>
   );
 }

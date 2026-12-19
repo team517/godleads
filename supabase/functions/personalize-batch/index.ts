@@ -45,7 +45,7 @@ serve(async (req) => {
     if (aiRes === "needs_key") {
       const cobro = await cobrarMonedas(admin, userData.user.id, userData.user.email ?? null, costePersonalizar(rows.length));
       if (!cobro.ok) {
-        return new Response(JSON.stringify({ error: `Te faltan monedas: personalizar ${rows.length} leads cuesta ${cobro.required} y tienes ${cobro.available}. Compra monedas o conecta tu clave de IA en Ajustes → IA.`, insufficient_coins: true, required: cobro.required, available: cobro.available }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ error: `Te faltan coins: personalizar ${rows.length} leads cuesta ${cobro.required} y tienes ${cobro.available}. Compra coins o conecta tu clave de IA en Ajustes → IA.`, insufficient_coins: true, required: cobro.required, available: cobro.available }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
       cobradas = cobro.gratis ? 0 : costePersonalizar(rows.length);
       ai = { apiKey: Deno.env.get("DEEPSEEK_API_KEY") || "", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", source: "platform" };

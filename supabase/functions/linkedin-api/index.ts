@@ -412,7 +412,14 @@ serve(async (req) => {
     if (action === "lead_lists") {
       const { data, error } = await admin.rpc("linkedin_lead_lists", { p_user: user.id });
       if (error) return json({ error: error.message }, 500);
-      return json({ lists: data || [] });
+      // Carpetas de leads guardados del buscador (19-12-2026): todos traen su LinkedIn.
+      const { data: fl } = await admin.from("finder_lists").select("id, name, created_at").eq("user_id", user.id).order("created_at", { ascending: false });
+      const finder = [];
+      for (const l of (fl || []) as { id: string; name: string }[]) {
+        const { count } = await admin.from("finder_saved_leads").select("id", { count: "exact", head: true }).eq("list_id", l.id);
+        if (count) finder.push({ id: l.id, name: l.name, total: count, with_url: count, kind: "finder" });
+      }
+      return json({ lists: [...finder, ...((data || []) as Record<string, unknown>[]).map((l) => ({ ...l, kind: "list" }))] });
     }
 
     if (action === "add_leads") {
@@ -431,6 +438,13 @@ serve(async (req) => {
           url: l.custom_fields?.linkedin_url || "",
           first_name: l.custom_fields?.first_name, last_name: l.custom_fields?.last_name, full_name: l.custom_fields?.full_name,
           company_name: l.custom_fields?.company_name || l.custom_fields?.organization_name, title: l.custom_fields?.title, lead_id: l.id,
+        }));
+      } else if (body?.finder_list_id) {
+        const { data: saved } = await admin.from("finder_saved_leads").select("linkedin_url, first_name, last_name, full_name, company_name, title")
+          .eq("user_id", user.id).eq("list_id", String(body.finder_list_id)).limit(MAX_ROWS);
+        rows = ((saved || []) as Record<string, string | null>[]).map((l) => ({
+          url: l.linkedin_url || "", first_name: l.first_name || undefined, last_name: l.last_name || undefined, full_name: l.full_name || undefined,
+          company_name: l.company_name || undefined, title: l.title || undefined,
         }));
       } else if (Array.isArray(body?.rows)) {
         rows = (body.rows as Row[]).slice(0, MAX_ROWS);

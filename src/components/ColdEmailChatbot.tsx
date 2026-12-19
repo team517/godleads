@@ -932,7 +932,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
             <span style={{ color: "#6A1BFD", display: "flex", paddingTop: 1 }}><Ico d={ICO.coins} size={20} /></span>
             <span>
               <b style={{ display: "block", fontSize: 15, fontWeight: 600 }}>Preguntar a Funny es gratis</b>
-              <span style={{ display: "block", fontSize: 13.5, color: "#52525B", marginTop: 2, lineHeight: 1.4 }}>Buscar leads y enviar campañas usa créditos de tu plan.</span>
+              <span style={{ display: "block", fontSize: 13.5, color: "#52525B", marginTop: 2, lineHeight: 1.4 }}>Conseguir leads, verificar y personalizar con IA usa Funny Coins.</span>
             </span>
           </div>
           <button type="button" className="flc-note-btn" onClick={verPlanes}>Ver planes</button>

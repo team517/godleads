@@ -304,3 +304,37 @@ export function pageToBatch(page: number): { batch: number; offset: number } {
   const start = (Math.max(1, Math.floor(page)) - 1) * PAGE_SIZE;
   return { batch: Math.floor(start / BATCH_SIZE), offset: start % BATCH_SIZE };
 }
+
+/* ── Guardar leads (19-12-2026): 1 Funny Coin cada uno, para campañas de LinkedIn ─────────── */
+
+export type SavePick = { i: number; name: string; company: string };
+export type SaveRow = {
+  i: number; public_identifier: string; linkedin_url: string; full_name: string | null; first_name: string | null; last_name: string | null;
+  title: string | null; company_name: string | null; company_domain: string | null; location: string | null;
+};
+
+const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const clip = (s: unknown, n: number) => { const v = String(s ?? "").replace(/\s+/g, " ").trim(); return v ? v.slice(0, n) : null; };
+
+/** Qué leads de la tanda se guardan: el navegador manda la posición y el nombre/empresa que vio (sin LinkedIn);
+ *  el servidor rehace la tanda y solo acepta los que siguen en su sitio, visibles y con perfil de LinkedIn.
+ *  `publicId` es publicIdFromUrl (se pasa para que este módulo siga sin depender de nada). */
+export function rowsToSave(leads: FinderLead[], picks: SavePick[], publicId: (u: string) => string | null): { rows: SaveRow[]; skipped: number } {
+  const rows: SaveRow[] = [];
+  const seen = new Set<string>();
+  let skipped = 0;
+  for (const p of (Array.isArray(picks) ? picks : []).slice(0, 50)) {
+    const l = Number.isInteger(p?.i) && p.i >= 0 && p.i < leads.length ? leads[p.i] : null;
+    if (!l || l.hidden || !l.linkedin || norm(l.name) !== norm(p?.name) || norm(l.company) !== norm(p?.company)) { skipped++; continue; }
+    const pid = publicId(l.linkedin);
+    if (!pid || seen.has(pid)) { skipped++; continue; }
+    seen.add(pid);
+    const parts = l.name.split(" ").filter(Boolean);
+    rows.push({
+      i: p.i, public_identifier: pid, linkedin_url: `https://www.linkedin.com/in/${encodeURIComponent(pid)}/`,
+      full_name: clip(l.name, 160), first_name: clip(parts[0], 80), last_name: clip(parts.slice(1).join(" "), 120),
+      title: clip(l.title, 200), company_name: clip(l.company, 160), company_domain: clip(l.company_domain, 120), location: clip(l.location, 160),
+    });
+  }
+  return { rows, skipped };
+}

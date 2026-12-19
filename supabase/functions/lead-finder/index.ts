@@ -3,15 +3,21 @@
 //   search   (usuario con acceso) { filters, batch? } → { total, leads, batch, has_more, cached, remaining }
 //            batch 0..9: tandas de 50; cada tanda quita las empresas de las anteriores (Instantly no pagina).
 //   ai       (usuario con acceso) { query } → { filters, label }   (DeepSeek convierte la frase en filtros)
+//   save     (usuario con acceso) { filters, batch, picks:[{i,name,company}], list_id? | list_name? }
+//            → guarda esos leads (con su LinkedIn) en una carpeta: 1 Funny Coin cada uno; los que ya
+//              tenía no se cobran. Las carpetas se usan en las campañas de LinkedIn (linkedin-api).
 //   probe    (cron/servicio) { filters? } → comprueba la clave de Instantly (sin datos)
-// Sin correos, sin exportar, sin paginar; límites por hora y día; caché de 24 h por filtros.
+// Sin correos ni exportar; el LinkedIn solo se ve en la búsqueda si eres admin, o al guardar (pagando).
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest } from "../_shared/cron-auth.ts";
 import { call } from "../_shared/instantly.ts";
 import {
   BATCH_SIZE, DISCOVER_PRESETS, MAX_BATCHES, aiSystemPrompt, batchCompanies, aiToFilters, canonicalFilters, relaxSteps, cleanFilters, describeFilters, hasAnyFilter,
-  searchLimits, shuffled, toFinderLeads, toSearchFilters, type FinderFilters,
+  rowsToSave, searchLimits, shuffled, toFinderLeads, toSearchFilters, type FinderFilters, type SavePick,
 } from "../_shared/lead-finder.ts";
+import { cobrarMonedas, devolverMonedas } from "../_shared/coins.ts";
+import { COSTE_LEAD_LINKEDIN } from "../_shared/funny-coins.ts";
+import { publicIdFromUrl } from "../_shared/linkedin.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -103,6 +109,68 @@ function namesOf(p: Payload | undefined): string[] {
   return shuffled(leads).slice(0, 3).map((l) => l.name);
 }
 
+/** Guardar leads en una carpeta (1 coin cada uno nuevo). La usan «save» y la prueba del servidor. */
+async function doSave(admin: Any, user: { id: string; email: string }, body: Any): Promise<Response> {
+  const filters = cleanFilters(body.filters);
+  if (!hasAnyFilter(filters)) return json({ error: "Pon al menos un filtro." }, 400);
+  const picks = (Array.isArray(body.picks) ? body.picks : []) as SavePick[];
+  if (!picks.length) return json({ error: "Elige algún lead." }, 400);
+  if (picks.length > 50) return json({ error: "Como mucho 50 leads de una vez." }, 400);
+  const batch = Math.min(MAX_BATCHES - 1, Math.max(0, Math.floor(Number(body.batch) || 0)));
+
+  // Carpeta: una suya existente o una nueva con ese nombre.
+  let list: { id: string; name: string } | null = null;
+  if (body.list_id) {
+    const { data } = await admin.from("finder_lists").select("id, name").eq("id", String(body.list_id)).eq("user_id", user.id).maybeSingle();
+    list = data;
+    if (!list) return json({ error: "No encuentro esa carpeta." }, 404);
+  } else {
+    const name = String(body.list_name || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    if (!name) return json({ error: "Ponle nombre a la carpeta." }, 400);
+    const { data: got } = await admin.from("finder_lists").select("id, name").eq("user_id", user.id).eq("name", name).maybeSingle();
+    if (got) list = got;
+    else {
+      const { data: made, error } = await admin.from("finder_lists").insert({ user_id: user.id, name }).select("id, name").single();
+      if (error) return json({ error: "No se pudo crear la carpeta." }, 500);
+      list = made;
+    }
+  }
+
+  const { got } = await loadBatch(admin, filters, batch);
+  if (!got.payload) return json({ error: instantlyError(got.error || 0) }, 502);
+  const { rows, skipped } = rowsToSave(toFinderLeads(got.payload.raw, true), picks, publicIdFromUrl);
+  if (!rows.length) return json({ error: "Esos leads ya no están en la búsqueda o no tienen LinkedIn. Vuelve a buscar.", skipped }, 409);
+
+  // Los que ya tiene guardados (en cualquier carpeta) no se cobran otra vez.
+  const { data: have } = await admin.from("finder_saved_leads").select("public_identifier").eq("user_id", user.id)
+    .in("public_identifier", rows.map((r) => r.public_identifier));
+  const owned = new Set(((have || []) as { public_identifier: string }[]).map((h) => h.public_identifier));
+  const fresh = rows.filter((r) => !owned.has(r.public_identifier));
+
+  let charged = 0;
+  let free = false;
+  if (fresh.length) {
+    const cost = fresh.length * COSTE_LEAD_LINKEDIN;
+    const cobro = await cobrarMonedas(admin, user.id, user.email || null, cost);
+    if (!cobro.ok) return json({ error: `Te faltan coins: necesitas ${cost.toLocaleString("es-ES")} y tienes ${cobro.available.toLocaleString("es-ES")}.`, code: "no_coins", required: cobro.required, available: cobro.available }, 402);
+    free = cobro.gratis;
+    charged = free ? 0 : cost;
+  }
+  const freshIds = new Set(fresh.map((r) => r.public_identifier));
+  const { data: ins, error } = await admin.from("finder_saved_leads")
+    .upsert(rows.map(({ i: _i, ...r }) => ({ ...r, user_id: user.id, list_id: list!.id, coins_charged: !free && freshIds.has(r.public_identifier) ? COSTE_LEAD_LINKEDIN : 0 })),
+      { onConflict: "list_id,public_identifier", ignoreDuplicates: true })
+    .select("id");
+  if (error) {
+    if (charged > 0) await devolverMonedas(admin, user.id, user.email || null, charged);
+    return json({ error: "No se pudieron guardar. No se te ha cobrado." }, 500);
+  }
+  const saved = (ins || []).length;
+  // Ya es suyo: se le enseña el LinkedIn de cada uno en la tabla.
+  const items = rows.map((r) => ({ i: r.i, linkedin: r.linkedin_url }));
+  return json({ ok: true, list, saved, already: rows.length - fresh.length, skipped, charged, free, paid_leads: free ? 0 : fresh.length, items });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
@@ -111,6 +179,20 @@ Deno.serve(async (req) => {
 
   if (body?.action === "probe") {
     if (!cronOrServiceAuthorised(req, body)) return json({ error: "No autorizado" }, 401);
+    // Prueba de «guardar» con una cuenta concreta (el equipo no paga): { save_as, filters, batch, picks, list_name }
+    if (typeof body.save_as === "string") {
+      const { data: u } = await admin.auth.admin.getUserById(body.save_as);
+      if (!u?.user) return json({ error: "sin usuario" }, 404);
+      // auto_picks: N → los N primeros visibles con LinkedIn de la tanda (así la prueba no maneja nombres).
+      if (Number(body.auto_picks) > 0) {
+        const { got } = await loadBatch(admin, cleanFilters(body.filters), Number(body.batch) || 0);
+        body.picks = toFinderLeads(got.payload?.raw, false).map((l, i) => ({ i, name: l.name, company: l.company, ok: !l.hidden && l.has_linkedin }))
+          .filter((p) => p.ok).slice(0, Number(body.auto_picks)).map(({ ok: _ok, ...p }) => p);
+      }
+      const res = await doSave(admin, { id: u.user.id, email: u.user.email || "" }, body);
+      const out = await res.json();
+      return json({ status: res.status, ok: out.ok ?? false, error: out.error ?? null, saved: out.saved, already: out.already, skipped: out.skipped, charged: out.charged, free: out.free, items: out.items?.length ?? 0, list: out.list?.id ?? null });
+    }
     if (typeof body.query === "string") {
       const f = await aiParse(body.query.slice(0, 300)).catch((e) => ({ error: String((e as Error).message) }));
       if ("error" in f) return json({ ai: f });
@@ -144,7 +226,7 @@ Deno.serve(async (req) => {
   }
 
   const action = String(body?.action || "");
-  if (!["home", "search", "ai"].includes(action)) return json({ error: "Acción no válida" }, 400);
+  if (!["home", "search", "ai", "save"].includes(action)) return json({ error: "Acción no válida" }, 400);
   const user = await userFromRequest(req);
   if (!user) return json({ error: "Inicia sesión" }, 401);
 
@@ -210,6 +292,8 @@ Deno.serve(async (req) => {
     }
     return json({ filters, label: describeFilters(filters), relaxed });
   }
+
+  if (action === "save") return await doSave(admin, user, body);
 
   // ── Búsqueda (tanda 0) y paso de página (tandas 1..9) ──
   const filters = cleanFilters(body.filters);

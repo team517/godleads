@@ -23,11 +23,9 @@ import { clearKeepSession } from "@/components/KeepSessionBanner";
 import { prefetchRoute } from "@/lib/route-prefetch";
 import { useTheme } from "@/hooks/use-theme";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
-import coinImg from "@/assets/coin-funny-sm.webp";
-import creditImg from "@/assets/credit-coin.webp";
-import { CreditStore } from "@/components/credits/CreditStore";
-import { OPEN_CREDIT_STORE, useCreditStatus } from "@/lib/credits";
-import { CoinStore } from "@/components/coins/CoinStore";
+import { FunnyBill } from "@/components/funny-coins/FunnyBill";
+import CoinsWidget from "@/components/funny-coins/CoinsWidget";
+import { OPEN_CREDIT_STORE } from "@/lib/credits";
 import { OPEN_COIN_STORE, fmtNum, useCoinStatus } from "@/lib/coins";
 import { AccountSwitcherDialog } from "@/components/AccountSwitcherDialog";
 import { canUseAccountSwitcher, returnToOwnAccount, stateMatchesUser, useCanEnterMyClients, useImpersonation } from "@/lib/impersonation";
@@ -68,15 +66,6 @@ export function compactNum(n: number): string {
   return String(Math.max(0, Math.round(n)));
 }
 
-/** El anillo azul de la tarjeta de créditos del diseño. */
-function CreditRing() {
-  return (
-    <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true" className="shrink-0">
-      <circle cx="18" cy="18" r="14" fill="none" stroke="#DCDCE0" strokeWidth="4" />
-      <circle cx="18" cy="18" r="14" fill="none" stroke="#1D33FD" strokeWidth="4" strokeLinecap="round" strokeDasharray="88" strokeDashoffset="26" transform="rotate(-90 18 18)" />
-    </svg>
-  );
-}
 
 /** Botón de icono sobre la barra oscura. */
 // Barra clara y flotante (12-11-2026, diseño del dueño): botones redondos en tinta oscura.
@@ -173,45 +162,21 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
     ? (isTrialing ? "Trial" : "Free")
     : PLAN_CONFIG[tier as keyof typeof PLAN_CONFIG]?.label || tier;
 
-  // Tienda de monedas (13-11-2026): saldo del servidor (el de su agencia si es un acceso de cliente).
-  const [coinStoreOpen, setCoinStoreOpen] = useState(false);
-  const [coinReturn, setCoinReturn] = useState(false);
-  const { status: coinStatus, refresh: refreshCoins } = useCoinStatus(!!user);
+  // Funny Coins (19-12-2026): UNA sola moneda (las monedas y los créditos se unieron). El saldo es el del
+  // servidor (el de su agencia si es un acceso de cliente) y todo lo de comprar vive en /creditos.
+  const { status: coinStatus } = useCoinStatus(!!user);
   const coinDisplay = coinStatus?.free || profileData.infiniteCoins ? "∞" : fmtNum(coinStatus?.coins ?? profileData.coins ?? 0);
+  const openCoins = useCallback(() => navigate("/creditos"), [navigate]);
   useEffect(() => {
-    const abrir = () => { void refreshCoins(); setCoinStoreOpen(true); };
-    window.addEventListener(OPEN_COIN_STORE, abrir);
-    // Vuelta de Stripe tras comprar (?monedas=ok): se abre la tienda esperando la confirmación.
+    window.addEventListener(OPEN_COIN_STORE, openCoins);
+    window.addEventListener(OPEN_CREDIT_STORE, openCoins);
+    // Vuelta de Stripe de un pack (enlaces viejos: ?monedas=ok en /dashboard, ?creditos=ok en /leads).
     const qs = new URLSearchParams(window.location.search);
-    if (qs.get("monedas") === "ok") {
-      qs.delete("monedas");
-      const resto = qs.toString();
-      window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash);
-      setCoinReturn(true);
-      setCoinStoreOpen(true);
+    if ((qs.get("monedas") === "ok" || qs.get("creditos") === "ok") && window.location.pathname !== "/creditos") {
+      navigate("/creditos?monedas=ok", { replace: true });
     }
-    return () => window.removeEventListener(OPEN_COIN_STORE, abrir);
-  }, [refreshCoins]);
-
-  // Créditos (02-12-2026): OTRA moneda (procesar leads), con su propia pastilla dorada y su tienda.
-  const [creditStoreOpen, setCreditStoreOpen] = useState(false);
-  const [creditReturn, setCreditReturn] = useState(false);
-  const { status: creditStatus, refresh: refreshCredits } = useCreditStatus(!!user);
-  const creditDisplay = creditStatus?.free ? "∞" : fmtNum(creditStatus?.credits ?? 0);
-  useEffect(() => {
-    const abrir = () => { void refreshCredits(); setCreditStoreOpen(true); };
-    window.addEventListener(OPEN_CREDIT_STORE, abrir);
-    // Vuelta de Stripe tras comprar créditos (?creditos=ok): se abre la tienda esperando la confirmación.
-    const qs = new URLSearchParams(window.location.search);
-    if (qs.get("creditos") === "ok") {
-      qs.delete("creditos"); qs.delete("vista");
-      const resto = qs.toString();
-      window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash);
-      setCreditReturn(true);
-      setCreditStoreOpen(true);
-    }
-    return () => window.removeEventListener(OPEN_CREDIT_STORE, abrir);
-  }, [refreshCredits]);
+    return () => { window.removeEventListener(OPEN_COIN_STORE, openCoins); window.removeEventListener(OPEN_CREDIT_STORE, openCoins); };
+  }, [openCoins, navigate]);
 
   const allowed = profileData.allowed_routes;
   const canSeeAI = !allowed || allowed.includes("/ai-prompts");
@@ -363,24 +328,14 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
      superior; los créditos van en la tarjeta gris del diseño y la cuenta (avisos, modo noche, ayuda,
      salir) en una fila con el avatar. Las tiendas y el cambio de cuenta siguen montados aquí. */
   if (variant === "footer") {
-    const credits = creditStatus?.free ? "∞" : compactNum(creditStatus?.credits ?? 0);
     return (
       <div className={collapsed ? "flex flex-col items-center gap-2" : "space-y-2"}>
         {!clientLogin && (collapsed ? (
-          <button type="button" onClick={() => setCreditStoreOpen(true)} title={`${credits} créditos`} aria-label={`Créditos: ${credits}. Comprar créditos`} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFEFF1] dark:bg-card">
-            <CreditRing />
+          <button type="button" onClick={openCoins} title={`${coinDisplay} Funny Coins`} aria-label={`Funny Coins: ${coinDisplay}. Comprar coins`} className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFEFF1] dark:bg-card">
+            <FunnyBill size={26} />
           </button>
         ) : (
-          <button type="button" onClick={() => setCreditStoreOpen(true)} aria-label={`Créditos: ${credits}. Comprar créditos`}
-            className="flex w-full items-center gap-3 rounded-[14px] bg-[#EFEFF1] px-3.5 py-3 text-left transition-colors hover:bg-[#E8E8EC] dark:bg-card dark:hover:bg-secondary">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-semibold text-foreground">{credits} créditos</span>
-              <span role="button" tabIndex={0} title="Monedas · verificar correos y personalizar con IA" onClick={(e) => { e.stopPropagation(); setCoinStoreOpen(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setCoinStoreOpen(true); } }} className="block text-[13px] text-muted-foreground hover:text-primary">
-                {isTrialing && trialDaysLeft !== null ? (trialDaysLeft === 0 ? "La prueba acaba hoy" : `Prueba: quedan ${trialDaysLeft} días`) : `${coinDisplay} monedas`}
-              </span>
-            </span>
-            <CreditRing />
-          </button>
+          <CoinsWidget coins={coinStatus ? coinStatus.coins : (profileData.coins ?? null)} unlimited={!!(coinStatus?.free || profileData.infiniteCoins)} onOpen={openCoins} />
         ))}
         <div className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-0.5"}>
           <Popover open={accountMenuOpen} onOpenChange={setAccountMenuOpen}>
@@ -410,10 +365,6 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </div>
-        {!clientLogin && <>
-          <CreditStore open={creditStoreOpen} onOpenChange={(v) => { setCreditStoreOpen(v); if (!v) setCreditReturn(false); }} status={creditStatus} refresh={refreshCredits} waitingFromReturn={creditReturn} />
-          <CoinStore open={coinStoreOpen} onOpenChange={(v) => { setCoinStoreOpen(v); if (!v) setCoinReturn(false); }} status={coinStatus} refresh={refreshCoins} waitingFromReturn={coinReturn} />
-        </>}
         {switcherEnabled && <AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} />}
       </div>
     );
@@ -515,24 +466,14 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
         </button>
 
         {!clientLogin && (<>
-        {/* Saldo (02-12-2026): créditos (dorados, procesar leads) y monedas (moradas, verificar y personalizar)
-            en UNA pastilla de dos mitades, para no robar sitio al buscador. Cada mitad abre su tienda. */}
-        <div className="hidden h-10 items-stretch overflow-hidden rounded-full border border-[#ebe8f8] bg-white text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] dark:border-border dark:bg-card dark:text-foreground sm:flex">
-          <button type="button" onClick={() => setCreditStoreOpen(true)} title="Créditos · para procesar leads" aria-label={`Créditos: ${creditDisplay}. Comprar créditos`}
-            className="flex items-center gap-1.5 bg-amber-50/80 pl-2 pr-2.5 transition-colors hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20">
-            <img src={creditImg} alt="" className="h-6 w-6" /> {creditDisplay}
-          </button>
-          <span className="w-px bg-[#ebe8f8] dark:bg-border" aria-hidden="true" />
-          <button type="button" onClick={() => setCoinStoreOpen(true)} title="Monedas · para verificar correos y personalizar con IA" aria-label={`Monedas: ${coinDisplay}. Abrir la tienda`}
-            className="flex items-center gap-1.5 pl-2 pr-3 transition-colors hover:bg-violet-50 dark:hover:bg-white/5">
-            <img src={coinImg} alt="" className="h-6 w-6" /> {coinDisplay}
-          </button>
-        </div>
-        <CreditStore open={creditStoreOpen} onOpenChange={(v) => { setCreditStoreOpen(v); if (!v) setCreditReturn(false); }} status={creditStatus} refresh={refreshCredits} waitingFromReturn={creditReturn} />
-        <button type="button" onClick={() => setCoinStoreOpen(true)} aria-label="Tienda de monedas" className={`${TOPBAR_ICON} sm:hidden`}>
-          <img src={coinImg} alt="" className="h-6 w-6" />
+        {/* Saldo de Funny Coins (19-12-2026): una pastilla que lleva a /creditos. */}
+        <button type="button" onClick={openCoins} title="Funny Coins" aria-label={`Funny Coins: ${coinDisplay}. Comprar coins`}
+          className="hidden h-10 items-center gap-2 rounded-full border border-[#ebe8f8] bg-white pl-2 pr-3.5 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:bg-[#F7F7FB] dark:border-border dark:bg-card dark:text-foreground sm:flex">
+          <FunnyBill size={26} /> {coinDisplay}
         </button>
-        <CoinStore open={coinStoreOpen} onOpenChange={(v) => { setCoinStoreOpen(v); if (!v) setCoinReturn(false); }} status={coinStatus} refresh={refreshCoins} waitingFromReturn={coinReturn} />
+        <button type="button" onClick={openCoins} aria-label="Funny Coins" className={`${TOPBAR_ICON} sm:hidden`}>
+          <FunnyBill size={24} />
+        </button>
         </>)}
 
         {/* Notifications */}

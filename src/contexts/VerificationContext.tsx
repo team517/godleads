@@ -7,7 +7,7 @@ import { notifyCoinsChanged, openCoinStore, textoSinMonedas } from "@/lib/coins"
 
 /** El servidor dice que no hay monedas para verificar (1 moneda por correo). */
 class SinMonedasError extends Error {
-  constructor(public required?: number, public available?: number) { super("Monedas insuficientes"); }
+  constructor(public required?: number, public available?: number) { super("Coins insuficientes"); }
 }
 
 const FINAL_VERIFICATION_STATUSES = new Set(["valid", "risky", "invalid"]);
@@ -130,7 +130,7 @@ export function VerificationProvider({ children }: { children: ReactNode }) {
           const e = sinMonedas.reason as SinMonedasError;
           toast.error(`${textoSinMonedas(e.required, e.available)} Se han verificado ${processed} de ${allPendingIds.length}.`, {
             id: toastId, duration: 12000,
-            action: { label: "Comprar monedas", onClick: () => openCoinStore() },
+            action: { label: "Comprar coins", onClick: () => openCoinStore() },
           });
           await refreshProfile();
           return;

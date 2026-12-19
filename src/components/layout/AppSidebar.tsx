@@ -1,8 +1,6 @@
 import { permisoDe } from "@/lib/route-alias";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
-import { openCreditStore, useCreditStatus } from "@/lib/credits";
-import { fmtNum, openCoinStore, useCoinStatus } from "@/lib/coins";
 import {
   type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
 import { FunnyMark } from "@/components/brand/FunnyMark";
@@ -132,8 +130,6 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed, onToggleColla
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>(readClosedGroups);
   const isManager = !!profileData.is_client_manager;
   const allowedRoutes = profileData.allowed_routes;
-  const { status: creditStatus } = useCreditStatus(!!user && !profileData.client_login_of);
-  const { status: coinStatus } = useCoinStatus(!!user && !profileData.client_login_of);
   // Owner-only agency tools — never shown to clients/managers.
   const userEmail = (user?.email || "").toLowerCase();
   const isOwner = userEmail === "hello@onepulso.blog";

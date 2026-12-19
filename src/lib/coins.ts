@@ -82,6 +82,6 @@ export function useCoinStatus(enabled = true): { status: CoinStatus | null; refr
 
 /** Lo que dice el servidor al quedarse sin monedas → texto para el aviso. */
 export function textoSinMonedas(required?: number, available?: number): string {
-  if (typeof required === "number" && typeof available === "number") return `Te faltan monedas: necesitas ${fmtNum(required)} y tienes ${fmtNum(available)}.`;
-  return "Te faltan monedas para esto.";
+  if (typeof required === "number" && typeof available === "number") return `Te faltan coins: necesitas ${fmtNum(required)} y tienes ${fmtNum(available)}.`;
+  return "Te faltan coins para esto.";
 }

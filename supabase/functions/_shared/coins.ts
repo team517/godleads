@@ -5,6 +5,8 @@
 // Los packs se pagan con enlaces de pago de Stripe (cuenta conectada); el webhook firmado suma las
 // monedas (coin_purchases, idempotente por sesión). Nadie suma monedas desde el navegador.
 
+import { PACKS_FUNNY, coinsDelPack } from "./funny-coins.ts";
+
 export const COSTE_VERIFICAR = 1;
 export const COSTE_PERSONALIZAR = 0.75;
 
@@ -51,11 +53,17 @@ export interface SesionCompra {
  *  Manda el enlace de pago; la metadata sólo sirve si además cuadra el importe con un pack. */
 export function monedasDeSesion(s: SesionCompra | null | undefined): number {
   if (!s || s.mode !== "payment" || s.payment_status !== "paid") return 0;
-  const porEnlace = [...PACKS_MONEDAS, PACK_PRUEBA_MONEDAS].find((p) => p.linkId === s.payment_link);
+  // Funny Coins (19-12-2026): los packs nuevos dan las coins del pack + las de regalo. Los packs viejos de
+  // monedas ya no se venden, pero se siguen reconociendo (pagos en curso y reembolsos).
+  const todos: PackMonedas[] = [
+    ...PACKS_FUNNY.map((p) => ({ coins: coinsDelPack(p), cents: p.cents, linkId: p.linkId, url: p.url })),
+    ...PACKS_MONEDAS, PACK_PRUEBA_MONEDAS,
+  ];
+  const porEnlace = todos.find((p) => p.linkId && p.linkId === s.payment_link);
   if (porEnlace) return porEnlace.coins;
   if (s.metadata?.kind === "coins") {
     const n = Number(s.metadata.coins);
-    const pack = [...PACKS_MONEDAS, PACK_PRUEBA_MONEDAS].find((p) => p.coins === n && p.cents === s.amount_total);
+    const pack = todos.find((p) => p.coins === n && p.cents === s.amount_total);
     if (pack) return pack.coins;
   }
   return 0;

@@ -384,7 +384,7 @@ export default function Personalizacion() {
       if (resp.status === 404) throw new Error("La función 'personalize-batch' aún no está desplegada en el servidor.");
       const json = await resp.json();
       if (json?.insufficient_coins) {
-        toast.error(json.error || "Te faltan monedas.", { duration: 12000, action: { label: "Comprar monedas", onClick: () => openCoinStore() } });
+        toast.error(json.error || "Te faltan coins.", { duration: 12000, action: { label: "Comprar coins", onClick: () => openCoinStore() } });
         setPreviewing(false);
         return;
       }
@@ -410,8 +410,8 @@ export default function Personalizacion() {
     const { data: stRaw } = await (supabase as any).rpc("my_coin_status");
     const st = parseCoinStatus(stRaw);
     if (st && !st.free && !st.ownAiKey && st.coins < costePersonalizar(rows.length)) {
-      toast.error(`Personalizar ${fmtNum(rows.length)} leads cuesta ${fmtNum(costePersonalizar(rows.length))} monedas y tienes ${fmtNum(st.coins)}. Compra monedas o conecta tu clave de IA en Ajustes → IA.`, {
-        duration: 14000, action: { label: "Comprar monedas", onClick: () => openCoinStore() },
+      toast.error(`Personalizar ${fmtNum(rows.length)} leads cuesta ${fmtNum(costePersonalizar(rows.length))} coins y tienes ${fmtNum(st.coins)}. Compra coins o conecta tu clave de IA en Ajustes → IA.`, {
+        duration: 14000, action: { label: "Comprar coins", onClick: () => openCoinStore() },
       });
       return;
     }
@@ -801,7 +801,7 @@ export default function Personalizacion() {
                             {est.txt}{puesto ? ` · ${puesto}º` : ""}
                           </span>
                           {h.status === "sin_monedas" && (
-                            <button type="button" onClick={() => openCoinStore()} className="ml-2 text-[11.5px] font-semibold text-primary hover:underline">Comprar monedas</button>
+                            <button type="button" onClick={() => openCoinStore()} className="ml-2 text-[11.5px] font-semibold text-primary hover:underline">Comprar coins</button>
                           )}
                         </td>
                         <td className="px-4 py-3">
@@ -1090,17 +1090,17 @@ export default function Personalizacion() {
             {!jobId && rows.length > 0 && coinSt && (
               coinSt.free || coinSt.ownAiKey ? (
                 <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-                  {coinSt.free ? "Tu cuenta personaliza gratis." : "Usas tu propia clave de IA: personalizar esta lista no gasta monedas."}
+                  {coinSt.free ? "Tu cuenta personaliza gratis." : "Usas tu propia clave de IA: personalizar esta lista no gasta coins."}
                 </p>
               ) : (
                 <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-[13px] ${coinSt.coins >= costePersonalizar(rows.length) ? "border-[#e2ddfd] bg-[#f7f5ff] dark:border-primary/25 dark:bg-primary/10" : "border-destructive/30 bg-destructive/5"}`}>
                   <span className="text-foreground">
-                    <b>{fmtNum(rows.length)} leads</b> × 0,75 = <b>{fmtNum(costePersonalizar(rows.length))} monedas</b>
+                    <b>{fmtNum(rows.length)} leads</b> × 0,75 = <b>{fmtNum(costePersonalizar(rows.length))} coins</b>
                     <span className="text-muted-foreground"> · se pagan al empezar · tienes {fmtNum(coinSt.coins)}</span>
                   </span>
                   {coinSt.coins < costePersonalizar(rows.length) && (
                     <button type="button" onClick={() => openCoinStore()} className="font-semibold text-primary hover:underline">
-                      Te faltan {fmtNum(costePersonalizar(rows.length) - coinSt.coins)} · Comprar monedas
+                      Te faltan {fmtNum(costePersonalizar(rows.length) - coinSt.coins)} · Comprar coins
                     </button>
                   )}
                 </div>
@@ -1141,7 +1141,7 @@ export default function Personalizacion() {
               {!running ? (
                 <Button size="sm" className="gap-2" onClick={handleRun} disabled={!rows.length || starting}>
                   {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{" "}
-                  {subida ? `Subiendo leads… ${subida.hechas.toLocaleString("es-ES")} de ${subida.total.toLocaleString("es-ES")}` : `${prog.done > 0 ? "Regenerar todo" : hayActivos ? "Generar todo (a la cola)" : "Generar todo"}${coinSt && !coinSt.free && !coinSt.ownAiKey && rows.length ? ` · ${fmtNum(costePersonalizar(rows.length))} monedas` : ""}`}
+                  {subida ? `Subiendo leads… ${subida.hechas.toLocaleString("es-ES")} de ${subida.total.toLocaleString("es-ES")}` : `${prog.done > 0 ? "Regenerar todo" : hayActivos ? "Generar todo (a la cola)" : "Generar todo"}${coinSt && !coinSt.free && !coinSt.ownAiKey && rows.length ? ` · ${fmtNum(costePersonalizar(rows.length))} coins` : ""}`}
                 </Button>
               ) : (
                 <Button size="sm" variant="outline" className="gap-2" onClick={handleStop}><Loader2 className="h-4 w-4 animate-spin" /> Parar</Button>

@@ -73,7 +73,7 @@ export default function SettingsPage() {
     if (searchParams.get("coins_purchased")) {
       supabase.functions.invoke("credit-coins").then(({ data }) => {
         if (data?.credited) {
-          toast.success(`¡${data.coins_added} monedas añadidas! Saldo: ${data.new_balance}`);
+          toast.success(`¡${data.coins_added} coins añadidos! Saldo: ${data.new_balance} coins`);
           refreshProfile();
         }
       });

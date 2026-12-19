@@ -13,7 +13,7 @@ const mobileOf = (raw?: string) => { const p = normalizePhone(raw); return p && 
 
 const COL_LABEL: Record<ColumnKey, string> = { url: "Perfil de LinkedIn", first_name: "Nombre", last_name: "Apellido", full_name: "Nombre completo", company_name: "Empresa", title: "Cargo", email: "Correo", phone: "Móvil" };
 
-type LeadList = { id: string; name: string; total: number; with_url: number };
+type LeadList = { id: string; name: string; total: number; with_url: number; kind?: "list" | "finder" };
 type Source = "list" | "csv" | "rows";
 
 const LI_COLUMNS = [
@@ -34,7 +34,7 @@ type AddResult = { received: number; added: number; invalid: number; duplicates:
 
 // Las tres formas de traer leads, como las tarjetas del diseño (LinkedInLeads).
 const SOURCES: { k: Source; t: string; sub: string; d: string; bg: string }[] = [
-  { k: "list", t: "Una lista de Funnyleads", sub: "Tus listas con el enlace de LinkedIn de cada lead", d: IC.list, bg: "linear-gradient(135deg,#1D33FD,#6A1BFD)" },
+  { k: "list", t: "Una lista de Funnyleads", sub: "Tus listas con LinkedIn y los leads que guardaste del buscador", d: IC.list, bg: "linear-gradient(135deg,#1D33FD,#6A1BFD)" },
   { k: "csv", t: "Subir CSV o Excel", sub: "Con la URL de LinkedIn de cada lead (o pega los enlaces)", d: IC.upload, bg: "linear-gradient(135deg,#6A1BFD,#D001FB)" },
   { k: "rows", t: "Escribirlos a mano", sub: "Uno a uno, con el enlace de su perfil", d: IC.edit, bg: "linear-gradient(135deg,#0A66C2,#03C8F0)" },
 ];
@@ -78,7 +78,8 @@ export function LeadsSourcePanel({ campaignId, onAdded, onCancel }: { campaignId
   const submit = async () => {
     setBusy(true);
     try {
-      const payload = src === "list" ? { campaign_id: campaignId, list_id: listId }
+      const picked = lists?.find((l) => `${l.kind || "list"}:${l.id}` === listId);
+      const payload = src === "list" ? (picked?.kind === "finder" ? { campaign_id: campaignId, finder_list_id: picked.id } : { campaign_id: campaignId, list_id: picked?.id })
         : src === "rows" ? { campaign_id: campaignId, rows: rowsValid.map((r) => ({ url: r.url, full_name: (r.name || "").trim() || undefined, company_name: (r.company || "").trim() || undefined, email: (r.email || "").trim() || undefined, phone: (r.phone || "").trim() || undefined })) }
         : { campaign_id: campaignId, rows: parsed };
       const r = await liCall<AddResult>("add_leads", payload);
@@ -118,19 +119,19 @@ export function LeadsSourcePanel({ campaignId, onAdded, onCancel }: { campaignId
             <div style={{ display: "flex", justifyContent: "center", padding: 24 }}><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
           ) : lists.length === 0 ? (
             <div style={{ border: "1.5px dashed #E4E4EF", borderRadius: 16, padding: 18, fontSize: 14, color: "#71717A", textAlign: "center", background: "#FFFFFF" }}>
-              Ninguna de tus listas trae el enlace de LinkedIn de cada lead. Sube un CSV o Excel con una columna <b style={{ color: "#18181B" }}>linkedin_url</b>.
+              Ninguna de tus listas trae el enlace de LinkedIn de cada lead. Guarda leads desde el buscador de Contactos o sube un CSV o Excel con una columna <b style={{ color: "#18181B" }}>linkedin_url</b>.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 300, overflow: "auto", paddingRight: 2 }}>
-              {lists.map((l) => (
-                <button key={l.id} type="button" className={`lkd-pick${listId === l.id ? " on" : ""}`} style={{ padding: "11px 14px" }} onClick={() => setListId(l.id)}>
+              {lists.map((l) => { const key = `${l.kind || "list"}:${l.id}`; return (
+                <button key={key} type="button" className={`lkd-pick${listId === key ? " on" : ""}`} style={{ padding: "11px 14px" }} onClick={() => setListId(key)}>
                   <span style={{ minWidth: 0, flex: 1 }}>
                     <b style={{ display: "block", fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.name}</b>
-                    <span style={{ fontSize: 13, color: "#71717A" }}>{Number(l.with_url).toLocaleString("es-ES")} con LinkedIn de {Number(l.total).toLocaleString("es-ES")} leads</span>
+                    <span style={{ fontSize: 13, color: "#71717A" }}>{l.kind === "finder" ? `Guardados del buscador · ${Number(l.total).toLocaleString("es-ES")} leads con LinkedIn` : `${Number(l.with_url).toLocaleString("es-ES")} con LinkedIn de ${Number(l.total).toLocaleString("es-ES")} leads`}</span>
                   </span>
                   <span className="rd" style={{ marginLeft: 0 }} />
                 </button>
-              ))}
+              ); })}
             </div>
           )
         )}

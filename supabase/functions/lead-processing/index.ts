@@ -137,7 +137,7 @@ async function importResult(admin: Admin, j: Any, prov: Any): Promise<void> {
   if (next < rows.length) { await setProv(admin, j.id, { status: "importing", import_offset: next, checked_at: nowIso(), error: null }); return; }
   if (!j.result_list_id) {
     // Bomleads acabó sin ningún lead con correo: se cierra devolviendo todo.
-    await admin.rpc("close_lead_job", { p_id: j.id, p_fail: true, p_reason: "Esta búsqueda no ha dado ningún lead con correo. Te hemos devuelto los créditos.", p_by: BY });
+    await admin.rpc("close_lead_job", { p_id: j.id, p_fail: true, p_reason: "Esta búsqueda no ha dado ningún lead con correo. Te hemos devuelto los coins.", p_by: BY });
   } else {
     await admin.rpc("close_lead_job", { p_id: j.id, p_fail: false, p_reason: "", p_by: BY });
   }
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
       if (!free) {
         const { data: left, error } = await admin.rpc("spend_lead_credits", { p_user: payer, p_amount: cost });
         if (error) throw new Error(error.message);
-        if (left === null || left === undefined) return json({ error: `Te faltan créditos: necesitas ${cost.toLocaleString("es-ES")} y tienes ${(status?.credits || 0).toLocaleString("es-ES")}.`, code: "no_credits" }, 402);
+        if (left === null || left === undefined) return json({ error: `Te faltan coins: necesitas ${cost.toLocaleString("es-ES")} y tienes ${(status?.credits || 0).toLocaleString("es-ES")}.`, code: "no_credits" }, 402);
       }
       const { data: job, error: e2 } = await admin.from("lead_processing_jobs").insert({
         user_id: user.id, payer_user_id: payer, apollo_url: apolloUrl, file_name: fileName, requested,

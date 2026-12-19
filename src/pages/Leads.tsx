@@ -935,7 +935,7 @@ export default function Leads() {
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <Checkbox checked={verifyAfterImport} onCheckedChange={(v) => setVerifyAfterImport(!!v)} />
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-              Verificar al importar (1 moneda por correo)
+              Verificar al importar (1 coin por correo)
             </label>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => { setShowCsvReview(false); setCsvRows([]); setCsvHeaders([]); parsedRowsRef.current = []; }}>
@@ -977,17 +977,17 @@ export default function Leads() {
                     </div>
                     <div className="flex justify-between gap-3">
                       <span className="text-muted-foreground">Coste</span>
-                      <span className={coinSt?.free ? "font-semibold text-success" : "font-semibold"}>{coinSt?.free ? "Gratis" : `${fmtNum(unverifiedTotalCount * COSTE_VERIFICAR)} monedas (1 por correo)`}</span>
+                      <span className={coinSt?.free ? "font-semibold text-success" : "font-semibold"}>{coinSt?.free ? "Gratis" : `${fmtNum(unverifiedTotalCount * COSTE_VERIFICAR)} coins (1 por correo)`}</span>
                     </div>
                     <div className="flex justify-between gap-3">
                       <span className="text-muted-foreground">Tu saldo</span>
-                      <span className="font-semibold tabular-nums">{!coinSt ? "…" : coinSt.free ? "∞" : fmtNum(coinSt.coins)} monedas</span>
+                      <span className="font-semibold tabular-nums">{!coinSt ? "…" : coinSt.free ? "∞" : fmtNum(coinSt.coins)} coins</span>
                     </div>
                   </div>
                   {coinSt && !coinSt.free && coinSt.coins < unverifiedTotalCount * COSTE_VERIFICAR && (
                     <p className="text-[13.5px] text-destructive">
                       Con tu saldo se verificarán {fmtNum(coinSt.coins)} y el resto quedará pendiente.{" "}
-                      <button type="button" className="font-semibold underline" onClick={() => openCoinStore()}>Comprar monedas</button>
+                      <button type="button" className="font-semibold underline" onClick={() => openCoinStore()}>Comprar coins</button>
                     </p>
                   )}
 

@@ -8,7 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { toast } from "sonner";
 import { Gift, PartyPopper } from "lucide-react";
-import coinIcon from "@/assets/coin-icon.png";
+import { FunnyBill } from "@/components/funny-coins/FunnyBill";
 
 export default function BirthdayModal() {
   const { user } = useAuth();
@@ -29,7 +29,7 @@ export default function BirthdayModal() {
         .eq("user_id", user.id);
       if (error) throw error;
       await refreshProfile();
-      toast.success("🎂 ¡Guardado! Recibirás 50 monedas en tu aniversario");
+      toast.success("🎂 ¡Guardado! Recibirás 50 Funny Coins en tu aniversario");
     } catch (e: any) {
       toast.error(e.message || "Error al guardar");
     }
@@ -50,7 +50,7 @@ export default function BirthdayModal() {
           <DialogDescription className="text-center">
             Queremos celebrar contigo. Dinos cuándo es tu aniversario y te regalaremos{" "}
             <span className="inline-flex items-center gap-1 font-bold text-warning">
-              50 <img src={coinIcon} alt="" className="h-4 w-4 inline" /> monedas
+              50 <FunnyBill size={22} /> Funny Coins
             </span>{" "}
             ese día.
           </DialogDescription>
@@ -75,11 +75,11 @@ export default function BirthdayModal() {
             disabled={!birthday || saving}
             onClick={handleSave}
           >
-            {saving ? "Guardando..." : "🎁 Guardar y recibir monedas en mi aniversario"}
+            {saving ? "Guardando..." : "🎁 Guardar y recibir coins en mi aniversario"}
           </Button>
 
           <p className="text-[11px] text-muted-foreground text-center">
-            Cada año, recibirás 50 monedas gratis en tu día especial 🎂
+            Cada año, recibirás 50 coins gratis en tu día especial 🎂
           </p>
         </div>
       </DialogContent>

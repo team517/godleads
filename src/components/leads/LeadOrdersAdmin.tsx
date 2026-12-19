@@ -189,17 +189,17 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
 
   const finish = async (o: Order) => {
     const devolver = Math.max(0, o.credits_charged - o.credits_refunded - Math.min(o.enriched, o.requested));
-    if (!window.confirm(`¿Terminar el pedido «${o.file_name}»?\n\nLe llegan ${fmtNum(o.enriched)} leads (sin repetidos)${devolver ? ` y se le devuelven unos ${fmtNum(devolver)} créditos` : ""}.`)) return;
+    if (!window.confirm(`¿Terminar el pedido «${o.file_name}»?\n\nLe llegan ${fmtNum(o.enriched)} leads (sin repetidos)${devolver ? ` y se le devuelven unos ${fmtNum(devolver)} coins` : ""}.`)) return;
     setBusy(o.id);
-    try { const r = await call<{ job: Order; refunded: number }>({ action: "admin_finish", id: o.id }); replace(r.job); toast.success("Pedido completado", { description: r.refunded ? `${fmtNum(r.refunded)} créditos devueltos.` : undefined }); }
+    try { const r = await call<{ job: Order; refunded: number }>({ action: "admin_finish", id: o.id }); replace(r.job); toast.success("Pedido completado", { description: r.refunded ? `${fmtNum(r.refunded)} coins devueltos.` : undefined }); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
 
   const fail = async (o: Order) => {
-    const reason = window.prompt("¿Por qué no se puede? (lo verá el cliente). Se le devuelven todos los créditos y se borran los leads que se hubieran subido.", "No se ha podido procesar esta búsqueda. Revisa el enlace y vuelve a intentarlo.");
+    const reason = window.prompt("¿Por qué no se puede? (lo verá el cliente). Se le devuelven todos los coins y se borran los leads que se hubieran subido.", "No se ha podido procesar esta búsqueda. Revisa el enlace y vuelve a intentarlo.");
     if (reason === null) return;
     setBusy(o.id);
-    try { const r = await call<{ job: Order; refunded: number }>({ action: "admin_fail", id: o.id, reason }); replace(r.job); toast.success("Pedido cerrado", { description: r.refunded ? `${fmtNum(r.refunded)} créditos devueltos.` : undefined }); }
+    try { const r = await call<{ job: Order; refunded: number }>({ action: "admin_fail", id: o.id, reason }); replace(r.job); toast.success("Pedido cerrado", { description: r.refunded ? `${fmtNum(r.refunded)} coins devueltos.` : undefined }); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   };
 
@@ -248,7 +248,7 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
                   </div>
                   <div className="text-right text-sm">
                     <p><b className="text-lg tabular-nums">{fmtNum(o.requested)}</b> leads pedidos</p>
-                    <p className="text-muted-foreground">{o.credits_charged ? `${fmtNum(o.credits_charged)} créditos cobrados` : "Sin coste (cuenta del equipo)"}{o.credits_refunded ? ` · ${fmtNum(o.credits_refunded)} devueltos` : ""}</p>
+                    <p className="text-muted-foreground">{o.credits_charged ? `${fmtNum(o.credits_charged)} coins cobrados` : "Sin coste (cuenta del equipo)"}{o.credits_refunded ? ` · ${fmtNum(o.credits_refunded)} devueltos` : ""}</p>
                   </div>
                 </div>
 

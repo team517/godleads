@@ -885,8 +885,8 @@ export default function CampaignLeads({ campaignId }: Props) {
     const { data: stRaw } = await (supabase as any).rpc("my_coin_status");
     const st = parseCoinStatus(stRaw);
     if (st && !st.ownAiKey && !alcanza(st, personalizeCost)) {
-      toast.error(`Personalizar ${fmtNum(total)} leads cuesta ${fmtNum(personalizeCost)} monedas y tienes ${fmtNum(st.coins)}.`, {
-        duration: 12000, action: { label: "Comprar monedas", onClick: () => openCoinStore() },
+      toast.error(`Personalizar ${fmtNum(total)} leads cuesta ${fmtNum(personalizeCost)} coins y tienes ${fmtNum(st.coins)}.`, {
+        duration: 12000, action: { label: "Comprar coins", onClick: () => openCoinStore() },
       });
       return;
     }
@@ -982,7 +982,7 @@ export default function CampaignLeads({ campaignId }: Props) {
           const { data, error } = await supabase.functions.invoke("verify-leads", { body: { lead_ids: batch } });
           if (error) throw error;
           if (data?.error === "insufficient_coins") {
-            toast.error(textoSinMonedas(data.required, data.available), { duration: 12000, action: { label: "Comprar monedas", onClick: () => openCoinStore() } });
+            toast.error(textoSinMonedas(data.required, data.available), { duration: 12000, action: { label: "Comprar coins", onClick: () => openCoinStore() } });
             break;
           }
           if (data?.results) {
@@ -1308,13 +1308,13 @@ export default function CampaignLeads({ campaignId }: Props) {
             )}
             <div className="rounded-md bg-muted/50 p-3 space-y-1 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Leads a personalizar:</span><span className="font-semibold">{totalLeadCount.toLocaleString()}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Coste:</span><span className="font-semibold">{persGratis ? "Gratis" : `${fmtNum(persCoste)} monedas (0,75 por lead)`}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Saldo:</span><span className="font-semibold">{saldoTxt} monedas</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Coste:</span><span className="font-semibold">{persGratis ? "Gratis" : `${fmtNum(persCoste)} coins (0,75 por lead)`}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Saldo:</span><span className="font-semibold">{saldoTxt} coins</span></div>
             </div>
             {!persGratis && coinSt && coinSt.coins < persCoste && (
-              <p className="text-sm text-destructive">No tienes suficientes monedas. <button type="button" className="font-semibold underline" onClick={() => openCoinStore()}>Comprar monedas</button></p>
+              <p className="text-sm text-destructive">No tienes suficientes coins. <button type="button" className="font-semibold underline" onClick={() => openCoinStore()}>Comprar coins</button></p>
             )}
-            {coinSt?.ownAiKey && !coinSt.free && <p className="text-xs text-muted-foreground">Usas tu propia clave de IA: personalizar no gasta monedas.</p>}
+            {coinSt?.ownAiKey && !coinSt.free && <p className="text-xs text-muted-foreground">Usas tu propia clave de IA: personalizar no gasta coins.</p>}
             <Button
               onClick={handlePersonalize}
               disabled={personalizeProgress.running || !personalizePrompt.trim() || personalizeFields.size === 0 || !personalizeColName.trim() || (!persGratis && !!coinSt && coinSt.coins < persCoste)}
@@ -1335,12 +1335,12 @@ export default function CampaignLeads({ campaignId }: Props) {
           <div className="space-y-4">
             <div className="rounded-md bg-muted/50 p-3 space-y-1 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Leads a verificar:</span><span className="font-semibold">{totalLeadCount.toLocaleString()}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Coste:</span><span className="font-semibold">{coinSt?.free ? "Gratis" : `hasta ${fmtNum(totalLeadCount * COSTE_VERIFICAR)} monedas`}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">Saldo:</span><span className="font-semibold">{saldoTxt} monedas</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Coste:</span><span className="font-semibold">{coinSt?.free ? "Gratis" : `hasta ${fmtNum(totalLeadCount * COSTE_VERIFICAR)} coins`}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Saldo:</span><span className="font-semibold">{saldoTxt} coins</span></div>
             </div>
-            <p className="text-xs text-muted-foreground">1 moneda por correo. Los que ya están verificados no se cobran ni se repiten.</p>
+            <p className="text-xs text-muted-foreground">1 coin por correo. Los que ya están verificados no se cobran ni se repiten.</p>
             {!coinSt?.free && coinSt && coinSt.coins < 1 && (
-              <p className="text-sm text-destructive">No tienes monedas. <button type="button" className="font-semibold underline" onClick={() => openCoinStore()}>Comprar monedas</button></p>
+              <p className="text-sm text-destructive">No tienes coins. <button type="button" className="font-semibold underline" onClick={() => openCoinStore()}>Comprar coins</button></p>
             )}
             <Button
               className="w-full gap-2"

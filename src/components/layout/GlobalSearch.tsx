@@ -21,7 +21,7 @@ const NAV: { label: string; path: string; keywords: string; icon: any }[] = [
   { label: "Dashboard", path: "/dashboard", keywords: "dashboard inicio panel resumen", icon: LayoutDashboard },
   { label: "Cuentas Email", path: "/email-accounts", keywords: "cuentas email correos buzones smtp", icon: Mail },
   { label: "Campañas", path: "/campaigns", keywords: "campanas campaigns secuencias envios", icon: Send },
-  { label: "Leads", path: "/leads", keywords: "leads apollo procesar creditos buscar", icon: Users },
+  { label: "Leads", path: "/leads", keywords: "leads apollo procesar coins creditos buscar", icon: Users },
   { label: "Contactos", path: "/leads/contactos", keywords: "contactos leads base datos carpetas importar csv", icon: Users },
   { label: "Unibox", path: "/unibox", keywords: "unibox bandeja mensajes respuestas inbox", icon: Inbox },
   { label: "Estadísticas", path: "/stats", keywords: "estadisticas stats metricas analytics", icon: BarChart3 },

@@ -67,7 +67,7 @@ export function BillingInvoices() {
         ) : !invoices.length ? (
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <FileText className="h-8 w-8 text-muted-foreground/60" />
-            <p className="text-sm text-muted-foreground">Aún no tienes facturas. Aparecerán aquí tras tu primer pago (plan, monedas o créditos).</p>
+            <p className="text-sm text-muted-foreground">Aún no tienes facturas. Aparecerán aquí tras tu primer pago (plan o Funny Coins).</p>
           </div>
         ) : (
           <div className="overflow-x-auto">

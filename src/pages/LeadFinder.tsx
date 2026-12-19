@@ -1,9 +1,10 @@
 // Lead Finder (16/17-12-2026; diseño «Buscar» y «Resultados» del 18-12-2026): búsqueda de Instantly.
 // Portada «¿A quién quieres vender?» con la caja de IA (la frase se convierte en filtros), filtros en
 // el «+», sugerencias para empezar y resultados por páginas con la ficha de cada persona.
-// Solo buscar y ver: sin correos, sin exportar y sin copiar.
+// Sin correos, sin exportar y sin copiar. Guardar (19-12-2026): se marcan leads y se quedan (con su
+// LinkedIn) en una carpeta por 1 Funny Coin cada uno, para usarlos en campañas de LinkedIn.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, BarChart3, Briefcase, Building2, ChevronLeft, ChevronRight, History, Info, Layers, LayoutGrid,
   Loader2, MapPin, Plus, Search, Users, UsersRound, X, type LucideIcon,
@@ -19,6 +20,8 @@ import {
   BUSINESS_ES, BUSINESS_TYPES, COUNTRIES, COUNTRY_ES, DEPARTMENTS, DEPT_ES, INDUSTRIES, INDUSTRY_ES, LEVELS, LEVEL_ES, PAGE_SIZE, SIZES, SIZE_ES,
   pageCount, pageToBatch, type FinderFilters, type FinderLead, type FinderLocation,
 } from "../../supabase/functions/_shared/lead-finder";
+import { SaveLeadsDialog, SavedLeadsSheet } from "@/components/leads/FinderSave";
+import { notifyCoinsChanged } from "@/lib/coins";
 import "@/components/leads/leads-diseno.css";
 
 /** Respuesta del servidor a una búsqueda (una tanda de hasta 50 contactos). */
@@ -162,7 +165,14 @@ function FilterRow({ icon: Icon, label, count, open, onToggle, children }: { ico
 // ── Resultados ──────────────────────────────────────────────────────────────
 
 /** Tabla del diseño. Sin copiar ni menú contextual: es para mirar, no para llevarse la lista. */
-function LeadsTable({ leads, mode, dim, onOpen }: { leads: FinderLead[]; mode: Mode; dim?: boolean; onOpen: (l: FinderLead) => void }) {
+function LeadsTable({ leads, mode, dim, onOpen, base = 0, picked, onPick }: {
+  leads: FinderLead[]; mode: Mode; dim?: boolean; onOpen: (l: FinderLead) => void;
+  /** Posición del primer lead en la búsqueda (tanda × 50 + desplazamiento), para marcarlos. */
+  base?: number; picked?: Set<number>; onPick?: (idx: number[], on: boolean) => void;
+}) {
+  const canPick = (l: FinderLead) => !l.hidden && l.has_linkedin;
+  const pickable = leads.map((l, i) => (canPick(l) ? base + i : -1)).filter((x) => x >= 0);
+  const allOn = !!picked && pickable.length > 0 && pickable.every((x) => picked.has(x));
   const company = (l: FinderLead) => (
     <span className="flex min-w-0 items-center gap-2.5">
       <CompanyLogo name={l.company || "?"} domain={l.company_domain} size={22} />
@@ -181,14 +191,19 @@ function LeadsTable({ leads, mode, dim, onOpen }: { leads: FinderLead[]; mode: M
     ? <a href={l.linkedin} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] underline decoration-[#A1A1AA] underline-offset-2 hover:text-[#1D33FD]">{shortLinkedin(l.linkedin)}</a>
     : l.has_linkedin ? <span className="text-[#71717A]">Perfil disponible</span> : <span className="text-[#A1A1AA]">—</span>;
   const cols = mode === "companies" ? ["Empresa", "Contacto", "Cargo", "Ubicación", "LinkedIn"] : ["Nombre", "Cargo", "Empresa", "Ubicación", "LinkedIn"];
+  const box = (on: boolean, disabled: boolean, label: string, flip: () => void) => (
+    <input type="checkbox" checked={on} disabled={disabled} onChange={flip} aria-label={label}
+      className="h-4 w-4 cursor-pointer rounded accent-[#1D33FD] disabled:cursor-not-allowed disabled:opacity-30" />
+  );
   return (
     <div className={`overflow-x-auto rounded-[14px] border border-[#E4E4E7] bg-white transition-opacity ${dim ? "opacity-50" : ""}`}
       onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
       <table className="lds-table min-w-[960px] select-none" aria-label="Contactos encontrados">
-        <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+        <thead><tr>{onPick && <th className="w-[44px]">{box(allOn, !pickable.length, "Marcar toda la página", () => onPick(pickable, !allOn))}</th>}{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>
           {leads.map((l, i) => (
-            <tr key={`${l.name}-${l.company}-${i}`} className="cursor-pointer" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) onOpen(l); }}>
+            <tr key={`${l.name}-${l.company}-${i}`} className="cursor-pointer" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button,input")) onOpen(l); }}>
+              {onPick && <td className="w-[44px]">{box(!!picked?.has(base + i), !canPick(l), `Marcar a ${l.name}`, () => onPick([base + i], !picked?.has(base + i)))}</td>}
               {mode === "companies" ? (
                 <>
                   <td className="max-w-[260px] font-medium">{company(l)}</td>
@@ -266,6 +281,10 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
   });
   const [aiBusy, setAiBusy] = useState(false);
   const [person, setPerson] = useState<FinderLead | null>(null);
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [personTab, setPersonTab] = useState("resumen");
   const homeReq = useRef(0);
   const searchReq = useRef(0);
@@ -323,7 +342,7 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
     setBusy(true); setError(null);
     try {
       const r = await callFinder<FinderResult>({ action: "search", batch: 0, filters: m === "companies" ? { ...f, onePerCompany: true } : f });
-      if (req === searchReq.current) { setSession(sessionFrom(r, f, m)); scrollTop(); }
+      if (req === searchReq.current) { setSession(sessionFrom(r, f, m)); setPicked(new Set()); scrollTop(); }
     } catch (e) { if (req === searchReq.current) setError((e as Error).message); }
     finally { if (req === searchReq.current) setBusy(false); }
   };
@@ -372,10 +391,53 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
   };
 
   const clear = () => { applyFilters({}); setError(null); };
-  const backHome = () => { searchReq.current++; setSession(null); setError(null); setBusy(false); };
+  const backHome = () => { searchReq.current++; setSession(null); setError(null); setBusy(false); setPicked(new Set()); };
+
+  const onPick = (idx: number[], on: boolean) => setPicked((prev) => {
+    const n = new Set(prev);
+    for (const i of idx) { if (on) n.add(i); else n.delete(i); }
+    return n;
+  });
+
+  /** Guarda lo marcado (una llamada por tanda de 50) y enseña el LinkedIn de lo guardado. */
+  const saveLeads = async (dest: { list_id?: string; list_name?: string }) => {
+    if (!session || !picked.size) return;
+    const byBatch = new Map<number, { i: number; name: string; company: string }[]>();
+    for (const abs of [...picked].sort((a, b) => a - b)) {
+      const b = Math.floor(abs / 50), i = abs % 50;
+      const l = session.batches[b]?.[i];
+      if (!l) continue;
+      byBatch.set(b, [...(byBatch.get(b) || []), { i, name: l.name, company: l.company }]);
+    }
+    const f = session.mode === "companies" ? { ...session.filters, onePerCompany: true } : session.filters;
+    let saved = 0, charged = 0, already = 0, skipped = 0, listId = dest.list_id, listName = dest.list_name;
+    const reveal = new Map<number, string>();
+    try {
+      for (const [batch, picks] of byBatch) {
+        const r = await callFinder<{ list: { id: string; name: string }; saved: number; already: number; skipped: number; charged: number; items: { i: number; linkedin: string }[] }>(
+          { action: "save", filters: f, batch, picks, ...(listId ? { list_id: listId } : { list_name: listName }) });
+        listId = r.list.id; listName = r.list.name;
+        saved += r.saved; charged += r.charged; already += r.already; skipped += r.skipped;
+        for (const it of r.items || []) reveal.set(batch * 50 + it.i, it.linkedin);
+      }
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (saved) toast.success(`${nf.format(saved)} guardados antes del error`);
+      toast.error(msg, /coins/i.test(msg) ? { action: { label: "Comprar coins", onClick: () => navigate("/creditos") } } : undefined);
+      notifyCoinsChanged();
+      return;
+    }
+    setSession((s) => s && ({ ...s, batches: s.batches.map((b, bi) => b?.map((l, i) => (reveal.has(bi * 50 + i) ? { ...l, linkedin: reveal.get(bi * 50 + i)! } : l))) }));
+    setPicked(new Set());
+    setSaveOpen(false);
+    notifyCoinsChanged();
+    const extra = [charged ? `${nf.format(charged)} coins` : "sin coste", already ? `${nf.format(already)} ya los tenías` : "", skipped ? `${nf.format(skipped)} no disponibles` : ""].filter(Boolean).join(" · ");
+    toast.success(`${nf.format(saved || already)} leads en «${listName}»`, { description: extra, action: { label: "Ver guardados", onClick: () => setSavedOpen(true) } });
+  };
   const switchMode = (m: Mode) => {
     if (m === mode) return;
     setMode(m);
+    setPicked(new Set());
     if (session) runSearch(session.filters, m);
   };
   const toggle = (id: SectionId) => setOpen((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -525,7 +587,15 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
         <div className="mt-[18px] flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] bg-white py-2.5 pl-[18px] pr-3">
           <span className="text-[15px]">{session && !busy ? <><b className="font-semibold">{nf.format(view.length)}</b> en esta página</> : "Buscando contactos…"}</span>
           {session?.remaining && !busy && <span className="text-[14px] text-[#71717A]">· Te quedan {session.remaining.day} búsquedas hoy</span>}
-          <ModeToggle className="ml-auto" />
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            {picked.size > 0 && !demo && (
+              <button type="button" className="lds-btn-primary px-3.5 py-[7px] text-[14px]" onClick={() => setSaveOpen(true)}>
+                Guardar {nf.format(picked.size)} · {nf.format(picked.size)} {picked.size === 1 ? "coin" : "coins"}
+              </button>
+            )}
+            {!demo && <button type="button" className="lds-btn px-3 py-[7px] text-[14px]" onClick={() => setSavedOpen(true)}>Guardados</button>}
+          </span>
+          <ModeToggle />
         </div>
 
         <div className="mt-3">
@@ -533,9 +603,15 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
             <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-14 text-center text-[15px] font-medium text-destructive">{error}</div>
           ) : busy || !session ? <GhostTable /> : view.length === 0 ? (
             <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-16 text-center text-[15px] text-[#71717A]">No hay contactos con esos filtros. Prueba a quitar alguno.</div>
-          ) : <LeadsTable leads={view} mode={session.mode} dim={paging} onOpen={(l) => { setPerson(l); setPersonTab("resumen"); }} />}
+          ) : <LeadsTable leads={view} mode={session.mode} dim={paging} onOpen={(l) => { setPerson(l); setPersonTab("resumen"); }}
+                base={(() => { const { batch, offset } = pageToBatch(session.page); return batch * 50 + offset; })()} picked={picked} onPick={demo ? undefined : onPick} />}
         </div>
+        {session && !busy && view.length > 0 && !demo && (
+          <p className="mt-2.5 text-[13px] text-[#71717A]">Marca los leads que quieras y guárdalos: te quedas su LinkedIn para tus campañas de LinkedIn por 1 coin cada uno. Los que ya tienes no se cobran.</p>
+        )}
         {personSheet}
+        <SaveLeadsDialog open={saveOpen} count={picked.size} defaultName={session?.label || "Leads del buscador"} onClose={() => setSaveOpen(false)} onConfirm={saveLeads} />
+        <SavedLeadsSheet open={savedOpen} onClose={() => setSavedOpen(false)} />
       </div>
     );
   }
@@ -545,7 +621,10 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
     <>
     {header}
     <div ref={topRef} className="mx-auto w-full max-w-[864px] scroll-mt-4 pb-14 pt-9 md:pb-[52px]">
-      <div className="lds-rise text-[14px] font-bold tracking-[.02em] text-[#1D33FD]">{modeWord} · LEADS B2B VERIFICADOS</div>
+      <div className="lds-rise flex items-center gap-3">
+        <span className="text-[14px] font-bold tracking-[.02em] text-[#1D33FD]">{modeWord} · LEADS B2B VERIFICADOS</span>
+        {!demo && <button type="button" onClick={() => setSavedOpen(true)} className="ml-auto text-[14px] font-medium text-[#52525B] underline decoration-[#D4D4D8] underline-offset-4 hover:text-[#18181B]">Leads guardados</button>}
+      </div>
       <h1 className="lds-rise lds-rise-1 mt-2.5 text-[32px] font-semibold leading-[1.15] tracking-[-.02em] text-[#18181B] sm:text-[40px]">
         {mode === "companies" ? "¿A qué empresas quieres vender?" : "¿A quién quieres vender?"}
       </h1>
@@ -636,6 +715,7 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
         )}
       </div>
     </div>
+    <SavedLeadsSheet open={savedOpen} onClose={() => setSavedOpen(false)} />
     </>
   );
 }

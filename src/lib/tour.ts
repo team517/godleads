@@ -641,15 +641,15 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "leads-procesar", chapter: "leads", route: "/leads", needsNav: true, point: [H1],
-    title: "Consigue leads nuevos con créditos",
-    text: "¿Te faltan leads? Pega aquí el enlace de una búsqueda de Apollo, elige cuántos quieres y pulsa «Procesar»: 1 crédito = 1 lead. Te avisamos cuando estén listos y aparecen solos en Contactos, preparados para tus campañas. Si salen menos, te devolvemos los créditos.",
+    title: "Consigue leads nuevos con Funny Coins",
+    text: "¿Te faltan leads? Pega aquí el enlace de una búsqueda de Apollo, elige cuántos quieres y pulsa «Procesar»: 1 coin = 1 lead. Te avisamos cuando estén listos y aparecen solos en Contactos, preparados para tus campañas. Si salen menos, te devolvemos los coins.",
   },
   {
     id: "creditos", chapter: "leads", route: null, desktopOnly: true,
-    point: [{ sel: 'aside button[aria-label^="Créditos"]' }, { sel: "aside" }],
-    title: "Créditos y monedas",
-    text: "Abajo en el menú ves tus saldos: los créditos (dorados) sirven para conseguir leads; las monedas, para la IA y la personalización. Pulsando en cada uno puedes recargar.",
-    missing: "En el menú tienes tus saldos: créditos para conseguir leads y monedas para la IA y la personalización.",
+    point: [{ sel: "aside button.fc-widget" }, { sel: "aside" }],
+    title: "Tus Funny Coins",
+    text: "Arriba tienes tu saldo de Funny Coins: sirven para conseguir leads, verificar correos y personalizar con IA. Pulsa en él para comprar más.",
+    missing: "Arriba tienes tu saldo de Funny Coins: sirven para conseguir leads, verificar correos y personalizar con IA.",
   },
 
   /* ── LinkedIn ── */

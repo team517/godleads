@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fmtNum } from "@/lib/coins";
+import { fmtNum, notifyCoinsChanged } from "@/lib/coins";
 import { COSTE_LEAD, LEADS_MAX, LEADS_MIN, esEnlaceApollo, notifyCreditsChanged, openCreditStore, useCreditStatus } from "@/lib/credits";
 import "./leads-diseno.css";
 
@@ -105,9 +105,9 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
 
   const submit = async () => {
     if (problem) { toast.error(problem); return; }
-    if (!enough) { toast.error(`Necesitas ${fmtNum(cost)} créditos y tienes ${fmtNum(credits?.credits || 0)}.`, { action: { label: "Comprar créditos", onClick: openCreditStore } }); return; }
+    if (!enough) { toast.error(`Te faltan coins: necesitas ${fmtNum(cost)} y tienes ${fmtNum(credits?.credits || 0)}.`, { action: { label: "Comprar coins", onClick: openCreditStore } }); return; }
     if (!APOLLO_PROCESSING_ENABLED) {
-      toast.info("El procesamiento de búsquedas de Apollo se activa muy pronto.", { description: "No se ha cobrado nada. Tus créditos siguen intactos." });
+      toast.info("El procesamiento de búsquedas de Apollo se activa muy pronto.", { description: "No se ha cobrado nada. Tus coins siguen intactos." });
       return;
     }
     setBusy(true);
@@ -119,9 +119,9 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
         msg = msg || error.message;
       }
       if (msg) throw new Error(msg);
-      toast.success("Pedido creado", { description: `${fmtNum(n)} leads${credits?.free ? "" : ` · ${fmtNum(cost)} créditos`}. Te aparecerá aquí y en Listas cuando esté listo.` });
+      toast.success("Pedido creado", { description: `${fmtNum(n)} leads${credits?.free ? "" : ` · ${fmtNum(cost)} coins`}. Te aparecerá aquí y en Listas cuando esté listo.` });
       setUrl(""); setLeads(""); setFileName("");
-      notifyCreditsChanged(); void refresh(); void load();
+      notifyCreditsChanged(); notifyCoinsChanged(); void refresh(); void load();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -187,10 +187,10 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
         <div className="lds-rise lds-rise-2 mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[#71717A]">
           <Info className="h-[15px] w-[15px] flex-shrink-0" strokeWidth={2} />
           {urlBad ? <span className="text-amber-700">Tiene que ser una búsqueda de personas de Apollo (empieza por https://app.apollo.io/#/people).</span>
-            : <span>{n > 0 ? <>Costará <b className="font-semibold text-[#18181B]">{fmtNum(cost)} créditos</b></> : "1 crédito = 1 lead, de 1.000 a 50.000"}
-              {credits && <> · tienes <b className={`font-semibold ${!credits.free && n > 0 && !enough ? "text-red-600" : "text-[#18181B]"}`}>{credits.free ? "créditos ilimitados" : `${fmtNum(credits.credits)} créditos`}</b></>}
-              {APOLLO_PROCESSING_ENABLED ? " · si salen menos leads, te devolvemos los créditos." : " · se activa muy pronto, no se cobra nada hasta entonces."}</span>}
-          {credits && !credits.free && <button type="button" onClick={openCreditStore} className="inline-flex items-center gap-1 font-semibold text-[#1D33FD] hover:underline"><Plus className="h-3.5 w-3.5" /> Comprar créditos</button>}
+            : <span>{n > 0 ? <>Costará <b className="font-semibold text-[#18181B]">{fmtNum(cost)} coins</b></> : "1 coin = 1 lead, de 1.000 a 50.000"}
+              {credits && <> · tienes <b className={`font-semibold ${!credits.free && n > 0 && !enough ? "text-red-600" : "text-[#18181B]"}`}>{credits.free ? "coins ilimitados" : `${fmtNum(credits.credits)} coins`}</b></>}
+              {APOLLO_PROCESSING_ENABLED ? " · si salen menos leads, te devolvemos los coins." : " · se activa muy pronto, no se cobra nada hasta entonces."}</span>}
+          {credits && !credits.free && <button type="button" onClick={openCreditStore} className="inline-flex items-center gap-1 font-semibold text-[#1D33FD] hover:underline"><Plus className="h-3.5 w-3.5" /> Comprar coins</button>}
         </div>
       </div>
 
@@ -229,7 +229,7 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
             <table className="lds-table min-w-[960px]">
               <thead>
                 <tr>
-                  <th>Fecha <ArrowDown className="ml-1 inline h-3 w-3" /></th><th>Nombre</th><th>Estado</th><th>Solicitados</th><th>Enriquecidos</th><th>Créditos</th><th>Resultados</th><th className="w-12" aria-label="Acciones" />
+                  <th>Fecha <ArrowDown className="ml-1 inline h-3 w-3" /></th><th>Nombre</th><th>Estado</th><th>Solicitados</th><th>Enriquecidos</th><th>Coins</th><th>Resultados</th><th className="w-12" aria-label="Acciones" />
                 </tr>
               </thead>
               <tbody>
@@ -247,7 +247,7 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
                         <span title={j.error || undefined} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-px text-[11.5px] font-semibold" style={{ color: st.fg, background: st.bg }}>
                           <st.Icon className={`h-3 w-3 ${j.status === "processing" ? "animate-spin" : ""}`} /> {st.label}
                         </span>
-                        {j.credits_refunded > 0 && <span className="mt-1 block text-[12px] text-[#0C7A4B]">+{fmtNum(j.credits_refunded)} créditos devueltos</span>}
+                        {j.credits_refunded > 0 && <span className="mt-1 block text-[12px] text-[#0C7A4B]">+{fmtNum(j.credits_refunded)} coins devueltos</span>}
                       </td>
                       <td className="tabular-nums">{fmtNum(j.requested)}</td>
                       <td className="tabular-nums">{fmtNum(j.enriched)}</td>
