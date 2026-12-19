@@ -11,6 +11,8 @@ import { FollowupsView, cleanBody, type SegConvMsg, type SegFollowup, type SegSe
 import { D, Ic, SegHeader, type SegTab } from "@/components/seguimiento/SegUi";
 import { gcalCall, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 import { SegConnectCalendar } from "@/components/seguimiento/SegConnectCalendar";
+import { stateMatchesUser, useImpersonation } from "@/lib/impersonation";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 import { PISTA_VARIACION, fechaReprogramacion, hiloTrasUltimo, ultimosEnvios, type EnvioReciente, type FollowUp } from "@/lib/seguimiento-log";
 
 // Seguimiento — busca EN VIVO (IMAP) los distintos hilos con una persona, importa SOLO el que
@@ -68,6 +70,11 @@ export default function Seguimiento() {
   const box: SegBox | null = boxes ? (boxes.find((b) => b.id === boxId) || boxes.find((b) => b.id === TEAM_ACCOUNT) || boxes[0] || null) : null;
   const mailbox = { email: box?.email || "", host: box?.host || "" };
   const [gcal, setGcal] = useState<GcalStatus | null>(null);
+  // El admin (y el equipo dentro de la cuenta de un cliente) entra siempre: no puede iniciar sesión en
+  // el Google del cliente. Reuniones y Embudo enseñan entonces su propio aviso de «sin conectar».
+  const { isAdmin } = useSubscription();
+  const impersonation = useImpersonation();
+  const skipCalendarGate = isAdmin || stateMatchesUser(impersonation, user?.id);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [, setTick] = useState(0);
   const [counts, setCounts] = useState<{ mt: number | null; fn: number | null }>({ mt: null, fn: null });
@@ -395,7 +402,7 @@ export default function Seguimiento() {
   if (!user) return null;
   // Sin Google Calendar no se entra: Reuniones y Embudo salen de él.
   if (!gcal || boxes === null) return <div className="seg-root"><p className="flex items-center justify-center gap-2 p-16 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</p></div>;
-  if (!gcal.connected) return <SegConnectCalendar status={gcal} />;
+  if (!gcal.connected && !skipCalendarGate) return <SegConnectCalendar status={gcal} />;
   if (!box) {
     return (
       <div className="seg-root">
