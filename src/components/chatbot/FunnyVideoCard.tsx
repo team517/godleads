@@ -5,8 +5,8 @@ import { Ico, ICO } from "@/components/chatbot/chat-ui";
    barras de progreso, sólo CSS, calcado del diseño). Al pulsarlo se reproduce el vídeo demo real de
    la web pública en el mismo hueco. Las personas y empresas de las escenas son de ejemplo. */
 
-const VIDEO_SRC = "/landing/web/assets/video/demo-funnyleads.mp4";
-const VIDEO_POSTER = "/landing/web/assets/video/demo-poster.jpg";
+const VIDEO_SRC = "/landing/web/assets/video/demo-funny-en.mp4";
+const VIDEO_POSTER = "/landing/web/assets/video/demo-funny-en-poster.jpg";
 const P = "/brand/personas";
 
 const fila = { display: "flex", alignItems: "center", gap: 10, background: "rgba(255,255,255,.92)", borderRadius: 12, padding: "7px 10px", color: "#0B0B1E" } as const;

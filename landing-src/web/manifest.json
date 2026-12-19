@@ -163,17 +163,6 @@
       "parts": 6
     },
     {
-      "path": "assets/video/demo-funnyleads.mp4",
-      "size": 4798095,
-      "sha256": "e6d96efaa309ab7d55557fb7eb8ad3aecb37a759a7cb4a76cf3bff5b48b1aa7c",
-      "parts": 4
-    },
-    {
-      "path": "assets/video/demo-poster.jpg",
-      "size": 52811,
-      "sha256": "a09d4d62a950d0bdf571a7d749b882b8c6770da6d89e1a1b801c003e8acc3bd2"
-    },
-    {
       "path": "buscar-leads.html",
       "size": 65338,
       "sha256": "4b45f701e525318ff4f50c4d82f99c894e1043ee5e38064f5a1413b87df25153"
@@ -215,8 +204,8 @@
     },
     {
       "path": "precios.html",
-      "size": 56528,
-      "sha256": "543b2a054f6f12b7f552c46f79b775f083966895e9701b6b791ce719e3723ecd"
+      "size": 56867,
+      "sha256": "8e9fca6feded26c6cc2cb703472e0f6796698af5f1d45578deb5fc94f937dccf"
     },
     {
       "path": "web.js",
