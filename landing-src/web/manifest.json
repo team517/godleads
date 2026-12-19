@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 55273,
-      "sha256": "8bf5107f0e74d5188a6bc4e412b489fa087a0fc0489ced407a40d8df68b98c9d"
+      "size": 55450,
+      "sha256": "ef76c4d41f118ff7cac1fec5f921c5ffc65687e7af18912cd0e2450f7f0c4aa3"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -164,28 +164,28 @@
     },
     {
       "path": "buscar-leads.html",
-      "size": 65338,
-      "sha256": "4b45f701e525318ff4f50c4d82f99c894e1043ee5e38064f5a1413b87df25153"
+      "size": 65515,
+      "sha256": "7bf21fde3b63575a2dd0fdf129b73c79abcd4085284577d35f8d2e0c10d98187"
     },
     {
       "path": "campanas.html",
-      "size": 94083,
-      "sha256": "49c4b16e1c5beec39889a7c8a609f334567286d5be99ba197f45314e28911567"
+      "size": 94260,
+      "sha256": "4d6c4bc70d5df49938a6db1d95d5f9ca9f680c637ac7acbf6a270b4b696aca3b"
     },
     {
       "path": "cuentas-de-correo.html",
-      "size": 96002,
-      "sha256": "898c32ba21fa89ba2b7141af072b77da548fec1e93acb9739746d27e789a7e44"
+      "size": 96179,
+      "sha256": "38b9e9340409cc5dd87dd7e24b7b6654450db6a49c4943343bf8ea01c02595d9"
     },
     {
       "path": "formacion.html",
-      "size": 90330,
-      "sha256": "d10077402c86356ee20dda32f4b659a3bf08d1ad9877b6c91c17a1a6f6204880"
+      "size": 90507,
+      "sha256": "e88d568bd21a64f7d405f2e06ddc2a6008d6c3c62985c069038625d9691616a9"
     },
     {
       "path": "funny-ia.html",
-      "size": 117750,
-      "sha256": "2b7dfa4a5c2a096a5a2acf9cad14a444df52685f620dd055beec5f8100d05f5c"
+      "size": 117927,
+      "sha256": "5937af1998799634c674634582bcc622d6370ce0b80bc2fbe1fb0eb09cbcf0e9"
     },
     {
       "path": "funny-runtime.js",
@@ -194,18 +194,18 @@
     },
     {
       "path": "index.html",
-      "size": 87854,
-      "sha256": "2eca582786fcf234f17bb4ccb87af88a895e391465215cfd7d690cca8c4edd8f"
+      "size": 88031,
+      "sha256": "879dd504212f7637577ff299647c77f869b964f6ca2defc7314ab06fbcf08a08"
     },
     {
       "path": "partners.html",
-      "size": 79905,
-      "sha256": "e41ff90b6aa11c373b5f452def65e5f5669a518fb76d8330ce51d8617194cbe8"
+      "size": 80082,
+      "sha256": "1f0dbdbad4a22a576df2b023f82682292dd53c21bcad6ce66ce25eeb307238fe"
     },
     {
       "path": "precios.html",
-      "size": 56573,
-      "sha256": "f393d13048358914aadeddd6f515b5205c73b9188e6c82ec7c4b754533e1b533"
+      "size": 56414,
+      "sha256": "27e57195a11ee3812b5631e7fd513bf988a4c2349c5a0883843b77494de37b59"
     },
     {
       "path": "web.js",
