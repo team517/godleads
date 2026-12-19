@@ -30,7 +30,8 @@ const Zapmail = lazyWithRetry(() => import("./pages/Zapmail"));
 const LinkedIn = lazyWithRetry(() => import("./pages/LinkedIn"));
 const FunnyTeam = lazyWithRetry(() => import("./pages/FunnyTeam"));
 const FunnyPro = lazyWithRetry(() => import("./pages/FunnyPro"));
-const EmailAccounts = lazyWithRetry(() => import("./pages/EmailAccounts"));
+const CuentasEmail = lazyWithRetry(() => import("./pages/CuentasEmail"));
+const BuzonesRedirect = lazyWithRetry(() => import("./pages/CuentasEmail").then((m) => ({ default: m.BuzonesRedirect })));
 const CuentasCorreo = lazyWithRetry(() => import("./pages/CuentasCorreo"));
 const FunnyCoins = lazyWithRetry(() => import("./pages/FunnyCoins"));
 const Campaigns = lazyWithRetry(() => import("./pages/Campaigns"));
@@ -149,6 +150,7 @@ const App = () => (
                   <Route path="ai-prompts" element={<AIPrompts />} />
                   <Route path="seguimiento" element={<Seguimiento />} />
                   <Route path="buzones" element={<CuentasCorreo />} />
+                  <Route path="cuentas-email" element={<CuentasEmail />} />
                   <Route path="creditos" element={<FunnyCoins />} />
                   <Route path="entregabilidad" element={<DeliverabilityTest />} />
                   <Route path="linkedin" element={<LinkedIn />} />
@@ -165,8 +167,9 @@ const App = () => (
                 <Route path="/actividad" element={<Actividad />} />
                 <Route path="/ia" element={<FunnyIA />} />
                 <Route path="/empresas" element={<Empresas />} />
-                <Route path="/email-accounts" element={<EmailAccounts />} />
-                <Route path="/buzones" element={<CuentasCorreo />} />
+                <Route path="/email-accounts" element={<CuentasEmail />} />
+                {/* FunnyMail vive ahora como pestaña de Cuentas email (19-12-2026). */}
+                <Route path="/buzones" element={<BuzonesRedirect />} />
                 <Route path="/creditos" element={<FunnyCoins />} />
                 <Route path="/funny-coins" element={<Navigate to="/creditos" replace />} />
                 <Route path="/campaigns" element={<Campaigns />} />

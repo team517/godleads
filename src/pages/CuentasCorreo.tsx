@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { ACCOUNT_COLS, shop, type AccountRow } from "@/lib/cuentas-correo";
+import { ACCOUNT_COLS, orderStatusText, shop, type AccountRow } from "@/lib/cuentas-correo";
 import MisCuentas, { type OrderLite } from "@/components/cuentas-correo/MisCuentas";
 import ComprarCuentas, { type Boot, type OrderFull } from "@/components/cuentas-correo/ComprarCuentas";
 import Dominios from "@/components/cuentas-correo/Dominios";
@@ -17,13 +17,19 @@ import "@/components/cuentas-correo/cuentas-correo.css";
 type Tab = "acc" | "buy" | "dom" | "team";
 const IN_PROGRESS = ["review", "queued", "buying_domains", "creating", "connecting", "needs_attention"];
 
-export default function CuentasCorreo() {
+/** embedded: pestaña «FunnyMail» dentro de Cuentas email (19-12-2026). Sin «Mis cuentas» propia (la lista
+ *  ya está en la otra pestaña): los pedidos en marcha y la recomendación de Funny van arriba. */
+export default function CuentasCorreo({ embedded = false, onShowAccounts }: { embedded?: boolean; onShowAccounts?: () => void } = {}) {
   const { user } = useAuth();
   // Solo en desarrollo: se marca antes de pintar las pestañas para que ninguna llame al servidor real.
   if (import.meta.env.DEV && !user && window.location.pathname.startsWith("/_diseno/")) (globalThis as { __MC_DEMO__?: boolean }).__MC_DEMO__ = true;
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [tab, setTabState] = useState<Tab>(() => (["acc", "buy", "dom", "team"].includes(params.get("tab") || "") ? (params.get("tab") as Tab) : params.get("pedido") ? "buy" : "acc"));
+  const [tab, setTabState] = useState<Tab>(() => {
+    const allowed: Tab[] = embedded ? ["buy", "dom", "team"] : ["acc", "buy", "dom", "team"];
+    const want = params.get("tab") as Tab | null;
+    return want && allowed.includes(want) ? want : params.get("pedido") || embedded ? "buy" : "acc";
+  });
   const [rows, setRowsState] = useState<AccountRow[] | null>(null);
   const [boot, setBoot] = useState<Boot | null>(null);
   const [orders, setOrders] = useState<OrderFull[]>([]);
@@ -96,7 +102,7 @@ export default function CuentasCorreo() {
   const lite: OrderLite[] = orders.filter((o) => IN_PROGRESS.includes(o.status)).slice(0, 3);
 
   const tabs: [Tab, string, string][] = [
-    ["acc", "Mis cuentas", rows ? String(rows.length) : ""],
+    ...(embedded ? [] : [["acc", "Mis cuentas", rows ? String(rows.length) : ""] as [Tab, string, string]]),
     ["buy", "Comprar cuentas", ""],
     ["dom", "Dominios", rows ? String(domainsCount) : ""],
     ...(boot?.isAdmin ? [["team", "Pedidos (equipo)", ""] as [Tab, string, string]] : []),
@@ -116,7 +122,7 @@ export default function CuentasCorreo() {
             </h1>
             <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 2 }}>Compra, conecta y gestiona los buzones desde los que envía Funny. Nosotros nos encargamos del DNS y del calentamiento.</div>
           </div>
-          <button type="button" className="ag-ghost" style={{ padding: "10px 14px" }} onClick={() => navigate("/email-accounts")}><Ico d={D.link} s={16} w={1.9} />Conectar cuenta propia</button>
+          <button type="button" className="ag-ghost" style={{ padding: "10px 14px" }} onClick={() => (onShowAccounts ? onShowAccounts() : navigate("/email-accounts"))}><Ico d={D.link} s={16} w={1.9} />Conectar cuenta propia</button>
           <button type="button" className="ag-btn" onClick={() => { setOrderView(null); setTab("buy"); }}><Ico d={D.cart} s={16} w={2.2} />Comprar cuentas</button>
         </div>
         <div className="mc-tabs" role="tablist">
@@ -128,12 +134,29 @@ export default function CuentasCorreo() {
         </div>
       </div>
 
+      {embedded && tab === "buy" && !orderView && (lite.length > 0 || boot?.recommendation) && (
+        <div className="mc-pad" style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 0, paddingBottom: 0 }}>
+          {lite.map((o) => (
+            <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "12px 18px", background: "#FFFFFF", border: "1px solid #E6E6EF" }}>
+              <span className="mc-spin" style={{ flex: "none" }} />
+              <div style={{ flex: 1, fontSize: 14.5, color: "#27272A" }}><b>Pedido en marcha: {o.mailbox_count} buzones.</b> {orderStatusText(o.status)}.</div>
+              <button type="button" className="fa-b" onClick={() => { setOrderView(o.id); setTab("buy"); }}>Ver el pedido</button>
+            </div>
+          ))}
+          {boot?.recommendation && (
+            <div style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "14px 18px", background: "linear-gradient(90deg,#F4F2FF,#EEF6FF)", border: "1px solid #E1DCFF", flexWrap: "wrap", fontSize: 14.5, lineHeight: 1.5, color: "#27272A" }}>
+              <b>Funny te recomienda {boot.recommendation.mailboxes} buzones más.</b>
+              <span style={{ flex: 1, minWidth: 220 }}>Con ellos {boot.recommendation.campaign ? `«${boot.recommendation.campaign}» y tus otras campañas llegan` : "tus campañas llegan"} a {boot.recommendation.target.toLocaleString("es-ES")} envíos al día sin pasar el límite seguro de ninguna cuenta.</span>
+            </div>
+          )}
+        </div>
+      )}
       {tab === "acc" && (
         <MisCuentas rows={rows} setRows={setRows} recommendation={boot?.recommendation || null} activeOrders={lite}
           onBuy={() => { setOrderView(null); setTab("buy"); }} onOpenOrder={(id) => { setOrderView(id); setTab("buy"); }} />
       )}
       {tab === "buy" && (
-        <ComprarCuentas boot={boot} order={currentOrder} onGoAcc={() => setTab("acc")}
+        <ComprarCuentas boot={boot} order={currentOrder} onGoAcc={() => (embedded && onShowAccounts ? onShowAccounts() : setTab("acc"))}
           onNewOrder={() => { setOrderView(null); const n = new URLSearchParams(params); n.delete("pedido"); n.delete("pago"); setParams(n, { replace: true }); }}
           onCancelled={() => void loadOrders()} />
       )}

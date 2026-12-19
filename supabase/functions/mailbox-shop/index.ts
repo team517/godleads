@@ -463,8 +463,8 @@ async function checkout(db: Any, req: Request, user: { id: string; email: string
       metadata: md,
       subscription_data: { metadata: md, description: `${qt.mailboxes} buzones (${providerName(provider)})` },
       expires_at: Math.floor(Date.now() / 1000) + 2 * 3600,
-      success_url: `${origin}/buzones?pedido=${order.id}&pago=ok`,
-      cancel_url: `${origin}/buzones?pedido=${order.id}&pago=cancelado`,
+      success_url: `${origin}/email-accounts?vista=funnymail&pedido=${order.id}&pago=ok`,
+      cancel_url: `${origin}/email-accounts?vista=funnymail&pedido=${order.id}&pago=cancelado`,
     });
     const { error: upErr } = await db.from("mailbox_orders").update({ stripe_session_id: session.id, checkout_url: session.url, stripe_customer_id: customerId || null, updated_at: nowIso() }).eq("id", order.id);
     if (upErr) {
