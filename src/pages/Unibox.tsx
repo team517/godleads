@@ -30,6 +30,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import EmptyShowcase from "@/components/EmptyShowcase";
 import { useNavigate } from "react-router-dom";
+import { UniboxCrmButton } from "@/components/crm/UniboxCrmButton";
 import { ContactCard, ContactMark, companyLabel, type UniboxContact } from "@/components/unibox/ContactIdentity";
 import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMonday } from "date-fns";
 import { es } from "date-fns/locale";
@@ -563,7 +564,8 @@ export default function Unibox() {
   const [syncing, setSyncing] = useState(false);
 
 
-  const [search, setSearch] = useState("");
+  // ?q= (desde el CRM, «Ver conversación en Unibox») abre Unibox ya buscando a esa persona.
+  const [search, setSearch] = useState(() => { try { return new URLSearchParams(window.location.search).get("q") || ""; } catch { return ""; } });
   // El filtro local de la lista (cientos de filas) va con una copia DIFERIDA del texto: la tecla se
   // pinta en el cuadro al instante y la lista se refiltra justo después, sin trabar el teclado.
   const deferredSearch = useDeferredValue(search);
@@ -3328,6 +3330,18 @@ export default function Unibox() {
                             <span className="hidden truncate text-[12px] text-muted-foreground/80 md:inline">{selected.from_email}</span>
                           </button>
                         </ContactCard>
+                      )}
+                      {selected.from_email && !selected.is_sent && (
+                        <UniboxCrmButton
+                          email={selected.from_email}
+                          fromName={selected.from_name}
+                          company={(() => { const co = companyLabel(selected.from_email, contactOf(selected.from_email)); return co || null; })()}
+                          campaignId={(selected as { campaign_id?: string | null }).campaign_id ?? null}
+                          campaignName={contactOf(selected.from_email)?.campaign_names?.[0] ?? null}
+                          leadId={(selected as { lead_id?: string | null }).lead_id ?? null}
+                          interested={selectedCategory === "interested"}
+                          onOpen={(e) => navigate(`/crm?email=${encodeURIComponent(e)}`)}
+                        />
                       )}
                     </div>
                     </div>

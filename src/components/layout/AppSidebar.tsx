@@ -33,6 +33,7 @@ const D = {
   actividad: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
   ia: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 3v4M17 5h4",
   unibox: "M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z",
+  crm: "M3 4h4v16H3zM10 4h4v11h-4zM17 4h4v7h-4z",
   buscar: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5",
   listas: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   empresas: "M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1",
@@ -53,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
     { d: D.ia, label: "Funny IA", path: "/ia" },
     { d: D.actividad, label: "Actividad", path: "/actividad" },
     { d: D.unibox, label: "Unibox", path: "/unibox" },
+    { d: D.crm, label: "CRM", path: "/crm" },
   ] },
   { id: "find", title: "Encontrar y enriquecer", items: [
     { d: D.buscar, label: "Buscar leads", path: BUSCADOR_PATH },

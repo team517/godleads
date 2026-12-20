@@ -67,6 +67,7 @@ const CopyClientes = lazyWithRetry(() => import("./pages/CopyClientes"));
 const Peticiones = lazyWithRetry(() => import("./pages/Peticiones"));
 const AutomationFlow = lazyWithRetry(() => import("./pages/AutomationFlow"));
 const Seguimiento = lazyWithRetry(() => import("./pages/Seguimiento"));
+const CRM = lazyWithRetry(() => import("./pages/CRM"));
 const GodTube = lazyWithRetry(() => import("./pages/GodTube"));
 const Partners = lazyWithRetry(() => import("./pages/Partners"));
 const Metrics = lazyWithRetry(() => import("./pages/Metrics"));
@@ -149,6 +150,7 @@ const App = () => (
                   <Route path="stats" element={<Stats />} />
                   <Route path="ai-prompts" element={<AIPrompts />} />
                   <Route path="seguimiento" element={<Seguimiento />} />
+                  <Route path="crm" element={<CRM />} />
                   <Route path="buzones" element={<CuentasCorreo />} />
                   <Route path="cuentas-email" element={<CuentasEmail />} />
                   <Route path="creditos" element={<FunnyCoins />} />
@@ -208,6 +210,7 @@ const App = () => (
                 <Route path="/copy" element={<CopyClientes />} />
                 <Route path="/automatizacion" element={<AutomationFlow />} />
                 <Route path="/seguimiento" element={<Seguimiento />} />
+                <Route path="/crm" element={<CRM />} />
                 <Route path="/zapmail" element={<Zapmail />} />
                 <Route path="/linkedin" element={<LinkedIn />} />
                 {/* WhatsApp quitado (05-12-2026): los enlaces viejos van a LinkedIn. */}

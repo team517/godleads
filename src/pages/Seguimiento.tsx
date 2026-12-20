@@ -1,6 +1,6 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { Link } from "react-router-dom";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -217,13 +217,16 @@ export default function Seguimiento() {
 
   const doSearch = async (q0?: string) => {
     const q = (q0 ?? query).trim();
-    if (!q) { toast.error("Escribe un nombre o email"); return; }
+    if (!q) { toast.error("Escribe un nombre o email"); return [] as SegSearchResult[]; }
     setSearching(true); setSearched(true); setThreads([]);
     try {
       const d = await callImap({ action: "search", query: q });
       setThreads(d.results || []);
+      setSearching(false);
+      return (d.results || []) as SegSearchResult[];
     } catch (e: any) { toast.error(`No se pudo buscar: ${e?.message || e}`); }
     setSearching(false);
+    return [] as SegSearchResult[];
   };
 
   const openThread = async (t: SegSearchResult) => {
@@ -398,6 +401,20 @@ export default function Seguimiento() {
     setTab("followups"); setQuery(email); setActive(null); void doSearch(email);
     setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 50);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Desde el CRM («Follow-up», 20-12-2026): ?email= busca a esa persona y abre su conversación más
+  // reciente, lista para programarle el follow-up.
+  const fromCrm = useRef<string | null>((() => { try { return new URLSearchParams(window.location.search).get("email"); } catch { return null; } })());
+  useEffect(() => {
+    const email = (fromCrm.current || "").trim().toLowerCase();
+    if (!email || !box) return;
+    fromCrm.current = null;
+    setTab("followups"); setQuery(email); setActive(null);
+    void doSearch(email).then((r) => {
+      const mine = r.filter((t) => (t.contact_email || "").toLowerCase() === email);
+      if (mine.length) void openThread(mine[0]);
+      else if (!r.length) toast("No hay conversación con este contacto en el buzón elegido", { description: "Cambia de buzón arriba o búscalo por su nombre." });
+    });
+  }, [box?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!user) return null;
   // Sin Google Calendar no se entra: Reuniones y Embudo salen de él.
