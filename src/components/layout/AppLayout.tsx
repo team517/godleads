@@ -144,7 +144,9 @@ export function AppLayout() {
           isMobile ? "ml-0" : isCollapsed ? "ml-16" : "ml-[248px]"
         }`}
       >
-        <main className={`relative z-[1] flex-1 ${isMobile ? "p-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))]" : "px-8 py-7"}`}>
+        {/* El Unibox ocupa toda la pantalla (21-12-2026): márgenes mínimos en escritorio para que la
+            bandeja llene el alto exacto de la ventana, sin que la página haga scroll. */}
+        <main className={`relative z-[1] flex-1 ${isMobile ? "p-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))]" : section === "unibox" ? "p-3" : "px-8 py-7"}`}>
           {/* Aviso del 80 / 95 / 100 % de los envíos del mes (sólo el dueño del plan). */}
           <PlanUsageBanner />
           {pathAllowed

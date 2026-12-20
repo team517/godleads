@@ -2802,7 +2802,7 @@ export default function Unibox() {
   const selectedCatConfig = selectedCategory ? categoryConfig[selectedCategory] : null;
 
   return (
-    <div className="flex h-[calc(100dvh-var(--topbar-h)-76px)] min-h-0 flex-col gap-2.5 lg:h-[calc(100vh-var(--topbar-h)-24px)] lg:gap-3">
+    <div className="flex h-[calc(100dvh-var(--topbar-h)-env(safe-area-inset-top)-env(safe-area-inset-bottom)-90px)] min-h-[420px] flex-col gap-2.5 md:h-[calc(100dvh-var(--topbar-h)-24px)] md:min-h-[520px] lg:gap-3">
       {/* Cabecera limpia (21-12-2026): título, búsqueda y acciones en una franja; pestañas y
           filtros debajo, en la misma tarjeta. Lo que se usa poco va al menú «Más». */}
       <div className="rounded-xl border border-border/60 bg-card shadow-rest">
@@ -3066,7 +3066,7 @@ export default function Unibox() {
         <>
         <div className="flex min-h-0 flex-1 gap-0 overflow-hidden rounded-xl border border-border/60 bg-card shadow-rest">
           {/* ── Message list — fixed width on desktop, full width on mobile ── */}
-          <div className="flex w-full flex-col bg-card lg:w-[380px] lg:flex-shrink-0 lg:border-r lg:border-border/60 xl:w-[420px]">
+          <div className="flex min-h-0 w-full min-w-0 flex-col bg-card lg:w-[360px] lg:flex-shrink-0 lg:border-r lg:border-border/60 xl:w-[400px] 2xl:w-[440px] min-[1800px]:w-[480px]">
             {/* Cabecera de la lista, como en el diseño limpio */}
             <div className="border-b border-border/60 bg-card px-4 py-3">
               <div className="flex items-center justify-between gap-2">
@@ -3097,7 +3097,10 @@ export default function Unibox() {
                 </div>
               </div>
             )}
-            <ScrollArea className="flex-1">
+            {/* El contenido de la lista no puede ser más ancho que la columna: sin esto, el
+                «display: table» de Radix crecía con los textos largos y al pulsar una fila la
+                lista se desplazaba de lado, cortando el logo y el principio del nombre. */}
+            <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]]:!overflow-x-hidden">
               {visibleRows.map((msg) => {
                 const isActive = selectedId === msg.id;
                 const isUnread = !msg.is_read;
