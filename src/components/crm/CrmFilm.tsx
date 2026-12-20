@@ -63,16 +63,25 @@ const colX = (i: number) => 7 + i * 18.5;
 const slot = (i: number, k: number) => ({ x: colX(i) + 0.6, y: 16.4 + k * 8 });
 const CARD_W = 16.3, CARD_H = 7.2;
 
-/* Cámara: [t, x, y, zoom] — punto que queda en el centro del cuadro. */
+/* Cámara: [t, x, y, zoom] — punto que queda en el centro del cuadro. Zoom suave (máx. 1,7),
+ * sin acercamientos rápidos a botones: el cursor ya señala dónde mirar. */
 const CAM = [
-  [0, 80.5, 10, 2.3], [1700, 80.5, 10, 2.3], [2700, 15.75, 34, 1.9], [4300, 15.75, 34, 1.9], [5100, 50, 28.125, 1], [5500, 50, 28.125, 1],
-  [6200, 67.25, 6, 2.1], [6500, 67.25, 6, 2.1], [7000, 50, 25, 1.45], [9200, 50, 25, 1.45], [9900, 85, 36, 1.5], [10900, 85, 36, 1.5],
-  [11500, 77.75, 8, 2.0], [12200, 79.5, 15, 1.85], [13000, 79.5, 15, 1.85], [13900, 60, 12, 1.45], [15300, 60, 12, 1.45],
-  [16000, 30, 30, 1.25], [16700, 20, 34, 1.8], [17400, 38, 27, 1.65], [19300, 38, 27, 1.65], [20700, 30, 28, 1.6], [21300, 30, 28, 1.6],
-  [22300, 82, 20, 1.65], [24200, 82, 26, 1.65], [26400, 82, 36, 1.65], [26900, 82, 36, 1.65],
-  [27500, 88, 6, 2.0], [28200, 50, 26, 1.4], [31300, 50, 26, 1.4], [32300, 50, 36, 1.3], [33000, 50, 36, 1.3],
-  [33700, 36, 27, 1.75], [34100, 36, 27, 1.75], [35400, 86, 22, 1.6], [36200, 78, 18, 1.45], [37200, 70, 14, 1.3], [38200, 50, 28.125, 1], [FILM_TOTAL, 50, 28.125, 1],
+  [0, 80.5, 10, 1.7], [1600, 80.5, 10, 1.7], [3000, 15.75, 34, 1.6], [4300, 15.75, 34, 1.6], [5400, 50, 28.125, 1.05],
+  [6000, 58, 18, 1.2], [6600, 58, 18, 1.2], [7400, 50, 25, 1.4], [9200, 50, 25, 1.4], [10100, 80, 34, 1.4], [10900, 80, 34, 1.4],
+  [11900, 78, 13, 1.55], [13100, 78, 13, 1.55], [14100, 60, 14, 1.35], [15300, 60, 14, 1.35],
+  [16400, 30, 30, 1.35], [17400, 34, 28, 1.5], [19300, 34, 28, 1.5], [20700, 30, 28, 1.45], [21300, 30, 28, 1.45],
+  [22400, 82, 20, 1.5], [24200, 82, 26, 1.5], [26400, 82, 34, 1.5], [26900, 82, 34, 1.5],
+  [27700, 62, 18, 1.3], [28600, 50, 26, 1.4], [31300, 50, 26, 1.4], [32300, 50, 33, 1.3], [33000, 50, 33, 1.3],
+  [33700, 36, 27, 1.5], [34100, 36, 27, 1.5], [35500, 80, 22, 1.45], [36400, 72, 16, 1.3], [37600, 50, 28.125, 1.05], [38400, 50, 28.125, 1], [FILM_TOTAL, 50, 28.125, 1],
 ];
+/** Cámara suavizada: media gaussiana de la trayectoria (±0,9 s), así no hay arranques ni frenazos bruscos. */
+const SMOOTH = [-900, -750, -600, -450, -300, -150, 0, 150, 300, 450, 600, 750, 900].map((o) => [o, Math.exp(-(o * o) / (2 * 380 * 380))]);
+const SMOOTH_SUM = SMOOTH.reduce((n, [, w]) => n + w, 0);
+export function camera(t: number): number[] {
+  const out = [0, 0, 0];
+  for (const [o, w] of SMOOTH) { const v = track(CAM, clamp(t + o, 0, FILM_TOTAL)); out[0] += v[0] * w; out[1] += v[1] * w; out[2] += Math.log(v[2]) * w; }
+  return [out[0] / SMOOTH_SUM, out[1] / SMOOTH_SUM, Math.exp(out[2] / SMOOTH_SUM)];
+}
 /* Cursor: [t, x, y]; se ve en estos tramos y hace clic en estos instantes. */
 const CUR = [
   [5600, 80, 30], [6300, 67.25, 2.6], [6800, 58, 20], [8900, 60.4, 38.4], [9600, 70, 42],
@@ -121,6 +130,8 @@ const ICONS: Record<string, string> = {
   note: "M5 3h10l4 4v14H5zM9 11h6M9 15h6",
   file: "M6 3h8l4 4v14H6zM14 3v4h4",
   mail: "M3 6h18v12H3zM3 7l9 6 9-6",
+  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z",
+  reply: "M10 8L4 13l6 5M4 13h11a5 5 0 0 1 5 5v1",
 };
 function Ico({ n, s = 1.3, w = 2 }: { n: string; s?: number; w?: number }) {
   return <svg viewBox="0 0 24 24" width={`${s}cqw`} height={`${s}cqw`} fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}><path d={ICONS[n]} /></svg>;
@@ -165,8 +176,8 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at, phot
   const toggle = useCallback(() => setPlaying((p) => !p), []);
 
   /* ---- cámara ---- */
-  const boost = clip === "full" ? 1 : 1.12;
-  const camAt = (x: number) => { const [cx, cy, cz] = track(CAM, x); return [cx, cy, Math.max(1, cz * boost)]; };
+  const boost = clip === "full" ? 1 : 1.06;
+  const camAt = (x: number) => { const [cx, cy, cz] = camera(x); return [cx, cy, Math.max(1, cz * boost)]; };
   const [cx, cy, z] = camAt(t);
   const [px, py, pz] = camAt(t - 60);
   const tx = clamp(50 - cx * z, 100 - 100 * z, 0), ty = clamp(28.125 - cy * z, 56.25 - 56.25 * z, 0);
@@ -453,3 +464,7 @@ const STARS: [number, number, number][] = Array.from({ length: 38 }, (_, i) => {
   const r = (n: number) => { const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
   return [r(1) * 100, r(2) * 100, 0.12 + r(3) * 0.22];
 });
+
+/* Piezas compartidas con el vídeo de Unibox (UniboxFilm). */
+export { clamp, ramp, win, track, box, pop, reduced, Ico, DEF_ASSETS, COL0, COL1, COL2, COL3, COL4, STAGES, colX, CARD_W, CARD_H };
+export type { Person, Tone, A as FilmAssetMap };

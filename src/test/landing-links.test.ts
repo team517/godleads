@@ -130,6 +130,8 @@ describe("la landing anterior de OnePulso (landing-src/*.part-NN) sigue montánd
     expect(slots).toEqual(["full", "subelos", "organizalos:foto", "seguimiento", "campana:foto", "cierra:foto"]);
     expect(html.match(/class="fdemo-frame"/g)?.length).toBe(3);
     expect(html.match(/class="fphoto"/g)?.length).toBe(3);
+    // El vídeo de «Súbelos» es otro: de Unibox al CRM, no un trozo del grande.
+    expect(html).toMatch(/data-crm-video="subelos"[^>]*data-film="unibox"/);
     expect(html).not.toMatch(/data-crm-video="foto-/);
     // Lo único entre {{ }} son los valores del motor (chatOpen / chatClosed / toggleChat).
     for (const m of html.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)) expect(["chatOpen", "chatClosed", "toggleChat", "false", "true"], m[0]).toContain(m[1]);
