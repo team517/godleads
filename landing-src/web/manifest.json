@@ -22,6 +22,11 @@
       "sha256": "0e9a7705c4e9185d0587269e9ed855b9a7d0c7e0822f29f4cdab3a1fcb81dd3e"
     },
     {
+      "path": "assets/logos/apollo.svg",
+      "size": 3307,
+      "sha256": "217d7a69b6428e5ea66dd75fad6a23e918b26efe80cd6b1394cad4a1fb81d02d"
+    },
+    {
       "path": "assets/logos/calendly.svg",
       "size": 1871,
       "sha256": "46255b20a823a71d3037b2621b6783a5129bd5ab97d318bac3536a2fc7bd3c8f"
@@ -164,8 +169,8 @@
     },
     {
       "path": "buscar-leads.html",
-      "size": 65515,
-      "sha256": "a8af610511b8e1d143ac32e6adb2b18bdec5b486445815683525d800a1ff359e"
+      "size": 65448,
+      "sha256": "0f9d256cc29b5eb4c029775f136a04939e362c690273f7ef349f76720da20bba"
     },
     {
       "path": "campanas.html",
