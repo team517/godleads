@@ -37,3 +37,16 @@ describe("FunnyMail dentro de Cuentas email", () => {
     expect(screen.getByTestId("where").textContent).toBe("/email-accounts?vista=funnymail");
   });
 });
+
+describe("Vídeo de FunnyMail", () => {
+  it("muestra el pedido, los cuatro buzones de ejemplo y el aviso final, sin ser leído por lectores de pantalla", async () => {
+    const { default: FunnyMailVideo } = await import("@/components/cuentas-correo/FunnyMailVideo");
+    const { container } = render(<FunnyMailVideo />);
+    const stage = container.querySelector(".fm-stage")!;
+    expect(stage.getAttribute("aria-hidden")).toBe("true");
+    expect(stage.textContent).toContain("Confirmar pedido");
+    expect(container.querySelectorAll(".fm-row")).toHaveLength(4);
+    expect(stage.textContent).toContain("15 buzones listos");
+    expect(container.querySelector('img[src="/brand/funny-app-icon.webp"]')).not.toBeNull();
+  });
+});

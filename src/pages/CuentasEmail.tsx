@@ -22,6 +22,38 @@ export function BuzonesRedirect() {
   return <Navigate to={`/email-accounts?${q.toString()}`} replace />;
 }
 
+const TABS: { k: Vista; label: string; hint: string }[] = [
+  { k: "cuentas", label: "Cuentas conectadas", hint: "Tus buzones, su salud y su configuración" },
+  { k: FUNNYMAIL_VISTA, label: "FunnyMail", hint: "Compra buzones listos para enviar" },
+];
+
+/** Selector de las dos pestañas. Una sola pieza (borde y fondo propios) para que se vea igual encima
+ *  de «Cuentas conectadas» y dentro de la página blanca de FunnyMail. */
+function VistaSwitch({ vista, onChange }: { vista: Vista; onChange: (v: Vista) => void }) {
+  return (
+    <div role="tablist" aria-label="Cuentas email" className="inline-flex max-w-full items-center gap-1 rounded-2xl border border-[#E6E6EF] bg-white p-1 shadow-[0_2px_10px_rgba(11,11,30,.05)]">
+      {TABS.map((t) => {
+        const on = vista === t.k;
+        return (
+          <button
+            key={t.k} type="button" role="tab" aria-selected={on} aria-label={t.label} title={t.hint}
+            onClick={() => !on && onChange(t.k)}
+            className={cn(
+              "inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-[14.5px] font-semibold leading-5 transition-colors",
+              on
+                ? "bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white shadow-[0_6px_14px_rgba(29,51,253,.22)]"
+                : "text-[#52525B] hover:bg-[#F4F4F8] hover:text-[#18181B]",
+            )}
+          >
+            {t.k === FUNNYMAIL_VISTA && <img src="/brand/funny-app-icon.webp" alt="" className="h-5 w-5 rounded-md" />}
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function CuentasEmail() {
   const [params, setParams] = useSearchParams();
   const vista: Vista = params.get("vista") === FUNNYMAIL_VISTA ? FUNNYMAIL_VISTA : "cuentas";
@@ -31,43 +63,19 @@ export default function CuentasEmail() {
     setParams(next, { replace: false });
     window.scrollTo({ top: 0 });
   };
+  const switcher = <VistaSwitch vista={vista} onChange={setVista} />;
 
-  const tabs: { k: Vista; label: string; hint: string }[] = [
-    { k: "cuentas", label: "Cuentas conectadas", hint: "Tus buzones, su salud y su configuración" },
-    { k: FUNNYMAIL_VISTA, label: "FunnyMail", hint: "Compra buzones listos para enviar" },
-  ];
-
-  return (
-    <div>
-      <div role="tablist" aria-label="Cuentas email" className="mb-5 inline-flex rounded-2xl border border-[#E6E6EF] bg-white p-1 shadow-[0_2px_10px_rgba(11,11,30,.04)] dark:border-border dark:bg-card">
-        {tabs.map((t) => (
-          <button
-            key={t.k} type="button" role="tab" aria-selected={vista === t.k} aria-label={t.label} title={t.hint}
-            onClick={() => vista !== t.k && setVista(t.k)}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-[14.5px] font-semibold transition-colors",
-              vista === t.k
-                ? "bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white shadow-[0_8px_18px_rgba(29,51,253,.25)]"
-                : "text-[#52525B] hover:bg-[#F4F4F8] hover:text-[#18181B] dark:text-muted-foreground dark:hover:bg-muted",
-            )}
-          >
-            {t.label}
-            {t.k === FUNNYMAIL_VISTA && (
-              <span className={cn("rounded-full px-1.5 py-px text-[10.5px] font-bold uppercase tracking-wide", vista === t.k ? "bg-white/20 text-white" : "bg-[#EEF0FF] text-[#1D33FD] dark:bg-primary/15 dark:text-primary")}>Comprar</span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {vista === "cuentas" ? (
+  if (vista === "cuentas") {
+    return (
+      <div>
+        <div className="mb-5">{switcher}</div>
         <EmailAccounts />
-      ) : (
-        <div className="-mt-2">
-          <Suspense fallback={<p className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando FunnyMail…</p>}>
-            <CuentasCorreo embedded onShowAccounts={() => setVista("cuentas")} />
-          </Suspense>
-        </div>
-      )}
-    </div>
+      </div>
+    );
+  }
+  return (
+    <Suspense fallback={<div><div className="mb-5">{switcher}</div><p className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando FunnyMail…</p></div>}>
+      <CuentasCorreo embedded switcher={switcher} onShowAccounts={() => setVista("cuentas")} />
+    </Suspense>
   );
 }

@@ -1,0 +1,88 @@
+/* Vídeo de FunnyMail (19-12-2026): bucle de 12 s hecho con CSS, mismo lenguaje que el de Entregabilidad
+   (fondo de malla animado, marco de cristal, cámara que se acerca). Todo dentro de .fm-stage. */
+.fm-stage { position: relative; flex: 1 1 520px; min-width: 0; height: 360px; border-radius: 28px; overflow: hidden; display: flex; align-items: center; justify-content: center; color-scheme: light; color: #18181B; font-family: Figtree, Inter, sans-serif;
+  background: radial-gradient(70% 60% at 15% 10%, #7DB4FF 0%, rgba(125,180,255,0) 62%), radial-gradient(60% 60% at 95% 25%, #B9A2FF 0%, rgba(185,162,255,0) 60%), radial-gradient(90% 70% at 50% 110%, #E3B7FF 0%, rgba(227,183,255,0) 66%), #DCE5FF;
+  background-size: 140% 140%; animation: fmMesh 14s ease-in-out infinite alternate; }
+@keyframes fmMesh { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+.fm-stage *, .fm-stage *::before, .fm-stage *::after { box-sizing: border-box; }
+.fm-cam { position: relative; width: 84%; max-width: 520px; animation: fmCam 12s cubic-bezier(.65,0,.35,1) infinite; transform-origin: 50% 50%; }
+@keyframes fmCam { 0%, 4% { transform: scale(.93); } 12%, 22% { transform: scale(1.07) translate(0,-3%); } 30%, 62% { transform: scale(1.06) translate(0,2%); } 72%, 88% { transform: scale(1.02); } 96%, 100% { transform: scale(.93); } }
+.fm-frame { border-radius: 24px; padding: 9px; background: rgba(255,255,255,.42); border: 1px solid rgba(255,255,255,.65); box-shadow: 0 30px 60px rgba(20,30,90,.18); }
+.fm-app { position: relative; border-radius: 17px; overflow: hidden; background: #FFFFFF; height: 290px; display: flex; }
+.fm-rail { width: 40px; flex: none; border-right: 1px solid #EEEEF4; display: flex; flex-direction: column; align-items: center; gap: 13px; padding-top: 12px; color: #9A9AA6; }
+.fm-rail img { width: 24px; height: 24px; border-radius: 7px; box-shadow: 0 2px 6px rgba(20,20,60,.12); }
+.fm-main { flex: 1; min-width: 0; padding: 12px 14px; position: relative; }
+.fm-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 800; color: #18181B; }
+.fm-lab { font-size: 10px; font-weight: 700; color: #8A8A96; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Escena 1: el pedido */
+.fm-order { position: absolute; left: 14px; right: 14px; top: 40px; animation: fmOrder 12s ease infinite; }
+@keyframes fmOrder { 0% { opacity: 0; transform: translateY(8px); } 4%, 22% { opacity: 1; transform: none; } 26%, 100% { opacity: 0; transform: translateY(-10px); } }
+.fm-pack { display: flex; align-items: center; gap: 10px; border: 1.5px solid #1D33FD; border-radius: 12px; padding: 10px 12px; background: #F6F7FF; box-shadow: 0 6px 16px rgba(29,51,253,.10); }
+.fm-pack b { display: block; font-size: 12px; font-weight: 800; color: #18181B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-pack small { display: block; font-size: 10.5px; color: #71717A; margin-top: 1px; }
+.fm-g { width: 30px; height: 30px; border-radius: 9px; background: #FFFFFF; border: 1px solid #E6E6EF; display: flex; align-items: center; justify-content: center; flex: none; }
+.fm-price { font-size: 17px; font-weight: 800; color: #18181B; letter-spacing: -.02em; white-space: nowrap; }
+.fm-price small { display: inline; font-size: 10px; color: #71717A; font-weight: 600; }
+.fm-incl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fm-incl span { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; color: #0C7A4B; background: #E7F6EE; border-radius: 999px; padding: 3px 8px; }
+.fm-cta { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 14px; border-radius: 10px; padding: 10px; font-size: 12px; font-weight: 800; color: #FFFFFF; background: linear-gradient(90deg, #1D33FD, #6A1BFD); box-shadow: 0 8px 18px rgba(29,51,253,.25); animation: fmCta 12s ease infinite; }
+@keyframes fmCta { 0%, 16% { transform: scale(1); } 17.5% { transform: scale(.94); } 19%, 100% { transform: scale(1); } }
+
+/* Escena 2: los buzones */
+.fm-list { position: absolute; left: 14px; right: 14px; top: 40px; opacity: 0; animation: fmList 12s ease infinite; }
+@keyframes fmList { 0%, 24% { opacity: 0; } 27%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.fm-row { display: flex; align-items: center; gap: 8px; border: 1px solid #F0F0F5; border-radius: 10px; padding: 7px 9px; margin-bottom: 6px; font-size: 11.5px; font-weight: 700; color: #18181B; background: #FFFFFF; opacity: 0; animation: fmRow 12s ease infinite; }
+@keyframes fmRow { 0%, 26% { opacity: 0; transform: translateY(8px); } 30%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; } }
+.fm-mail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-st { margin-left: auto; position: relative; height: 22px; min-width: 128px; flex: none; }
+.fm-chip { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; border-radius: 999px; padding: 4px 9px; font-size: 10.5px; font-weight: 700; opacity: 0; }
+.fm-c1 { background: #F4F4F7; color: #71717A; animation: fmC1 12s ease infinite; }
+@keyframes fmC1 { 0%, 29% { opacity: 0; } 31%, 42% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; transform: scale(.9); } }
+.fm-c2 { background: #FFF4E5; color: #B45309; animation: fmC2 12s ease infinite; }
+@keyframes fmC2 { 0%, 43% { opacity: 0; transform: scale(.85); } 46%, 62% { opacity: 1; transform: none; } 65%, 100% { opacity: 0; transform: scale(.9); } }
+.fm-c3 { background: #E7F6EE; color: #0C7A4B; animation: fmC3 12s ease infinite; }
+@keyframes fmC3 { 0%, 63% { opacity: 0; transform: scale(.7); } 66%, 92% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; } }
+.fm-bar { display: inline-block; width: 30px; height: 4px; border-radius: 99px; background: rgba(180,83,9,.18); overflow: hidden; }
+.fm-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: #F59E0B; animation: fmBar 12s linear infinite; }
+@keyframes fmBar { 0%, 45% { width: 8%; } 63%, 100% { width: 100%; } }
+.fm-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #D4D4DC; border-top-color: #1D33FD; animation: fmSpin .8s linear infinite; }
+@keyframes fmSpin { to { transform: rotate(360deg); } }
+
+.fm-toast { position: absolute; left: 14px; right: 14px; bottom: 12px; display: flex; align-items: center; gap: 9px; background: #141420; color: #FFFFFF; border-radius: 12px; padding: 9px 12px; font-size: 11.5px; box-shadow: 0 12px 24px rgba(20,20,40,.25); opacity: 0; animation: fmToast 12s ease infinite; }
+.fm-toast img { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+.fm-toast b { font-weight: 800; }
+@keyframes fmToast { 0%, 68% { opacity: 0; transform: translateY(10px); } 72%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
+
+.fm-cur { position: absolute; width: 16px; height: 16px; z-index: 4; animation: fmCur 12s cubic-bezier(.5,0,.3,1) infinite; }
+@keyframes fmCur { 0% { left: 86%; top: 96%; opacity: 1; } 9% { left: 70%; top: 64px; } 13% { left: 70%; top: 64px; } 17%, 21% { left: 52%; top: 150px; } 30% { left: 92%; top: 104%; opacity: 1; } 31%, 94% { opacity: 0; left: 92%; top: 104%; } 100% { left: 86%; top: 96%; opacity: 1; } }
+
+.fm-float { position: absolute; display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.85); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.9); border-radius: 999px; padding: 6px 11px; font-size: 11.5px; font-weight: 800; color: #1D33FD; box-shadow: 0 10px 22px rgba(20,30,90,.12); z-index: 2; }
+.fm-f1 { right: 4%; top: 5%; animation: fmFloat 6s ease-in-out infinite; }
+.fm-f2 { left: 4%; bottom: 5%; color: #B45309; animation: fmFloat 6s ease-in-out -3s infinite; }
+@keyframes fmFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+@media (max-width: 640px) {
+  .fm-stage { height: 300px; border-radius: 22px; }
+  .fm-cam { width: 94%; }
+  .fm-rail { display: none; }
+  .fm-float { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-stage, .fm-stage * { animation: none !important; }
+  .fm-order, .fm-cur, .fm-c1, .fm-c2 { opacity: 0 !important; }
+  .fm-list, .fm-row, .fm-c3, .fm-toast { opacity: 1 !important; }
+}
+
+/* Bloque de presentación de la pestaña FunnyMail (texto + vídeo) y el selector de pestañas de Cuentas email
+   cuando va dentro de la página de FunnyMail. */
+.mc-page .fm-hero { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.mc-page .fm-hl { flex: 1 1 300px; min-width: 0; }
+.mc-page .fm-ht { margin: 0; font-size: 34px; line-height: 1.08; font-weight: 800; letter-spacing: -.035em; color: #18181B; }
+.mc-page .fm-ht em { font-style: normal; background: linear-gradient(90deg, #1D33FD, #6A1BFD); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mc-page .fm-hs { font-size: 15.5px; color: #52525B; margin-top: 12px; line-height: 1.5; max-width: 440px; }
+.mc-page .fm-hp { display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: #3F3F46; margin-top: 10px; }
+.mc-page .fm-hp i { width: 22px; height: 22px; border-radius: 50%; background: #E7F6EE; color: #0C7A4B; display: flex; align-items: center; justify-content: center; flex: none; font-style: normal; }
+@media (max-width: 640px) { .mc-page .fm-ht { font-size: 28px; } }
+.mc-page .mc-switch { margin-bottom: 18px; }
+@media (min-width: 768px) { .mc-page .mc-switch { margin: 6px 0 18px 4px; } }

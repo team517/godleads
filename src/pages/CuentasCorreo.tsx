@@ -1,7 +1,7 @@
 // Cuentas de correo (18-12-2026): compra, conexión y gestión de buzones, calcado del diseño
 // «Funnyleads-cuentas-de-correo-portal». Mis cuentas = buzones reales; Comprar cuentas = tienda sobre la
 // API de Zapmail con pago de Stripe; Dominios = SPF/DKIM/DMARC reales; Pedidos (equipo) = solo admins.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +12,7 @@ import ComprarCuentas, { type Boot, type OrderFull } from "@/components/cuentas-
 import Dominios from "@/components/cuentas-correo/Dominios";
 import PedidosEquipo from "@/components/cuentas-correo/PedidosEquipo";
 import { D, GoogleIcon, Ico, MsIcon } from "@/components/cuentas-correo/icons";
+import FunnyMailVideo from "@/components/cuentas-correo/FunnyMailVideo";
 import "@/components/cuentas-correo/cuentas-correo.css";
 
 type Tab = "acc" | "buy" | "dom" | "team";
@@ -19,7 +20,7 @@ const IN_PROGRESS = ["review", "queued", "buying_domains", "creating", "connecti
 
 /** embedded: pestaña «FunnyMail» dentro de Cuentas email (19-12-2026). Sin «Mis cuentas» propia (la lista
  *  ya está en la otra pestaña): los pedidos en marcha y la recomendación de Funny van arriba. */
-export default function CuentasCorreo({ embedded = false, onShowAccounts }: { embedded?: boolean; onShowAccounts?: () => void } = {}) {
+export default function CuentasCorreo({ embedded = false, onShowAccounts, switcher }: { embedded?: boolean; onShowAccounts?: () => void; switcher?: ReactNode } = {}) {
   const { user } = useAuth();
   // Solo en desarrollo: se marca antes de pintar las pestañas para que ninguna llame al servidor real.
   if (import.meta.env.DEV && !user && window.location.pathname.startsWith("/_diseno/")) (globalThis as { __MC_DEMO__?: boolean }).__MC_DEMO__ = true;
@@ -111,10 +112,9 @@ export default function CuentasCorreo({ embedded = false, onShowAccounts }: { em
   return (
     <div className="mc-page">
       <div className="mc-pad">
+        {switcher && <div className="mc-switch">{switcher}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <span style={{ width: 48, height: 48, borderRadius: 14, background: "linear-gradient(135deg,#1D33FD,#6A1BFD)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 22px rgba(29,51,253,.28)", flex: "none" }}>
-            <Ico d={D.mail} s={23} />
-          </span>
+          <img src="/brand/funny-app-icon.webp" alt="" width={48} height={48} style={{ width: 48, height: 48, borderRadius: 14, boxShadow: "0 10px 22px rgba(29,51,253,.18)", border: "1px solid #ECECF3", flex: "none", display: "block" }} />
           <div style={{ flex: 1, minWidth: 260 }}>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}>
               FunnyMail
@@ -134,6 +134,20 @@ export default function CuentasCorreo({ embedded = false, onShowAccounts }: { em
         </div>
       </div>
 
+      {embedded && tab === "buy" && !orderView && (
+        <div className="mc-pad" style={{ paddingBottom: 4 }}>
+          <div className="fm-hero">
+            <div className="fm-hl">
+              <h2 className="fm-ht">Buzones listos para enviar. <em>Sin tocar el DNS.</em></h2>
+              <div className="fm-hs">Eliges cuántos, con tu nombre y tu dominio. Nosotros los creamos, configuramos SPF, DKIM y DMARC, los calentamos y los conectamos a tus campañas.</div>
+              {["Google Workspace o Microsoft 365, como tus leads", "DNS y calentamiento incluidos", "Pago mensual: cancelas cuando quieras"].map((t) => (
+                <div key={t} className="fm-hp"><i><Ico d={D.check} s={12} w={3} /></i>{t}</div>
+              ))}
+            </div>
+            <FunnyMailVideo />
+          </div>
+        </div>
+      )}
       {embedded && tab === "buy" && !orderView && (lite.length > 0 || boot?.recommendation) && (
         <div className="mc-pad" style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 0, paddingBottom: 0 }}>
           {lite.map((o) => (
