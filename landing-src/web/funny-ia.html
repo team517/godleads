@@ -288,7 +288,9 @@ details.pq p{margin:0 0 20px;font-size:16px;color:#52525B;line-height:1.55}
 @property --a{syntax:"<angle>";initial-value:0deg;inherits:false}
 @keyframes aiRing{to{--a:360deg}}
 .ai-box>div{background:#FFFFFF;border-radius:24px;padding:18px 18px 14px;text-align:left}
-.ai-box textarea{width:100%;box-sizing:border-box;border:0;outline:none;resize:none;font:inherit;font-size:19px;line-height:1.5;color:#18181B;min-height:64px;background:transparent}
+.ai-say{min-height:64px;font-size:19px;line-height:1.5;color:#18181B;cursor:default;-webkit-user-select:none;user-select:none}
+.ai-typed{white-space:pre-wrap}
+.ai-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ai-tool{display:inline-flex;align-items:center;gap:7px;border:1px solid #E8E8F0;background:#FFFFFF;border-radius:999px;padding:7px 12px;font:inherit;font-size:14px;font-weight:600;color:#3F3F46;cursor:pointer}
 .ai-tool:hover{border-color:#C9CBF5;color:#1D33FD}
 .ai-send{margin-left:auto;width:44px;height:44px;border-radius:14px;border:0;color:#FFFFFF;background:linear-gradient(135deg,#1D33FD,#6A1BFD);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 22px rgba(29,51,253,.35)}
@@ -362,7 +364,7 @@ details.pq p{margin:0 0 20px;font-size:16px;color:#52525B;line-height:1.55}
    <h1 class="ai-h1 frise r1" style="margin: 20px auto 0; max-width: 940px; font-size: 64px; line-height: 1.04; font-weight: 700; letter-spacing: -.035em">La IA que entiende tu negocio y <span class="fline"><span class="fgrad">monta tus campañas</span><svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13 C60 3 110 19 160 10 S250 4 297 11" fill="none" stroke="#03E4FF" stroke-width="5" stroke-linecap="round"/></svg></span></h1>
    <p class="frise r2" style="margin: 22px auto 0; max-width: 640px; font-size: 19px; line-height: 1.55; color: #52525B">Cuéntale a Funny qué vendes y a quién. Lee tu web, encuentra a tu cliente ideal, escribe la secuencia y la lanza. Tú solo apruebas.</p>
    <div class="ai-box frise r3" style="margin-top: 36px"><div>
-    <textarea rows="2" value="{{ prompt }}" onChange="{{ setPrompt }}" placeholder="Ej.: Quiero reuniones con CEOs de SaaS en Madrid que estén contratando comerciales" aria-label="Pídeselo a Funny"></textarea>
+    <div class="ai-say"><sc-if value="{{ hasPrompt }}" hint-placeholder-val="{{ false }}"><span class="ai-said">{{ prompt }}</span></sc-if><sc-if value="{{ noPrompt }}" hint-placeholder-val="{{ true }}"><span class="ai-typed fcaret" aria-hidden="true"></span><span class="ai-sr">Ejemplo de lo que puedes pedirle a Funny: Quiero reuniones con CEOs de SaaS en Madrid que estén contratando comerciales</span></sc-if></div>
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px">
      <button type="button" class="ai-tool"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>nexora.es</button><button type="button" class="ai-tool"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/></svg>Leads</button><button type="button" class="ai-tool" style="color: #6A1BFD; border-color: #E2DAFF; background: #F7F4FF"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Piloto automático</button>
      <button type="button" class="ai-send" onClick="{{ go }}" aria-label="Enviar"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
@@ -569,6 +571,7 @@ details.pq p{margin:0 0 20px;font-size:16px;color:#52525B;line-height:1.55}
 <script src="funny-runtime.js"></script>
 
 <script>
+const FUNNY_EJEMPLOS = ["Quiero reuniones con CEOs de SaaS en Madrid que estén contratando comerciales","Busca clientes para mi agencia de marketing en Barcelona","Escribe a directores de RR. HH. en empresas de más de 200 empleados"];
 class Component extends DCLogic {
 componentDidMount() {
  const fit = () => {
@@ -601,12 +604,26 @@ componentDidMount() {
  this._leave = () => { if (cur) { cur.classList.remove('fon'); cur = null; } };
  document.addEventListener('pointermove', this._move, { passive: true });
  document.addEventListener('pointerleave', this._leave);
+ this._ti = 0;
+ const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let pos = 0, dir = 1, wait = 0;
+ const tick = () => {
+  const el = document.querySelector('.ai-typed'), t = FUNNY_EJEMPLOS[this._ti];
+  if (still) { pos = t.length; }
+  else if (wait > 0) { wait--; }
+  else if (dir === 1) { pos++; if (pos >= t.length) { dir = -1; wait = 44; } }
+  else { pos = Math.max(0, pos - 2); if (pos === 0) { dir = 1; wait = 8; this._ti = (this._ti + 1) % FUNNY_EJEMPLOS.length; } }
+  if (el) el.textContent = FUNNY_EJEMPLOS[this._ti].slice(0, pos);
+ };
+ tick();
+ this._tw = setInterval(tick, still ? 1000 : 45);
 }
 componentWillUnmount() {
  window.removeEventListener('resize', this._fit);
  if (this._ro) this._ro.disconnect();
  document.removeEventListener('pointermove', this._move);
  document.removeEventListener('pointerleave', this._leave);
+ clearInterval(this._tw);
 }
 renderVals() {
  const st = this.state || {};
@@ -627,9 +644,9 @@ renderVals() {
  const q = st.q !== undefined ? st.q : 'CEOs de SaaS en Madrid que estén contratando comerciales';
  return {
   chatOpen: !!st.chatOpen, chatClosed: !st.chatOpen, toggleChat: () => this.setState({ chatOpen: !st.chatOpen }),
-  prompt, setPrompt: (e) => this.setState({ prompt: e.target.value }),
+  prompt, hasPrompt: !!prompt, noPrompt: !prompt,
   sugg: SUG.map(t => ({ t, use: () => this.setState({ prompt: t, sent: false }) })),
-  go: () => this.setState({ sent: true, prompt: prompt || SUG[0] }), sent: !!st.sent, reset: () => this.setState({ sent: false, prompt: '' }),
+  go: () => this.setState({ sent: true, prompt: prompt || FUNNY_EJEMPLOS[this._ti || 0] }), sent: !!st.sent, reset: () => this.setState({ sent: false, prompt: '' }),
   promptShort: (prompt || SUG[0]).length > 46 ? (prompt || SUG[0]).slice(0, 44) + '…' : (prompt || SUG[0]),
   q, setQ: (e) => this.setState({ q: e.target.value, found: false }),
   search: () => { this.setState({ searching: true, found: false }); setTimeout(() => this.setState({ searching: false, found: true, n: 280 + Math.floor(Math.random() * 90) }), 1100); },

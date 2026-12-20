@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 134600,
-      "sha256": "36aa92a435f47e086c0f5eee20981676552415d27ba5be1103d827d429fe2ba7"
+      "size": 135124,
+      "sha256": "99c87f3ef85cf1e0d0a22edbc426f35a54fb4c83974dd2bd59c98a6749d986ef"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -184,8 +184,8 @@
     },
     {
       "path": "funny-ia.html",
-      "size": 117927,
-      "sha256": "5937af1998799634c674634582bcc622d6370ce0b80bc2fbe1fb0eb09cbcf0e9"
+      "size": 119162,
+      "sha256": "732181b325669cbb528efb3330ea9095348561f7e3345e58c27a3f3e6a8301fb"
     },
     {
       "path": "funny-runtime.js",
