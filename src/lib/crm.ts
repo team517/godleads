@@ -282,3 +282,55 @@ export function freeSlots(day: Date, busy: { start_at: string; end_at: string | 
   }
   return out;
 }
+
+/* ---------- Crear campaña con contactos del CRM (20-12-2026) ----------
+   Interesados, clientes o los que están en juego pasan a ser los leads de una campaña nueva.
+   Los perdidos nunca entran: dijeron que no. */
+export type CampaignSegment = "interesados" | "clientes" | "en_juego" | "abiertos";
+export const CAMPAIGN_SEGMENTS: { key: CampaignSegment; label: string; sub: string; stages: CrmStage[] }[] = [
+  { key: "interesados", label: "Interesados", sub: "Respondieron con interés y aún no habéis hablado", stages: ["interesado"] },
+  { key: "clientes", label: "Clientes", sub: "Para venderles más, pedir reseñas o recomendaciones", stages: ["cliente"] },
+  { key: "en_juego", label: "En juego", sub: "En reunión, propuesta o negociación", stages: ["reunion", "propuesta", "negociacion"] },
+  { key: "abiertos", label: "Todos menos clientes", sub: "Interesados y todo lo que está en juego", stages: ["interesado", "reunion", "propuesta", "negociacion"] },
+];
+
+export function segmentContacts(list: CrmContact[], seg: CampaignSegment): CrmContact[] {
+  const def = CAMPAIGN_SEGMENTS.find((s) => s.key === seg);
+  if (!def) return [];
+  const seen = new Set<string>();
+  return list.filter((c) => {
+    const e = (c.email || "").trim().toLowerCase();
+    if (!def.stages.includes(c.stage) || !EMAIL_OK.test(e) || seen.has(e)) return false;
+    seen.add(e);
+    return true;
+  });
+}
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Campos del lead con los nombres que usan las plantillas ({{first_name}}, {{company_name}}…). */
+export function leadFieldsFor(c: CrmContact): Record<string, string> {
+  const f: Record<string, string> = {};
+  // El nombre a veces es el propio email (sin nombre) o lleva la empresa detrás («Iker Yeregui - Irudek»).
+  const raw = (c.name || "").trim();
+  const name = raw.includes("@") ? "" : raw.split(/\s+[-–—|·]\s+/)[0].trim();
+  if (name) {
+    const [first, ...rest] = name.split(/\s+/);
+    f.first_name = first;
+    if (rest.length) f.last_name = rest.join(" ");
+  }
+  const put = (k: string, v: string | null | undefined) => { const s = (v || "").trim(); if (s) f[k] = s; };
+  put("company_name", c.company);
+  put("title", c.title);
+  put("phone", c.phone);
+  put("linkedin_url", c.linkedin);
+  put("website", c.website);
+  put("city", c.city);
+  f.crm_etapa = stageDef(c.stage).label;
+  return f;
+}
+
+export function defaultCampaignName(seg: CampaignSegment, now = new Date()): string {
+  const label = CAMPAIGN_SEGMENTS.find((s) => s.key === seg)?.label || "CRM";
+  const d = now.toLocaleDateString("es-ES", { day: "numeric", month: "short" }).replace(".", "");
+  return `${label} del CRM · ${d}`;
+}

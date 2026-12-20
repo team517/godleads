@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { formatDistanceToNowStrict } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
-import { Columns3, List, Loader2, Plus, Search, Settings2, Upload, X } from "lucide-react";
+import { Columns3, List, Loader2, Plus, Search, Send, Settings2, Upload, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppHref } from "@/components/leads/LeadsChrome";
 import { gcalCall } from "@/components/settings/GoogleCalendarCard";
@@ -15,13 +15,13 @@ import {
   type CrmContact, type CrmFilter, type CrmFollowupLite, type CrmMeeting, type CrmSettings, type CrmStage, type NextStep,
 } from "@/lib/crm";
 import {
-  CrmNotReady, addActivity, createContact, deleteContact, enrichFromLeads, importContacts, loadContacts, loadFollowups,
+  CrmNotReady, addActivity, createCampaignFromContacts, createContact, deleteContact, enrichFromLeads, importContacts, loadContacts, loadFollowups,
   loadMeetings, loadSettings, moveStage, saveSettings, updateContact,
 } from "@/lib/crm-api";
 import { BTN_GHOST, BTN_PRIMARY, CARD, CrmAvatar, MUTED, NextStepPill, SourceChip, StageChip } from "@/components/crm/CrmUi";
 import { CrmDrawer } from "@/components/crm/CrmDrawer";
 import { CrmDemoVideo } from "@/components/crm/CrmDemoVideo";
-import { ImportDialog, NewContactDialog, ScheduleDialog, TicketDialog, type ScheduleResult } from "@/components/crm/CrmDialogs";
+import { CampaignDialog, ImportDialog, NewContactDialog, ScheduleDialog, TicketDialog, type ScheduleResult } from "@/components/crm/CrmDialogs";
 
 const FILTERS: { key: CrmFilter; label: string }[] = [
   { key: "todos", label: "Todos" },
@@ -51,6 +51,7 @@ export default function CRM() {
   const [importOpen, setImportOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
+  const [campaignOpen, setCampaignOpen] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<CrmStage | null>(null);
   const [tick, setTick] = useState(0);
@@ -218,6 +219,11 @@ export default function CRM() {
           <button type="button" className={BTN_GHOST} onClick={() => setTicketOpen(true)} title="Tu ticket medio por cliente">
             <Settings2 className="h-4 w-4" />Ticket {ticket ? <b>{money(ticket)}</b> : <span className="text-[#1D33FD] dark:text-[#8E9BFF]">sin poner</span>}
           </button>
+          {contacts.length > 0 && (
+            <button type="button" className={BTN_GHOST} onClick={() => setCampaignOpen(true)} title="Crea una campaña con tus interesados o tus clientes como leads">
+              <Send className="h-4 w-4 text-[#6A1BFD] dark:text-[#B9A4FF]" />Crear campaña
+            </button>
+          )}
           <button type="button" className={BTN_GHOST} onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" />Importar</button>
           <button type="button" className={BTN_PRIMARY} onClick={() => setNewOpen(true)}><Plus className="h-4 w-4" />Nuevo contacto</button>
         </div>
@@ -318,6 +324,14 @@ export default function CRM() {
           setOpenId(contact.id);
           return true;
         } catch { toast.error("No se pudo añadir. Inténtalo otra vez."); return false; }
+      }} />
+      <CampaignDialog open={campaignOpen} contacts={contacts} onClose={() => setCampaignOpen(false)} onCreate={async (name, list, onProgress) => {
+        try {
+          const r = await createCampaignFromContacts(user.id, name, list, onProgress);
+          toast.success(`Campaña creada con ${r.added} lead${r.added === 1 ? "" : "s"}`, { description: r.blocked ? `${r.blocked} no se añadieron porque están en Bloqueados.` : "Escribe la secuencia y lánzala cuando quieras." });
+          setCampaignOpen(false);
+          navigate(href("/campaigns"), { state: { abrir: r.campaignId, pestana: "editor" } });
+        } catch { toast.error("No se pudo crear la campaña. Inténtalo otra vez."); }
       }} />
       <TicketDialog open={ticketOpen} settings={settings} interested={t.interested} interestedNoValue={interestedNoValue} onClose={() => setTicketOpen(false)} onSave={saveTicket} />
     </div>

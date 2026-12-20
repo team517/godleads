@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 135124,
-      "sha256": "b1ddb8fee1d7983d490b3107bdd9cae729493a8c0e3de72575ce910c780a2b30"
+      "size": 135230,
+      "sha256": "b32af3be0e3606146f77d22a2225285a031d26fafa47c8c982183269dfad739b"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -169,28 +169,43 @@
     },
     {
       "path": "buscar-leads.html",
-      "size": 66301,
-      "sha256": "ec3293dd526da221427f083d0779e83217675914fb73601a7e8cf384e86c071c"
+      "size": 66407,
+      "sha256": "efe289fdf59668fd83d0e3cb42347cd5f729d89f0b21f95503716a5ef087ea6c"
     },
     {
       "path": "campanas.html",
-      "size": 94260,
-      "sha256": "4d6c4bc70d5df49938a6db1d95d5f9ca9f680c637ac7acbf6a270b4b696aca3b"
+      "size": 94366,
+      "sha256": "84ad6b9188822bd041c785f19a635e1996752c7ada0c1cbefed899930ee12282"
+    },
+    {
+      "path": "crm-video.css",
+      "size": 12076,
+      "sha256": "a9aac69fd9a35e1c84cb799ad7d09d991f6d4277d5b1aacce9ff68428d5cdd75"
+    },
+    {
+      "path": "crm-video.js",
+      "size": 166547,
+      "sha256": "f4f8b10c274eacb3627f88ba83ea7d38206d99b86e4b886bdbaa48efe2b9ada5"
+    },
+    {
+      "path": "crm.html",
+      "size": 95850,
+      "sha256": "8b1ea68b6db4e230ce0503b11bd6dbcb819056922169c24b16126f2a3f35040d"
     },
     {
       "path": "cuentas-de-correo.html",
-      "size": 96179,
-      "sha256": "a2d4300e26266cbbfdd45a717867d18d9cdd2d115f94ae0f1bbcdb8b05c8a8cd"
+      "size": 96285,
+      "sha256": "0fed1c3b62354489efdf8cd58c52f54cfec23f4035e68cf76ac6fedd3b2d2a25"
     },
     {
       "path": "formacion.html",
-      "size": 111312,
-      "sha256": "523cc3f96407896b72c650054934ed9b40b73ec17b7c026a8d3ffd03b054d944"
+      "size": 111418,
+      "sha256": "b1c77f62e78a114405b77a8af7bba0df916855fa5d88da8ba3d2216782e7f01c"
     },
     {
       "path": "funny-ia.html",
-      "size": 119162,
-      "sha256": "732181b325669cbb528efb3330ea9095348561f7e3345e58c27a3f3e6a8301fb"
+      "size": 119268,
+      "sha256": "9f426245f470e3bbc7a721c21da1c235a5f7fd2e9a948e113c2fd9d5e4b8a006"
     },
     {
       "path": "funny-runtime.js",
@@ -199,23 +214,23 @@
     },
     {
       "path": "index.html",
-      "size": 88031,
-      "sha256": "40b2be30c1e5d72b687a16bd3446004a39523fd70b3ed533875f7e3b0671db12"
+      "size": 88137,
+      "sha256": "5c7555736a653482cce3dd042c128ebc0e7f623f963cabd0de486a628680c6d8"
     },
     {
       "path": "partners.html",
-      "size": 80082,
-      "sha256": "9fd01270fcf24849e446b2a19249306504dba5bf4eb4a6cad2a9d32baf749db4"
+      "size": 80188,
+      "sha256": "cb87270d7d26688e759e75c84615309f53b82121b9959121bd022fa6c3197546"
     },
     {
       "path": "precios.html",
-      "size": 56414,
-      "sha256": "27e57195a11ee3812b5631e7fd513bf988a4c2349c5a0883843b77494de37b59"
+      "size": 56520,
+      "sha256": "be610841dd0c7571a68f5e49cdead717ce4d98c8d94e10120d1e07176c925df5"
     },
     {
       "path": "web.js",
-      "size": 34140,
-      "sha256": "4d7fd2a0567ebef6e44fc075ffb6a96c047c056f3fb798b47533941f4af7ebc0"
+      "size": 34164,
+      "sha256": "8e850541066f9004f29b82749f16938a9f37a08356c10b2034ddbdcf1b50a316"
     }
   ]
 }

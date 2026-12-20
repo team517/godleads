@@ -109,7 +109,11 @@ export default function Campaigns() {
   // Desde Funny IA («Abrir campaña») se llega con la campaña ya elegida.
   const [selectedId, setSelectedId] = useState<string | null>(() => (location.state as { abrir?: string } | null)?.abrir ?? null);
   // Al abrir una campaña recién creada: en la Secuencia y, si la escribe Funny, con la IA lanzada.
-  const [openWith, setOpenWith] = useState<{ id: string; tab: CampaignTab; command: "generate" | null } | null>(null);
+  const [openWith, setOpenWith] = useState<{ id: string; tab: CampaignTab; command: "generate" | null } | null>(() => {
+    // Desde el CRM («Crear campaña»): llega con sus leads ya dentro y abre en la Secuencia.
+    const st = location.state as { abrir?: string; pestana?: CampaignTab } | null;
+    return st?.abrir && st.pestana ? { id: st.abrir, tab: st.pestana, command: null } : null;
+  });
   // Remix: fusionar otra campaña dentro de `remixDest`.
   const [remixDest, setRemixDest] = useState<any | null>(null);
   const [remixRunning, setRemixRunning] = useState(false);

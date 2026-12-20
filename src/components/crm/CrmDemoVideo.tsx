@@ -78,9 +78,11 @@ function cursorAt(t: number): { x: number; y: number; on: boolean } {
 
 const reduced = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function CrmDemoVideo({ className = "" }: { className?: string }) {
-  const [t, setT] = useState(() => (reduced() ? 6900 : 0));
-  const [playing, setPlaying] = useState(() => !reduced());
+/** `at`: foto fija de ese instante (ms), sin pie ni controles; la usa la web como «captura» del CRM. */
+export function CrmDemoVideo({ className = "", at, label }: { className?: string; at?: number; label?: string }) {
+  const still = at != null;
+  const [t, setT] = useState(() => (still ? at : reduced() ? 6900 : 0));
+  const [playing, setPlaying] = useState(() => !still && !reduced());
   const [visible, setVisible] = useState(true);
   const box = useRef<HTMLDivElement>(null);
 
@@ -130,7 +132,8 @@ export function CrmDemoVideo({ className = "" }: { className?: string }) {
   };
 
   return (
-    <div ref={box} className={`cdv ${className}`} onClick={toggle} role="region" aria-roledescription="vídeo" aria-label="Así funciona el CRM de Funnyleads">
+    <div ref={box} className={`cdv ${still ? "cdv-still" : ""} ${className}`} onClick={still ? undefined : toggle}
+      {...(still ? { role: "img", "aria-label": label || `Captura del CRM de Funnyleads: ${SCENES[sceneAt(t)].title}` } : { role: "region", "aria-roledescription": "vídeo", "aria-label": label || "Así funciona el CRM de Funnyleads" })}>
       <div className="cdv-win" aria-hidden="true">
         <div className="cdv-bar">
           <i className="cdv-dot" style={{ background: "#FF5F57" }} /><i className="cdv-dot" style={{ background: "#FEBC2E" }} /><i className="cdv-dot" style={{ background: "#28C840" }} />
@@ -233,7 +236,7 @@ export function CrmDemoVideo({ className = "" }: { className?: string }) {
         </div>
       </div>
 
-      <div className="cdv-cap">
+      {!still && <div className="cdv-cap">
         <span className="cdv-num" aria-hidden="true">{scene + 1}</span>
         <div className="cdv-txt" key={scene} aria-live="polite">
           <h3>{SCENES[scene].title}</h3>
@@ -251,7 +254,7 @@ export function CrmDemoVideo({ className = "" }: { className?: string }) {
             {playing ? <Pause style={{ width: "1.3cqw", height: "1.3cqw" }} fill="currentColor" /> : <Play style={{ width: "1.3cqw", height: "1.3cqw", marginLeft: ".15cqw" }} fill="currentColor" />}
           </button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -3,12 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, format, isWeekend, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
-import { CalendarClock, Check, FileSpreadsheet, Loader2, Sparkles, Upload } from "lucide-react";
+import { CalendarClock, Check, FileSpreadsheet, Loader2, Send, Sparkles, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
-  FIELD_LABEL, STAGES, buildImport, displayName, freeSlots, googleCalendarUrl, guessField, money, parseCsv, stageDef,
-  type CrmContact, type CrmField, type CrmMeeting, type CrmSettings, type CrmStage, type ParsedCsv,
+  CAMPAIGN_SEGMENTS, FIELD_LABEL, STAGES, buildImport, defaultCampaignName, segmentContacts, displayName, freeSlots, googleCalendarUrl, guessField, money, parseCsv, stageDef,
+  type CampaignSegment, type CrmContact, type CrmField, type CrmMeeting, type CrmSettings, type CrmStage, type ParsedCsv,
 } from "@/lib/crm";
 import { loadBusy } from "@/lib/crm-api";
 import { BTN_GHOST, BTN_PRIMARY, CrmAvatar, MUTED } from "./CrmUi";
@@ -343,6 +343,78 @@ export function TicketDialog({ open, settings, interested, interestedNoValue, on
         <div className="flex justify-end gap-2 border-t border-[#EEEEF3] px-6 py-4 dark:border-[#232B3D]">
           <button type="button" className={BTN_GHOST} onClick={onClose}>Cancelar</button>
           <button type="button" className={BTN_PRIMARY} disabled={busy || !valid} onClick={go}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Guardar</button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ---------- Crear campaña con interesados o clientes ---------- */
+export function CampaignDialog({ open, contacts, onClose, onCreate }: {
+  open: boolean; contacts: CrmContact[]; onClose: () => void;
+  onCreate: (name: string, list: CrmContact[], onProgress: (done: number, total: number) => void) => Promise<void>;
+}) {
+  const [seg, setSeg] = useState<CampaignSegment>("interesados");
+  const [name, setName] = useState(defaultCampaignName("interesados"));
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
+  const counts = useMemo(() => Object.fromEntries(CAMPAIGN_SEGMENTS.map((s) => [s.key, segmentContacts(contacts, s.key)])) as Record<CampaignSegment, CrmContact[]>, [contacts]);
+  useEffect(() => {
+    if (!open) return;
+    const first = CAMPAIGN_SEGMENTS.find((s) => counts[s.key].length)?.key || "interesados";
+    setSeg(first); setName(defaultCampaignName(first)); setTouched(false); setBusy(null);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (k: CampaignSegment) => { setSeg(k); if (!touched) setName(defaultCampaignName(k)); };
+  const list = counts[seg] || [];
+  const go = async () => {
+    if (!name.trim() || !list.length || busy) return;
+    setBusy({ done: 0, total: list.length });
+    try { await onCreate(name.trim(), list, (done, total) => setBusy({ done, total })); }
+    finally { setBusy(null); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <DialogContent className={`${DLG} sm:max-w-[560px]`}>
+        <Head title="Crear campaña" sub="Elige a quién escribir. Se crea una campaña con ellos como leads, con su nombre, empresa y cargo, y la abres para escribir la secuencia." />
+        <div className="space-y-4 px-6 py-5">
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="A quién escribir">
+            {CAMPAIGN_SEGMENTS.map((s) => {
+              const n = counts[s.key].length;
+              const on = s.key === seg;
+              return (
+                <button key={s.key} type="button" role="radio" aria-checked={on} disabled={!n || !!busy} onClick={() => pick(s.key)}
+                  className={`rounded-[14px] border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${on ? "border-[#1D33FD] bg-[#F3F4FF] ring-2 ring-[#1D33FD]/15 dark:border-[#7C8BFF] dark:bg-[#1D33FD]/15" : "border-[#E6E6EF] hover:border-[#C9CCF5] dark:border-[#2A3346]"}`}>
+                  <span className="flex items-center justify-between gap-2"><b className="text-[14.5px]">{s.label}</b><span className={`rounded-full px-2 py-0.5 text-[12px] font-extrabold ${on ? "bg-[#1D33FD] text-white" : "bg-[#F1F1F5] text-[#3F3F46] dark:bg-[#232B3D] dark:text-[#C9D0E0]"}`}>{n}</span></span>
+                  <span className={`mt-1 block text-[12.5px] leading-snug ${MUTED}`}>{s.sub}</span>
+                </button>
+              );
+            })}
+          </div>
+          {list.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div className="flex -space-x-2">{list.slice(0, 6).map((c) => <span key={c.id} className="rounded-full ring-2 ring-white dark:ring-[#121726]"><CrmAvatar c={c} size={28} /></span>)}</div>
+              <span className={`text-[13px] ${MUTED}`}>{list.slice(0, 2).map((c) => displayName(c)).join(", ")}{list.length > 2 ? ` y ${list.length - 2} más` : ""}</span>
+            </div>
+          )}
+          <label className="block">
+            <span className={LABEL}>Nombre de la campaña</span>
+            <input className={INPUT} value={name} onChange={(e) => { setName(e.target.value); setTouched(true); }} disabled={!!busy} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} />
+          </label>
+          <p className={`rounded-[12px] bg-[#F7F7FA] px-3 py-2.5 text-[12.5px] leading-snug dark:bg-[#171D2C] ${MUTED}`}>
+            Se crea en borrador: no se envía nada hasta que escribas la secuencia, elijas cuentas y la lances. Los que estén en Bloqueados no se añaden.
+          </p>
+          {busy && (
+            <div aria-live="polite">
+              <div className="h-2 overflow-hidden rounded-full bg-[#EEEEF3] dark:bg-[#232B3D]"><div className="h-full rounded-full bg-[linear-gradient(90deg,#1D33FD,#6A1BFD,#D001FB)] transition-all" style={{ width: `${busy.total ? Math.max(6, (busy.done / busy.total) * 100) : 6}%` }} /></div>
+              <p className={`mt-1.5 text-[12.5px] ${MUTED}`}>Añadiendo leads… {busy.done} de {busy.total}</p>
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-[#EEEEF3] px-6 py-4 dark:border-[#232B3D]">
+          <button type="button" className={BTN_GHOST} onClick={onClose} disabled={!!busy}>Cancelar</button>
+          <button type="button" className={BTN_PRIMARY} disabled={!!busy || !list.length || !name.trim()} onClick={go}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Crear con {list.length} lead{list.length === 1 ? "" : "s"}
+          </button>
         </div>
       </DialogContent>
     </Dialog>

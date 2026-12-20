@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   applyFilter, buildImport, dueTone, freeSlots, googleCalendarUrl, guessField, isMissingTable, money, nextOf, parseCsv, parseMoney,
-  totals, valueOf, type CrmContact,
+  defaultCampaignName, leadFieldsFor, segmentContacts, totals, valueOf, type CrmContact,
 } from "@/lib/crm";
 import { permisoDe } from "@/lib/route-alias";
 
@@ -168,5 +168,31 @@ describe("conexiones", () => {
     expect(sql).toMatch(/exception when others then/);
     expect(sql).toContain("on conflict (user_id, email) do nothing");
     expect(sql).toMatch(/tg_op = 'INSERT' and new\.source <> 'importado'/); // importar clientes no infla «Ganado este mes»
+  });
+});
+
+describe("crear campaña desde el CRM", () => {
+  const list = [
+    base({ email: "marta@sonrisa.es", stage: "interesado", name: "Marta Ruiz Gil", company: "Clínica Sonrisa", title: "Gerente" }),
+    base({ email: "MARTA@sonrisa.es ", stage: "interesado" }),
+    base({ email: "pablo@inmo.es", stage: "reunion" }),
+    base({ email: "sara@legalia.es", stage: "cliente" }),
+    base({ email: "no@vale.es", stage: "perdido" }),
+    base({ email: "sin-arroba", stage: "interesado" }),
+  ];
+  it("cada grupo coge sus etapas, sin repetidos, sin emails rotos y nunca los perdidos", () => {
+    expect(segmentContacts(list, "interesados").map((c) => c.email)).toEqual(["marta@sonrisa.es"]);
+    expect(segmentContacts(list, "clientes").map((c) => c.email)).toEqual(["sara@legalia.es"]);
+    expect(segmentContacts(list, "en_juego").map((c) => c.email)).toEqual(["pablo@inmo.es"]);
+    expect(segmentContacts(list, "abiertos").map((c) => c.email)).toEqual(["marta@sonrisa.es", "pablo@inmo.es"]);
+  });
+  it("los datos del contacto llegan al lead con los nombres de las plantillas", () => {
+    expect(leadFieldsFor(list[0])).toEqual({ first_name: "Marta", last_name: "Ruiz Gil", company_name: "Clínica Sonrisa", title: "Gerente", crm_etapa: "Interesado" });
+    expect(leadFieldsFor(list[2])).toEqual({ crm_etapa: "Reunión" });
+    expect(leadFieldsFor(base({ email: "ana@x.com", name: "ana@x.com" })).first_name).toBeUndefined();
+    expect(leadFieldsFor(base({ email: "iker@irudek.com", name: "Iker Yeregui - Irudek" }))).toMatchObject({ first_name: "Iker", last_name: "Yeregui" });
+  });
+  it("nombre por defecto con el grupo y la fecha", () => {
+    expect(defaultCampaignName("clientes", NOW)).toMatch(/^Clientes del CRM · 20 dic/);
   });
 });

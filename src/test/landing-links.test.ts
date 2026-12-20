@@ -5,7 +5,7 @@ import { DEMO_URL } from "@/lib/landing-links";
 import { cuerpoSolicitudWeb, isWebPath, mensajeWeb, webPageFor, webPageSrc, WEB_PAGES } from "@/lib/web-site";
 
 const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
-const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia"];
+const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia", "crm"];
 const read = (p: string) => readFileSync(`landing-src/web/${p}`, "utf-8");
 
 describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", () => {
@@ -111,5 +111,20 @@ describe("la landing anterior de OnePulso (landing-src/*.part-NN) sigue montánd
     expect(whole.length).toBe(manifest.size);
     expect(sha256(whole)).toBe(manifest.sha256);
     expect(manifest.sha256).toBe("160f25feb35b64fa7df5afee2e6e3071fe8b65fa18d5881ba0bb6324e74a8b2d");
+  });
+
+  it("página del CRM (20-12-2026): en el menú de todas, con su vídeo empaquetado y sin {{…}} que el motor se coma", () => {
+    for (const p of PAGES) expect(read(`${p}.html`), p).toMatch(/<a href="\/crm-ventas"[^>]*>CRM<\/a>/);
+    expect(read("web.js")).toContain("['/crm-ventas', 'CRM']");
+    const html = read("crm.html");
+    expect(html).toMatch(/<a href="\/crm-ventas" style="background: #EEF0FF[^"]*" target="_top">CRM<\/a>/);
+    expect(html.indexOf('<script src="funny-runtime.js"></script>')).toBeLessThan(html.indexOf('<script src="crm-video.js"></script>'));
+    expect(html).toContain('<link rel="stylesheet" href="crm-video.css">');
+    expect(html).toMatch(/data-crm-video="hero"/);
+    expect(html.match(/data-crm-video="foto-[a-z]+" data-at="\d+"/g)?.length).toBeGreaterThanOrEqual(4);
+    // Lo único entre {{ }} son los valores del motor (chatOpen / chatClosed / toggleChat).
+    for (const m of html.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)) expect(["chatOpen", "chatClosed", "toggleChat", "false", "true"], m[0]).toContain(m[1]);
+    expect(webPageFor("/crm-ventas")?.file).toBe("crm.html");
+    expect(webPageFor("/crm")).toBeNull();
   });
 });

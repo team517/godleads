@@ -14,6 +14,9 @@ export const WEB_PAGES: WebPage[] = [
     description: "Agentes especializados que buscan leads, lanzan campañas, responden y agendan reuniones." },
   { path: "/campanas", file: "campanas.html", title: "Campañas de email y LinkedIn · Funnyleads",
     description: "Secuencias de email y LinkedIn que llegan a la bandeja de entrada, con Funny respondiendo a los interesados." },
+  // 20-12-2026: «/crm» es el CRM de la aplicación (con sesión); la página pública va en /crm-ventas.
+  { path: "/crm-ventas", file: "crm.html", title: "CRM · Funnyleads",
+    description: "Tus interesados entran solos desde tus campañas. Sube tus clientes, agenda con Google Calendar, haz seguimiento y crea campañas con ellos en dos clics." },
   { path: "/precios", file: "precios.html", title: "Precios · Funnyleads",
     description: "Un plan a tu medida, sin sorpresas: cuéntanos qué quieres conseguir y te enviamos una propuesta cerrada en menos de 24 horas." },
   { path: "/formacion", file: "formacion.html", title: "Formación · Funny Academy",
@@ -42,7 +45,9 @@ export function isWebPath(pathname: string): boolean {
 export function webPageVersion(file: string): string {
   const files = (webManifest as { files: { path: string; sha256: string }[] }).files;
   const sha = (p: string) => files.find((f) => f.path === p)?.sha256 ?? "0";
-  return `${sha(file).slice(0, 8)}${sha("web.js").slice(0, 4)}`;
+  // La página del CRM carga además el vídeo empaquetado (crm-video.js/.css): si cambia, cambia la versión.
+  const extra = file === "crm.html" ? `${sha("crm-video.js").slice(0, 4)}${sha("crm-video.css").slice(0, 2)}` : "";
+  return `${sha(file).slice(0, 8)}${sha("web.js").slice(0, 4)}${extra}`;
 }
 
 export function webPageSrc(page: WebPage): string {

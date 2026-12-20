@@ -101,7 +101,9 @@ function writeWeb() {
     if (f.path.endsWith(".html")) {
       buf = Buffer.from(buf.toString("utf-8")
         .replace('<script src="web.js"></script>', `<script src="web.js?v=${ver("web.js")}"></script>`)
-        .replace('<script src="funny-runtime.js"></script>', `<script src="funny-runtime.js?v=${ver("funny-runtime.js")}"></script>`), "utf-8");
+        .replace('<script src="funny-runtime.js"></script>', `<script src="funny-runtime.js?v=${ver("funny-runtime.js")}"></script>`)
+        .replace('<script src="crm-video.js"></script>', `<script src="crm-video.js?v=${ver("crm-video.js")}"></script>`)
+        .replace('<link rel="stylesheet" href="crm-video.css">', `<link rel="stylesheet" href="crm-video.css?v=${ver("crm-video.css")}">`), "utf-8");
     }
     const dest = join(WEB_OUT, f.path);
     mkdirSync(dirname(dest), { recursive: true });

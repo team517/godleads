@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { identityOf, type UniboxContact } from "@/components/unibox/ContactIdentity";
 import {
-  DEFAULT_SETTINGS, companyFromEmail, isMissingTable,
+  DEFAULT_SETTINGS, companyFromEmail, isMissingTable, leadFieldsFor,
   type CrmActivity, type CrmActivityKind, type CrmContact, type CrmDraft, type CrmMeeting, type CrmSettings, type CrmSource, type CrmStage,
 } from "@/lib/crm";
 
@@ -180,4 +180,48 @@ export async function loadMeetings(emails: string[]): Promise<CrmMeeting[]> {
 export async function loadBusy(from: Date, to: Date): Promise<CrmMeeting[]> {
   const { data, error } = await db.from("gcal_meetings").select(MEET_COLS).gte("start_at", from.toISOString()).lt("start_at", to.toISOString()).neq("event_status", "cancelled").limit(500);
   return error ? [] : data || [];
+}
+
+/* ---------- Crear campaña con contactos del CRM ----------
+   Campaña en borrador + sus leads. Cada contacto usa su lead si ya existe (por lead_id o por email);
+   si no, se crea como lead «solo de campaña» (no ensucia tus listas). Los que estén en Bloqueados los
+   descarta la base (trigger) y se cuentan aparte. */
+export interface CampaignFromCrm { campaignId: string; added: number; blocked: number }
+
+export async function createCampaignFromContacts(
+  userId: string, name: string, contacts: CrmContact[], onProgress?: (done: number, total: number) => void,
+): Promise<CampaignFromCrm> {
+  const { data: camp, error: cErr } = await supabase.from("campaigns").insert({ user_id: userId, name: name.trim(), status: "draft" }).select("id").single();
+  if (cErr || !camp) throw cErr || new Error("No se pudo crear la campaña");
+  const campaignId = (camp as { id: string }).id;
+  const total = contacts.length;
+  let added = 0, blocked = 0;
+  for (let i = 0; i < contacts.length; i += 300) {
+    const chunk = contacts.slice(i, i + 300);
+    const emails = chunk.map((c) => c.email.trim().toLowerCase());
+    // Leads que ya existen en la cuenta con ese email (el más antiguo, por si hay repetidos). Se busca
+    // también tal cual estaba escrito: hay leads antiguos guardados con mayúsculas.
+    const lookup = [...new Set([...emails, ...chunk.map((c) => c.email.trim())])];
+    const { data: found, error: fErr } = await supabase.from("leads").select("id, email").eq("user_id", userId).in("email", lookup).order("created_at", { ascending: true });
+    if (fErr) throw fErr;
+    const byEmail = new Map<string, string>();
+    for (const r of (found || []) as { id: string; email: string }[]) if (!byEmail.has(r.email.toLowerCase())) byEmail.set(r.email.toLowerCase(), r.id);
+    const missing = chunk.filter((c) => !byEmail.has(c.email.trim().toLowerCase()));
+    if (missing.length) {
+      const { data: ins, error: iErr } = await supabase.from("leads").insert(
+        missing.map((c) => ({ user_id: userId, email: c.email.trim().toLowerCase(), custom_fields: leadFieldsFor(c), is_campaign_only: true })),
+      ).select("id, email");
+      if (iErr) throw iErr;
+      for (const r of (ins || []) as { id: string; email: string }[]) byEmail.set(r.email.toLowerCase(), r.id);
+      blocked += missing.length - (ins?.length || 0);
+    }
+    const ids = [...new Set(emails.map((e) => byEmail.get(e)).filter(Boolean) as string[])];
+    if (ids.length) {
+      const { error: lErr } = await supabase.from("campaign_leads").upsert(ids.map((lead_id) => ({ campaign_id: campaignId, lead_id })), { onConflict: "campaign_id,lead_id", ignoreDuplicates: true });
+      if (lErr) throw lErr;
+      added += ids.length;
+    }
+    onProgress?.(Math.min(i + chunk.length, total), total);
+  }
+  return { campaignId, added, blocked };
 }

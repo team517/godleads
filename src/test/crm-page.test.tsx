@@ -101,4 +101,23 @@ describe("CRM", () => {
     expect(screen.getByRole("region", { name: "Así funciona el CRM de Funnyleads" })).toBeInTheDocument(); // el vídeo
     expect(screen.queryByText("Contactos")).toBeNull(); // sin cifras a cero (esa solo está en la página)
   });
+
+  it("«Crear campaña»: crea la campaña con los interesados como leads y lleva a Campañas", async () => {
+    st.tables.leads = { data: [{ id: "l1", email: "marta@acme.es" }], error: null };
+    pintar();
+    fireEvent.click(await screen.findByRole("button", { name: /Crear campaña/ }));
+    const dlg = await screen.findByRole("dialog");
+    // Interesados (1), Clientes (1), En juego (1: propuesta) y todos menos clientes (2).
+    expect(within(dlg).getByRole("radio", { name: /^Interesados/ })).toHaveAttribute("aria-checked", "true");
+    expect(within(dlg).getByRole("radio", { name: /Todos menos clientes/ })).toHaveTextContent("2");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Crear con 1 lead" }));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/campaigns"));
+    const camp = st.calls.find((c) => c.table === "campaigns" && c.op === "insert");
+    expect(camp?.arg).toMatchObject({ user_id: "u1", status: "draft" });
+    expect(String((camp?.arg as { name: string }).name)).toMatch(/^Interesados del CRM/);
+    // Marta ya era lead: se reutiliza, no se duplica.
+    expect(st.calls.some((c) => c.table === "leads" && c.op === "insert")).toBe(false);
+    expect(st.calls.find((c) => c.table === "campaign_leads")?.arg).toEqual([{ campaign_id: "act1", lead_id: "l1" }]);
+  });
 });
+

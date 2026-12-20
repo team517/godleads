@@ -1,0 +1,18 @@
+/* Las clases de color de Tailwind que usa el vídeo (en la app las pone Tailwind; en la web, este archivo). */
+.bg-\[\#E7F8EE\] { background: #E7F8EE; }
+.bg-\[\#E8F3FB\] { background: #E8F3FB; }
+.bg-\[\#EEF0FF\] { background: #EEF0FF; }
+.bg-\[\#F3EEFF\] { background: #F3EEFF; }
+.bg-\[\#F4F4F8\] { background: #F4F4F8; }
+.bg-\[\#FFF4E5\] { background: #FFF4E5; }
+.text-\[\#0A66C2\] { color: #0A66C2; }
+.text-\[\#0C7A4B\] { color: #0C7A4B; }
+.text-\[\#1D33FD\] { color: #1D33FD; }
+.text-\[\#3F3F46\] { color: #3F3F46; }
+.text-\[\#52525B\] { color: #52525B; }
+.text-\[\#6A1BFD\] { color: #6A1BFD; }
+.text-\[\#8B8B96\] { color: #8B8B96; }
+.text-\[\#B45309\] { color: #B45309; }
+
+/* «Captura» recortada: la foto fija se acerca a lo importante (--z, --ox, --oy en el hueco). */
+[data-crm-video][data-zoom] > .crmv-host { transform: scale(var(--z, 1)); transform-origin: var(--ox, 50%) var(--oy, 50%); }

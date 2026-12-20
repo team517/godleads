@@ -50,7 +50,7 @@
   /* ── Menú del móvil (el diseño esconde la barra por debajo de 760 px) ────────────────── */
   var MOBILE_LINKS = [
     ['/', 'Inicio'], ['/buscar-leads', 'Buscar leads'], ['/agentes-ia', 'Agentes IA'], ['/funny-ia', 'Funny IA'],
-    ['/campanas', 'Campañas'], ['/cuentas-de-correo', 'Cuentas de correo'],
+    ['/campanas', 'Campañas'], ['/crm-ventas', 'CRM'], ['/cuentas-de-correo', 'Cuentas de correo'],
     ['/precios', 'Precios'], ['/formacion', 'Formación'], ['/programa-partners', 'Partners'],
   ];
   var BURGER = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
