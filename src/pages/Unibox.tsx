@@ -20,8 +20,9 @@ import { Textarea } from "@/components/ui/textarea";
 import RichReplyEditor, { type RichReplyHandle } from "@/components/unibox/RichReplyEditor";
 import { buildForwardHtml, forwardSubject, plainToForwardHtml } from "@/lib/forward";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star, CalendarClock } from "lucide-react";
+import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star, CalendarClock, MoreHorizontal } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -121,6 +122,9 @@ export type { ParsedAttachment } from "@/lib/unibox-text";
  * interpolando (`bg-${hue}-100`). */
 // Chip CUADRADO (6px), como los quiere el propietario: la forma de pastilla se probó
 // y se descartó. El radio 6px es además el radio dominante del diseño.
+// Pestañas del Unibox limpio: texto con subrayado, sin cajas.
+const TAB_CLEAN =
+  "gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-3 pb-2.5 pt-2 font-display text-[13.5px] font-semibold tracking-[-0.02em] text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none";
 const CHIP_PILL =
   "inline-flex h-[26px] flex-shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-semibold leading-none transition-all whitespace-nowrap";
 const CHIP_MINI =
@@ -2799,66 +2803,79 @@ export default function Unibox() {
 
   return (
     <div className="flex h-[calc(100dvh-var(--topbar-h)-76px)] min-h-0 flex-col gap-2.5 lg:h-[calc(100vh-var(--topbar-h)-24px)] lg:gap-3">
-      {/* Header */}
-      <div className="rounded-md border border-border/60 bg-card px-3 py-2.5 shadow-rest md:px-4 md:py-3">
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Unibox</h1>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">
-            {filtered.length} mensajes · {unreadCount} sin leer
-            {!isMobile && lastSyncAt && (
-              <span className="ml-2 text-xs text-muted-foreground/50 dark:text-muted-foreground/70">
-                · Última sync {formatDistanceToNow(lastSyncAt, { addSuffix: true, locale: es })}
+      {/* Cabecera limpia (21-12-2026): título, búsqueda y acciones en una franja; pestañas y
+          filtros debajo, en la misma tarjeta. Lo que se usa poco va al menú «Más». */}
+      <div className="rounded-xl border border-border/60 bg-card shadow-rest">
+        <div className="flex flex-col gap-3 px-3 pt-3 md:flex-row md:items-center md:gap-4 md:px-5 md:pt-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Unibox</h1>
+            {unreadCount > 0 && (
+              <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-[12.5px] font-semibold text-primary">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {unreadCount} sin leer
               </span>
             )}
-            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="secondary" className="h-8 rounded-md border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground shadow-rest">
-              <MailOpen className="mr-1.5 h-3.5 w-3.5" /> {unreadCount} pendientes
-            </Badge>
-            <Badge variant="secondary" className="h-8 rounded-md border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground shadow-rest">
-              <InboxIcon className="mr-1.5 h-3.5 w-3.5" /> {messages.length} totales
-            </Badge>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs sm:px-3 md:text-sm" onClick={openBlockManager}
-              title="Ver y desbloquear emails y dominios bloqueados">
-              <ShieldBan className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Bloqueados</span>
-            </Button>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs sm:px-3 md:text-sm" onClick={openSignature}
-              title="Poner o cambiar la firma electrónica que se añade debajo de cada correo">
-              <Pencil className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Firma</span>
-            </Button>
-            <Button variant="default" size="sm" className="h-8 gap-1.5 px-2.5 text-xs sm:px-3 md:text-sm" onClick={handleSync} disabled={syncing}
+          {viewTab !== "linkedin" && (
+            <div className="relative w-full md:max-w-[460px] md:flex-1">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Buscar en las respuestas…"
+                className="h-10 rounded-lg border-border/70 bg-card pl-9 pr-8 text-sm shadow-none focus-visible:ring-1"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+              {searching ? (
+                <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
+              ) : search ? (
+                <button type="button" onClick={() => setSearch("")} title="Limpiar búsqueda"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 md:ml-auto">
+            {!isMobile && lastSyncAt && (
+              <span className="hidden whitespace-nowrap text-xs text-muted-foreground/70 xl:inline">
+                Sync {formatDistanceToNow(lastSyncAt, { addSuffix: true, locale: es })}
+              </span>
+            )}
+            <Button variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-3 text-sm" onClick={handleSync} disabled={syncing}
               title="Reconecta todas las cuentas IMAP y trae los mensajes nuevos">
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
               <span className={syncing ? "" : "hidden sm:inline"}>{syncing ? "Actualizando…" : "Actualizar"}</span>
             </Button>
-            <Button
-              variant={showWarmup ? "default" : "outline"}
-              size="sm"
-              className="h-8 gap-1.5 px-2.5 text-xs sm:px-3 md:text-sm"
-              onClick={() => setShowWarmup(v => !v)}
-              title="Muestra también los correos que el filtro oculta (inglés de desconocidos, warmup). Úsalo para recuperar algo si se ocultó por error."
-            >
-              <Megaphone className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{showWarmup ? "Ocultar warmup" : "Mostrar warmup"}</span>
-            </Button>
-            {!isMobile && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 gap-2 border-destructive/30 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive md:text-sm"
-                onClick={handleCleanAll}
-                disabled={messages.length === 0}
-              >
-                <ArchiveX className="h-3.5 w-3.5" />
-                Limpiar todo
-              </Button>
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-3 text-sm" title="Más opciones">
+                  <MoreHorizontal className="h-4 w-4" /> <span className="hidden sm:inline">Más</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem onSelect={openBlockManager} className="gap-2">
+                  <ShieldBan className="h-4 w-4" /> Bloqueados
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openSignature} className="gap-2">
+                  <Pencil className="h-4 w-4" /> Firma
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShowWarmup(v => !v)} className="gap-2"
+                  title="Muestra también los correos que el filtro oculta (inglés de desconocidos, warmup). Úsalo para recuperar algo si se ocultó por error.">
+                  <Megaphone className="h-4 w-4" /> {showWarmup ? "Ocultar warmup" : "Mostrar warmup"}
+                </DropdownMenuItem>
+                {!isMobile && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={handleCleanAll} disabled={messages.length === 0} className="gap-2 text-destructive focus:bg-destructive/10 focus:text-destructive">
+                      <ArchiveX className="h-4 w-4" /> Limpiar todo
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
         {syncing && (
-          <div className="mt-2.5">
+          <div className="mt-3 px-3 md:px-5">
             <div className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin text-primary" /> Conectando cada cuenta y trayendo mensajes en español…
             </div>
@@ -2867,27 +2884,25 @@ export default function Unibox() {
             </div>
           </div>
         )}
-      </div>
-
-      {/* Tabs: Global / Campaigns */}
-      <div className="flex flex-col gap-2 rounded-md border border-border/60 bg-card px-3 py-2.5 md:flex-row md:items-center md:justify-between md:px-4">
+        {/* Pestañas: subrayadas, sin cajas */}
+        <div className="mt-2 flex flex-col gap-2 border-b border-border/60 px-1.5 md:flex-row md:items-end md:justify-between md:px-3">
         <Tabs value={viewTab} onValueChange={(v) => {
           const nextTab = v as "global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin";
           setViewTab(nextTab);
           saveUniboxTab(nextTab);
           setMailboxMode(nextTab === "all_mailboxes" ? "all" : "clean");
         }}>
-          <TabsList className="h-9 w-full justify-start overflow-x-auto no-scrollbar [&>*]:flex-shrink-0 md:w-auto md:overflow-visible">
-            <TabsTrigger value="global" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em]">
+          <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-none bg-transparent p-0 no-scrollbar [&>*]:flex-shrink-0 md:w-auto md:overflow-visible">
+            <TabsTrigger value="global" className={TAB_CLEAN}>
               <InboxIcon className="h-3.5 w-3.5" /> Global
             </TabsTrigger>
-            <TabsTrigger value="all_mailboxes" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em]">
+            <TabsTrigger value="all_mailboxes" className={TAB_CLEAN}>
               <Globe className="h-3.5 w-3.5" /> Todos
             </TabsTrigger>
-            <TabsTrigger value="campaigns" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em]">
+            <TabsTrigger value="campaigns" className={TAB_CLEAN}>
               <Megaphone className="h-3.5 w-3.5" /> Campaigns
             </TabsTrigger>
-            <TabsTrigger value="important" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em]">
+            <TabsTrigger value="important" className={TAB_CLEAN}>
               <Star className="h-3.5 w-3.5" /> Importantes
               {importantCount > 0 && (
                 <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-[10.5px] font-bold text-warning-foreground">
@@ -2895,10 +2910,10 @@ export default function Unibox() {
                 </span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="sent" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em]">
+            <TabsTrigger value="sent" className={TAB_CLEAN}>
               <Send className="h-3.5 w-3.5" /> Enviados
             </TabsTrigger>
-            <TabsTrigger value="reminders" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em]">
+            <TabsTrigger value="reminders" className={TAB_CLEAN}>
               <Bell className="h-3.5 w-3.5" /> Recordatorios
               {remindersVisible > 0 && (
                   <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-[10.5px] font-bold text-warning-foreground">
@@ -2907,7 +2922,7 @@ export default function Unibox() {
               )}
             </TabsTrigger>
             {showLinkedIn && (
-              <TabsTrigger value="linkedin" className="gap-1.5 font-display text-[13px] font-semibold tracking-[-0.03em] data-[state=active]:text-[#0280BA] dark:data-[state=active]:text-sky-300">
+              <TabsTrigger value="linkedin" className={`${TAB_CLEAN} data-[state=active]:border-[#0280BA] data-[state=active]:text-[#0280BA] dark:data-[state=active]:text-sky-300`}>
                 <span className="overflow-hidden rounded-[3px]"><LinkedInLogo size={14} /></span> LinkedIn
                 {linkedInUnread > 0 && (
                   <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0280BA] px-1 text-[10.5px] font-bold text-white">
@@ -2920,7 +2935,7 @@ export default function Unibox() {
         </Tabs>
         {viewTab === "campaigns" && (
           <Select value={selectedCampaignId} onValueChange={setSelectedCampaignId}>
-            <SelectTrigger className="h-9 w-full text-xs md:w-[240px]">
+            <SelectTrigger className="mb-2 h-9 w-full rounded-lg text-xs md:w-[240px]">
               <SelectValue placeholder="Todas las campañas" />
             </SelectTrigger>
             <SelectContent>
@@ -2936,15 +2951,15 @@ export default function Unibox() {
           </Select>
         )}
         {viewTab === "all_mailboxes" && (
-          <Badge variant="secondary" className="h-8 rounded-md border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground shadow-rest">
+          <Badge variant="secondary" className="mb-2 h-8 rounded-full border-border bg-card px-3 text-[12.5px] font-semibold text-muted-foreground">
             <Globe className="mr-1.5 h-3.5 w-3.5" /> Todas las bandejas completas
           </Badge>
         )}
       </div>
 
       {viewTab !== "linkedin" && (<>
-      {/* Category filter pills */}
-      <div data-tour="unibox-filters" className="flex items-center gap-1.5 overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2.5 no-scrollbar">
+      {/* Filtros y carpetas */}
+      <div data-tour="unibox-filters" className="flex items-center gap-1.5 overflow-x-auto px-3 py-3 no-scrollbar md:px-5">
         <button
           onClick={() => setShowTodayOnly(!showTodayOnly)}
           className={`${CHIP_PILL} ${
@@ -2973,10 +2988,8 @@ export default function Unibox() {
             )}
           </button>
         ))}
-      </div>
-
-      {/* Folder chips */}
-      <div className="flex items-center gap-1.5 overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 no-scrollbar">
+        {/* Carpetas, en la misma fila que los filtros */}
+        <span className="mx-1 h-4 w-px flex-shrink-0 bg-border" />
         <button
           onClick={() => setFolderFilter(null)}
           className={`${CHIP_PILL} ${
@@ -3032,6 +3045,7 @@ export default function Unibox() {
         </Popover>
       </div>
       </>)}
+      </div>
 
       {viewTab === "linkedin" ? (
         <LinkedInInbox />
@@ -3050,29 +3064,20 @@ export default function Unibox() {
         />
       ) : (
         <>
-        <div className="flex min-h-0 flex-1 gap-0 overflow-hidden rounded-md border border-border/60 bg-card shadow-rest">
+        <div className="flex min-h-0 flex-1 gap-0 overflow-hidden rounded-xl border border-border/60 bg-card shadow-rest">
           {/* ── Message list — fixed width on desktop, full width on mobile ── */}
           <div className="flex w-full flex-col bg-card lg:w-[380px] lg:flex-shrink-0 lg:border-r lg:border-border/60 xl:w-[420px]">
-            <div className="border-b border-border/60 bg-card p-2.5">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por email, nombre o texto…"
-                  className="pl-9 pr-8 h-8 text-sm bg-muted/40 dark:bg-muted/70 border-0 focus-visible:ring-1"
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                />
-                {searching ? (
-                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
-                ) : search ? (
-                  <button type="button" onClick={() => setSearch("")} title="Limpiar búsqueda"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
+            {/* Cabecera de la lista, como en el diseño limpio */}
+            <div className="border-b border-border/60 bg-card px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[14px] font-semibold text-foreground">
+                  {viewTab === "sent" ? "Enviados" : viewTab === "reminders" ? "Recordatorios" : "Respuestas"}
+                  <span className="font-normal text-muted-foreground"> · {filtered.length}</span>
+                </span>
+                {unreadCount > 0 && <span className="text-[12.5px] font-semibold text-primary">{unreadCount} sin leer</span>}
               </div>
               {search.trim().length >= 2 && !searching && (
-                <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-[11px] text-muted-foreground">
                   {filtered.length === 0
                     ? "Sin resultados en toda la bandeja."
                     : `${filtered.length} conversación(es) — se busca en toda la bandeja.`}
@@ -3126,49 +3131,52 @@ export default function Unibox() {
                         if (isUnread) handleMarkRead(msg.id);
                       }
                     }}
-                    className={`group relative w-full cursor-pointer border-b border-border/30 dark:border-border/70 px-4 py-3.5 text-left transition-all
-                      ${isChecked ? "bg-primary/10 border-l-2 border-l-primary" : due ? "bg-amber-100/70 dark:bg-amber-900/20 border-l-2 border-l-amber-500 dark:border-l-[#F5BC5C]" : isActive ? "bg-primary/8 dark:bg-primary/15 border-l-2 border-l-primary" : "hover:bg-muted/50 border-l-2 border-l-transparent"}
+                    className={`group relative mx-2 my-1 cursor-pointer rounded-lg px-3 py-3 text-left transition-colors
+                      ${isChecked ? "bg-primary/10 ring-1 ring-primary/30" : due ? "bg-amber-100/70 ring-1 ring-amber-300 dark:bg-amber-900/20 dark:ring-[#F5BC5C]/40" : isActive ? "bg-primary/[0.07] ring-1 ring-primary/25 dark:bg-primary/15" : "hover:bg-muted/50"}
                     `}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-start gap-3">
                       {/* Select checkbox (bulk delete) */}
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); toggleBulk(msg.id); }}
                         title="Seleccionar"
-                        className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-[3px] border transition-all sm:h-4 sm:w-4 ${
+                        className={`mt-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-[3px] border transition-all sm:h-4 sm:w-4 ${
                           isChecked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/60 sm:opacity-0 sm:group-hover:opacity-100"
                         }`}
                       >
                         {isChecked && <Check className="h-3 w-3" strokeWidth={3} />}
                       </button>
-                      {/* Avatar: logo de la empresa del remitente (iniciales si es correo personal) */}
-                      <ContactMark email={msg.from_email} fromName={msg.from_name} contact={contactOf(msg.from_email)} size={36} />
+                      {/* Foto de perfil: logo de la empresa del remitente (iniciales si es correo personal);
+                          el punto azul de «sin leer» va en su esquina */}
+                      <span className="relative flex-shrink-0">
+                        <ContactMark email={msg.from_email} fromName={msg.from_name} contact={contactOf(msg.from_email)} size={40} />
+                        {isUnread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-primary" title="Nueva respuesta" />}
+                      </span>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          {isUnread && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-primary" title="Nueva respuesta" />}
-                          {isImportant(msg) && <Star className="h-3.5 w-3.5 flex-shrink-0 fill-amber-500 dark:fill-[#F6C879] text-amber-500 dark:text-[#F6C879]" aria-label="Importante" />}
-                          <span className="flex-shrink-0 whitespace-nowrap rounded-md bg-accent px-2 py-[3px] text-[10.5px] font-semibold text-accent-foreground">
-                            {shortTimeAgo(msg.received_at)}
-                          </span>
                           <span className={`min-w-0 truncate text-[15px] ${isUnread ? "font-semibold text-foreground" : "font-medium text-foreground/85"}`}>
                             {msg.from_name || msg.from_email?.split("@")[0]}
                           </span>
                           {(() => { const co = companyLabel(msg.from_email, contactOf(msg.from_email)); return co && co !== (msg.from_name || "") ? (
                             <span className="hidden min-w-0 truncate text-[12.5px] text-muted-foreground sm:inline">· {co}</span>
                           ) : null; })()}
+                          <span className="ml-auto flex flex-shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-muted-foreground">
+                            {isImportant(msg) && <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500 dark:fill-[#F6C879] dark:text-[#F6C879]" aria-label="Importante" />}
+                            {shortTimeAgo(msg.received_at)}
+                          </span>
                         </div>
-                        <p className={`text-[13px] truncate mt-0.5 ${isUnread ? "text-foreground/85 font-semibold" : "text-muted-foreground"}`}>
+                        <p className={`text-[13.5px] truncate mt-0.5 ${isUnread ? "text-foreground font-semibold" : "text-foreground/80"}`}>
                           {decodeSubject(msg.subject)}
                         </p>
-                        <p className="line-clamp-2 text-[13px] leading-[1.5] text-muted-foreground/75 mt-1 dark:text-muted-foreground/90">
+                        <p className="line-clamp-1 text-[13px] leading-[1.5] text-muted-foreground mt-0.5">
                           {cleanBodyText(msg.body_text, true).slice(0, 120)}
                         </p>
                         {/* Bottom row: AI-replied tag REPLACES the intent tag for messages the AI
                             answered (so a contradictory "Fuera / Auto" never shows on an AI reply);
                             otherwise the normal classification mini-tag + campaign tag + folder. */}
                         {(catCfg.label || aiReplied(msg.from_email) || campaignName || msgFolder || msg.is_archived) && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                             {aiReplied(msg.from_email) ? (
                               <span className={`${CHIP_MINI} bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300`} title="La IA respondió automáticamente a este contacto">
                                 <Sparkles className="h-3 w-3" /> Respondido con IA
@@ -3228,9 +3236,6 @@ export default function Unibox() {
                             <CalendarClock className="h-3.5 w-3.5 text-primary" />
                           </span>
                         )}
-                        {isUnread && (
-                          <span className="h-2 w-2 rounded-full bg-primary" />
-                        )}
                       </div>
                     </div>
                   </div>
@@ -3274,12 +3279,12 @@ export default function Unibox() {
           <div ref={readingPaneRef} className="relative hidden lg:flex flex-1 flex-col bg-card">
             {!selected && (
               <div className="flex flex-1 flex-col items-center justify-center px-10 text-center">
-                <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-md bg-primary/10">
-                  <MailOpen className="h-8 w-8 text-primary" />
+                <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-muted">
+                  <InboxIcon className="h-8 w-8 text-muted-foreground" />
                 </div>
-                <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-foreground">Tu bandeja unificada</h3>
+                <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-foreground">Elige una respuesta</h3>
                 <p className="mt-1.5 max-w-xs text-sm text-muted-foreground">
-                  Selecciona un mensaje de la lista para leerlo y responder aquí.
+                  Todas tus cuentas en un solo sitio. Ábrela para leerla y responder aquí.
                 </p>
               </div>
             )}
@@ -3323,11 +3328,14 @@ export default function Unibox() {
                       </h2>
                       {selected.from_email && (
                         <ContactCard email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} loading={contactsLoading}>
-                          <button type="button" className="mt-2 inline-flex max-w-full items-center gap-2 rounded-lg border border-border/60 bg-card py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-muted/60" title="Ver la ficha del contacto">
-                            <ContactMark email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} size={26} />
-                            <span className="min-w-0 truncate text-[13px] font-medium text-foreground">{selected.from_name || selected.from_email.split("@")[0]}</span>
-                            {(() => { const co = companyLabel(selected.from_email, contactOf(selected.from_email)); return co ? <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">· {co}</span> : null; })()}
-                            <span className="hidden truncate text-[12px] text-muted-foreground/80 md:inline">{selected.from_email}</span>
+                          <button type="button" className="mt-3 -ml-1 flex max-w-full items-center gap-3 rounded-lg py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-muted/60" title="Ver la ficha del contacto">
+                            <ContactMark email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} size={44} />
+                            <span className="min-w-0">
+                              <span className="block truncate text-[15px] font-semibold text-foreground">{selected.from_name || selected.from_email.split("@")[0]}</span>
+                              <span className="block truncate text-[12.5px] text-muted-foreground">
+                                {(() => { const co = companyLabel(selected.from_email, contactOf(selected.from_email)); return co ? `${co} · ` : ""; })()}{selected.from_email}
+                              </span>
+                            </span>
                           </button>
                         </ContactCard>
                       )}
@@ -3509,7 +3517,7 @@ export default function Unibox() {
                         const dateStr = msgDate.toLocaleString("es", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
                         return (
-                          <div key={tm.id + "-" + idx} className={`rounded-md border shadow-rest ${isSent ? "border-primary/20 bg-primary/5" : "border-border/60 bg-card"}`}>
+                          <div key={tm.id + "-" + idx} className={`rounded-xl border ${isSent ? "border-border/60 bg-muted/30" : "border-primary/15 bg-card shadow-rest"}`}>
                             <div className="flex items-center gap-2.5 border-b border-border/40 dark:border-border/80 px-3 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
                               {isSent ? (
                                 <div className="h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 bg-primary/10 text-primary"><Send className="h-3.5 w-3.5" /></div>
