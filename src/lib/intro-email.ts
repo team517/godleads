@@ -1,6 +1,6 @@
 // Correo de arranque del flujo de Automatización: lo firma el asistente de OnePulso y lleva el
-// formulario de la campaña, el acceso al onboarding, las credenciales de la plataforma y el correo
-// del equipo que lleva la campaña.
+// formulario de la campaña, el acceso al onboarding, el acceso a la plataforma (usuario + enlace para
+// elegir contraseña: la contraseña nunca va en el correo) y el correo del equipo que lleva la campaña.
 
 export const EQUIPO_EMAIL = "equipo@onepulso.online";
 export const ASUNTO_ARRANQUE = "Empezamos con tu campaña: formulario y accesos";
@@ -10,20 +10,21 @@ const esc = (s: string) =>
 
 export interface IntroEmail {
   name: string; company: string; formUrl: string; onboardingUrl: string; color: string;
-  email?: string; password?: string; loginUrl?: string;
+  /** Usuario y página donde elige su contraseña (/restablecer). Sin los dos, no sale el bloque de acceso. */
+  email?: string; passwordUrl?: string; loginUrl?: string;
 }
 
 export function introEmailHtml(o: IntroEmail): string {
   const saludo = o.name ? `Muy buenas, ${esc(o.name)}:` : (o.company ? `Muy buenas, equipo de ${esc(o.company)}:` : "Muy buenas:");
   const c = o.color || "#6E58F1";
-  const conCredenciales = !!(o.email && o.password);
+  const conCredenciales = !!(o.email && o.passwordUrl);
   const boton = (href: string, texto: string, relleno: boolean) =>
     `<p style="margin:18px 0"><a href="${esc(href)}" style="${relleno ? `background:${c};color:#fff;` : `border:1px solid ${c};color:${c};`}text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;display:inline-block">${texto}</a></p>`;
   const credenciales = conCredenciales ? `<p style="margin:18px 0;padding:12px 14px;background:#f5f5fb;border-radius:10px;font-size:14px;line-height:1.7">
-  <b>3. Tus credenciales para entrar en la plataforma</b><br/>
-  Acceso: <a href="${esc(o.loginUrl || "")}" style="color:${c}">${esc(o.loginUrl || "")}</a><br/>
+  <b>3. Tu acceso a la plataforma</b><br/>
+  ${o.loginUrl ? `Acceso: <a href="${esc(o.loginUrl)}" style="color:${c}">${esc(o.loginUrl)}</a><br/>` : ""}
   Usuario: <b>${esc(o.email!)}</b><br/>
-  Contraseña: <b>${esc(o.password!)}</b>
+  Antes de entrar, elige tu contraseña: abre <a href="${esc(o.passwordUrl!)}" style="color:${c}">${esc(o.passwordUrl!)}</a>, escribe tu correo y te llegará un enlace.
 </p>` : "";
   return `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;color:#1a1a1a;line-height:1.6">
   <p>${saludo}</p>

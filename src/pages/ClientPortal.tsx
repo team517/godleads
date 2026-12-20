@@ -11,12 +11,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
-import { Users, UserPlus, Loader2, Trash2, Pencil, ArrowLeft, Building2, Upload, Eye, EyeOff, Copy, Check, FlaskConical, FileBarChart, Send, KeyRound, FileText, PauseCircle, PlayCircle } from "lucide-react";
+import { Users, UserPlus, Loader2, Trash2, Pencil, ArrowLeft, Building2, Upload, Copy, Check, FlaskConical, FileBarChart, Send, KeyRound, FileText, PauseCircle, PlayCircle } from "lucide-react";
 import ReportTestDialog from "@/components/reports/ReportTestDialog";
 import MyReportsCard from "@/components/reports/MyReportsCard";
 import { extractLogoColor } from "@/lib/logoColor";
 import { ComposeEmailDialog } from "@/components/ComposeEmailDialog";
 import { credentialsEmailDraft } from "@/lib/onboarding";
+import { passwordPageUrl, sendPasswordLink } from "@/lib/password-link";
 
 const CREDENTIALS_FROM = "team@onepulso.online"; // fixed sender for credential emails
 
@@ -35,7 +36,7 @@ const DEFAULT_ROUTES = ["/dashboard", "/email-accounts", "/campaigns", "/leads",
 type Client = {
   id: string; email: string; full_name: string | null; company_name: string | null;
   allowed_routes: string[] | null; logo_url: string | null; brand_color: string | null;
-  client_password: string | null; created_at: string;
+  created_at: string;
   paused_by_admin_at?: string | null;
   report_enabled?: boolean; report_from_account_id?: string | null; report_low_contacts_threshold?: number | null;
   report_to_email?: string | null;
@@ -129,7 +130,7 @@ function LogoField({ value, onChange, onColor }: { value: string; onChange: (url
 }
 
 function ClientRow({ c, onEdit, onDelete, onTest, onCopys, onPause, canDelete }: { c: Client; onEdit: () => void; onDelete: () => void; onTest: () => void; onCopys: () => void; onPause: () => void; canDelete: boolean }) {
-  const [show, setShow] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (text: string, key: string) => {
     navigator.clipboard?.writeText(text);
@@ -168,17 +169,21 @@ function ClientRow({ c, onEdit, onDelete, onTest, onCopys, onPause, canDelete }:
                 {copied === "e" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
               </button>
             </span>
-            <span className="inline-flex items-center gap-1 text-muted-foreground">
-              contraseña: <span className="font-mono text-foreground">{show ? (c.client_password || "—") : "••••••••"}</span>
-              <button onClick={() => setShow((s) => !s)} className="hover:text-primary" title={show ? "Ocultar" : "Mostrar"}>
-                {show ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-              </button>
-              {c.client_password && (
-                <button onClick={() => copy(c.client_password!, "p")} className="hover:text-primary" title="Copiar contraseña">
-                  {copied === "p" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                </button>
-              )}
-            </span>
+            <button
+              disabled={sendingLink}
+              onClick={async () => {
+                setSendingLink(true);
+                const err = await sendPasswordLink(c.email);
+                setSendingLink(false);
+                if (err) toast.error(err);
+                else toast.success(`Enlace para elegir contraseña enviado a ${c.email}`);
+              }}
+              className="inline-flex items-center gap-1 text-muted-foreground hover:text-primary disabled:opacity-60"
+              title="La contraseña no se guarda: el cliente la elige con este enlace (1 hora, un solo uso)"
+            >
+              {sendingLink ? <Loader2 className="h-3 w-3 animate-spin" /> : <KeyRound className="h-3 w-3" />}
+              enviar enlace de contraseña
+            </button>
             <span className="text-muted-foreground">{(c.allowed_routes || []).length} secciones</span>
             {c.paused_by_admin_at && (
               <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning" title={`Pausada el ${new Date(c.paused_by_admin_at).toLocaleString("es-ES")}`}>
@@ -566,7 +571,7 @@ function EditClientDialog({ client, saving, onClose, onSave }: {
     if (!teamAcc) { toast.error(`Conecta ${CREDENTIALS_FROM} en "Cuentas Email" para enviar credenciales.`); return; }
     const { subject, body } = credentialsEmailDraft({
       companyName: client.company_name, portalUrl: window.location.origin,
-      email: client.email, password: newPassword.trim() || client.client_password,
+      email: client.email, passwordUrl: passwordPageUrl(),
     });
     setCreds({ subject, body });
   };

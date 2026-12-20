@@ -44,7 +44,11 @@ serve(async (req) => {
       .eq("user_id", caller.id)
       .single();
     const AGENCY_EMAILS = new Set(["hello@onepulso.blog", "support@onepulso.online", "equipo@onepulso.online"]);
-    const isManager = !!callerProfile?.is_client_manager || AGENCY_EMAILS.has((caller.email || "").toLowerCase());
+    // El correo de la lista sólo cuenta si está CONFIRMADO: si no, quien se registrase con una de
+    // esas direcciones (sin poder abrir su buzón) entraría como gestor de clientes.
+    const agencyEmailVerified = !!(caller.email_confirmed_at || caller.confirmed_at)
+      && AGENCY_EMAILS.has((caller.email || "").toLowerCase());
+    const isManager = !!callerProfile?.is_client_manager || agencyEmailVerified;
     // A (non-admin) manager may only act on CLIENT accounts (users with allowed_routes). Without
     // this, update_client let a manager reset the ADMIN's password (full takeover) and the
     // read actions exposed any tenant's campaign copy / reports.
@@ -80,7 +84,7 @@ serve(async (req) => {
       }
 
       const [{ data: profiles }, { data: roles }, { data: ents }, { data: clientRows }, { data: campRows }] = await Promise.all([
-        supabase.from("profiles").select("user_id, full_name, company_name, contact_email, allowed_routes, is_client_manager, client_password, lead_finder_enabled"),
+        supabase.from("profiles").select("user_id, full_name, company_name, contact_email, allowed_routes, is_client_manager, lead_finder_enabled"),
         supabase.from("user_roles").select("user_id, role"),
         supabase.from("user_entitlements").select("*"), // «*»: granted_free puede no existir aún
         supabase.from("clients").select("owner_user_id").is("archived_at", null),
@@ -133,9 +137,6 @@ serve(async (req) => {
           role: roleMap.get(u.id) || "client",
           is_client_manager: !!p.is_client_manager,
           allowed_routes: Array.isArray(p.allowed_routes) ? p.allowed_routes : null,
-          // Sólo la tienen las cuentas que creó la agencia: la de un registro propio la eligió
-          // esa persona y Supabase sólo guarda su huella cifrada, no se puede leer.
-          client_password: p.client_password || null,
           lead_finder_enabled: !!p.lead_finder_enabled,
           leads_count: leadCountMap.get(u.id) || 0,
           accounts_count: accountCountMap.get(u.id) || 0,
@@ -208,7 +209,9 @@ serve(async (req) => {
 
       // Set the client's profile: access (allowed_routes) + branding + report config.
       if (newUser?.user) {
-        const upd: Record<string, unknown> = { client_password: password };
+        // La contraseña NO se guarda en profiles: Supabase sólo guarda su huella cifrada. El cliente
+        // elige la suya con el enlace de /restablecer que le llega en el correo de acceso.
+        const upd: Record<string, unknown> = {};
         if (full_name) upd.full_name = full_name;
         if (company_name) upd.company_name = company_name;
         if (allowed_routes && allowed_routes.length > 0) upd.allowed_routes = allowed_routes;
@@ -381,7 +384,7 @@ serve(async (req) => {
       const { data: authUsers } = await supabase.auth.admin.listUsers({ perPage: 1000 });
       const { data: profiles } = await supabase
         .from("profiles")
-        .select("user_id, full_name, company_name, allowed_routes, logo_url, brand_color, client_password, created_at, is_client_manager, report_enabled, report_from_account_id, report_low_contacts_threshold, report_to_email, ai_reply_enabled, ai_reply_prompt, ai_reply_calendar_url, ai_reply_mode, onboarding_slug, onboarding_status, paused_by_admin_at");
+        .select("user_id, full_name, company_name, allowed_routes, logo_url, brand_color, created_at, is_client_manager, report_enabled, report_from_account_id, report_low_contacts_threshold, report_to_email, ai_reply_enabled, ai_reply_prompt, ai_reply_calendar_url, ai_reply_mode, onboarding_slug, onboarding_status, paused_by_admin_at");
       const pMap = new Map((profiles || []).map((p: any) => [p.user_id, p]));
       const clients = (authUsers?.users || [])
         .map((u: any) => {
@@ -393,7 +396,6 @@ serve(async (req) => {
             id: u.id, email: u.email, created_at: u.created_at,
             full_name: p.full_name, company_name: p.company_name,
             allowed_routes: p.allowed_routes, logo_url: p.logo_url, brand_color: p.brand_color,
-            client_password: p.client_password,
             report_enabled: !!p.report_enabled,
             report_from_account_id: p.report_from_account_id || null,
             report_low_contacts_threshold: p.report_low_contacts_threshold ?? 200,
@@ -435,7 +437,6 @@ serve(async (req) => {
       if (ai_reply_mode !== undefined) upd.ai_reply_mode = ai_reply_mode || "rules";
       if (onboarding_slug !== undefined) upd.onboarding_slug = (onboarding_slug || "").toLowerCase().replace(/[^a-z0-9-]/g, "") || null;
       if (onboarding_status !== undefined) upd.onboarding_status = Array.isArray(onboarding_status) ? onboarding_status : [];
-      if (password) upd.client_password = password;
       if (Object.keys(upd).length > 0) {
         const { error } = await supabase.from("profiles").update(upd).eq("user_id", user_id);
         if (error) throw new Error(`Update error: ${error.message}`);

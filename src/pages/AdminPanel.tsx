@@ -10,7 +10,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Search, Users, Trash2, RefreshCw, Mail, Building2, Calendar, CreditCard, Shield, Loader2, KeyRound, Eye, EyeOff, Copy, Send } from "lucide-react";
+import { Search, Users, Trash2, RefreshCw, Mail, Building2, Calendar, CreditCard, Shield, Loader2, KeyRound, Copy, Send } from "lucide-react";
+import { sendPasswordLink } from "@/lib/password-link";
 import { toast } from "sonner";
 import { PLAN_CONFIG } from "@/contexts/SubscriptionContext";
 import { CreateTrialAccountButton, FreePlanControl, LeadFinderControl } from "@/components/admin/TrialAccounts";
@@ -447,7 +448,7 @@ function UsersAndClients() {
 }
 
 function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSelf, onReload }: { user: AdminUser; onDelete: (id: string) => void; deleting: boolean; onToggleRole: (userId: string, newRole: string) => void; togglingRole: boolean; isSelf: boolean; onReload: () => void }) {
-  const [verPass, setVerPass] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
   const tipo = tipoDeUsuario(user);
   const est = estadoPanel(user);
   const acceso = accesoDe(user);
@@ -543,21 +544,28 @@ function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSe
               </button>
             </span>
             <span className="text-muted-foreground">Contraseña</span>
-            {user.client_password ? (
-              <span className="flex items-center gap-2 min-w-0">
-                <span className="font-mono truncate">{verPass ? user.client_password : "••••••••••"}</span>
-                <button onClick={() => setVerPass((v) => !v)} className="text-muted-foreground hover:text-primary" title={verPass ? "Ocultar" : "Ver contraseña"}>
-                  {verPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                </button>
-                <button onClick={() => copiar(user.client_password!, "Contraseña")} className="text-muted-foreground hover:text-primary" title="Copiar contraseña">
-                  <Copy className="h-3.5 w-3.5" />
-                </button>
+            {user.provider && user.provider !== "email" ? (
+              <span className="text-[13px] text-muted-foreground">
+                {`Entra con ${user.provider === "google" ? "Google" : user.provider}: no tiene contraseña propia.`}
               </span>
             ) : (
-              <span className="text-[13px] text-muted-foreground">
-                {user.provider && user.provider !== "email"
-                  ? `Entra con ${user.provider === "google" ? "Google" : user.provider}: no tiene contraseña propia.`
-                  : "La eligió la propia persona al registrarse. Se guarda cifrada, así que nadie (ni tú) puede verla."}
+              <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+                Se guarda cifrada: nadie (ni tú) puede verla.
+                <button
+                  disabled={sendingLink}
+                  onClick={async () => {
+                    setSendingLink(true);
+                    const err = await sendPasswordLink(user.email);
+                    setSendingLink(false);
+                    if (err) toast.error(err);
+                    else toast.success(`Enlace para elegir contraseña enviado a ${user.email}`);
+                  }}
+                  className="inline-flex items-center gap-1 text-primary hover:underline disabled:opacity-60"
+                  title="Le llega un correo de team@ con un enlace de 1 hora y un solo uso"
+                >
+                  {sendingLink ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  Enviar enlace para elegir contraseña
+                </button>
               </span>
             )}
             <span className="text-muted-foreground">Acceso</span>

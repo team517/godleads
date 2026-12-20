@@ -125,12 +125,13 @@ export function phaseEmailDraft(opts: {
   };
 }
 
-/** Predetermined editable draft to send the client their access credentials. */
+/** Predetermined editable draft to send the client their access details. The password is never
+ *  in the email: the client chooses it at `passwordUrl` (/restablecer), which emails a one-time link. */
 export function credentialsEmailDraft(opts: {
   companyName?: string | null;
   portalUrl?: string | null;
   email: string;
-  password?: string | null;
+  passwordUrl: string;
 }): { subject: string; body: string } {
   const brand = (opts.companyName || "").trim();
   const lines: string[] = [
@@ -141,7 +142,7 @@ export function credentialsEmailDraft(opts: {
   ];
   if (opts.portalUrl) lines.push(`Enlace: ${opts.portalUrl}`);
   lines.push(`Email: ${opts.email}`);
-  lines.push(`Contraseña: ${opts.password || "(la que te facilitamos)"}`);
+  lines.push(`Contraseña: la eliges tú. Entra en ${opts.passwordUrl}, escribe tu email y te llegará un enlace para crearla.`);
   lines.push("");
   lines.push("Dentro verás las cuentas de envío de tu campaña. Durante estos días verás cómo vamos creando y lanzando las campañas, paso a paso.");
   lines.push("");

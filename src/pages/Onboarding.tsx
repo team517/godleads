@@ -15,10 +15,11 @@ import {
 import { PHASES, STATE_META, NEXT_STATE, normalizeStatus, progressPct, phaseEmailDraft, credentialsEmailDraft, type PhaseState } from "@/lib/onboarding";
 import { extractLogoColor } from "@/lib/logoColor";
 import { ComposeEmailDialog } from "@/components/ComposeEmailDialog";
+import { passwordPageUrl } from "@/lib/password-link";
 
 type Client = {
   id: string; email: string; full_name: string | null; company_name: string | null;
-  logo_url: string | null; brand_color: string | null; client_password: string | null;
+  logo_url: string | null; brand_color: string | null;
   onboarding_slug?: string | null; onboarding_status?: unknown;
 };
 
@@ -129,7 +130,7 @@ function OnboardingCard({ c, fromAccountId, expanded, onToggle, onSaved, canDele
   const openCredentialsCompose = () => {
     if (!canEmail()) return;
     const portalUrl = slug ? `${window.location.origin}/o/${slug}` : null;
-    const { subject, body } = credentialsEmailDraft({ companyName: c.company_name, portalUrl, email: c.email, password: c.client_password });
+    const { subject, body } = credentialsEmailDraft({ companyName: c.company_name, portalUrl, email: c.email, passwordUrl: passwordPageUrl() });
     setCompose({
       subject, body,
       onSend: async (subj, bod) => {

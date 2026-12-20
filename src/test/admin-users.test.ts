@@ -5,7 +5,7 @@ const NOW = Date.parse("2026-09-25T12:00:00Z");
 const base: AdminUserRaw = {
   id: "u1", email: "ana@acme.com", created_at: "2026-09-23T12:00:00Z", last_sign_in_at: null, email_confirmed: true,
   provider: "email", full_name: "Ana", company_name: "Acme", contact_email: null, role: "client", is_client_manager: false,
-  allowed_routes: null, client_password: null, leads_count: 0, accounts_count: 0, clients_count: 0,
+  allowed_routes: null, leads_count: 0, accounts_count: 0, clients_count: 0,
   plan: { tier: "free", status: "inactive", current_period_end: null, stripe_customer_id: null },
 };
 

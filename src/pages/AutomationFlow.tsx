@@ -1,4 +1,5 @@
 import { ASUNTO_ARRANQUE, introEmailHtml } from "@/lib/intro-email";
+import { passwordPageUrl } from "@/lib/password-link";
 import { useAuth } from "@/contexts/AuthContext";
 import { CAMPAIGN_COPY_RULES } from "@/lib/campaign-copy";
 import { Navigate } from "react-router-dom";
@@ -607,7 +608,7 @@ export default function AutomationFlow() {
         else { const { data: acc } = await (supabase as any).from("email_accounts").select("id, email").eq("user_id", user.id).eq("status", "connected").limit(1).maybeSingle(); fromAcc = acc?.id || null; fromEmail = acc?.email || ""; }
         if (!fromAcc) { const { data: sa } = await supabase.functions.invoke("automation-view", { body: { action: "send_account" } }); fromAcc = (sa as any)?.account_id || null; fromEmail = (sa as any)?.email || fromEmail; }
         if (!fromAcc) { updateFlowClient(flowId, { emailStatus: "failed", emailError: "sin cuenta de envío" }); toast.error("Flujo arrancado, pero no hay cuenta de envío (Onboarding → Avisos)."); return; }
-        const html = introEmailHtml({ name: cl.full_name || "", company, formUrl, onboardingUrl, color: cl.brand_color || "", email, password: cl.client_password || "", loginUrl: `${window.location.origin}/auth` });
+        const html = introEmailHtml({ name: cl.full_name || "", company, formUrl, onboardingUrl, color: cl.brand_color || "", email, passwordUrl: passwordPageUrl(), loginUrl: `${window.location.origin}/auth` });
         const r = await sendIntroEmail(fromAcc, email, ASUNTO_ARRANQUE, html);
         if (r?.success) { const formStep = formNodeIdx(nodes); updateFlowClient(flowId, { emailStatus: "sent", emailFrom: fromEmail, step: formStep }); syncOnboarding(cl.id, formStep); toast.success(`Correo enviado desde ${fromEmail}`); }
         else { updateFlowClient(flowId, { emailStatus: "failed", emailError: r?.error || "error de envío" }); toast.error(`No se pudo enviar el correo: ${r?.error || "error"}`); }
@@ -1278,7 +1279,7 @@ export default function AutomationFlow() {
                 toast.error("Cliente creado, pero no hay cuenta de envío (Onboarding → Avisos al cliente).");
                 return;
               }
-              const html = introEmailHtml({ name: data.name, company: data.company, formUrl, onboardingUrl, color: data.brandColor, email: data.email.toLowerCase(), password, loginUrl: `${window.location.origin}/auth` });
+              const html = introEmailHtml({ name: data.name, company: data.company, formUrl, onboardingUrl, color: data.brandColor, email: data.email.toLowerCase(), passwordUrl: passwordPageUrl(), loginUrl: `${window.location.origin}/auth` });
               const r = await sendIntroEmail(fromAcc, data.email, ASUNTO_ARRANQUE, html);
               if (r?.success) {
                 const formStep = formNodeIdx(nodes);
@@ -1397,7 +1398,7 @@ function NewClientDialog({ open, onClose, onCreate }: { open: boolean; onClose: 
           <div className="space-y-1.5"><Label className="text-xs">Nombre</Label><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del contacto" /></div>
           <div className="space-y-1.5"><Label className="text-xs">Correo *</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cliente@empresa.com" /></div>
           <div className="space-y-1.5"><Label className="text-xs">Empresa</Label><Input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Nombre de la empresa" /></div>
-          <div className="space-y-1.5"><Label className="text-xs">Contraseña <span className="text-muted-foreground">(opcional; vacía = se genera sola)</span></Label><Input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Contraseña de acceso del cliente" /></div>
+          <div className="space-y-1.5"><Label className="text-xs">Contraseña <span className="text-muted-foreground">(opcional; vacía = se genera sola. No se guarda ni va en el correo: el cliente elige la suya con el enlace)</span></Label><Input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Contraseña de acceso del cliente" /></div>
           <div className="space-y-1.5">
             <Label className="text-xs">Logo</Label>
             <div className="flex items-center gap-3">

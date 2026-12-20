@@ -28,8 +28,6 @@ export interface AdminUserRaw {
   role: string;
   is_client_manager: boolean;
   allowed_routes: string[] | null;
-  /** Sólo existe para las cuentas que creó la agencia (se guardó al crearlas). */
-  client_password: string | null;
   leads_count: number;
   accounts_count: number;
   clients_count: number;

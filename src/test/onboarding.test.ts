@@ -49,19 +49,21 @@ describe("phaseEmailDraft", () => {
 });
 
 describe("credentialsEmailDraft", () => {
-  it("includes the email, password and portal link", () => {
+  it("includes the email, portal link and the page to choose a password", () => {
     const { subject, body } = credentialsEmailDraft({
       companyName: "SEO innova", portalUrl: "https://x.test/o/seo-innova",
-      email: "info@seoinnova.es", password: "OnePulso123%",
+      email: "info@seoinnova.es", passwordUrl: "https://x.test/restablecer",
     });
     expect(subject).toContain("SEO innova");
     expect(body).toContain("info@seoinnova.es");
-    expect(body).toContain("OnePulso123%");
     expect(body).toContain("https://x.test/o/seo-innova");
+    expect(body).toContain("https://x.test/restablecer");
   });
-  it("tolerates a missing password", () => {
-    const { body } = credentialsEmailDraft({ email: "a@b.com", password: null });
+  it("never includes a password, only the link to choose one", () => {
+    const { body } = credentialsEmailDraft({ email: "a@b.com", passwordUrl: "https://x.test/restablecer" });
     expect(body).toContain("a@b.com");
+    expect(body).toContain("la eliges tú");
     expect(body).not.toContain("null");
+    expect(body).not.toContain("undefined");
   });
 });
