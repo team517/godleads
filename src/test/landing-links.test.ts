@@ -124,11 +124,12 @@ describe("la landing anterior de OnePulso (landing-src/*.part-NN) sigue montánd
     expect(html).toContain('<link rel="stylesheet" href="crm-video.css">');
     // CRM una sola vez en el menú, y marcado (antes salía dos veces).
     expect(html.match(/<header[\s\S]*?<\/header>/)?.[0].match(/href="\/crm-ventas"/g)?.length).toBe(1);
-    // Vídeos completos, como el de la portada: el grande y uno por apartado, en el marco de cristal.
+    // 3 vídeos (como el de la portada, en el marco de cristal) y 3 fotos fijas del CRM, alternados.
     expect(html).toMatch(/data-crm-video="hero" data-clip="full"/);
-    const clips = [...html.matchAll(/data-crm-video="([a-z]+)" data-clip="([a-z]+)"/g)].map((m) => m[2]);
-    expect(clips).toEqual(["full", "subelos", "organizalos", "seguimiento", "campana", "cierra"]);
-    expect(html.match(/class="fdemo-frame"/g)?.length).toBe(6);
+    const slots = [...html.matchAll(/data-crm-video="([a-z]+)" data-clip="([a-z]+)"( data-photo="\d+")?/g)].map((m) => `${m[2]}${m[3] ? ":foto" : ""}`);
+    expect(slots).toEqual(["full", "subelos", "organizalos:foto", "seguimiento", "campana:foto", "cierra:foto"]);
+    expect(html.match(/class="fdemo-frame"/g)?.length).toBe(3);
+    expect(html.match(/class="fphoto"/g)?.length).toBe(3);
     expect(html).not.toMatch(/data-crm-video="foto-/);
     // Lo único entre {{ }} son los valores del motor (chatOpen / chatClosed / toggleChat).
     for (const m of html.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)) expect(["chatOpen", "chatClosed", "toggleChat", "false", "true"], m[0]).toContain(m[1]);

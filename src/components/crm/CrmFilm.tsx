@@ -130,11 +130,15 @@ const pop = (p: number, dy = 1): CSSProperties => ({ opacity: p, transform: `tra
 
 const reduced = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** `at` congela el vídeo en ese instante (ms), para fotos fijas y pruebas. */
-export function CrmFilm({ clip = "full", label, assets, className = "", at }: { clip?: CrmClip; label?: string; assets?: FilmAssets; className?: string; at?: number }) {
+/** Velocidad de reproducción: el guion está en ms "de guion"; 0,62 lo deja tranquilo, sin prisas. */
+export const SPEED = 0.62;
+
+/** `at` lo deja en pausa en ese instante (ms). `photo` lo convierte en una foto fija del CRM en ese
+ *  instante: sin rótulo, cursor ni botones, como una captura de pantalla. */
+export function CrmFilm({ clip = "full", label, assets, className = "", at, photo }: { clip?: CrmClip; label?: string; assets?: FilmAssets; className?: string; at?: number; photo?: number }) {
   const [a, b] = CLIPS[clip] ?? CLIPS.full;
   const img = { ...DEF_ASSETS, ...(assets || {}) } as A;
-  const still = at != null ? at : reduced() ? STILL[clip] : null;
+  const still = photo != null ? photo : at != null ? at : reduced() ? STILL[clip] : null;
   const [t, setT] = useState(() => still ?? a);
   const [playing, setPlaying] = useState(() => still == null);
   const [visible, setVisible] = useState(true);
@@ -152,7 +156,7 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at }: { 
     let raf = 0, last = performance.now();
     const tick = (now: number) => {
       const dt = now - last;
-      if (dt >= 30) { last = now; setT((p) => { const n = p + Math.min(dt, 100); return n >= b ? a : n; }); }
+      if (dt >= 30) { last = now; setT((p) => { const n = p + Math.min(dt, 100) * SPEED; return n >= b ? a : n; }); }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -167,12 +171,12 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at }: { 
   const [px, py, pz] = camAt(t - 60);
   const tx = clamp(50 - cx * z, 100 - 100 * z, 0), ty = clamp(28.125 - cy * z, 56.25 - 56.25 * z, 0);
   const speed = Math.hypot(cx - px, cy - py) + Math.abs(z - pz) * 20;
-  const veil = Math.max(
+  const veil = photo != null ? 0 : Math.max(
     1 - ramp(t, a, a + 520), clip === "full" ? 0 : ramp(t, b - 420, b),
     ...DISSOLVES.map((d) => (d > a && d < b ? 0.55 * clamp(1 - Math.abs(t - d) / 320) : 0)),
   );
   /* Desenfoque de movimiento suave (en píxeles de pantalla: el escenario está escalado ×z). */
-  const blur = (Math.min(0.9, speed * 0.22) + veil * 3.2) / z;
+  const blur = photo != null ? 0 : (Math.min(0.9, speed * 0.22) + veil * 3.2) / z;
   const endP = clip === "full" ? ramp(t, END_CARD, END_CARD + 700) : 0;
 
   /* ---- datos que cambian con la historia ---- */
@@ -230,7 +234,8 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at }: { 
   const marta: Person = { name: "Marta Ruiz", co: "Clínica Sonrisa", val: "1.500 €", img: "marta", chip: "✉ Clínicas Madrid", chipTone: "camp", next: heroNext.text, when: heroNext.when, tone: heroNext.tone };
 
   return (
-    <div ref={el} className={`cf ${className}`} onClick={toggle} role="region" aria-roledescription="vídeo" aria-label={label || "Así funciona el CRM de Funnyleads"}>
+    <div ref={el} className={`cf ${photo != null ? "cf-photo" : ""} ${className}`} onClick={photo != null ? undefined : toggle}
+      {...(photo != null ? { role: "img" } : { role: "region", "aria-roledescription": "vídeo" })} aria-label={label || "Así funciona el CRM de Funnyleads"}>
       <div className="cf-stage" aria-hidden="true" style={{ transform: `translate(${tx}cqw, ${ty}cqw) scale(${z})`, filter: blur > 0.2 ? `blur(${blur.toFixed(2)}px)` : undefined }}>
         {/* barra lateral */}
         <div className="cf-side">
@@ -407,7 +412,7 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at }: { 
         </div>
 
         {/* cursor */}
-        <div className="cf-cursor" style={{ ...box(mx, my), opacity: onCur ? curP : 0 }}>
+        <div className="cf-cursor" style={{ ...box(mx, my), opacity: onCur && photo == null ? curP : 0 }}>
           <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M4 2.5 20 12l-7.2 1.6L9.4 21z" fill="#fff" stroke="#18181B" strokeWidth="1.6" strokeLinejoin="round" /></svg>
           {clicking != null && <i className="cf-click" style={{ transform: `scale(${0.4 + 1.4 * ((t - clicking) / 480)})`, opacity: 1 - (t - clicking) / 480 }} />}
         </div>
@@ -428,17 +433,17 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at }: { 
       )}
 
       {/* rótulo, como en el vídeo de la portada */}
-      {chipOn && (
+      {chipOn && photo == null && (
         <div className="cf-cap" key={scene} aria-live="polite">
           <span className="cf-num">{scene + 1}</span>{FILM_SCENES[scene].title}
         </div>
       )}
-      <button type="button" className={`cf-play ${playing ? "" : "paused"}`} onClick={(e) => { e.stopPropagation(); toggle(); }} aria-label={playing ? "Pausar el vídeo" : "Reproducir el vídeo"}>
+      {photo == null && <button type="button" className={`cf-play ${playing ? "" : "paused"}`} onClick={(e) => { e.stopPropagation(); toggle(); }} aria-label={playing ? "Pausar el vídeo" : "Reproducir el vídeo"}>
         {playing
           ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" /></svg>
           : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor" /></svg>}
-      </button>
-      <div className="cf-prog" aria-hidden="true"><i style={{ width: `${((t - a) / (b - a)) * 100}%` }} /></div>
+      </button>}
+      {photo == null && <div className="cf-prog" aria-hidden="true"><i style={{ width: `${((t - a) / (b - a)) * 100}%` }} /></div>}
     </div>
   );
 }

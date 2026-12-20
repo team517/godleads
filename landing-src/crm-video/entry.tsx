@@ -4,7 +4,7 @@
      node scripts/build-crm-video.mjs   →  landing-src/web/crm-video.js + crm-video.css
    Uso en una página:  <div data-crm-video="hero" data-clip="full"></div>
    `data-clip` elige el trozo (full, subelos, organizalos, seguimiento, campana, cierra) y `data-assets`
-   (JSON, opcional) cambia las rutas de las fotos. `data-at` (ms) lo deja quieto en ese instante.
+   (JSON, opcional) cambia las rutas de las fotos. `data-at` (ms) lo deja en pausa en ese instante y `data-photo` (ms) lo convierte en una foto fija.
    El motor de la web (funny-runtime.js) vuelve a pintar la página entera en cada cambio de estado
    (p. ej. al abrir el chat). Cada vídeo vive en un contenedor propio que se recoloca en su hueco
    nuevo, así no se reinicia. */
@@ -24,7 +24,8 @@ function mountAll() {
       let assets: FilmAssets | undefined;
       try { assets = slot.dataset.assets ? JSON.parse(slot.dataset.assets) : undefined; } catch { assets = undefined; }
       const at = slot.dataset.at != null && slot.dataset.at !== "" ? Number(slot.dataset.at) : undefined;
-      createRoot(host).render(<CrmFilm clip={clip} label={slot.dataset.label || undefined} assets={assets} at={Number.isFinite(at) ? at : undefined} />);
+      const photo = slot.dataset.photo ? Number(slot.dataset.photo) : undefined;
+      createRoot(host).render(<CrmFilm clip={clip} label={slot.dataset.label || undefined} assets={assets} at={Number.isFinite(at) ? at : undefined} photo={Number.isFinite(photo) ? photo : undefined} />);
       hosts.set(key, host);
     }
     if (host.parentNode !== slot) slot.appendChild(host);

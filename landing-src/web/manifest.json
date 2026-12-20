@@ -184,13 +184,13 @@
     },
     {
       "path": "crm-video.js",
-      "size": 168474,
-      "sha256": "7e384b58cc2a324b08dcac4795d399412db7d47a4c76466ef975e43bd739fe63"
+      "size": 168709,
+      "sha256": "065ba820b1b934c2b8a1b536e0267b3b341f0006518d81f6110d1a958320e8ac"
     },
     {
       "path": "crm.html",
-      "size": 70041,
-      "sha256": "b003eb57980d49523611141e229845031332e8ef83612dc2c18c4a82320dac2e"
+      "size": 70310,
+      "sha256": "480c72edeef661a094872791bf86a7afe1b39a1beaa20606effae05bc27ae2dc"
     },
     {
       "path": "cuentas-de-correo.html",
