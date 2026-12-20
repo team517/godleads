@@ -17,7 +17,7 @@ function MiniPreview({ t }: { t: FlowTemplate }) {
       {nodes.map(({ x, y, n }, i) => {
         const m = NODE_META[n.t];
         return (
-          <span key={i} className="lkd-tp-mn" style={{ left: x, top: y, background: m.img ? "#FFFFFF" : m.bg, borderRadius: n.t === "cond" || n.t === "wait" ? "50%" : 10 }}>
+          <span key={i} className="lkd-tp-mn" style={{ left: x, top: y, background: m.img ? "var(--dk-b-ffffff)" : m.bg, borderRadius: n.t === "cond" || n.t === "wait" ? "50%" : 10 }}>
             {m.img ? <img src={m.img} alt="" style={{ width: 18, height: 18, borderRadius: 4, objectFit: "contain" }} /> : <Ico d={m.d} size={15} sw={2} />}
           </span>
         );
@@ -45,7 +45,7 @@ export function LinkedInTemplates({ onBack, backLabel = "LinkedIn", onUse, saved
         <BackBtn label={backLabel} onClick={onBack} />
         <div>
           <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>{title}</h1>
-          <div style={{ fontSize: 15, color: "#71717A" }}>{subtitle || "Elige un workflow ya probado o créalo desde cero"}</div>
+          <div style={{ fontSize: 15, color: "var(--dk-f-71717a)" }}>{subtitle || "Elige un workflow ya probado o créalo desde cero"}</div>
         </div>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }} role="tablist" aria-label="Categorías de plantillas">
@@ -53,17 +53,17 @@ export function LinkedInTemplates({ onBack, backLabel = "LinkedIn", onUse, saved
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(310px, 100%), 1fr))", gap: 16, marginTop: 16 }}>
         {cat === "all" && (
-          <button type="button" className="lkd-tp-card" onClick={() => onUse(SCRATCH_FLOW)} style={{ border: "1.5px dashed #C9C3F5" }}>
+          <button type="button" className="lkd-tp-card" onClick={() => onUse(SCRATCH_FLOW)} style={{ border: "1.5px dashed var(--dk-l-c9c3f5)" }}>
             <div className="lkd-tp-prev" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
               <span className="lkd-tp-mn" style={{ position: "static", width: 44, height: 44, borderRadius: 14 }}><LiImg size={26} radius={5} /></span>
-              <span style={{ width: 40, borderTop: "2px dashed #B9B2EE" }} />
-              <span style={{ width: 44, height: 44, borderRadius: "50%", border: "2px dashed #A9A3E6", color: "#6A1BFD", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 700, background: "#FFFFFF", boxSizing: "border-box" }}>+</span>
+              <span style={{ width: 40, borderTop: "2px dashed var(--dk-l-b9b2ee)" }} />
+              <span style={{ width: 44, height: 44, borderRadius: "50%", border: "2px dashed var(--dk-l-a9a3e6)", color: "var(--dk-f-6a1bfd)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 700, background: "var(--dk-b-ffffff)", boxSizing: "border-box" }}>+</span>
               <span className="lkd-tp-go">Empezar →</span>
             </div>
             <div style={{ padding: "16px 18px 18px" }}>
               <b style={{ fontSize: 17 }}>Desde cero</b>
-              <div style={{ fontSize: 14, color: "#52525B", marginTop: 6, lineHeight: 1.45 }}>Un lienzo en blanco: añade visitas, invitaciones, mensajes y emails a tu manera.</div>
-              <div style={{ fontSize: 13, color: "#71717A", marginTop: 12 }}>Lienzo en blanco</div>
+              <div style={{ fontSize: 14, color: "var(--dk-f-52525b)", marginTop: 6, lineHeight: 1.45 }}>Un lienzo en blanco: añade visitas, invitaciones, mensajes y emails a tu manera.</div>
+              <div style={{ fontSize: 13, color: "var(--dk-f-71717a)", marginTop: 12 }}>Lienzo en blanco</div>
             </div>
           </button>
         )}
@@ -87,8 +87,8 @@ export function LinkedInTemplates({ onBack, backLabel = "LinkedIn", onUse, saved
                   <b style={{ fontSize: 17 }}>{v.name}</b>
                   {v.tag && <span className="lkd-chip" style={CHIP[v.tone]}>{v.tag}</span>}
                 </div>
-                <div style={{ fontSize: 14, color: "#52525B", marginTop: 6, lineHeight: 1.45 }}>{v.desc}</div>
-                <div style={{ display: "flex", gap: 12, fontSize: 13, color: "#71717A", marginTop: 12 }}>
+                <div style={{ fontSize: 14, color: "var(--dk-f-52525b)", marginTop: 6, lineHeight: 1.45 }}>{v.desc}</div>
+                <div style={{ display: "flex", gap: 12, fontSize: 13, color: "var(--dk-f-71717a)", marginTop: 12 }}>
                   <span>{t.steps.length} {t.steps.length === 1 ? "paso" : "pasos"} · {days === 1 ? "1 día" : `${days} días`}</span>
                 </div>
               </div>

@@ -26,12 +26,12 @@ const SPARK = "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z";
 type Node = "mail" | "li" | "doc" | "cal" | "ai";
 
 function FlowIcon({ n }: { n: Node }) {
-  if (n === "li") return <span className="fc-flow-ic" style={{ background: "#0A66C2", color: "#FFFFFF", fontSize: 12, fontWeight: 700 }}>in</span>;
+  if (n === "li") return <span className="fc-flow-ic" style={{ background: "var(--dk-b-0a66c2)", color: "var(--dk-f-ffffff)", fontSize: 12, fontWeight: 700 }}>in</span>;
   const look: Record<Exclude<Node, "li">, { bg: string; fg: string; d: string; w?: number }> = {
-    mail: { bg: "#EEF0FF", fg: "#1D33FD", d: MAIL },
-    doc: { bg: "#FFF4E5", fg: "#B45309", d: DOC },
-    cal: { bg: "#E7F6EE", fg: "#0C7A4B", d: CAL },
-    ai: { bg: "linear-gradient(135deg, #03E4FF, #1D33FD 55%, #D001FB)", fg: "#FFFFFF", d: SPARK, w: 2.2 },
+    mail: { bg: "var(--dk-b-eef0ff)", fg: "var(--dk-f-1d33fd)", d: MAIL },
+    doc: { bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-b45309)", d: DOC },
+    cal: { bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)", d: CAL },
+    ai: { bg: "linear-gradient(135deg, #03E4FF, #1D33FD 55%, #D001FB)", fg: "var(--dk-f-ffffff)", d: SPARK, w: 2.2 },
   };
   const l = look[n];
   return (
@@ -65,9 +65,9 @@ function TypeCard({ c }: { c: Card }) {
       <span className="fc-type-in">
         <Flow nodes={c.nodes} reco={c.reco} />
         <span style={{ display: "block", fontSize: 19, fontWeight: 600, letterSpacing: "-.01em", marginTop: 16 }}>{c.title}</span>
-        <span style={{ display: "block", fontSize: 15, color: "#52525B", lineHeight: 1.45, marginTop: 4 }}>{c.text}</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: "auto", paddingTop: 16, fontSize: 13.5, color: "#3F3F46" }}>
-          <span style={{ color: "#71717A" }}>Ideal para</span> {c.ideal}<span style={{ marginLeft: "auto", color: "#71717A" }}>{c.time}</span>
+        <span style={{ display: "block", fontSize: 15, color: "var(--dk-f-52525b)", lineHeight: 1.45, marginTop: 4 }}>{c.text}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: "auto", paddingTop: 16, fontSize: 13.5, color: "var(--dk-f-3f3f46)" }}>
+          <span style={{ color: "var(--dk-f-71717a)" }}>Ideal para</span> {c.ideal}<span style={{ marginLeft: "auto", color: "var(--dk-f-71717a)" }}>{c.time}</span>
         </span>
       </span>
     </button>
@@ -77,7 +77,7 @@ function TypeCard({ c }: { c: Card }) {
 function Group({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
   return (
     <>
-      <div style={{ fontSize: 17, color: "#27272A", margin: first ? "38px 0 14px" : "34px 0 14px" }}>{title}</div>
+      <div style={{ fontSize: 17, color: "var(--dk-f-27272a)", margin: first ? "38px 0 14px" : "34px 0 14px" }}>{title}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(300px, 100%), 1fr))", gap: 16 }}>{children}</div>
     </>
   );
@@ -108,9 +108,9 @@ export function CreateModeModal({ kind, creating, onClose, onCreate }: {
     <div className="fc-overlay fc-root" onMouseDown={(e) => { if (e.target === e.currentTarget && !creating) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="fc-create-title" className="fc-modal">
         <button type="button" aria-label="Cerrar" onClick={onClose} disabled={creating}
-          style={{ position: "absolute", right: 18, top: 16, border: 0, background: "transparent", color: "#52525B", fontSize: 22, lineHeight: 1, cursor: "pointer" }}>×</button>
+          style={{ position: "absolute", right: 18, top: 16, border: 0, background: "transparent", color: "var(--dk-f-52525b)", fontSize: 22, lineHeight: 1, cursor: "pointer" }}>×</button>
         <div id="fc-create-title" style={{ fontSize: 23, fontWeight: 600, letterSpacing: "-.01em" }}>¿Cómo quieres crear tu campaña?</div>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 16, color: "#52525B", marginTop: 6, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 16, color: "var(--dk-f-52525b)", marginTop: 6, flexWrap: "wrap" }}>
           <span style={{ whiteSpace: "nowrap" }}>{KIND_LABEL[kind]} ·</span>
           <input
             ref={nameRef}
@@ -120,18 +120,18 @@ export function CreateModeModal({ kind, creating, onClose, onCreate }: {
             placeholder="Nombre de la campaña"
             aria-label="Nombre de la campaña"
             maxLength={120}
-            style={{ flex: "1 1 220px", minWidth: 0, border: 0, borderBottom: "1px dashed #C9CBF5", outline: "none", font: "inherit", fontSize: 16, color: "#18181B", background: "transparent", padding: "0 0 2px" }}
+            style={{ flex: "1 1 220px", minWidth: 0, border: 0, borderBottom: "1px dashed var(--dk-l-c9cbf5)", outline: "none", font: "inherit", fontSize: 16, color: "var(--dk-f-18181b)", background: "transparent", padding: "0 0 2px" }}
           />
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 14, marginTop: 20 }}>
           <button type="button" className="fc-mode" onClick={() => pick("manual")} disabled={creating}>
-            <span style={{ width: 40, height: 40, borderRadius: 11, background: "#F4F4F5", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ width: 40, height: 40, borderRadius: 11, background: "var(--dk-b-f4f4f5)", display: "flex", alignItems: "center", justifyContent: "center" }}>
               {creating ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : (
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#18181B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /></svg>
               )}
             </span>
             <span style={{ display: "block", fontSize: 17, fontWeight: 600, marginTop: 12 }}>Escribir manualmente</span>
-            <span style={{ display: "block", fontSize: 14.5, color: "#52525B", marginTop: 4, lineHeight: 1.45 }}>Empiezas con los pasos vacíos y escribes cada mensaje.</span>
+            <span style={{ display: "block", fontSize: 14.5, color: "var(--dk-f-52525b)", marginTop: 4, lineHeight: 1.45 }}>Empiezas con los pasos vacíos y escribes cada mensaje.</span>
           </button>
           <button type="button" className="fc-mode reco" onClick={() => pick("ai")} disabled={creating}>
             <span>
@@ -140,7 +140,7 @@ export function CreateModeModal({ kind, creating, onClose, onCreate }: {
                 <span className="fc-reco-badge">Recomendado</span>
               </span>
               <span style={{ display: "block", fontSize: 17, fontWeight: 600, marginTop: 12 }}>Que Funny la escriba</span>
-              <span style={{ display: "block", fontSize: 14.5, color: "#52525B", marginTop: 4, lineHeight: 1.45 }}>Cuéntale tu cliente ideal y tu oferta y escribe la secuencia por ti, lista para probar versiones A/B.</span>
+              <span style={{ display: "block", fontSize: 14.5, color: "var(--dk-f-52525b)", marginTop: 4, lineHeight: 1.45 }}>Cuéntale tu cliente ideal y tu oferta y escribe la secuencia por ti, lista para probar versiones A/B.</span>
             </span>
           </button>
         </div>
@@ -190,30 +190,30 @@ export default function CampaignCreateChooser({ creating, onCreate, onBack }: {
         <div className="fc-crumb" style={{ marginBottom: 18 }}>
           <button type="button" className="fc-crumb-link" onClick={onBack}>Campañas</button>
           <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-          <span style={{ color: "#18181B", fontWeight: 600 }}>Nueva campaña</span>
+          <span style={{ color: "var(--dk-f-18181b)", fontWeight: 600 }}>Nueva campaña</span>
         </div>
       )}
       <div style={{ display: "flex", gap: 32, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 360px" }}>
           <h1 style={{ margin: 0, fontSize: 40, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.15 }}>¿Qué quieres crear?</h1>
-          <div style={{ fontSize: 17, color: "#52525B", marginTop: 8, lineHeight: 1.45 }}>Elige un tipo de campaña o cuéntale tu objetivo a Funny y te recomienda la mejor.</div>
+          <div style={{ fontSize: 17, color: "var(--dk-f-52525b)", marginTop: 8, lineHeight: 1.45 }}>Elige un tipo de campaña o cuéntale tu objetivo a Funny y te recomienda la mejor.</div>
         </div>
         <form
           onSubmit={(e) => { e.preventDefault(); recommend(); }}
-          style={{ flex: "1 1 420px", display: "flex", gap: 14, alignItems: "center", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 18, padding: "12px 12px 12px 14px", boxShadow: "0 6px 20px rgba(29,51,253,.08)" }}
+          style={{ flex: "1 1 420px", display: "flex", gap: 14, alignItems: "center", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e4e4e7)", borderRadius: 18, padding: "12px 12px 12px 14px", boxShadow: "0 6px 20px var(--dk-s-1d33fd14)" }}
         >
           <img src={FUNNY_ICON} alt="Funny, el asistente" style={{ width: 48, height: 48, display: "block", flex: "none", borderRadius: 13 }} />
           <label style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#1D33FD" }}>Funny te ayuda a elegir</span>
+            <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--dk-f-1d33fd)" }}>Funny te ayuda a elegir</span>
             <input
               value={objective}
               onChange={(e) => setObjective(e.target.value)}
               placeholder="Quiero reuniones con CEOs de SaaS en España…"
               aria-label="Cuéntale tu objetivo a Funny"
-              style={{ display: "block", width: "100%", fontSize: 15, color: "#18181B", marginTop: 2, border: 0, outline: "none", padding: 0, background: "transparent", font: "inherit", textOverflow: "ellipsis" }}
+              style={{ display: "block", width: "100%", fontSize: 15, color: "var(--dk-f-18181b)", marginTop: 2, border: 0, outline: "none", padding: 0, background: "transparent", font: "inherit", textOverflow: "ellipsis" }}
             />
           </label>
-          <button type="submit" style={{ border: 0, background: "#18181B", color: "#FFFFFF", borderRadius: 11, padding: "10px 14px", fontSize: 14, fontWeight: 600, flex: "none", cursor: "pointer" }}>Recomendar</button>
+          <button type="submit" style={{ border: 0, background: "var(--dk-b-18181b)", color: "var(--dk-i-ffffff)", borderRadius: 11, padding: "10px 14px", fontSize: 14, fontWeight: 600, flex: "none", cursor: "pointer" }}>Recomendar</button>
         </form>
       </div>
 

@@ -244,7 +244,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
                 {crmEnabled && <button type="button" role="tab" aria-selected={leadsView === "crm"} className={leadsView === "crm" ? "on" : ""} onClick={() => setLeadsView("crm")}>CRM</button>}
                 <button type="button" role="tab" aria-selected={leadsView === "unsubscribes"} className={leadsView === "unsubscribes" ? "on" : ""} onClick={() => setLeadsView("unsubscribes")}>Bajas</button>
               </div>
-              <label className="flex items-center gap-2.5 text-[14px] text-[#52525B]">
+              <label className="flex items-center gap-2.5 text-[14px] text-[#52525B] dark:text-[#B9C0D2]">
                 <button type="button" role="switch" aria-checked={crmEnabled} aria-label="Activar CRM (leads interesados)" className={cn("fc-sw fc-sw-sm", crmEnabled && "on")} onClick={() => void toggleCrm(!crmEnabled)}><i /></button>
                 Activar CRM (leads interesados)
               </label>

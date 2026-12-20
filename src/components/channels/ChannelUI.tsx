@@ -65,14 +65,14 @@ export function ChannelStat({ icon: Icon, label, value, sub, dot }: { icon: Comp
   );
 }
 
-const FLOAT = "absolute flex items-center justify-center rounded-2xl border border-white/90 bg-gradient-to-br from-white/95 to-violet-100/80 text-violet-600 shadow-[0_14px_30px_-12px_rgba(109,40,217,0.45)] backdrop-blur dark:from-white/90 dark:to-violet-200/80";
+const FLOAT = "absolute flex items-center justify-center rounded-2xl border border-white/90 dark:border-[rgba(41,48,66,0.9)] bg-gradient-to-br from-white/95 to-violet-100/80 text-violet-600 dark:text-[#AA80F3] shadow-[0_14px_30px_-12px_rgba(109,40,217,0.45)] backdrop-blur dark:from-white/90 dark:to-violet-200/80";
 
 /** Ilustración: el logo del canal en grande (tile 3D) sobre una órbita, con iconos flotando. */
 export function ChannelHero({ tile, icons }: { tile: ReactNode; icons: [ComponentType<{ className?: string }>, ComponentType<{ className?: string }>, ComponentType<{ className?: string }>] }) {
   const [A, B, C] = icons;
   return (
     <div className="relative mx-auto h-[250px] w-full max-w-[420px] select-none" aria-hidden>
-      <div className="absolute left-1/2 top-1/2 h-48 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-400/25 blur-3xl" />
+      <div className="absolute left-1/2 top-1/2 h-48 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-400/25 dark:bg-[rgba(167,139,250,0.375)] blur-3xl" />
       <div className="absolute left-1/2 top-[56%] h-[150px] w-[360px] max-w-[96%] -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] rounded-[50%] border-2 border-white/80 bg-gradient-to-b from-violet-100/70 to-violet-200/40 shadow-[0_18px_50px_-14px_rgba(139,92,246,0.5)] dark:border-white/10 dark:from-violet-500/10 dark:to-violet-500/5" />
       <div className="absolute left-1/2 top-[56%] h-[96px] w-[230px] -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] rounded-[50%] border border-white/70 bg-white/30 dark:border-white/10" />
       <div className="absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 -rotate-[6deg]">{tile}</div>

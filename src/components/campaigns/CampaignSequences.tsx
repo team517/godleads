@@ -69,7 +69,7 @@ function bodyMeta(body: string): { words: number; read: string; spam: string[] }
 }
 
 const PAPER =
-  "rounded-lg border border-zinc-200 bg-white text-zinc-900 shadow-sm [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline";
+  "rounded-lg border border-zinc-200 dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-zinc-900 dark:text-[#EFF1F5] shadow-sm [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline";
 
 /* ── Piezas de la secuencia ───────────────────────────────────────────────────────────
    Diseño del propietario (30-09-2026): número del paso a la izquierda, una tarjeta por correo
@@ -1077,9 +1077,9 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     <div className="fc-root fc-seq relative">
       {steps.length === 0 ? (
         <div className="fc-panel" style={{ maxWidth: 860, padding: "56px 24px", textAlign: "center", borderRadius: 18 }}>
-          <span style={{ margin: "0 auto", width: 56, height: 56, borderRadius: 16, background: "#EEF0FF", color: "#1D33FD", display: "flex", alignItems: "center", justifyContent: "center" }}><GitBranch className="h-7 w-7" /></span>
-          <p style={{ marginTop: 18, fontSize: 20, fontWeight: 600, color: "#18181B" }}>Todavía no hay ningún correo</p>
-          <p style={{ marginTop: 4, fontSize: 15, color: "#71717A" }}>Empieza por el primer email y añade los seguimientos que quieras.</p>
+          <span style={{ margin: "0 auto", width: 56, height: 56, borderRadius: 16, background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)", display: "flex", alignItems: "center", justifyContent: "center" }}><GitBranch className="h-7 w-7" /></span>
+          <p style={{ marginTop: 18, fontSize: 20, fontWeight: 600, color: "var(--dk-f-18181b)" }}>Todavía no hay ningún correo</p>
+          <p style={{ marginTop: 4, fontSize: 15, color: "var(--dk-f-71717a)" }}>Empieza por el primer email y añade los seguimientos que quieras.</p>
           <div style={{ marginTop: 22, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button type="button" onClick={addStep} className="fc-btn-solid"><Plus className="h-[18px] w-[18px]" /> Crear primer paso</button>
             <button type="button" onClick={() => setShowAiGenerate(true)} className="fc-btn"><Sparkles className="h-[18px] w-[18px]" /> Que Funny la escriba</button>
@@ -1106,7 +1106,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                   <div className="fc-wait" style={{ maxWidth: 860 }}
                     title={parts.n === 0 ? "Sin espera: saldrá el mismo día que el correo anterior." : "Deja un respiro entre correos: se responde más y se marca menos como spam."}>
                     <span className="fc-wait-line" />
-                    <span style={{ fontSize: 15, color: "#3F3F46" }}>Esperar</span>
+                    <span style={{ fontSize: 15, color: "var(--dk-f-3f3f46)" }}>Esperar</span>
                     <input
                       type="number"
                       min={0}
@@ -1116,13 +1116,13 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                       aria-label="Cuánto esperar"
                     />
                     <Select value={parts.unit} onValueChange={(u) => setDelay(step, parts.n, u as "days" | "weeks")}>
-                      <SelectTrigger className="h-[38px] w-[120px] rounded-[10px] border-[#E4E4E7] bg-white px-3 text-[15px] text-[#52525B] dark:border-border dark:bg-card"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-[38px] w-[120px] rounded-[10px] border-[#E4E4E7] bg-white px-3 text-[15px] text-[#52525B] dark:text-[#B9C0D2] dark:border-border dark:bg-card"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="days">Días</SelectItem>
                         <SelectItem value="weeks">Semanas</SelectItem>
                       </SelectContent>
                     </Select>
-                    <span style={{ fontSize: 14, color: "#71717A" }}>si no responde</span>
+                    <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>si no responde</span>
                     <span className="fc-wait-line" />
                   </div>
                 )}
@@ -1153,7 +1153,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                   style={isDragOver ? { boxShadow: "0 -3px 0 #1D33FD", borderRadius: 4 } : undefined}
                 >
                   {/* Cabecera del paso: número (se arrastra para reordenar), tipo y cuenta, eliminar */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, fontSize: 14, color: "#52525B", maxWidth: 1138 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, fontSize: 14, color: "var(--dk-f-52525b)", maxWidth: 1138 }}>
                     {/* El paso se mueve SÓLO desde su número: si toda la tarjeta fuera arrastrable,
                         seleccionar texto del correo con el ratón arrastraba el paso entero. */}
                     <span
@@ -1172,7 +1172,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     </span>
                     <span className="sr-only">Paso {i + 1}</span>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      <b style={{ color: "#18181B", fontWeight: 600, fontSize: 15 }}>Email</b>{i === 0 ? "" : " · seguimiento"}{fromText}
+                      <b style={{ color: "var(--dk-f-18181b)", fontWeight: 600, fontSize: 15 }}>Email</b>{i === 0 ? "" : " · seguimiento"}{fromText}
                     </span>
                     <button
                       type="button"
@@ -1258,11 +1258,11 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                             }
                           }}
                           className="fc-var-btn"
-                          style={{ color: "#1D33FD" }}
+                          style={{ color: "var(--dk-f-1d33fd)" }}
                         >
                           {generatingSubject && isSel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                         </button>
-                        <span style={{ fontSize: 13, color: "#71717A", fontWeight: 500, paddingRight: 6 }}>Asunto</span>
+                        <span style={{ fontSize: 13, color: "var(--dk-f-71717a)", fontWeight: 500, paddingRight: 6 }}>Asunto</span>
                       </div>
 
                       {/* Versión apagada que se está mirando */}
@@ -1278,8 +1278,8 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
 
                       {/* Filtro por etiqueta de cuenta de la variante abierta */}
                       {isSel && activeVariantIndex > 0 && (
-                        <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, background: "#FAFAFB", border: "1px solid #EEEEF4", borderRadius: 12, padding: "8px 12px" }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "#71717A" }}><Tag className="h-3 w-3" /> Versión {activeVersion?.label} · filtro por cuenta:</span>
+                        <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, background: "var(--dk-b-fafafb)", border: "1px solid var(--dk-l-eeeef4)", borderRadius: 12, padding: "8px 12px" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "var(--dk-f-71717a)" }}><Tag className="h-3 w-3" /> Versión {activeVersion?.label} · filtro por cuenta:</span>
                           <Select
                             value={activeVersion?.variant?.tag_filter || "__none__"}
                             onValueChange={(v) => setSlotTag(selectedStep, activeVariantIndex, v === "__none__" ? null : v)}
@@ -1291,7 +1291,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                               {availableTags.map((t) => <SelectItem key={t} value={t}>Solo cuentas con la etiqueta «{t}»</SelectItem>)}
                             </SelectContent>
                           </Select>
-                          <button type="button" onClick={() => { void removeVersion(selectedStep, activeVariantIndex); }} className="fc-add" style={{ marginLeft: "auto", padding: "5px 10px", fontSize: 13, color: "#B91C1C" }}>
+                          <button type="button" onClick={() => { void removeVersion(selectedStep, activeVariantIndex); }} className="fc-add" style={{ marginLeft: "auto", padding: "5px 10px", fontSize: 13, color: "var(--dk-f-b91c1c)" }}>
                             <Trash2 className="h-3 w-3" /> Eliminar variante
                           </button>
                         </div>
@@ -1302,7 +1302,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                         {showPreview ? (
                           <div style={{ padding: "22px 64px 18px 30px", minHeight: 170 }}>
                             <div style={{ marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                              <p style={{ fontSize: 13, color: "#71717A" }}>Vista previa con datos de ejemplo{previewMobile ? " · móvil" : ""}:</p>
+                              <p style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>Vista previa con datos de ejemplo{previewMobile ? " · móvil" : ""}:</p>
                               <button type="button" onClick={(e) => { e.stopPropagation(); openStep(step); setExpandOpen(true); }} title="Ver el email completo" className="fc-add" style={{ padding: "4px 10px", fontSize: 13 }}>
                                 <Maximize2 className="h-3.5 w-3.5" /> Ampliar
                               </button>
@@ -1347,12 +1347,12 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                       {/* Adjuntos */}
                       {isSel && stepAttachments.length > 0 && (
                         <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, color: "#71717A", fontWeight: 500 }}><Paperclip className="h-3 w-3" /> Adjuntos:</span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, color: "var(--dk-f-71717a)", fontWeight: 500 }}><Paperclip className="h-3 w-3" /> Adjuntos:</span>
                           {stepAttachments.map((a, ai) => (
                             <span key={a.path || ai} className="fc-tag" style={{ fontSize: 12.5, padding: "4px 10px" }}>
                               <FileText className="h-3 w-3" />
                               <span className="max-w-[160px] truncate" title={a.name}>{a.name}</span>
-                              <span style={{ color: "#71717A" }}>· {fmtBytes(a.size || 0)}</span>
+                              <span style={{ color: "var(--dk-f-71717a)" }}>· {fmtBytes(a.size || 0)}</span>
                               <button type="button" onClick={() => removeAttachment(ai)} className="fc-tag-x" title="Quitar adjunto" aria-label="Quitar adjunto">
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -1418,7 +1418,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                                   )}
                                 </>
                               ) : (
-                                <span style={{ fontSize: 13.5, color: "#71717A" }}>Única versión: se envía siempre</span>
+                                <span style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>Única versión: se envía siempre</span>
                               )}
                             </div>
                           </div>
@@ -1534,7 +1534,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                   </PopoverContent>
                 </Popover>
                 <span className="fc-tool-sep" />
-                <button type="button" className="fc-tool" style={{ color: "#1D33FD" }} title="Escribir este correo con IA" aria-label="Escribir con IA" onClick={() => setAiOneOpen(true)}><Sparkles className="h-[18px] w-[18px]" /></button>
+                <button type="button" className="fc-tool" style={{ color: "var(--dk-f-1d33fd)" }} title="Escribir este correo con IA" aria-label="Escribir con IA" onClick={() => setAiOneOpen(true)}><Sparkles className="h-[18px] w-[18px]" /></button>
                 <span className="fc-tool-pair" role="group" aria-label="Tamaño de la vista previa">
                   <button type="button" aria-label="Vista escritorio" title="Vista previa en escritorio" className={showPreview && !previewMobile ? "on" : ""} onClick={() => { setPreviewMobile(false); if (!showPreview) togglePreview(); }}><Monitor className="h-4 w-4" /></button>
                   <button type="button" aria-label="Vista móvil" title="Vista previa en móvil" className={showPreview && previewMobile ? "on" : ""} onClick={() => { setPreviewMobile(true); if (!showPreview) togglePreview(); }}><Smartphone className="h-4 w-4" /></button>
@@ -1802,8 +1802,8 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
       <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
         <DialogHeader><DialogTitle className="font-display tracking-[-0.03em] text-base">Email completo</DialogTitle></DialogHeader>
         <div className={PAPER + " p-5"}>
-          <p className="mb-3 border-b border-zinc-200 pb-2 text-sm">
-            <span className="text-zinc-500">Asunto: </span>
+          <p className="mb-3 border-b border-zinc-200 dark:border-[#323C52] pb-2 text-sm">
+            <span className="text-zinc-500 dark:text-[#9FA9C2]">Asunto: </span>
             <span className="font-medium" dangerouslySetInnerHTML={{ __html: previewText(getCurrentSubject()) }} />
           </p>
           <div

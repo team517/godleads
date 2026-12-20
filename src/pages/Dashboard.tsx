@@ -126,14 +126,14 @@ export default function Dashboard() {
       <button
         type="button"
         onClick={() => openChatbot()}
-        className="group flex w-full items-center gap-4 rounded-2xl bg-[#0B0B1E] px-5 py-4 text-left text-white transition hover:bg-black"
+        className="group flex w-full items-center gap-4 rounded-2xl bg-[#0B0B1E] px-5 py-4 text-left text-white transition hover:bg-black dark:hover:bg-[#E9ECF1]"
       >
         <img src="/brand/funny-icono-app.webp" alt="" className="h-11 w-11 shrink-0 rounded-[13px]" />
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold">Pregúntale a Funny</span>
           <span className="block truncate text-[14px] text-white/70">«¿Qué campaña responde mejor?», «Prepárame una secuencia para agencias», «¿Por qué rebotan mis correos?»</span>
         </span>
-        <span className="hidden shrink-0 rounded-full bg-white px-4 py-2 text-[14px] font-semibold text-[#0B0B1E] transition group-hover:translate-x-0.5 sm:block">Preguntar →</span>
+        <span className="hidden shrink-0 rounded-full bg-white dark:bg-[#161B2A] px-4 py-2 text-[14px] font-semibold text-[#0B0B1E] dark:text-[#8F8FD6] transition group-hover:translate-x-0.5 sm:block">Preguntar →</span>
       </button>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -142,7 +142,7 @@ export default function Dashboard() {
         <FlCard className="flex flex-col">
           <div className="flex items-center px-5 pb-3 pt-5">
             <span className="text-[18px] font-semibold">Campañas recientes</span>
-            <Link to="/campaigns" className="ml-auto text-[14px] font-semibold text-[#1D33FD] hover:underline">Ver todas →</Link>
+            <Link to="/campaigns" className="ml-auto text-[14px] font-semibold text-[#1D33FD] dark:text-[#7B87F7] hover:underline">Ver todas →</Link>
           </div>
           {campaigns.error && (
             <RetryNotice what="las campañas" error={campaigns.error} onRetry={campaigns.reload} stale={campaigns.data !== undefined} className="mx-5 mb-3" />
@@ -151,11 +151,11 @@ export default function Dashboard() {
             <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-muted/60" />)}</div>
           ) : failedNoData(campaigns) ? null : (campaigns.data || []).length === 0 ? (
             <div className="flex flex-col items-center px-5 pb-8 pt-4 text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF0FF] text-[#1D33FD]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF0FF] dark:bg-[#1D234E] text-[#1D33FD] dark:text-[#7B87F7]">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" /></svg>
               </span>
               <p className="mt-3 text-[15px] font-semibold">Aún no tienes campañas</p>
-              <p className="mt-0.5 text-[14px] text-[#71717A]">Crea la primera y Funny te ayuda con el texto.</p>
+              <p className="mt-0.5 text-[14px] text-[#71717A] dark:text-[#9FA9C2]">Crea la primera y Funny te ayuda con el texto.</p>
             </div>
           ) : (
             <div className="divide-y divide-[#F0F0F4] border-t border-[#F0F0F4] dark:divide-border dark:border-border">
@@ -163,7 +163,7 @@ export default function Dashboard() {
                 const st = campaignTag(c.status);
                 return (
                   <Link key={c.id} to="/campaigns" className="flex items-center gap-3 px-5 py-3.5 transition-colors last:rounded-b-2xl hover:bg-[#FAFAFC] dark:hover:bg-secondary/40">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#EEF0FF] text-[#1D33FD]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#EEF0FF] dark:bg-[#1D234E] text-[#1D33FD] dark:text-[#7B87F7]">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" /></svg>
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{c.name}</span>

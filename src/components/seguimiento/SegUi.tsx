@@ -77,7 +77,7 @@ function MockShell({ children }: { children: ReactNode }) {
       <div className="seg-hx-frame">
         <div className="seg-hx-app">
           <div className="seg-hx-rail">
-            <span style={{ width: 22, height: 22, borderRadius: 7, background: "linear-gradient(135deg,#1D33FD,#6A1BFD)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ width: 22, height: 22, borderRadius: 7, background: "linear-gradient(135deg,var(--dk-b-1d33fd),var(--dk-b-6a1bfd))", display: "flex", alignItems: "center", justifyContent: "center" }}>
               <img src="/brand/funny-icono-app.webp" alt="" style={{ width: 16, height: 16, borderRadius: 4 }} />
             </span>
             {[D.spark, D.search, D.send, D.cal, D.mail, D.chat].map((d) => <Ic key={d} d={d} size={13} />)}
@@ -95,53 +95,53 @@ function MockShell({ children }: { children: ReactNode }) {
 const MOCKS: Record<"fu" | "mt" | "fn", ReactNode> = {
   fu: (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 4px 8px", borderBottom: "1px solid #F0F0F5" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 4px 8px", borderBottom: "1px solid var(--dk-l-f0f0f5)" }}>
         <Ph src={PH.alvaro} size={24} />
-        <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 12.5 }}>Álvaro Méndez</b><span style={{ fontSize: 10.5, color: "#8A8A96" }}>Follow-up · lun 22 dic, 10:00</span></span>
+        <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 12.5 }}>Álvaro Méndez</b><span style={{ fontSize: 10.5, color: "var(--dk-f-8a8a96)" }}>Follow-up · lun 22 dic, 10:00</span></span>
         <span className="seg-hx-pill">
-          <span style={{ background: "#F1EEFF", color: "#6A1BFD", animationName: "segHxA" }}>Programado</span>
-          <span style={{ background: "#F1F1F5", color: "#3F3F46", animationName: "segHxB" }}>Enviado ✓</span>
-          <span style={{ background: "#E7F6EE", color: "#0C7A4B", animationName: "segHxC" }}>Respondió</span>
+          <span style={{ background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", animationName: "segHxA" }}>Programado</span>
+          <span style={{ background: "var(--dk-b-f1f1f5)", color: "var(--dk-f-3f3f46)", animationName: "segHxB" }}>Enviado ✓</span>
+          <span style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)", animationName: "segHxC" }}>Respondió</span>
         </span>
       </div>
-      <div style={{ padding: "9px 4px 2px", fontSize: 11.5, lineHeight: 1.55, color: "#3F3F46" }}>
+      <div style={{ padding: "9px 4px 2px", fontSize: 11.5, lineHeight: 1.55, color: "var(--dk-f-3f3f46)" }}>
         <span className="seg-hx-type">¡Hola Álvaro! Me dijiste de retomarlo después</span>
         <span className="seg-hx-type" style={{ animationDelay: ".9s" }}>de fiestas. ¿Te va bien el jueves a las 11?</span>
       </div>
-      <div className="seg-hx-in" style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 8, background: "#F5F6FF", borderRadius: 10, padding: "7px 8px" }}>
-        <Ph src={PH.alvaro} size={18} /><span style={{ fontSize: 11 }}>«¡Perfecto, el jueves!»</span><span style={{ marginLeft: "auto", fontSize: 10, fontWeight: 800, color: "#16A34A" }}>Reunión</span>
+      <div className="seg-hx-in" style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 8, background: "var(--dk-b-f5f6ff)", borderRadius: 10, padding: "7px 8px" }}>
+        <Ph src={PH.alvaro} size={18} /><span style={{ fontSize: 11 }}>«¡Perfecto, el jueves!»</span><span style={{ marginLeft: "auto", fontSize: 10, fontWeight: 800, color: "var(--dk-f-16a34a)" }}>Reunión</span>
       </div>
     </>
   ),
   mt: (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, border: "1px solid #E8E8EF", borderRadius: 9, padding: "6px 8px", color: "#9A9AA6", fontSize: 11.5 }}><Ic d={D.search} size={12} />Buscar invitado</div>
-      <div className="seg-hx-row" style={{ background: "#EEF3FF", marginTop: 6 }}>
-        <Ph src={PH.alvaro} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 11.5 }}>alvaro@kubbo.io</b><span style={{ fontSize: 10, color: "#8A8A96" }}>Lun 21 · 10:00</span></span>
-        <span className="seg-hx-pill"><span style={{ background: "#E7F6EE", color: "#0C7A4B" }}>Aceptada</span></span>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--dk-l-e8e8ef)", borderRadius: 9, padding: "6px 8px", color: "var(--dk-f-9a9aa6)", fontSize: 11.5 }}><Ic d={D.search} size={12} />Buscar invitado</div>
+      <div className="seg-hx-row" style={{ background: "var(--dk-b-eef3ff)", marginTop: 6 }}>
+        <Ph src={PH.alvaro} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 11.5 }}>alvaro@kubbo.io</b><span style={{ fontSize: 10, color: "var(--dk-f-8a8a96)" }}>Lun 21 · 10:00</span></span>
+        <span className="seg-hx-pill"><span style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)" }}>Aceptada</span></span>
       </div>
       <div className="seg-hx-row">
-        <Ph src={PH.sara} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 11.5 }}>sara@lumbra.app</b><span style={{ fontSize: 10, color: "#8A8A96" }}>Mar 22 · 12:30</span></span>
-        <span className="seg-hx-pill"><span style={{ background: "#FFF4E5", color: "#B45309", animationName: "segHxA2" }}>Sin aceptar</span><span style={{ background: "#E7F6EE", color: "#0C7A4B", animationName: "segHxB2" }}>Aceptada</span></span>
+        <Ph src={PH.sara} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 11.5 }}>sara@lumbra.app</b><span style={{ fontSize: 10, color: "var(--dk-f-8a8a96)" }}>Mar 22 · 12:30</span></span>
+        <span className="seg-hx-pill"><span style={{ background: "var(--dk-b-fff4e5)", color: "var(--dk-f-b45309)", animationName: "segHxA2" }}>Sin aceptar</span><span style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)", animationName: "segHxB2" }}>Aceptada</span></span>
       </div>
       <div className="seg-hx-row">
-        <Ph src={PH.javier} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 11.5 }}>javier@tallio.co</b><span style={{ fontSize: 10, color: "#8A8A96" }}>Mié 23 · 16:00</span></span>
-        <span className="seg-hx-pill"><span style={{ background: "#FDECEC", color: "#B42318" }}>Rechazada</span></span>
+        <Ph src={PH.javier} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 11.5 }}>javier@tallio.co</b><span style={{ fontSize: 10, color: "var(--dk-f-8a8a96)" }}>Mié 23 · 16:00</span></span>
+        <span className="seg-hx-pill"><span style={{ background: "var(--dk-b-fdecec)", color: "var(--dk-f-b42318)" }}>Rechazada</span></span>
       </div>
-      <div className="seg-hx-in" style={{ display: "flex", alignItems: "center", gap: 6, borderTop: "1px solid #F0F0F5", marginTop: 4, padding: "8px 6px 2px", fontSize: 11, color: "#6A1BFD", fontWeight: 700 }}><Ic d={D.mail} size={12} />«Insistir» enviado solo a sara@</div>
+      <div className="seg-hx-in" style={{ display: "flex", alignItems: "center", gap: 6, borderTop: "1px solid var(--dk-l-f0f0f5)", marginTop: 4, padding: "8px 6px 2px", fontSize: 11, color: "var(--dk-f-6a1bfd)", fontWeight: 700 }}><Ic d={D.mail} size={12} />«Insistir» enviado solo a sara@</div>
     </>
   ),
   fn: (
     <>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 4px 8px" }}><b style={{ fontSize: 12.5 }}>Embudo · diciembre</b><span style={{ fontSize: 10.5, color: "#8A8A96" }}>30 personas</span></div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 4px 8px" }}><b style={{ fontSize: 12.5 }}>Embudo · diciembre</b><span style={{ fontSize: 10.5, color: "var(--dk-f-8a8a96)" }}>30 personas</span></div>
       {[["Agendada", 100, "0.0s"], ["Reunión", 67, "0.2s"], ["Show", 40, "0.4s"], ["Ganado", 14, "0.6s"]].map(([t, w, dl]) => (
         <div key={t as string} style={{ display: "flex", alignItems: "center", gap: 8, height: 31, padding: "0 4px" }}>
-          <span style={{ width: 62, fontSize: 11, color: "#52525B" }}>{t}</span>
-          <span style={{ flex: 1, background: "#F1F1F6", borderRadius: 99, height: 8 }}><span className="seg-hx-bar" style={{ display: "block", width: `${w}%`, animationDelay: dl as string }} /></span>
+          <span style={{ width: 62, fontSize: 11, color: "var(--dk-f-52525b)" }}>{t}</span>
+          <span style={{ flex: 1, background: "var(--dk-b-f1f1f6)", borderRadius: 99, height: 8 }}><span className="seg-hx-bar" style={{ display: "block", width: `${w}%`, animationDelay: dl as string }} /></span>
           <b style={{ width: 30, textAlign: "right", fontSize: 11 }}>{w}%</b>
         </div>
       ))}
-      <span className="seg-hx-dot" style={{ left: 82, top: 36, background: "linear-gradient(135deg,#FBBF24,#F59E0B)" }} />
+      <span className="seg-hx-dot" style={{ left: 82, top: 36, background: "linear-gradient(135deg,var(--dk-b-fbbf24),var(--dk-b-f59e0b))" }} />
     </>
   ),
 };
@@ -189,18 +189,18 @@ export function SegHeader({ mailbox, host, boxes, boxId, onBox, agoMin, tab, onT
     <div className="seg-pad">
       <div className="seg-dots seg-hide-m" />
       <div style={{ display: "flex", alignItems: "flex-start", gap: 14, flexWrap: "wrap", position: "relative" }}>
-        <span style={{ width: 46, height: 46, borderRadius: 14, background: "linear-gradient(135deg, #1D33FD, #6A1BFD)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 22px rgba(29,51,253,.28)", flex: "none" }}><Ic d={D.cal} size={24} /></span>
+        <span style={{ width: 46, height: 46, borderRadius: 14, background: "linear-gradient(135deg, var(--dk-b-1d33fd), var(--dk-b-6a1bfd))", color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 22px var(--dk-s-1d33fd47)", flex: "none" }}><Ic d={D.cal} size={24} /></span>
         <div style={{ flex: 1, minWidth: 260 }}>
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.2 }}>Seguimiento</h1>
-          <div style={{ fontSize: 15, color: "#52525B", marginTop: 3, lineHeight: 1.5, maxWidth: 720 }}>Conectado a {boxes && boxes.length > 1 && onBox ? (
+          <div style={{ fontSize: 15, color: "var(--dk-f-52525b)", marginTop: 3, lineHeight: 1.5, maxWidth: 720 }}>Conectado a {boxes && boxes.length > 1 && onBox ? (
             <select aria-label="Buzón" value={boxId} onChange={(e) => onBox(e.target.value)}
-              style={{ font: "inherit", fontWeight: 700, color: "#18181B", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 10, padding: "2px 8px", maxWidth: 320 }}>
+              style={{ font: "inherit", fontWeight: 700, color: "var(--dk-f-18181b)", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e4e4e7)", borderRadius: 10, padding: "2px 8px", maxWidth: 320 }}>
               {boxes.map((b) => <option key={b.id} value={b.id}>{b.email}</option>)}
             </select>
-          ) : <b style={{ color: "#18181B" }}>{mailbox}</b>}. Busca a una persona, importa la conversación y programa follow-ups en el calendario. Funny IA te propone la respuesta.</div>
+          ) : <b style={{ color: "var(--dk-f-18181b)" }}>{mailbox}</b>}. Busca a una persona, importa la conversación y programa follow-ups en el calendario. Funny IA te propone la respuesta.</div>
         </div>
         {agoMin !== null && (
-          <span className="seg-chip" style={{ background: "#E7F6EE", color: "#0C7A4B", marginTop: 6 }} title="Follow-ups y respuestas leídos de tu buzón">
+          <span className="seg-chip" style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)", marginTop: 6 }} title="Follow-ups y respuestas leídos de tu buzón">
             {h.includes("gmail") || h.includes("google") ? <img src="/brand/seguimiento/gmail.png" alt="" style={{ width: 14 }} /> : <Ic d={D.mail} size={13} />}
             ● Sincronizado {agoMin < 1 ? "ahora mismo" : `hace ${agoMin} min`}
           </span>

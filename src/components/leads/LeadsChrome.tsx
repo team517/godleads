@@ -31,7 +31,7 @@ export function CreditsPill() {
   if (!status) return null;
   return (
     <button type="button" onClick={openCoinStore} title="Comprar coins"
-      className="flex items-center gap-2 rounded-[10px] border border-[#E4E4E7] bg-white px-3 py-[7px] text-[14px] text-[#18181B] transition-colors hover:bg-[#FAFAFA]">
+      className="flex items-center gap-2 rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-3 py-[7px] text-[14px] text-[#18181B] dark:text-[#EFF1F5] transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">
       <FunnyBill size={24} />
       {status.free ? "Coins ilimitados" : `${fmtNum(status.coins)} coins`}
     </button>

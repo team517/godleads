@@ -193,16 +193,16 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
     { k: "mix", t: "Mitad y mitad", s: "Funny reparte cada envío al buzón que mejor llega a cada lead.", g: true, m: true, off: !s?.microsoft_enabled || pre },
   ];
   const domainList: { name: string; sub: string; tag: string; bg: string; fg: string; ok: boolean }[] = pre
-    ? (preResults || []).map((d) => ({ name: d.name, sub: `${d.mailboxes.length} buzones ya calentados`, tag: "Pre-calentado", bg: "#FFF4E5", fg: "#B45309", ok: true }))
+    ? (preResults || []).map((d) => ({ name: d.name, sub: `${d.mailboxes.length} buzones ya calentados`, tag: "Pre-calentado", bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-b45309)", ok: true }))
     : [
-      ...owned.map((o) => ({ name: o.name, sub: `Ya es tuyo · le caben ${o.freeSlots} más`, tag: "Tuyo", bg: "#EEF0FF", fg: "#1D33FD", ok: true })),
+      ...owned.map((o) => ({ name: o.name, sub: `Ya es tuyo · le caben ${o.freeSlots} más`, tag: "Tuyo", bg: "var(--dk-b-eef0ff)", fg: "var(--dk-f-1d33fd)", ok: true })),
       ...(results || []).filter((r) => !owned.find((o) => o.name === r.name)).map((r) => ({
         name: r.name, sub: r.available ? (boot?.reference ? `Parecido a ${boot.reference}` : "Libre para comprar") : "Ya tiene dueño",
-        tag: r.available ? "Disponible" : "Ocupado", bg: r.available ? "#E7F6EE" : "#F4F4F7", fg: r.available ? "#0C7A4B" : "#8A8A96", ok: r.available,
+        tag: r.available ? "Disponible" : "Ocupado", bg: r.available ? "var(--dk-b-e7f6ee)" : "var(--dk-b-f4f4f7)", fg: r.available ? "var(--dk-f-0c7a4b)" : "var(--dk-f-8a8a96)", ok: r.available,
       })),
     ];
   // Los elegidos siempre a la vista, aunque la búsqueda nueva no los traiga.
-  for (const d of sel) if (!domainList.find((x) => x.name === d)) domainList.unshift({ name: d, sub: "Elegido", tag: pre ? "Pre-calentado" : "Disponible", bg: "#E7F6EE", fg: "#0C7A4B", ok: true });
+  for (const d of sel) if (!domainList.find((x) => x.name === d)) domainList.unshift({ name: d, sub: "Elegido", tag: pre ? "Pre-calentado" : "Disponible", bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)", ok: true });
 
   if (!boot) return <div className="mc-body"><div className="mc-card mc-shim" style={{ height: 320 }} /></div>;
 
@@ -212,7 +212,7 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
         {!s?.sales_enabled && <div className="mc-note warn">La compra de buzones está parada un momento. Si necesitas cuentas ya, escríbenos por el chat.</div>}
 
         <div className="mc-card" style={{ padding: "20px 22px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="mc-step">1</span><div><b style={{ fontSize: 17 }}>Elige el proveedor</b><div style={{ fontSize: 13.5, color: "#71717A" }}>Envía desde el mismo tipo de buzón que usa tu cliente: llega mejor a la bandeja.</div></div></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="mc-step">1</span><div><b style={{ fontSize: 17 }}>Elige el proveedor</b><div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>Envía desde el mismo tipo de buzón que usa tu cliente: llega mejor a la bandeja.</div></div></div>
           <div className="mc-grid3">
             {provs.map((p) => (
               <button key={p.k} type="button" disabled={p.off} className={prov === p.k ? "mc-prov on" : "mc-prov"} onClick={() => { setProv(p.k); setSel((cur) => cur.filter((d) => !(boot.owned.find((o) => o.name === d && p.k !== "mix" && o.provider !== p.k)))); }}>
@@ -222,16 +222,16 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
                   {p.m && <span className="mc-logo" style={{ width: 40, height: 40 }}><MsIcon s={19} /></span>}
                 </span>
                 <b style={{ fontSize: 16 }}>{p.t}</b>
-                <span style={{ fontSize: 13.5, color: "#52525B", lineHeight: 1.45 }}>{p.s}</span>
-                {p.off && !pre ? <span className="mc-chip" style={{ background: "#F4F4F7", color: "#71717A", alignSelf: "flex-start" }}>Muy pronto</span>
-                  : p.k === "mix" && !p.off ? <span className="mc-chip" style={{ background: "#F1EEFF", color: "#6A1BFD", alignSelf: "flex-start" }}><img src={FUNNY_ICON} alt="" style={{ width: 16, height: 16, borderRadius: 5 }} />Funny lo recomienda</span> : null}
+                <span style={{ fontSize: 13.5, color: "var(--dk-f-52525b)", lineHeight: 1.45 }}>{p.s}</span>
+                {p.off && !pre ? <span className="mc-chip" style={{ background: "var(--dk-b-f4f4f7)", color: "var(--dk-f-71717a)", alignSelf: "flex-start" }}>Muy pronto</span>
+                  : p.k === "mix" && !p.off ? <span className="mc-chip" style={{ background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", alignSelf: "flex-start" }}><img src={FUNNY_ICON} alt="" style={{ width: 16, height: 16, borderRadius: 5 }} />Funny lo recomienda</span> : null}
               </button>
             ))}
           </div>
         </div>
 
         <div className="mc-card" style={{ padding: "20px 22px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="mc-step">2</span><div><b style={{ fontSize: 17 }}>¿Cuántas cuentas?</b><div style={{ fontSize: 13.5, color: "#71717A" }}>Sueltas hasta {SHOP.singleMax}, o un pack con mejor precio. Pago mensual, cancelas cuando quieras.</div></div></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="mc-step">2</span><div><b style={{ fontSize: 17 }}>¿Cuántas cuentas?</b><div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>Sueltas hasta {SHOP.singleMax}, o un pack con mejor precio. Pago mensual, cancelas cuando quieras.</div></div></div>
           <div className="mc-grid4">
             <div role="button" tabIndex={0} className={pack === "single" ? "mc-prov on" : "mc-prov"} onClick={() => { setPack("single"); setSel((c) => c); }} onKeyDown={(e) => { if (e.key === "Enter") setPack("single"); }}>
               <span className="rd"><Ico d={D.check} s={12} w={3} /></span>
@@ -243,8 +243,8 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
                   <b>{qty}</b>
                   <button type="button" aria-label="Más buzones" disabled={qty >= SHOP.singleMax} onClick={() => { setPack("single"); setQty(Math.min(SHOP.singleMax, qty + 1)); }}><Ico d={D.plus} s={16} w={2.4} /></button>
                 </div>
-              ) : <span style={{ fontSize: 13, color: "#52525B" }}>Según los dominios que elijas</span>}
-              <span style={{ fontSize: 12.5, color: "#71717A" }}>{pre ? "Dominio incluido" : `+ ${eur(SHOP.domainCents)}/mes por dominio`}</span>
+              ) : <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>Según los dominios que elijas</span>}
+              <span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{pre ? "Dominio incluido" : `+ ${eur(SHOP.domainCents)}/mes por dominio`}</span>
             </div>
             {SHOP.packs.map((p) => {
               const cents = pre ? p.mailboxes * SHOP.prewarmedPackMailboxCents : p.cents;
@@ -253,9 +253,9 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
                   <span className="rd"><Ico d={D.check} s={12} w={3} /></span>
                   <b style={{ fontSize: 16 }}>{p.name}</b>
                   <span className="mc-price">{eur(cents)} <small>/mes</small></span>
-                  <span style={{ fontSize: 13, color: "#52525B" }}>{p.mailboxes} buzones · {eur(Math.round(cents / p.mailboxes))}/buzón</span>
-                  <span style={{ fontSize: 12.5, color: "#71717A" }}>{pre ? "Dominios incluidos" : `${Math.ceil(p.mailboxes / SHOP.perDomainDefault)} dominios incluidos`}</span>
-                  {p.id === "pack30" && <span className="mc-chip" style={{ background: "#F1EEFF", color: "#6A1BFD", alignSelf: "flex-start" }}>El más elegido</span>}
+                  <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>{p.mailboxes} buzones · {eur(Math.round(cents / p.mailboxes))}/buzón</span>
+                  <span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{pre ? "Dominios incluidos" : `${Math.ceil(p.mailboxes / SHOP.perDomainDefault)} dominios incluidos`}</span>
+                  {p.id === "pack30" && <span className="mc-chip" style={{ background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", alignSelf: "flex-start" }}>El más elegido</span>}
                 </button>
               );
             })}
@@ -265,9 +265,9 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
         <div className="mc-card" style={{ padding: "20px 22px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="mc-step">3</span><div>
             <b style={{ fontSize: 17 }}>Dominios</b>
-            <div style={{ fontSize: 13.5, color: "#71717A" }}>{pre ? "Dominios de Zapmail que llevan semanas calentándose: el nombre ya viene puesto." : `Dominios parecidos al tuyo: si algo falla, ${boot.reference || "tu dominio principal"} queda protegido.`}</div>
+            <div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{pre ? "Dominios de Zapmail que llevan semanas calentándose: el nombre ya viene puesto." : `Dominios parecidos al tuyo: si algo falla, ${boot.reference || "tu dominio principal"} queda protegido.`}</div>
           </div></div>
-          <form onSubmit={(e) => { e.preventDefault(); void search(q, false); }} style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid #E4E4EF", borderRadius: 14, padding: "4px 4px 4px 14px", marginTop: 16 }}>
+          <form onSubmit={(e) => { e.preventDefault(); void search(q, false); }} style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--dk-l-e4e4ef)", borderRadius: 14, padding: "4px 4px 4px 14px", marginTop: 16 }}>
             <Ico d={D.globe} s={17} w={1.9} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={pre ? "Filtra por palabra (opcional)…" : "Busca un dominio o el nombre de tu marca…"} aria-label="Buscar dominio" style={{ flex: 1, border: 0, outline: "none", font: "inherit", fontSize: 15, padding: "9px 0", minWidth: 0 }} />
             <button type="submit" className="fa-b" disabled={searching}>{searching ? <span className="mc-spin" /> : <Ico d={D.search} s={14} w={1.9} />}Buscar</button>
@@ -293,21 +293,21 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
               return (
                 <button key={d.name} type="button" disabled={!d.ok && !on} className={on ? "mc-dom on" : "mc-dom"} onClick={() => pickDomain(d.name)}>
                   <span className="mc-cb"><Ico d={D.check} s={12} w={3} /></span>
-                  <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.name}</b><span style={{ fontSize: 12.5, color: "#8A8A96" }}>{d.sub}</span></span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.name}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-8a8a96)" }}>{d.sub}</span></span>
                   <span className="mc-chip" style={{ background: d.bg, color: d.fg }}>{d.tag}</span>
                 </button>
               );
             })}
-            {!searching && !domainList.length && <div style={{ gridColumn: "1 / -1", fontSize: 14, color: "#71717A", padding: "6px 2px" }}>{pre ? "No hay pre-calentados con ese filtro ahora mismo." : "Escribe el nombre de tu marca y pulsa «Buscar»."}</div>}
+            {!searching && !domainList.length && <div style={{ gridColumn: "1 / -1", fontSize: 14, color: "var(--dk-f-71717a)", padding: "6px 2px" }}>{pre ? "No hay pre-calentados con ese filtro ahora mismo." : "Escribe el nombre de tu marca y pulsa «Buscar»."}</div>}
           </div>
         </div>
 
         <div className="mc-card" style={{ padding: "20px 22px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <span className="mc-step">4</span>
-            <div style={{ flex: 1, minWidth: 200 }}><b style={{ fontSize: 17 }}>Buzones</b><div style={{ fontSize: 13.5, color: "#71717A" }}>{pre ? "Vienen con su nombre: ya llevan semanas enviando y recibiendo." : "Funny crea los nombres con tu equipo. Puedes cambiarlos."}</div></div>
+            <div style={{ flex: 1, minWidth: 200 }}><b style={{ fontSize: 17 }}>Buzones</b><div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{pre ? "Vienen con su nombre: ya llevan semanas enviando y recibiendo." : "Funny crea los nombres con tu equipo. Puedes cambiarlos."}</div></div>
             {!pre && <>
-              <span style={{ fontSize: 14, color: "#52525B", fontWeight: 600 }}>Por dominio</span>
+              <span style={{ fontSize: 14, color: "var(--dk-f-52525b)", fontWeight: 600 }}>Por dominio</span>
               <div className="mc-num">
                 <button type="button" onClick={() => changePer(Math.max(1, per - 1))} disabled={per <= 1} aria-label="Menos por dominio"><Ico d={D.minus} s={16} w={2.4} /></button>
                 <b>{per}</b>
@@ -325,23 +325,23 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
                     {b.editable
                       ? <input value={b.username} onChange={(e) => setEdits({ ...edits, [b.key]: e.target.value.toLowerCase().replace(/\s+/g, "") })} aria-label={`Nombre del buzón en ${b.domain}`} style={{ width: `${Math.max(3, b.username.length + 1)}ch`, flex: "0 1 auto" }} />
                       : <b style={{ fontWeight: 700 }}>{b.username}</b>}
-                    <span style={{ color: "#8A8A96", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>@{b.domain}</span>
+                    <span style={{ color: "var(--dk-f-8a8a96)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>@{b.domain}</span>
                   </span>
                 </label>
               );
             })}
-            {!boxes.length && <div style={{ gridColumn: "1 / -1", fontSize: 14, color: "#71717A" }}>Elige los dominios y aquí verás los buzones.</div>}
+            {!boxes.length && <div style={{ gridColumn: "1 / -1", fontSize: 14, color: "var(--dk-f-71717a)" }}>Elige los dominios y aquí verás los buzones.</div>}
           </div>
-          {boxes.length > 9 && <button type="button" onClick={() => setShowAll(!showAll)} style={{ marginTop: 8, fontSize: 13.5, fontWeight: 700, color: "#6A1BFD", background: "none", border: 0, cursor: "pointer", padding: 0 }}>{showAll ? "Ver menos" : `+${boxes.length - 9} buzones más`}</button>}
+          {boxes.length > 9 && <button type="button" onClick={() => setShowAll(!showAll)} style={{ marginTop: 8, fontSize: 13.5, fontWeight: 700, color: "var(--dk-f-6a1bfd)", background: "none", border: 0, cursor: "pointer", padding: 0 }}>{showAll ? "Ver menos" : `+${boxes.length - 9} buzones más`}</button>}
           {badNames.length > 0 && <div className="mc-note err" style={{ marginTop: 10 }}>Revisa los nombres en rojo: solo letras, números, punto o guion, y sin repetir en el mismo dominio.</div>}
           <div className="mc-grid2" style={{ marginTop: 14 }}>
             {[
-              { k: "pre", t: "Pre-calentadas", sub: s?.prewarmed_enabled ? "Envían desde el primer día" : "Muy pronto", d: D.flame, bg: "#FFF4E5", fg: "#F97316", on: pre, dis: !s?.prewarmed_enabled, flip: () => changePre(!pre) },
-              { k: "auto", t: "Añadir a mis campañas", sub: "Funny las reparte solo al terminar el calentamiento", d: D.bolt, bg: "#F1EEFF", fg: "#6A1BFD", on: auto, dis: false, flip: () => setAuto(!auto) },
+              { k: "pre", t: "Pre-calentadas", sub: s?.prewarmed_enabled ? "Envían desde el primer día" : "Muy pronto", d: D.flame, bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-f97316)", on: pre, dis: !s?.prewarmed_enabled, flip: () => changePre(!pre) },
+              { k: "auto", t: "Añadir a mis campañas", sub: "Funny las reparte solo al terminar el calentamiento", d: D.bolt, bg: "var(--dk-b-f1eeff)", fg: "var(--dk-f-6a1bfd)", on: auto, dis: false, flip: () => setAuto(!auto) },
             ].map((o) => (
-              <div key={o.k} style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid #ECECF2", borderRadius: 14, padding: "12px 14px" }}>
+              <div key={o.k} style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--dk-l-ececf2)", borderRadius: 14, padding: "12px 14px" }}>
                 <span style={{ width: 34, height: 34, borderRadius: 10, background: o.bg, color: o.fg, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ico d={o.d} s={16} w={2.2} /></span>
-                <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{o.t}</b><span style={{ fontSize: 12.5, color: "#71717A" }}>{o.sub}</span></span>
+                <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{o.t}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{o.sub}</span></span>
                 <button type="button" className={o.on ? "ag-sw on" : "ag-sw off"} disabled={o.dis} onClick={o.flip} aria-label={o.t}><i /></button>
               </div>
             ))}
@@ -353,9 +353,9 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
         {!order ? (
           <div className="mc-sum">
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <img src={FUNNY_ICON} alt="" style={{ width: 34, height: 34, borderRadius: 10, boxShadow: "0 6px 16px rgba(0,0,0,.25)" }} />
+              <img src={FUNNY_ICON} alt="" style={{ width: 34, height: 34, borderRadius: 10, boxShadow: "0 6px 16px var(--dk-s-00000040)" }} />
               <b style={{ fontSize: 17 }}>Tu pedido</b>
-              <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, background: "#FFFFFF", borderRadius: 999, padding: "5px 9px" }}>{sumG && <GoogleIcon s={15} />}{sumM && <MsIcon s={13} />}</span>
+              <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, background: "var(--dk-b-ffffff)", borderRadius: 999, padding: "5px 9px" }}>{sumG && <GoogleIcon s={15} />}{sumM && <MsIcon s={13} />}</span>
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 18 }}><b style={{ fontSize: 52, letterSpacing: "-.04em", lineHeight: 1 }}>{n}</b><span style={{ fontSize: 16, opacity: 0.85 }}>buzones nuevos</span></div>
             <div style={{ marginTop: 14 }}>
@@ -372,7 +372,7 @@ export default function ComprarCuentas({ boot, order, onGoAcc, onNewOrder, onCan
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "10px 0 18px" }}>
               {["SPF", "DKIM", "DMARC", "Calentamiento", ...(auto ? ["En tus campañas"] : [])].map((t) => <span key={t} className="mc-pill"><Ico d={D.check} s={11} w={3} />{t}</span>)}
             </div>
-            {!qt.ok && sel.length > 0 && <div style={{ fontSize: 13, background: "rgba(255,255,255,.14)", borderRadius: 12, padding: "9px 12px", marginBottom: 12, lineHeight: 1.4 }}>{qt.errors[0]}</div>}
+            {!qt.ok && sel.length > 0 && <div style={{ fontSize: 13, background: "var(--dk-b-ffffff24)", borderRadius: 12, padding: "9px 12px", marginBottom: 12, lineHeight: 1.4 }}>{qt.errors[0]}</div>}
             <button type="button" className="mc-cta" disabled={!qt.ok || badNames.length > 0 || paying || !s?.sales_enabled} onClick={pay}>
               {paying ? <span className="mc-spin" /> : <Ico d={D.cart} s={17} w={2.2} />}Confirmar pedido
             </button>
@@ -400,12 +400,12 @@ function OrderCard({ order, onGoAcc, onNewOrder, onCancel }: { order: OrderFull;
     return ORDER_STEP_LABELS[i][1];
   };
   return (
-    <div className="mc-card" style={{ padding: 22, position: "sticky", top: 20, boxShadow: "0 20px 44px rgba(20,20,60,.08)" }}>
+    <div className="mc-card" style={{ padding: 22, position: "sticky", top: 20, boxShadow: "0 20px 44px var(--dk-s-14143c14)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span className="mc-ok" style={{ width: 46, height: 46, borderRadius: 14, background: unpaid || over ? "linear-gradient(135deg,#A1A1AA,#71717A)" : "linear-gradient(135deg,#22C55E,#16A34A)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 22px rgba(22,163,74,.3)" }}>
+        <span className="mc-ok" style={{ width: 46, height: 46, borderRadius: 14, background: unpaid || over ? "linear-gradient(135deg,var(--dk-b-a1a1aa),var(--dk-b-71717a))" : "linear-gradient(135deg,var(--dk-b-22c55e),var(--dk-b-16a34a))", color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 22px var(--dk-s-16a34a4d)" }}>
           <Ico d={unpaid ? D.card : over ? D.x : D.check} s={22} w={3} />
         </span>
-        <div><b style={{ fontSize: 18 }}>{title}</b><div style={{ fontSize: 13.5, color: "#71717A" }}>{order.mailbox_count} buzones · {eta} · {eur(order.monthly_cents)}/mes</div></div>
+        <div><b style={{ fontSize: 18 }}>{title}</b><div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{order.mailbox_count} buzones · {eta} · {eur(order.monthly_cents)}/mes</div></div>
       </div>
       {unpaid ? (
         <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -422,20 +422,20 @@ function OrderCard({ order, onGoAcc, onNewOrder, onCancel }: { order: OrderFull;
               const isDone = i < done, run = i === done && order.status !== "done";
               return (
                 <div key={t} className="mc-tl">
-                  <span className="d" style={{ background: isDone ? "linear-gradient(135deg,#22C55E,#16A34A)" : run ? "#F1EEFF" : "#F4F4F8", color: "#FFFFFF" }}>
-                    {isDone ? <Ico d={D.check} s={14} w={3} /> : run ? <span className="mc-spin" /> : <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#C9C9D6" }} />}
+                  <span className="d" style={{ background: isDone ? "linear-gradient(135deg,var(--dk-b-22c55e),var(--dk-b-16a34a))" : run ? "var(--dk-b-f1eeff)" : "var(--dk-b-f4f4f8)", color: "var(--dk-f-ffffff)" }}>
+                    {isDone ? <Ico d={D.check} s={14} w={3} /> : run ? <span className="mc-spin" /> : <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--dk-b-c9c9d6)" }} />}
                   </span>
-                  <span style={{ paddingTop: 5 }}><b style={{ display: "block", fontSize: 15, color: isDone || run ? "#18181B" : "#A1A1AA" }}>{t}</b><span style={{ fontSize: 13, color: "#8A8A96" }}>{sub(i)}</span></span>
+                  <span style={{ paddingTop: 5 }}><b style={{ display: "block", fontSize: 15, color: isDone || run ? "var(--dk-f-18181b)" : "var(--dk-f-a1a1aa)" }}>{t}</b><span style={{ fontSize: 13, color: "var(--dk-f-8a8a96)" }}>{sub(i)}</span></span>
                 </div>
               );
             })}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#F4F2FF", borderRadius: 14, padding: "12px 14px", fontSize: 13.5, color: "#3F3F46", lineHeight: 1.45 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-f4f2ff)", borderRadius: 14, padding: "12px 14px", fontSize: 13.5, color: "var(--dk-f-3f3f46)", lineHeight: 1.45 }}>
             <img src={FUNNY_ICON} alt="" style={{ width: 26, height: 26, borderRadius: 8 }} />
             {order.status === "done" ? "Listas. Ya envían desde tus campañas." : order.add_to_campaigns ? "Te aviso cuando estén listas y las añado a tus campañas activas." : "Te aviso cuando estén listas para enviar."}
           </div>
           <button type="button" className="fa-b" onClick={onGoAcc} style={{ width: "100%", justifyContent: "center", marginTop: 12 }}>Ir a mis cuentas</button>
-          <button type="button" onClick={onNewOrder} style={{ width: "100%", marginTop: 8, background: "none", border: 0, color: "#6A1BFD", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Hacer otro pedido</button>
+          <button type="button" onClick={onNewOrder} style={{ width: "100%", marginTop: 8, background: "none", border: 0, color: "var(--dk-f-6a1bfd)", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Hacer otro pedido</button>
         </>
       )}
     </div>

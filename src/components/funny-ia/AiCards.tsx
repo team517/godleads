@@ -46,10 +46,10 @@ const GRAD: Record<ActionKind, { bg: string; d: string }> = {
 export const gradAccion = (k: ActionKind) => GRAD[k];
 
 const TAG = {
-  listo: { bg: "#E7F6EE", fg: "#0C7A4B" },
-  aprobar: { bg: "#FFF4E5", fg: "#B45309" },
-  gris: { bg: "#F4F4F7", fg: "#52525B" },
-  error: { bg: "#FDECEF", fg: "#BE123C" },
+  listo: { bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)" },
+  aprobar: { bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-b45309)" },
+  gris: { bg: "var(--dk-b-f4f4f7)", fg: "var(--dk-f-52525b)" },
+  error: { bg: "var(--dk-b-fdecef)", fg: "var(--dk-f-be123c)" },
 };
 const Tag = ({ t, c, style }: { t: string; c: keyof typeof TAG; style?: React.CSSProperties }) => (
   <span className="fa-tag" style={{ background: TAG[c].bg, color: TAG[c].fg, ...style }}>{t}</span>
@@ -77,7 +77,7 @@ export function Correos({ steps }: { steps: Paso[] }) {
         <div key={i} className="fa-mail">
           <div className="h">EMAIL {i + 1} · {cuando(i, s)}</div>
           <div style={{ fontWeight: 700, marginBottom: 8, whiteSpace: "normal" }}>
-            Asunto: {i === 0 ? conVariables(s.subject) : <span style={{ color: "#71717A", fontWeight: 500 }}>en el mismo hilo (Re: …)</span>}
+            Asunto: {i === 0 ? conVariables(s.subject) : <span style={{ color: "var(--dk-f-71717a)", fontWeight: 500 }}>en el mismo hilo (Re: …)</span>}
           </div>
           {conVariables(s.body)}
         </div>
@@ -101,7 +101,7 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
   const tag = estadoTag(action);
   const campaignId = (action.result?.campaign_id as string | undefined) || ("campaign_id" in p ? p.campaign_id : undefined);
   const abrir = action.status === "applied" && campaignId ? <Link to="/campaigns" state={{ abrir: campaignId }} className="fa-b">Abrir campaña</Link> : null;
-  const err = action.status === "failed" && action.error ? <div style={{ padding: "0 16px 12px", fontSize: 14, color: "#BE123C" }}>{action.error}</div> : null;
+  const err = action.status === "failed" && action.error ? <div style={{ padding: "0 16px 12px", fontSize: 14, color: "var(--dk-f-be123c)" }}>{action.error}</div> : null;
   // Funciones (no componentes) para que React no vuelva a montar el botón en cada pintado.
   const btnOk = (children: ReactNode, onClick: () => void, disabled = false) => (
     <button type="button" className="fa-b p" disabled={busy || disabled} onClick={onClick}>
@@ -117,10 +117,10 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
     return (
       <div className="fa-card" data-testid="fia-action" data-status={action.status}>
         <div className="fa-ch">
-          <span style={{ color: "#1D33FD", display: "flex" }}>{ico(D.mail)}</span>
+          <span style={{ color: "var(--dk-f-1d33fd)", display: "flex" }}>{ico(D.mail)}</span>
           <b style={{ fontSize: 15.5 }}>{p.steps.length === 1 ? "Email 1" : `${p.steps.length} emails`} · {action.title.replace(/^Reescribir la secuencia de /, "")}</b>
-          <span style={{ marginLeft: "auto", fontSize: 13, color: "#71717A", whiteSpace: "nowrap" }}>
-            {antes && antes !== ahora ? <><s>{antes}</s> → </> : null}<b style={{ color: "#16A34A" }}>{ahora} palabras</b>
+          <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--dk-f-71717a)", whiteSpace: "nowrap" }}>
+            {antes && antes !== ahora ? <><s>{antes}</s> → </> : null}<b style={{ color: "var(--dk-f-16a34a)" }}>{ahora} palabras</b>
           </span>
         </div>
         <Correos steps={p.steps} />
@@ -152,18 +152,18 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
     return (
       <div className="fa-card" data-testid="fia-action" data-status={action.status}>
         <div className="fa-ch">
-          <span style={{ color: "#6A1BFD", display: "flex" }}>{ico(D.sparkle)}</span>
+          <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}>{ico(D.sparkle)}</span>
           <b style={{ fontSize: 15.5 }}>Plan · {p.name}</b>
           <Tag t={tag.t} c={tag.c} style={{ marginLeft: "auto" }} />
         </div>
         {filas.map((f) => (
           <div key={f.t} className="fa-step">
             <span className="i" style={{ background: f.bg }}>{ico(f.d, 15, 2.2)}</span>
-            <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{f.t}</b><span style={{ fontSize: 13, color: "#71717A" }}>{f.s}</span></span>
+            <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{f.t}</b><span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{f.s}</span></span>
             {f.tag}
           </div>
         ))}
-        {verCorreos && <div style={{ borderTop: "1px solid #F1F1F6" }}><Correos steps={p.steps} /></div>}
+        {verCorreos && <div style={{ borderTop: "1px solid var(--dk-l-f1f1f6)" }}><Correos steps={p.steps} /></div>}
         {err}
         <div className="fa-btns">
           {pending ? <>{btnOk("Aprobar y crear", () => void onDecide(action.id, true))}{btnNo}</>
@@ -181,14 +181,14 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
   return (
     <div className="fa-card" data-testid="fia-action" data-status={action.status}>
       <div className="fa-ch">
-        <span className="i" style={{ width: 30, height: 30, borderRadius: 9, background: g.bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 15, 2.2)}</span>
+        <span className="i" style={{ width: 30, height: 30, borderRadius: 9, background: g.bg, color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 15, 2.2)}</span>
         <b style={{ fontSize: 15.5 }}>{action.title}</b>
         <Tag t={tag.t} c={tag.c} style={{ marginLeft: "auto" }} />
       </div>
       {card.detail.map((l) => (
         <div key={l} className="fa-step" style={{ padding: "9px 16px" }}>
-          <span style={{ width: 6, height: 6, borderRadius: 99, background: "#C7CCFF", flex: "none" }} />
-          <span style={{ flex: 1, minWidth: 0, color: "#3F3F46" }}>{l}</span>
+          <span style={{ width: 6, height: 6, borderRadius: 99, background: "var(--dk-b-c7ccff)", flex: "none" }} />
+          <span style={{ flex: 1, minWidth: 0, color: "var(--dk-f-3f3f46)" }}>{l}</span>
         </div>
       ))}
       {err}
@@ -220,10 +220,10 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
 }
 
 const GRUPOS: { k: ReplyGroup; t: string; bg: string; fg: string }[] = [
-  { k: "interesados", t: "Interesados", bg: "#E7F6EE", fg: "#0C7A4B" },
-  { k: "preguntas", t: "Preguntas", bg: "#EEF0FF", fg: "#1D33FD" },
-  { k: "otras", t: "Otras", bg: "#FFF4E5", fg: "#B45309" },
-  { k: "no_interesados", t: "No interesados", bg: "#F4F4F7", fg: "#52525B" },
+  { k: "interesados", t: "Interesados", bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)" },
+  { k: "preguntas", t: "Preguntas", bg: "var(--dk-b-eef0ff)", fg: "var(--dk-f-1d33fd)" },
+  { k: "otras", t: "Otras", bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-b45309)" },
+  { k: "no_interesados", t: "No interesados", bg: "var(--dk-b-f4f4f7)", fg: "var(--dk-f-52525b)" },
 ];
 
 /** Resumen de respuestas: las 4 baldosas del diseño, con el recuento real. */
@@ -234,7 +234,7 @@ export function RepliesCardView({ card }: { card: Extract<AiCard, { type: "repli
         {GRUPOS.map((g) => (
           <div key={g.k} style={{ background: g.bg, borderRadius: 12, padding: 10 }}>
             <div style={{ fontSize: 22, fontWeight: 800, color: g.fg }}>{nEs(card.recuento?.[g.k] || 0)}</div>
-            <div style={{ fontSize: 12.5, color: "#52525B" }}>{g.t}</div>
+            <div style={{ fontSize: 12.5, color: "var(--dk-f-52525b)" }}>{g.t}</div>
           </div>
         ))}
       </div>
@@ -242,10 +242,10 @@ export function RepliesCardView({ card }: { card: Extract<AiCard, { type: "repli
         const g = GRUPOS.find((x) => x.k === r.grupo) || GRUPOS[2];
         return (
           <div key={i} className="fa-step">
-            <span className="i" style={{ background: "linear-gradient(135deg,#1D33FD,#4F46E5)" }}>{ico(D.reply, 15, 2.2)}</span>
+            <span className="i" style={{ background: "linear-gradient(135deg,var(--dk-b-1d33fd),var(--dk-b-4f46e5))" }}>{ico(D.reply, 15, 2.2)}</span>
             <span style={{ flex: 1, minWidth: 0 }}>
               <b style={{ display: "block", fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.de}{r.empresa ? ` · ${r.empresa}` : ""}</b>
-              <span style={{ fontSize: 13, color: "#71717A" }}>{r.campana || "Sin campaña"}</span>
+              <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{r.campana || "Sin campaña"}</span>
             </span>
             <span className="fa-tag" style={{ background: g.bg, color: g.fg }}>{r.etiqueta}</span>
           </div>
@@ -253,7 +253,7 @@ export function RepliesCardView({ card }: { card: Extract<AiCard, { type: "repli
       })}
       <div className="fa-btns">
         <Link to="/unibox" className="fa-b">Abrir la Unibox</Link>
-        <span style={{ fontSize: 13, color: "#8A8A96" }}>Últimos {card.dias} días · {nEs(card.total)} respuestas</span>
+        <span style={{ fontSize: 13, color: "var(--dk-f-8a8a96)" }}>Últimos {card.dias} días · {nEs(card.total)} respuestas</span>
       </div>
     </div>
   );
@@ -269,17 +269,17 @@ export function LeadsCardView({ card, canFind }: { card: Extract<AiCard, { type:
   return (
     <div className="fa-card" data-testid="fia-leads">
       <div className="fa-ch">
-        <span style={{ color: "#1D33FD", display: "flex" }}>{ico(D.people)}</span>
+        <span style={{ color: "var(--dk-f-1d33fd)", display: "flex" }}>{ico(D.people)}</span>
         <b style={{ fontSize: 15.5 }}>{nEs(card.cantidad)} leads · búsqueda preparada</b>
       </div>
       <div className="fa-step">
-        <span className="i" style={{ background: "linear-gradient(135deg,#03C8F0,#1D33FD)" }}>{ico(D.search, 15, 2.2)}</span>
+        <span className="i" style={{ background: "linear-gradient(135deg,var(--dk-b-03c8f0),var(--dk-b-1d33fd))" }}>{ico(D.search, 15, 2.2)}</span>
         <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{card.descripcion}</b></span>
       </div>
       {filas.map((f) => (
         <div key={f.t} className="fa-step" style={{ flexWrap: "wrap" }}>
-          <span style={{ fontSize: 13, color: "#71717A", width: 92, flex: "none" }}>{f.t}</span>
-          <span style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: 1 }}>{f.v.map((x) => <span key={x} className="fa-tag" style={{ background: "#F1F2FF", color: "#1D33FD" }}>{x}</span>)}</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-71717a)", width: 92, flex: "none" }}>{f.t}</span>
+          <span style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: 1 }}>{f.v.map((x) => <span key={x} className="fa-tag" style={{ background: "var(--dk-b-f1f2ff)", color: "var(--dk-f-1d33fd)" }}>{x}</span>)}</span>
         </div>
       ))}
       <div className="fa-btns">
@@ -301,7 +301,7 @@ export function NotaCard({ d, bg, t, s, href }: { d: string; bg: string; t: stri
       <span className="i" style={{ background: bg }}>{ico(d, 16, 2.2)}</span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <b style={{ display: "block", fontSize: 14.5 }}>{t}</b>
-        {href ? <a href={href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#1D33FD", overflowWrap: "anywhere" }}>{s}</a> : <span style={{ fontSize: 13, color: "#71717A" }}>{s}</span>}
+        {href ? <a href={href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "var(--dk-f-1d33fd)", overflowWrap: "anywhere" }}>{s}</a> : <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{s}</span>}
       </span>
     </div>
   );
@@ -312,23 +312,23 @@ export function MetricsCardView({ card }: { card: Extract<AiCard, { type: "metri
   const filas = card.campanas.filter((c) => c.enviados > 0 || c.estado === "active").slice(0, 8);
   const serie = (card.serie || []).map((p) => ({ ...p, label: new Date(`${p.dia}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) }));
   const tiles = [
-    { t: "Enviados", v: nEs(t.enviados), bg: "#EEF0FF", fg: "#1D33FD" },
-    { t: "Respuestas", v: nEs(t.respuestas), bg: "#E7F6EE", fg: "#0C7A4B" },
-    { t: "Tasa de respuesta", v: pctEs(t.tasa_respuesta), bg: "#F1EEFF", fg: "#6A1BFD" },
-    { t: "Rebote", v: pctEs(t.tasa_rebote), bg: t.tasa_rebote > 3 ? "#FDECEF" : "#F4F4F7", fg: t.tasa_rebote > 3 ? "#BE123C" : "#52525B" },
+    { t: "Enviados", v: nEs(t.enviados), bg: "var(--dk-b-eef0ff)", fg: "var(--dk-f-1d33fd)" },
+    { t: "Respuestas", v: nEs(t.respuestas), bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)" },
+    { t: "Tasa de respuesta", v: pctEs(t.tasa_respuesta), bg: "var(--dk-b-f1eeff)", fg: "var(--dk-f-6a1bfd)" },
+    { t: "Rebote", v: pctEs(t.tasa_rebote), bg: t.tasa_rebote > 3 ? "var(--dk-b-fdecef)" : "var(--dk-b-f4f4f7)", fg: t.tasa_rebote > 3 ? "var(--dk-f-be123c)" : "var(--dk-f-52525b)" },
   ];
   return (
     <div className="fa-card" data-testid="fia-metrics">
       <div className="fa-ch">
-        <span style={{ color: "#1D33FD", display: "flex" }}>{ico(D.chart)}</span>
+        <span style={{ color: "var(--dk-f-1d33fd)", display: "flex" }}>{ico(D.chart)}</span>
         <b style={{ fontSize: 15.5 }}>{card.campaign_id && card.campanas[0] ? card.campanas[0].nombre : "Tus campañas"}</b>
-        <span style={{ marginLeft: "auto", fontSize: 13, color: "#71717A" }}>Datos reales</span>
+        <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--dk-f-71717a)" }}>Datos reales</span>
       </div>
       <div className="gp-tiles">
         {tiles.map((x) => (
           <div key={x.t} style={{ background: x.bg, borderRadius: 12, padding: 10 }}>
             <div style={{ fontSize: 22, fontWeight: 800, color: x.fg }}>{x.v}</div>
-            <div style={{ fontSize: 12.5, color: "#52525B" }}>{x.t}</div>
+            <div style={{ fontSize: 12.5, color: "var(--dk-f-52525b)" }}>{x.t}</div>
           </div>
         ))}
       </div>
@@ -338,18 +338,18 @@ export function MetricsCardView({ card }: { card: Extract<AiCard, { type: "metri
         </div>
       )}
       {!card.campaign_id && filas.length > 0 && (
-        <div style={{ overflowX: "auto", borderTop: "1px solid #F1F1F6" }}>
+        <div style={{ overflowX: "auto", borderTop: "1px solid var(--dk-l-f1f1f6)" }}>
           <table className="fa-mt">
             <thead><tr><th>Campaña</th><th className="n">Enviados</th><th className="n">Respuestas</th><th className="n">Tasa</th><th className="n">Rebote</th></tr></thead>
             <tbody>
               {filas.map((c) => (
                 <tr key={c.id}>
                   <td style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    <Link to="/campaigns" state={{ abrir: c.id }} style={{ color: "#18181B", fontWeight: 600 }}>{c.nombre}</Link>
+                    <Link to="/campaigns" state={{ abrir: c.id }} style={{ color: "var(--dk-f-18181b)", fontWeight: 600 }}>{c.nombre}</Link>
                   </td>
                   <td className="n">{nEs(c.enviados)}</td><td className="n">{nEs(c.respuestas)}</td>
                   <td className="n">{pctEs(c.tasa_respuesta)}</td>
-                  <td className="n" style={{ color: c.tasa_rebote > 3 ? "#BE123C" : undefined }}>{pctEs(c.tasa_rebote)}</td>
+                  <td className="n" style={{ color: c.tasa_rebote > 3 ? "var(--dk-f-be123c)" : undefined }}>{pctEs(c.tasa_rebote)}</td>
                 </tr>
               ))}
             </tbody>

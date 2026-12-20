@@ -573,7 +573,7 @@ export default function Campaigns() {
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}>Campañas</h1>
-          <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Todas tus campañas de email y sus resultados en un sitio</div>
+          <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 2 }}>Todas tus campañas de email y sus resultados en un sitio</div>
         </div>
         <button type="button" className="fc-btn" style={{ marginLeft: "auto" }} onClick={() => setShowCreate(true)}>
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>

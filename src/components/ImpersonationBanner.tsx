@@ -49,7 +49,7 @@ export function ImpersonationBanner() {
         type="button"
         onClick={() => void volver()}
         disabled={busy}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-[#312A63] transition-colors hover:bg-white/90 disabled:opacity-70"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white dark:bg-[#161B2A] px-3 py-1 text-[12.5px] font-semibold text-[#312A63] dark:text-[#9B94D1] transition-colors hover:bg-white/90 dark:hover:bg-[rgba(22,27,42,0.9)] disabled:opacity-70"
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />} Volver a mi cuenta
       </button>

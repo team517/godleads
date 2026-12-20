@@ -49,7 +49,7 @@ interface Props {
 /** Cuadrado de icono con el tinte de la marca (cabeceras de tarjeta y diálogos). */
 export function IconTile({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#f1edff] text-[#6a4cff] shadow-[0_6px_16px_rgba(106,76,255,.12)] dark:bg-primary/15", className)}>
+    <span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#f1edff] text-[#6a4cff] dark:text-[#9480F7] shadow-[0_6px_16px_rgba(106,76,255,.12)] dark:bg-primary/15", className)}>
       {children}
     </span>
   );
@@ -146,17 +146,17 @@ export default function CampaignForecastRing({ forecast, total, pending, connect
             </svg>
             {/* bola al final del arco (las coordenadas ya giradas -90°) */}
             {frac > 0.01 && (
-              <span aria-hidden className="absolute h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[4px] border-[#9b4dff] bg-white shadow-[0_2px_8px_rgba(106,76,255,.4)]"
+              <span aria-hidden className="absolute h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[4px] border-[#9b4dff] bg-white dark:bg-[#161B2A] shadow-[0_2px_8px_rgba(106,76,255,.4)]"
                 style={{ left: knob.x, top: knob.y }} />
             )}
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <CalendarDays className="h-6 w-6 text-[#6a4cff]" aria-hidden />
+              <CalendarDays className="h-6 w-6 text-[#6a4cff] dark:text-[#9480F7]" aria-hidden />
               <span className="mt-1.5 text-[13px] font-semibold uppercase tracking-wide text-[#4b5275] dark:text-muted-foreground">{idx === 0 ? "Ahora" : fmtDay(day.date)}</span>
               <span className={cn("font-display text-[64px] font-extrabold leading-[1.05] tabular-nums tracking-tight", done ? "text-emerald-600 dark:text-emerald-400" : "text-[#111633] dark:text-foreground")}>
                 {Math.round(shown)}<span className="text-[34px] font-bold">%</span>
               </span>
               <span className="text-[15px] text-[#4b5275] dark:text-muted-foreground">Contactado</span>
-              {done && <span className="mt-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Objetivo {threshold} % ✓</span>}
+              {done && <span className="mt-1 rounded-full bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Objetivo {threshold} % ✓</span>}
             </div>
           </div>
         </div>
@@ -180,7 +180,7 @@ export default function CampaignForecastRing({ forecast, total, pending, connect
             <ul className="space-y-1.5">
               {evs.map((e) => (
                 <li key={e.id} className={cn("flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium",
-                  e.kind === "leads" ? "bg-amber-400/15 text-amber-800 dark:text-amber-300" : "bg-sky-500/10 text-sky-800 dark:text-sky-300")}>
+                  e.kind === "leads" ? "bg-amber-400/15 dark:bg-[rgba(251,191,36,0.225)] text-amber-800 dark:text-amber-300" : "bg-sky-500/10 dark:bg-[rgba(14,165,233,0.15)] text-sky-800 dark:text-sky-300")}>
                   {e.kind === "leads" ? <Users className="h-4 w-4 shrink-0" /> : <Send className="h-4 w-4 shrink-0" />} {e.text}
                 </li>
               ))}
@@ -201,7 +201,7 @@ export default function CampaignForecastRing({ forecast, total, pending, connect
               <div className="relative h-3.5">
                 <div className="absolute inset-x-0 top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-[#e6e6ef] dark:bg-muted" />
                 <div className="absolute left-0 top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-gradient-to-r from-[#5b3df5] to-[#7b5cff]" style={{ width: `${at(idx)}%` }} />
-                <span aria-hidden className="absolute top-1/2 h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#6a4cff] bg-white shadow-[0_2px_8px_rgba(106,76,255,.35)]" style={{ left: `${at(idx)}%` }} />
+                <span aria-hidden className="absolute top-1/2 h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#6a4cff] bg-white dark:bg-[#161B2A] shadow-[0_2px_8px_rgba(106,76,255,.35)]" style={{ left: `${at(idx)}%` }} />
                 <input type="range" min={0} max={max} step={1} value={idx} onChange={(e) => go(Number(e.target.value))}
                   aria-label="Día de la previsión" aria-valuetext={`${fmtDay(day.date)}, ${Math.round(pct)} %`}
                   className="absolute inset-x-0 -top-2 h-8 w-full cursor-pointer opacity-0" />
@@ -256,7 +256,7 @@ function RoundBtn({ onClick, disabled, label, children }: { onClick: () => void;
 function Kpi({ icon, label, value, sub, small }: { icon: ReactNode; label: string; value: string; sub: string; small?: boolean }) {
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-[#ecebfa] bg-card p-3.5 shadow-[0_4px_14px_rgba(82,94,170,.06)] dark:border-border">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:bg-primary/15">{icon}</span>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:text-[#9480F7] dark:bg-primary/15">{icon}</span>
       <div className="min-w-0">
         <p className="text-[13px] text-[#4b5275] dark:text-muted-foreground">{label}</p>
         <p className="text-[24px] font-bold leading-tight tabular-nums text-[#111633] dark:text-foreground">{value}</p>
@@ -270,10 +270,10 @@ function JumpCard({ icon, label, value, sub, accent, onClick }: { icon: ReactNod
   return (
     <button type="button" onClick={onClick} disabled={!onClick}
       className="flex items-center gap-4 rounded-2xl border border-[#ecebfa] bg-card p-4 text-left shadow-[0_4px_14px_rgba(82,94,170,.06)] transition-colors enabled:hover:border-[#6a4cff]/50 disabled:cursor-default dark:border-border">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:bg-primary/15">{icon}</span>
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:text-[#9480F7] dark:bg-primary/15">{icon}</span>
       <span className="min-w-0">
         <span className="block text-[13.5px] text-[#4b5275] dark:text-muted-foreground">{label}</span>
-        <span className={cn("block text-[22px] font-bold leading-tight tabular-nums", accent ? "text-[#6a4cff]" : "text-[#111633] dark:text-foreground")}>{value}</span>
+        <span className={cn("block text-[22px] font-bold leading-tight tabular-nums", accent ? "text-[#6a4cff] dark:text-[#9480F7]" : "text-[#111633] dark:text-foreground")}>{value}</span>
         <span className="block text-[13px] text-[#4b5275] dark:text-muted-foreground">{sub}{onClick ? " · ver ese día" : ""}</span>
       </span>
     </button>

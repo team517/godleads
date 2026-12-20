@@ -272,7 +272,7 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed, onToggleColla
   const brand = profileData.client_login_of
     ? <CoBrand tone="dark" agency={agencyBrand} client={{ name: profileData.company_name || "Tu empresa", logo: profileData.logo_url, color: profileData.brand_color }} />
     : profileData.logo_url
-      ? <span className="flex h-8 items-center rounded-md bg-white px-2"><img src={profileData.logo_url} alt={profileData.company_name || "Logo"} className="h-5 max-w-[130px] object-contain" /></span>
+      ? <span className="flex h-8 items-center rounded-md bg-white dark:bg-[#161B2A] px-2"><img src={profileData.logo_url} alt={profileData.company_name || "Logo"} className="h-5 max-w-[130px] object-contain" /></span>
       : <span className="flex items-center gap-2.5"><FunnyMark size={26} />{!collapsed && <span className="text-[17px] font-bold tracking-[-0.02em] text-foreground">Funnyleads</span>}</span>;
 
   return (

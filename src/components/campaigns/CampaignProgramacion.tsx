@@ -46,7 +46,7 @@ interface Inputs {
 const STATUS: Record<string, { label: string; cls: string }> = {
   draft: { label: "Subiendo…", cls: "bg-muted text-muted-foreground" },
   scheduled: { label: "Programado", cls: "bg-primary/10 text-primary" },
-  done: { label: "Aplicado", cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  done: { label: "Aplicado", cls: "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-700 dark:text-emerald-400" },
   failed: { label: "Falló", cls: "bg-destructive/10 text-destructive" },
   cancelled: { label: "Cancelado", cls: "bg-muted text-muted-foreground line-through" },
 };
@@ -73,21 +73,21 @@ function WhenPicker({ trigger, setTrigger, when, setWhen, pct, setPct, pctHint }
   return (
     <div className="space-y-3 rounded-[20px] border border-[#ecebfa] bg-[#fbfbff] p-4 dark:border-border dark:bg-muted/30 sm:p-5">
       <p className="inline-flex items-center gap-2.5 text-[17px] font-bold text-foreground">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:bg-primary/15"><CalendarClock className="h-4 w-4" /></span>
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f1edff] text-[#6a4cff] dark:text-[#9480F7] dark:bg-primary/15"><CalendarClock className="h-4 w-4" /></span>
         Cuándo
       </p>
       <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2" role="radiogroup" aria-label="Cuándo se aplica">
         {opts.map(([id, label, Icon]) => (
           <button key={id} type="button" role="radio" aria-checked={trigger === id} onClick={() => setTrigger(id)}
             className={cn("flex h-12 items-center justify-center gap-2 rounded-2xl border text-[15px] font-semibold transition-colors",
-              trigger === id ? "border-[#6a4cff] bg-[#f4f1ff] text-[#6a4cff] shadow-[0_0_0_1px_#6a4cff_inset] dark:bg-primary/10" : "border-[#e4e4f0] bg-card text-[#4b5275] hover:text-foreground dark:border-border dark:text-muted-foreground")}>
+              trigger === id ? "border-[#6a4cff] bg-[#f4f1ff] text-[#6a4cff] dark:text-[#9480F7] shadow-[0_0_0_1px_#6a4cff_inset] dark:bg-primary/10" : "border-[#e4e4f0] bg-card text-[#4b5275] hover:text-foreground dark:border-border dark:text-muted-foreground")}>
             <Icon className="h-4 w-4" /> {label}
           </button>
         ))}
       </div>
       {trigger === "date" ? (
         <div className="relative">
-          <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6a4cff]" aria-hidden />
+          <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6a4cff] dark:text-[#9480F7]" aria-hidden />
           <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Fecha y hora" className="h-12 rounded-2xl pl-10 text-[15px]" />
         </div>
       ) : (
@@ -304,7 +304,7 @@ function ItemList({ items, empty, busyId, etaFor, onApply, onCancel, onRemove, s
         const when = it.trigger === "date" && it.run_at ? fmtWhen(it.run_at) : `Al llegar al ${it.at_pct} %${eta && it.status === "scheduled" ? ` (≈ ${fmtDay(eta)})` : ""}`;
         return (
           <li key={it.id} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
-            <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", it.kind === "leads" ? "bg-primary/10 text-primary" : "bg-sky-500/10 text-sky-600")}>
+            <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", it.kind === "leads" ? "bg-primary/10 text-primary" : "bg-sky-500/10 dark:bg-[rgba(14,165,233,0.15)] text-sky-600 dark:text-[#74CAF6]")}>
               {it.kind === "leads" ? <Users className="h-4 w-4" /> : it.payload?.action === "add" ? <Send className="h-4 w-4" /> : <PenLine className="h-4 w-4" />}
             </span>
             <div className="min-w-0 flex-1">
@@ -467,7 +467,7 @@ const fromDays = (d: number): { amount: number; unit: Unit } => (d > 0 && d % 7 
 function Pill({ htmlFor, icon, children }: { htmlFor?: string; icon: ReactNode; children: ReactNode }) {
   return (
     <label htmlFor={htmlFor} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl bg-[#f3f2fb] px-3 text-sm font-semibold text-[#1f2547] dark:bg-muted dark:text-foreground">
-      <span className="text-[#6a4cff]" aria-hidden>{icon}</span>{children}
+      <span className="text-[#6a4cff] dark:text-[#9480F7]" aria-hidden>{icon}</span>{children}
     </label>
   );
 }
@@ -533,7 +533,7 @@ function MessageEditor({ id, value, onChange, vars, rows = 6 }: { id: string; va
     commit(value.slice(0, a) + html + value.slice(b), a + html.length);
     setLinkOpen(false);
   };
-  const tool = "grid h-8 w-8 place-items-center rounded-lg text-[#4b5275] transition-colors hover:bg-[#f1edff] hover:text-[#6a4cff] dark:text-muted-foreground";
+  const tool = "grid h-8 w-8 place-items-center rounded-lg text-[#4b5275] transition-colors hover:bg-[#f1edff] dark:hover:bg-[#281D4E] hover:text-[#6a4cff] dark:hover:text-[#9480F7] dark:text-muted-foreground";
 
   return (
     <div className="space-y-2">
@@ -541,7 +541,7 @@ function MessageEditor({ id, value, onChange, vars, rows = 6 }: { id: string; va
         <Pill htmlFor={id} icon={<MessageSquare className="h-4 w-4" />}>Mensaje</Pill>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#e4e4f0] bg-card px-3 text-sm font-semibold text-[#6a4cff] hover:bg-[#f1edff] dark:border-border">
+            <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#e4e4f0] bg-card px-3 text-sm font-semibold text-[#6a4cff] dark:text-[#9480F7] hover:bg-[#f1edff] dark:hover:bg-[#281D4E] dark:border-border">
               <Braces className="h-4 w-4" /> Insertar variable <ChevronDown className="h-3.5 w-3.5 opacity-70" />
             </button>
           </DropdownMenuTrigger>
@@ -662,7 +662,7 @@ function CopyDialog({ open, onOpenChange, mode, campaignId, steps, onSaved, pctH
                 {mode === "add"
                   ? `Se añaden al final de la secuencia (desde el paso ${steps.length + 1}). Los reciben los leads que siguen en secuencia y los nuevos; los que ya terminaron, no.`
                   : "Se cambia el mensaje en la secuencia de esta campaña cuando toque. Las variantes A/B, si las tiene, no se tocan."}
-                {" "}Puedes usar variables como <span className="font-semibold text-[#6a4cff]">{"{{first_name}}"}</span>.
+                {" "}Puedes usar variables como <span className="font-semibold text-[#6a4cff] dark:text-[#9480F7]">{"{{first_name}}"}</span>.
               </DialogDescription>
             </div>
           </DialogHeader>
@@ -702,7 +702,7 @@ function CopyDialog({ open, onOpenChange, mode, campaignId, steps, onSaved, pctH
               ))}
               <li>
                 <button type="button" onClick={() => setFus((l) => [...l, blankFu()])} disabled={fus.length >= 8}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#c9bfff] text-[15px] font-semibold text-[#6a4cff] transition-colors hover:bg-[#f6f4ff] disabled:opacity-50 dark:border-primary/40 dark:hover:bg-primary/10">
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#c9bfff] text-[15px] font-semibold text-[#6a4cff] dark:text-[#9480F7] transition-colors hover:bg-[#f6f4ff] disabled:opacity-50 dark:border-primary/40 dark:hover:bg-primary/10">
                   <Plus className="h-4 w-4" /> Añadir otro follow-up
                 </button>
               </li>

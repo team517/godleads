@@ -1266,7 +1266,7 @@ export default function CampaignLeads({ campaignId }: Props) {
       {/* Personalize Dialog */}
       <Dialog open={showPersonalize} onOpenChange={(o) => { if (!personalizeProgress.running) setShowPersonalize(o); }}>
         <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><Zap className="h-5 w-5 text-amber-500" /> Personalizar con IA</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><Zap className="h-5 w-5 text-amber-500 dark:text-[#F6C879]" /> Personalizar con IA</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label>Prompt para la IA</Label>
@@ -1331,7 +1331,7 @@ export default function CampaignLeads({ campaignId }: Props) {
       {/* Verify Dialog */}
       <Dialog open={showVerify} onOpenChange={setShowVerify}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-500" /> Verificar Leads</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-500 dark:text-[#77F3CA]" /> Verificar Leads</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="rounded-md bg-muted/50 p-3 space-y-1 text-sm">
               <div className="flex justify-between"><span className="text-muted-foreground">Leads a verificar:</span><span className="font-semibold">{totalLeadCount.toLocaleString()}</span></div>

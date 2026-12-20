@@ -200,7 +200,7 @@ export default function Zapmail() {
                   {rows.map((r) => (
                     <tr key={r.domain} className="border-t align-top">
                       <td className="py-2 pr-3 font-medium">{r.domain}</td>
-                      <td className="py-2 pr-3">{r.inIonos ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <span className="flex items-center gap-1 text-red-600"><XCircle className="h-4 w-4" /> No está</span>}</td>
+                      <td className="py-2 pr-3">{r.inIonos ? <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-[#6FF6CC]" /> : <span className="flex items-center gap-1 text-red-600 dark:text-[#EB8484]"><XCircle className="h-4 w-4" /> No está</span>}</td>
                       <td className="py-2 pr-3 text-xs text-muted-foreground">{r.alreadyZapNs ? "Ya son los de Zapmail" : (r.nameservers.join(", ") || "—")}</td>
                       <td className="py-2 pr-3">
                         {r.mailboxes > 0

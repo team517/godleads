@@ -198,9 +198,9 @@ export default function Metrics() {
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         {[
           { label: "Enviados", value: totalSent.toLocaleString(), icon: Mail, color: "text-primary" },
-          { label: "Respondidos", value: totalReplied.toLocaleString(), icon: MessageCircle, color: "text-green-500" },
+          { label: "Respondidos", value: totalReplied.toLocaleString(), icon: MessageCircle, color: "text-green-500 dark:text-[#83EAA9]" },
           { label: "Sin respuesta", value: noReply.toLocaleString(), icon: Users, color: "text-muted-foreground" },
-          { label: "Tasa respuesta", value: `${replyRate}%`, icon: TrendingUp, color: "text-green-500" },
+          { label: "Tasa respuesta", value: `${replyRate}%`, icon: TrendingUp, color: "text-green-500 dark:text-[#83EAA9]" },
           { label: "Rebotes", value: `${bounceRate}%`, icon: Mail, color: "text-destructive" },
         ].map((s, i) => (
           <Card key={i}>

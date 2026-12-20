@@ -213,7 +213,7 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
           {tab === "neg" && (
             <>
               <h2 style={{ margin: 0, fontSize: 22, letterSpacing: "-.02em" }}>Tu negocio</h2>
-              <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 4 }}>Funny usa esto en cada búsqueda y en cada email.</div>
+              <div style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", marginTop: 4 }}>Funny usa esto en cada búsqueda y en cada email.</div>
               <div className="gp-2col" style={{ marginTop: 20 }}>
                 <label><span className="fa-lbl">Empresa</span><Campo value={settings.company} max={120} placeholder="Tu empresa" onSave={(v) => void save({ company: v })} /></label>
                 <label><span className="fa-lbl">Web</span><Campo value={settings.website} max={200} placeholder="tuempresa.com" onSave={(v) => void save({ website: v })} /></label>
@@ -229,14 +229,14 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
           {tab === "tono" && (
             <>
               <h2 style={{ margin: 0, fontSize: 22, letterSpacing: "-.02em" }}>Cómo escribe Funny</h2>
-              <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 4 }}>Elige un tono y añade instrucciones propias.</div>
+              <div style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", marginTop: 4 }}>Elige un tono y añade instrucciones propias.</div>
               <div className="fa-seg" style={{ marginTop: 18 }}>
                 {(Object.keys(TONOS) as ToneStyle[]).map((k) => (
                   <button key={k} type="button" className={tono === k ? "on" : ""} onClick={() => void save({ tone_style: k })}>{TONOS[k].label}</button>
                 ))}
               </div>
-              <div style={{ marginTop: 14, background: "#F7F7FB", borderRadius: 14, padding: "14px 16px", fontSize: 15, lineHeight: 1.6, color: "#27272A" }}>
-                <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: ".05em", color: "#8A8A96", marginBottom: 6 }}>ASÍ SUENA</div>
+              <div style={{ marginTop: 14, background: "var(--dk-b-f7f7fb)", borderRadius: 14, padding: "14px 16px", fontSize: 15, lineHeight: 1.6, color: "var(--dk-f-27272a)" }}>
+                <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: ".05em", color: "var(--dk-f-8a8a96)", marginBottom: 6 }}>ASÍ SUENA</div>
                 {TONOS[tono].ejemplo}
               </div>
               <label style={{ display: "block", marginTop: 18 }}><span className="fa-lbl">Instrucciones para Funny</span>
@@ -247,7 +247,7 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
           {tab === "src" && (
             <>
               <h2 style={{ margin: 0, fontSize: 22, letterSpacing: "-.02em" }}>Fuentes</h2>
-              <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 4 }}>Lo que Funny ha leído para entender tu negocio.</div>
+              <div style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", marginTop: 4 }}>Lo que Funny ha leído para entender tu negocio.</div>
               <input ref={fileRef} type="file" hidden accept=".pdf,.txt,.md,.csv,.html,.htm,.json,application/pdf,text/*" onChange={(e) => { void addFile(e.target.files?.[0]); e.target.value = ""; }} />
               <button type="button" className={`fa-drop${over ? " over" : ""}`} style={{ marginTop: 18 }} disabled={!!reading}
                 onClick={() => fileRef.current?.click()}
@@ -259,8 +259,8 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
                   const t = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
                   if (t) void addSource({ url: t.trim() }, t.trim());
                 }}>
-                <div style={{ color: "#6A1BFD", display: "flex", justifyContent: "center" }}>{ico("M12 16V4M6 10l6-6 6 6M4 20h16", 22)}</div>
-                <b style={{ display: "block", marginTop: 6, color: "#18181B" }}>Arrastra documentos o pega un enlace</b>
+                <div style={{ color: "var(--dk-f-6a1bfd)", display: "flex", justifyContent: "center" }}>{ico("M12 16V4M6 10l6-6 6 6M4 20h16", 22)}</div>
+                <b style={{ display: "block", marginTop: 6, color: "var(--dk-f-18181b)" }}>Arrastra documentos o pega un enlace</b>
                 PDF, presentaciones, webs o notas
               </button>
               <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
@@ -271,9 +271,9 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
               </div>
               {reading && (
                 <div className="fa-src" style={{ marginTop: 8 }}>
-                  <span style={{ width: 34, height: 34, borderRadius: 10, background: "#F4F4F8", color: "#52525B", display: "flex", alignItems: "center", justifyContent: "center" }}>{ico(DOC, 16, 2)}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reading}</b><span style={{ fontSize: 12.5, color: "#8A8A96" }}>Subido ahora</span><div className="fa-bar"><i style={{ width: "55%" }} /></div></span>
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "#6A1BFD" }}>Leyendo…</span>
+                  <span style={{ width: 34, height: 34, borderRadius: 10, background: "var(--dk-b-f4f4f8)", color: "var(--dk-f-52525b)", display: "flex", alignItems: "center", justifyContent: "center" }}>{ico(DOC, 16, 2)}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reading}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-8a8a96)" }}>Subido ahora</span><div className="fa-bar"><i style={{ width: "55%" }} /></div></span>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--dk-f-6a1bfd)" }}>Leyendo…</span>
                 </div>
               )}
               {fm.sources === null && <div style={{ padding: 20, display: "flex", justifyContent: "center" }}><Loader2 className="h-4 w-4 animate-spin" /></div>}
@@ -283,9 +283,9 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
                 const pdf = /\.pdf$/i.test(s.name);
                 return (
                   <div key={s.id} className="fa-src" style={{ marginTop: 8 }}>
-                    <span style={{ width: 34, height: 34, borderRadius: 10, background: web ? "#EEF0FF" : pdf ? "#FDECEC" : "#F1EEFF", color: web ? "#1D33FD" : pdf ? "#DC2626" : "#6A1BFD", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(web ? D.globe : DOC, 16, 2)}</span>
-                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</b><span style={{ fontSize: 12.5, color: "#8A8A96" }}>{s.detail}</span></span>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: "#0C7A4B" }}>Leído</span>
+                    <span style={{ width: 34, height: 34, borderRadius: 10, background: web ? "var(--dk-b-eef0ff)" : pdf ? "var(--dk-b-fdecec)" : "var(--dk-b-f1eeff)", color: web ? "var(--dk-f-1d33fd)" : pdf ? "var(--dk-f-dc2626)" : "var(--dk-f-6a1bfd)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(web ? D.globe : DOC, 16, 2)}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-8a8a96)" }}>{s.detail}</span></span>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--dk-f-0c7a4b)" }}>Leído</span>
                     <button type="button" className="gp-icb" onClick={() => void delSource(s.id)} aria-label={`Borrar ${s.name}`}>{ico(TRASH, 16)}</button>
                   </div>
                 );
@@ -295,14 +295,14 @@ export function PersonalizarModal({ settings, save, fm, initialTab = "neg", onCl
           {tab === "mem" && (
             <>
               <h2 style={{ margin: 0, fontSize: 22, letterSpacing: "-.02em" }}>Memoria</h2>
-              <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 4 }}>Lo que Funny ha aprendido de tus campañas. Bórralo cuando quieras.</div>
+              <div style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", marginTop: 4 }}>Lo que Funny ha aprendido de tus campañas. Bórralo cuando quieras.</div>
               <div style={{ marginTop: 16 }}>
                 {fm.memories === null && <div style={{ padding: 20, display: "flex", justifyContent: "center" }}><Loader2 className="h-4 w-4 animate-spin" /></div>}
                 {fm.memories && !fm.memories.length && <div className="gp-empty">Aún no ha aprendido nada. Dile «recuerda que…» en el chat o deja que aprenda de tus campañas.</div>}
                 {(fm.memories || []).map((x) => (
                   <div key={x.id} className="gp-mem">
-                    <span style={{ color: "#6A1BFD", display: "flex" }}>{ico(D.sparkle, 16)}</span>
-                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontWeight: 600 }}>{x.text}</b><span style={{ fontSize: 13, color: "#8A8A96" }}>{hace(x.created_at)}{x.origin === "user" ? " · lo pediste tú" : ""}</span></span>
+                    <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}>{ico(D.sparkle, 16)}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontWeight: 600 }}>{x.text}</b><span style={{ fontSize: 13, color: "var(--dk-f-8a8a96)" }}>{hace(x.created_at)}{x.origin === "user" ? " · lo pediste tú" : ""}</span></span>
                     <button type="button" className="gp-icb" onClick={() => void delMemory(x.id)} aria-label="Borrar">{ico(TRASH, 16)}</button>
                   </div>
                 ))}
@@ -323,15 +323,15 @@ export function PilotoDialog({ onClose, onConfirm }: { onClose: () => void; onCo
     <div className="gp-ov" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="gp-modal small" role="dialog" aria-modal="true" aria-label="Activar piloto automático" data-testid="fia-piloto">
         <div style={{ padding: "24px 26px 8px", display: "flex", gap: 14, alignItems: "flex-start" }}>
-          <span style={{ width: 42, height: 42, borderRadius: 13, background: "linear-gradient(135deg,#1D33FD,#6A1BFD)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.bolt, 19, 2.2)}</span>
+          <span style={{ width: 42, height: 42, borderRadius: 13, background: "linear-gradient(135deg,var(--dk-b-1d33fd),var(--dk-b-6a1bfd))", color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.bolt, 19, 2.2)}</span>
           <div>
             <h2 style={{ margin: 0, fontSize: 20, letterSpacing: "-.02em" }}>Activar el piloto automático</h2>
-            <p style={{ margin: "6px 0 0", fontSize: 14.5, lineHeight: 1.55, color: "#52525B" }}>
+            <p style={{ margin: "6px 0 0", fontSize: 14.5, lineHeight: 1.55, color: "var(--dk-f-52525b)" }}>
               Funny creará campañas, añadirá leads, cambiará opciones y podrá lanzar campañas sin pedirte permiso, dentro de tus límites de envío. Puedes apagarlo cuando quieras.
             </p>
           </div>
         </div>
-        <div className="fa-terms" style={{ margin: "10px 0 0", borderTop: "1px solid #F1F1F6" }}>
+        <div className="fa-terms" style={{ margin: "10px 0 0", borderTop: "1px solid var(--dk-l-f1f1f6)" }}>
           <b style={{ fontSize: 14 }}>Para lanzar sin preguntarte, acepta:</b>
           {LAUNCH_TERMS.map((t, i) => (
             <label key={i}>

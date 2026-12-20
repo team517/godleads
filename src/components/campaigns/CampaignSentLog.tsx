@@ -154,7 +154,7 @@ export default function CampaignSentLog({ campaignId }: Props) {
                 {email.replied_at ? (
                   <Reply className="h-4 w-4 text-primary shrink-0" />
                 ) : email.status === "sent" ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500 dark:text-[#77F3CA] shrink-0" />
                 ) : email.status === "failed" ? (
                   <XCircle className="h-4 w-4 text-destructive shrink-0" />
                 ) : (
@@ -230,7 +230,7 @@ export default function CampaignSentLog({ campaignId }: Props) {
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-1">Mensaje</p>
                     <div
-                      className="text-sm rounded-lg border border-zinc-200 bg-white p-3 text-zinc-900 [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline prose prose-sm max-w-none"
+                      className="text-sm rounded-lg border border-zinc-200 dark:border-[#323C52] bg-white dark:bg-[#161B2A] p-3 text-zinc-900 dark:text-[#EFF1F5] [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline prose prose-sm max-w-none"
                       dangerouslySetInnerHTML={{ __html: sentBodyHtml(bodies[email.id] ?? email.body) }}
                     />
                     {bodies[email.id] === undefined && email.body == null && (

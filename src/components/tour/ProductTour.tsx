@@ -126,7 +126,7 @@ export function ProductTour() {
           </button>
           <button type="button" aria-label="Terminar el tutorial" title="Terminar el tutorial"
             onClick={() => { setPending(null); if (pending.campaignId) setPlaying({ startIndex: pending.index, campaignId: pending.campaignId, finishOnly: true }); else clearTourRun(); }}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#65768D] hover:bg-[#F1EEFC] hover:text-[#0F172B] dark:hover:bg-white/10 dark:hover:text-white">
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#65768D] dark:text-[#ABB5C3] hover:bg-[#F1EEFC] hover:text-[#0F172B] dark:hover:bg-white/10 dark:hover:text-white">
             <X className="h-4 w-4" />
           </button>
         </div>

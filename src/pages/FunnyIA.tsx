@@ -305,7 +305,7 @@ export default function FunnyIA() {
     <div className="gp-box" style={big ? { padding: "16px 14px 12px 20px" } : undefined}>
       {pending && (
         <div className="gp-att" data-testid="fia-pending-file">
-          <span style={{ color: "#0C7A4B", display: "flex" }}>{ico(PATH.table, 15)}</span>
+          <span style={{ color: "var(--dk-f-0c7a4b)", display: "flex" }}>{ico(PATH.table, 15)}</span>
           <span><b>{pending.file.name}</b> · {nEs(pending.file.rows.length)} leads · {pending.file.columns.length} columnas</span>
           <button type="button" className="gp-icb" style={{ width: 26, height: 26 }} onClick={() => setPending(null)} aria-label="Quitar archivo">{ico(PATH.x, 14)}</button>
         </div>
@@ -348,11 +348,11 @@ export default function FunnyIA() {
         <button type="button" className={biz ? "gp-nav on" : "gp-nav"} onClick={() => { setBiz(true); setSideOpen(false); setMenu(null); }}>{ico(PATH.brain, 17)}Personalizar Funny</button>
         <div style={{ flex: 1, minHeight: 0, overflow: "auto", marginTop: 14 }}>
           {chats === null && <div style={{ padding: 20, display: "flex", justifyContent: "center" }}><Loader2 className="h-4 w-4 animate-spin" /></div>}
-          {chats && !chats.length && <div style={{ fontSize: 13.5, color: "#8A8A96", padding: "8px 10px" }}>Aquí se guardan tus conversaciones.</div>}
-          {chats && chats.length > 0 && !grupos.length && <div style={{ fontSize: 13.5, color: "#8A8A96", padding: "8px 10px" }}>Ningún chat con «{query}».</div>}
+          {chats && !chats.length && <div style={{ fontSize: 13.5, color: "var(--dk-f-8a8a96)", padding: "8px 10px" }}>Aquí se guardan tus conversaciones.</div>}
+          {chats && chats.length > 0 && !grupos.length && <div style={{ fontSize: 13.5, color: "var(--dk-f-8a8a96)", padding: "8px 10px" }}>Ningún chat con «{query}».</div>}
           {grupos.map((g) => (
             <div key={g.label}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: "#8A8A96", padding: "12px 10px 4px" }}>{g.label}</div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--dk-f-8a8a96)", padding: "12px 10px 4px" }}>{g.label}</div>
               {g.chats.map((c) => renaming?.id === c.id ? (
                 <input key={c.id} className="gp-rename" autoFocus value={renaming.title} aria-label="Nombre del chat"
                   onChange={(e) => setRenaming({ id: c.id, title: e.target.value })} onBlur={() => void saveRename()}
@@ -364,9 +364,9 @@ export default function FunnyIA() {
             </div>
           ))}
         </div>
-        <div style={{ border: "1px solid #ECEBFA", background: "#FFFFFF", borderRadius: 14, padding: "11px 12px", display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
-          <span style={{ width: 30, height: 30, borderRadius: 9, background: "#F1EEFF", color: "#6A1BFD", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.bolt, 15, 2.2)}</span>
-          <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 13.5 }}>Piloto automático</b><span style={{ fontSize: 12, color: "#71717A" }}>{auto ? "Lanza solo, dentro de tus límites" : "Te pide permiso antes de enviar"}</span></span>
+        <div style={{ border: "1px solid var(--dk-l-ecebfa)", background: "var(--dk-b-ffffff)", borderRadius: 14, padding: "11px 12px", display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+          <span style={{ width: 30, height: 30, borderRadius: 9, background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.bolt, 15, 2.2)}</span>
+          <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 13.5 }}>Piloto automático</b><span style={{ fontSize: 12, color: "var(--dk-f-71717a)" }}>{auto ? "Lanza solo, dentro de tus límites" : "Te pide permiso antes de enviar"}</span></span>
           <button type="button" className={auto ? "ag-sw on" : "ag-sw off"} role="switch" aria-checked={auto} disabled={!settings} onClick={() => void setAuto(!auto)} aria-label="Piloto automático" data-testid="fia-autonomy"><i /></button>
         </div>
       </aside>
@@ -376,19 +376,19 @@ export default function FunnyIA() {
         <div className="gp-top">
           <button type="button" className="gp-icb gp-mob" onClick={() => setSideOpen(true)} aria-label="Ver chats">{ico(PATH.menu)}</button>
           <button type="button" className="gp-mode" data-gp-menu onClick={() => setMenu((m) => (m === "mode" ? null : "mode"))} aria-expanded={menu === "mode"}>
-            {auto ? "Funny · Piloto automático" : "Funny · Copiloto"}<span style={{ color: "#8A8A96", display: "flex" }}>{ico(PATH.chev, 16, 2.2)}</span>
+            {auto ? "Funny · Piloto automático" : "Funny · Copiloto"}<span style={{ color: "var(--dk-f-8a8a96)", display: "flex" }}>{ico(PATH.chev, 16, 2.2)}</span>
           </button>
           {menu === "mode" && (
             <div className="gp-menu" data-gp-menu role="menu">
               {([[false, "Funny · Copiloto", "Propone y prepara todo. Tú apruebas antes de enviar."], [true, "Funny · Piloto automático", "Lanza, responde y optimiza solo dentro de tus límites."]] as const).map(([a, t, s]) => (
                 <button key={t} type="button" className="gp-opt" role="menuitemradio" aria-checked={auto === a} onClick={() => void setAuto(a)}>
                   <span style={{ flex: 1 }}><b style={{ fontSize: 15 }}>{t}</b><small>{s}</small></span>
-                  {auto === a && <span style={{ color: "#1D33FD", display: "flex", marginTop: 2 }}>{ico(D.check, 17, 2.6)}</span>}
+                  {auto === a && <span style={{ color: "var(--dk-f-1d33fd)", display: "flex", marginTop: 2 }}>{ico(D.check, 17, 2.6)}</span>}
                 </button>
               ))}
             </div>
           )}
-          <span className="gp-hide-sm" style={{ fontSize: 14, color: "#A1A1AA", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{crumb}</span>
+          <span className="gp-hide-sm" style={{ fontSize: 14, color: "var(--dk-f-a1a1aa)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{crumb}</span>
           <span style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
             <button type="button" className="ag-ghost gp-hide-sm" style={{ padding: "7px 12px", fontSize: 14 }} disabled={view !== "thread" || !chatId}
               onClick={() => void copy(conversacionTexto(chatTitle || "Chat con Funny", messages), "Conversación copiada para compartir")}>{ico(PATH.share, 15)}Compartir</button>
@@ -399,7 +399,7 @@ export default function FunnyIA() {
               {view === "thread" && chatId && <>
                 <button type="button" className="gp-opt" role="menuitem" onClick={() => { setMenu(null); setRenaming({ id: chatId, title: chatTitle }); setSideOpen(true); }}>Renombrar chat</button>
                 <button type="button" className="gp-opt" role="menuitem" onClick={() => void copy(conversacionTexto(chatTitle || "Chat con Funny", messages), "Conversación copiada")}>Copiar conversación</button>
-                <button type="button" className="gp-opt" role="menuitem" style={{ color: "#BE123C" }} onClick={() => void removeChat()}>Borrar chat</button>
+                <button type="button" className="gp-opt" role="menuitem" style={{ color: "var(--dk-f-be123c)" }} onClick={() => void removeChat()}>Borrar chat</button>
               </>}
               <button type="button" className="gp-opt" role="menuitem" onClick={() => { setMenu(null); setBiz(true); }}>Personalizar Funny</button>
             </div>
@@ -411,12 +411,12 @@ export default function FunnyIA() {
             <div style={{ maxWidth: 780, width: "100%", margin: "0 auto", padding: "0 28px 40px" }}>
               <div className="gp-orb"><img src={FIA_LOGO} alt="" /></div>
               <h1 style={{ textAlign: "center", fontSize: 34, fontWeight: 700, letterSpacing: "-.03em", margin: "26px 0 8px", lineHeight: 1.15 }}>¿En qué te ayudo hoy{nombre ? `, ${nombre}` : ""}?</h1>
-              <div style={{ textAlign: "center", fontSize: 15.5, color: "#71717A", marginBottom: 26 }}>
+              <div style={{ textAlign: "center", fontSize: 15.5, color: "var(--dk-f-71717a)", marginBottom: 26 }}>
                 Pídeme leads, una campaña entera o que revise tus resultados.{" "}
                 {settings?.company ? (
-                  <>Conozco <button type="button" onClick={() => setBiz(true)} style={{ border: 0, background: "#F1EEFF", color: "#6A1BFD", font: "inherit", fontWeight: 700, borderRadius: 8, padding: "1px 8px", cursor: "pointer" }}>{settings.company}</button>{nFuentes ? ` y tus ${nFuentes} ${nFuentes === 1 ? "fuente" : "fuentes"}.` : "."}</>
+                  <>Conozco <button type="button" onClick={() => setBiz(true)} style={{ border: 0, background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", font: "inherit", fontWeight: 700, borderRadius: 8, padding: "1px 8px", cursor: "pointer" }}>{settings.company}</button>{nFuentes ? ` y tus ${nFuentes} ${nFuentes === 1 ? "fuente" : "fuentes"}.` : "."}</>
                 ) : (
-                  <><button type="button" onClick={() => setBiz(true)} style={{ border: 0, background: "#F1EEFF", color: "#6A1BFD", font: "inherit", fontWeight: 700, borderRadius: 8, padding: "1px 8px", cursor: "pointer" }}>Cuéntame tu negocio</button> y afinaré cada email.</>
+                  <><button type="button" onClick={() => setBiz(true)} style={{ border: 0, background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", font: "inherit", fontWeight: 700, borderRadius: 8, padding: "1px 8px", cursor: "pointer" }}>Cuéntame tu negocio</button> y afinaré cada email.</>
                 )}
               </div>
               {Composer({ big: true })}
@@ -452,7 +452,7 @@ export default function FunnyIA() {
                             <button type="button" className="gp-think" onClick={() => setThink((t) => ({ ...t, [m.id]: !t[m.id] }))} aria-expanded={!!think[m.id]}>
                               {ico(D.sparkle, 15)}{pensado(m.meta?.ms)}<span style={{ display: "flex", transform: think[m.id] ? "rotate(180deg)" : "none" }}>{ico(PATH.chev, 14, 2.2)}</span>
                             </button>
-                            {think[m.id] && <div className="gp-steps">{m.meta!.steps!.map((s) => <div key={s}><span style={{ color: "#16A34A", display: "flex" }}>{ico(D.check, 13, 3)}</span>{s}</div>)}</div>}
+                            {think[m.id] && <div className="gp-steps">{m.meta!.steps!.map((s) => <div key={s}><span style={{ color: "var(--dk-f-16a34a)", display: "flex" }}>{ico(D.check, 13, 3)}</span>{s}</div>)}</div>}
                           </>
                         )}
                         {m.content?.trim() && <div className="txt"><ChatbotMarkdown>{m.content}</ChatbotMarkdown></div>}
@@ -505,7 +505,7 @@ export default function FunnyIA() {
           }} />
         )}
       </main>
-      {sideOpen && <div className="gp-mob" style={{ position: "absolute", inset: 0, zIndex: 35, background: "rgba(15,15,30,.2)" }} onClick={() => setSideOpen(false)} />}
+      {sideOpen && <div className="gp-mob" style={{ position: "absolute", inset: 0, zIndex: 35, background: "var(--dk-b-0f0f1e33)" }} onClick={() => setSideOpen(false)} />}
     </div>
   );
 }
@@ -561,10 +561,10 @@ function Tareas({ data, nombre, deciding, onDecide, onOpen }: {
               return (
                 <div key={a.id} className="fa-card" style={{ marginTop: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px 0" }}>
-                    <span style={{ width: 36, height: 36, borderRadius: 11, background: g.bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 17, 2.2)}</span>
-                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{a.title}</b><span style={{ fontSize: 13, color: "#71717A" }}>{data.titles[a.chat_id] || "Chat con Funny"} · {hora(a.created_at)}</span></span>
+                    <span style={{ width: 36, height: 36, borderRadius: 11, background: g.bg, color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 17, 2.2)}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{a.title}</b><span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{data.titles[a.chat_id] || "Chat con Funny"} · {hora(a.created_at)}</span></span>
                   </div>
-                  <div style={{ margin: "12px 16px 0", background: "#F7F7FB", borderRadius: 12, padding: "11px 14px", fontSize: 14, lineHeight: 1.55, color: "#3F3F46" }}>{vistaPrevia(a)}</div>
+                  <div style={{ margin: "12px 16px 0", background: "var(--dk-b-f7f7fb)", borderRadius: 12, padding: "11px 14px", fontSize: 14, lineHeight: 1.55, color: "var(--dk-f-3f3f46)" }}>{vistaPrevia(a)}</div>
                   {open && launch && (
                     <div className="fa-terms" style={{ background: "transparent", borderTop: 0, paddingBottom: 0 }}>
                       {LAUNCH_TERMS.map((x, i) => (
@@ -598,11 +598,11 @@ function Tareas({ data, nombre, deciding, onDecide, onOpen }: {
               const pct = r.total > 0 ? Math.min(100, Math.round((r.sent / r.total) * 100)) : 0;
               return (
                 <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0" }}>
-                  <span style={{ width: 32, height: 32, borderRadius: 10, background: g.bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 16, 2.2)}</span>
+                  <span style={{ width: 32, height: 32, borderRadius: 10, background: g.bg, color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 16, 2.2)}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14.5 }}>
                       <b style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Enviando «{r.name}»</b>
-                      <span style={{ color: "#71717A", whiteSpace: "nowrap" }} title={`${nEs(r.sent)} de ${nEs(r.total)} leads contactados`}>{pct}%</span>
+                      <span style={{ color: "var(--dk-f-71717a)", whiteSpace: "nowrap" }} title={`${nEs(r.sent)} de ${nEs(r.total)} leads contactados`}>{pct}%</span>
                     </span>
                     <div className="fa-bar"><i style={{ width: `${pct}%` }} /></div>
                   </span>
@@ -614,10 +614,10 @@ function Tareas({ data, nombre, deciding, onDecide, onOpen }: {
       {ai("done", data.done.length ? "Y esto ya está hecho hoy:" : "Hoy todavía no he aplicado nada.", data.done.length > 0 && (
           <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }} data-testid="fia-tareas-done">
             {data.done.map((a) => (
-              <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 15, color: "#27272A" }}>
-                <span style={{ width: 22, height: 22, borderRadius: "50%", background: "#E7F6EE", color: "#16A34A", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.check, 12, 3)}</span>
+              <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 15, color: "var(--dk-f-27272a)" }}>
+                <span style={{ width: 22, height: 22, borderRadius: "50%", background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-16a34a)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.check, 12, 3)}</span>
                 <span style={{ flex: 1, minWidth: 0 }}>{enPasado(a.title)}</span>
-                <span style={{ fontSize: 13, color: "#A1A1AA" }}>{hora(a.decided_at)}</span>
+                <span style={{ fontSize: 13, color: "var(--dk-f-a1a1aa)" }}>{hora(a.decided_at)}</span>
               </div>
             ))}
           </div>

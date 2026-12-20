@@ -102,8 +102,8 @@ function WarmupChart({ days }: { days: WarmupDay[] }) {
       </defs>
       {ticks.map((t) => (
         <g key={t}>
-          <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="#ECEAF5" strokeWidth="1" />
-          <text x={padL - 10} y={y(t) + 4} textAnchor="end" fontSize="12" fill="#475569">{t}</text>
+          <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="#ECEAF5" strokeWidth="1" className="dk-grid" />
+          <text x={padL - 10} y={y(t) + 4} textAnchor="end" fontSize="12" fill="#475569" className="dk-axis">{t}</text>
         </g>
       ))}
       {days.map((d, i) => {
@@ -113,7 +113,7 @@ function WarmupChart({ days }: { days: WarmupDay[] }) {
       <path d={area} fill="url(#flw-area)" />
       <polyline fill="none" stroke="#7C3AED" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={pts} />
       {days.map((d, i) => <circle key={`p${d.date}`} cx={x(i)} cy={y(d.sent)} r="5.5" fill="#fff" stroke="#7C3AED" strokeWidth="3" />)}
-      {days.map((d, i) => <text key={`x${d.date}`} x={x(i)} y={H - 8} textAnchor="middle" fontSize="12.5" fill="#475569">{fmt(d.date)}</text>)}
+      {days.map((d, i) => <text key={`x${d.date}`} x={x(i)} y={H - 8} textAnchor="middle" fontSize="12.5" fill="#475569" className="dk-axis">{fmt(d.date)}</text>)}
     </svg>
   );
 }
@@ -240,7 +240,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
   const Header = () => (
     <div className="flex items-start gap-4">
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl sm:h-16 sm:w-16"
-        style={{ background: "linear-gradient(145deg,#F4F0FF,#E9E3FF)", boxShadow: "0 6px 18px rgba(124,58,237,0.16)" }}>
+        style={{ background: "linear-gradient(145deg,var(--dk-b-f4f0ff),var(--dk-b-e9e3ff))", boxShadow: "0 6px 18px var(--dk-s-7c3aed29)" }}>
         <FlameImg look={panelLook === "off" ? "warm" : panelLook} size={40} />
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
@@ -248,7 +248,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
         <p className="text-[14px] text-[#45556C] dark:text-muted-foreground sm:text-[15px]">Mejora la reputación de tu cuenta con actividad real y gradual.</p>
       </div>
       <button onClick={() => setOpen(false)} aria-label="Cerrar"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E1F3] bg-white text-[#334155] transition-colors hover:bg-[#F6F4FD] dark:border-border dark:bg-card dark:text-foreground">
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E1F3] bg-white text-[#334155] transition-colors hover:bg-[#F6F4FD] dark:hover:bg-[#232939] dark:border-border dark:bg-card dark:text-foreground">
         <X className="h-5 w-5" />
       </button>
     </div>
@@ -256,7 +256,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
 
   const DisconnectLink = () => (
     <button type="button" onClick={deactivate} disabled={busy === "off"}
-      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#64748B] transition-colors hover:text-destructive disabled:opacity-60">
+      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#ABB5C3] transition-colors hover:text-destructive disabled:opacity-60">
       {busy === "off" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Desconectando…</> : <><Power className="h-3.5 w-3.5" /> Desconectar calentamiento</>}
     </button>
   );
@@ -272,7 +272,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[94vh] max-w-[680px] gap-0 overflow-y-auto rounded-[28px] border-[#ECE8F6] p-0 dark:border-border [&>button.absolute]:hidden"
-          style={{ background: "linear-gradient(180deg,#FFFFFF 0%,#FAF8FF 100%)" }}>
+          style={{ background: "linear-gradient(180deg,var(--dk-b-ffffff) 0%,var(--dk-b-faf8ff) 100%)" }}>
           <div className="space-y-5 p-5 sm:p-7 dark:bg-card">
             <Header />
 
@@ -282,7 +282,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
             {/* ── Apagado / activando: activar ── */}
             {data && !enrolledView && (
               <div className="relative overflow-hidden rounded-[24px] border border-[#EBE6FB] px-6 py-8 text-center dark:border-border"
-                style={{ background: "linear-gradient(120deg,#F5F2FF 0%,#EFEAFF 55%,#F4F0FF 100%)" }}>
+                style={{ background: "linear-gradient(120deg,var(--dk-b-f5f2ff) 0%,var(--dk-b-efeaff) 55%,var(--dk-b-f4f0ff) 100%)" }}>
                 <div className="mx-auto mb-3 flex justify-center" style={{ filter: busy ? "drop-shadow(0 16px 22px rgba(99,102,241,.35))" : undefined }}>
                   <FlameImg look={busy || st.requested ? "activating" : "off"} size={96} />
                 </div>
@@ -291,13 +291,13 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                     {STEPS.map((s, i) => {
                       const done = busy ? i < step : false, now = busy ? i === step : i === 0;
                       return (
-                        <div key={s} className={`flex items-center gap-3 rounded-xl border bg-white/80 px-3.5 py-2.5 text-[14px] dark:bg-white/5 ${now ? "border-[#C4B5FD] text-[#0F172B] dark:text-foreground" : "border-[#ECE8F6] text-[#64748B] dark:border-border"}`}>
-                          {done ? <Check className="h-4 w-4 text-emerald-500" /> : now ? <Loader2 className="h-4 w-4 animate-spin text-[#7C3AED]" /> : <span className="h-4 w-4 rounded-full border-2 border-[#DDD6FE]" />}
+                        <div key={s} className={`flex items-center gap-3 rounded-xl border bg-white/80 px-3.5 py-2.5 text-[14px] dark:bg-white/5 ${now ? "border-[#C4B5FD] dark:border-[#46338F] text-[#0F172B] dark:text-foreground" : "border-[#ECE8F6] text-[#64748B] dark:text-[#ABB5C3] dark:border-border"}`}>
+                          {done ? <Check className="h-4 w-4 text-emerald-500 dark:text-[#77F3CA]" /> : now ? <Loader2 className="h-4 w-4 animate-spin text-[#7C3AED] dark:text-[#AA80F3]" /> : <span className="h-4 w-4 rounded-full border-2 border-[#DDD6FE] dark:border-[#43338F]" />}
                           {s}
                         </div>
                       );
                     })}
-                    {!busy && <p className="pt-1 text-center text-[13px] text-[#64748B]">Se está activando en segundo plano. Esto se actualiza solo.</p>}
+                    {!busy && <p className="pt-1 text-center text-[13px] text-[#64748B] dark:text-[#ABB5C3]">Se está activando en segundo plano. Esto se actualiza solo.</p>}
                   </div>
                 ) : (
                   <>
@@ -318,14 +318,14 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
               <>
                 {/* Estado + progreso + llama + salud */}
                 <div className="relative overflow-hidden rounded-[24px] border border-[#EBE6FB] p-5 dark:border-border sm:p-6"
-                  style={{ background: "linear-gradient(120deg,#F6F3FF 0%,#EFEAFF 55%,#F3EFFF 100%)" }}>
+                  style={{ background: "linear-gradient(120deg,var(--dk-b-f6f3ff) 0%,var(--dk-b-efeaff) 55%,var(--dk-b-f3efff) 100%)" }}>
                   <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M200,0 C300,10 330,120 440,110 C520,103 560,40 600,30 L600,0 Z" fill="#FFFFFF" opacity="0.5" />
+                    <path d="M200,0 C300,10 330,120 440,110 C520,103 560,40 600,30 L600,0 Z" fill="#FFFFFF" opacity="0.5" className="dark:opacity-[.06]" />
                   </svg>
                   <div className="relative grid items-center gap-4 sm:grid-cols-[1fr_auto_auto]">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-[14.5px] font-medium text-[#45556C] dark:text-muted-foreground">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: warming ? "#10B981" : "#F59E0B" }} /> Estado
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: warming ? "var(--dk-b-10b981)" : "var(--dk-b-f59e0b)" }} /> Estado
                       </div>
                       <div className="mt-0.5 text-[28px] font-extrabold tracking-tight text-[#0F172B] dark:text-foreground sm:text-[30px]">{warming ? "Calentando" : data.banned ? "No disponible" : "En pausa"}</div>
                       {!warming && data.reason && <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">{data.reason}</p>}
@@ -386,7 +386,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                     badge={recvDelta != null ? (
                       <div className="flex flex-col items-end gap-1">
                         <Pill tone={recvDelta >= 0 ? "green" : "amber"}>{recvDelta >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}{recvDelta >= 0 ? "+" : ""}{recvDelta}%</Pill>
-                        <span className="text-[12px] text-[#64748B]">vs. ayer</span>
+                        <span className="text-[12px] text-[#64748B] dark:text-[#ABB5C3]">vs. ayer</span>
                       </div>
                     ) : undefined} />
                   <StatCard icon={<Inbox className="h-6 w-6" strokeWidth={1.8} />} label="A bandeja (total)" value={String(total?.inbox ?? 0)}
@@ -416,7 +416,7 @@ export function WarmupFlame({ accountId, enrolled: enrolledProp, requested, stat
                     {data.startedAt ? (
                       <>
                         <span>Calentando desde el {new Date(data.startedAt).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}</span>
-                        <span className="text-[#94A3B8]">•</span>
+                        <span className="text-[#94A3B8] dark:text-[#AEB9C9]">•</span>
                         <span>Progreso:</span>
                         <span className="rounded-md bg-[#EDE9FE] px-2 py-0.5 font-semibold text-[#6D28D9] dark:bg-primary/20 dark:text-primary">{progressDays} {progressDays === 1 ? "día" : "días"}</span>
                       </>

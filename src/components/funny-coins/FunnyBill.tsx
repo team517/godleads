@@ -110,7 +110,7 @@ function wave(w: number, h: number) {
   };
 }
 
-const PAPER: CSSProperties = { display: "block", width: "100%", height: "100%", background: "linear-gradient(180deg, #DDEAD7, #BFD5B7)", boxShadow: "inset 0 1px 0 #7FA37A, inset 0 -1px 0 #7FA37A" };
+const PAPER: CSSProperties = { display: "block", width: "100%", height: "100%", background: "linear-gradient(180deg, var(--dk-b-ddead7), var(--dk-b-bfd5b7))", boxShadow: "inset 0 1px 0 var(--dk-s-7fa37a), inset 0 -1px 0 var(--dk-s-7fa37a)" };
 
 /**
  * Billete grande con onda (cabecera y tienda). `w`×`h` = tamaño del billete; `layers` = capas de

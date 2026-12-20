@@ -120,7 +120,7 @@ const statusPill: Record<string, { label: string; className: string; dot: string
 
 /** Ring colour mirrors the state: green running, amber paused, blue done, grey draft. */
 /** Color del estado en la fila (punto + texto), como en las tablas del diseño. */
-const statusFg: Record<string, string> = { active: "#16A34A", paused: "#D97706", draft: "#71717A", completed: "#1D33FD" };
+const statusFg: Record<string, string> = { active: "var(--dk-f-16a34a)", paused: "var(--dk-f-d97706)", draft: "var(--dk-f-71717a)", completed: "var(--dk-f-1d33fd)" };
 
 const ringColor: Record<string, string> = {
   // Tokens, not literals: each one is already lifted in `.dark` so the ring and its
@@ -283,7 +283,7 @@ export default function CampaignsTable({
     <div className="fc-root space-y-3">
       {/* Bulk action bar — appears when at least one campaign is selected. */}
       {selected.size > 0 && (
-        <div className="fc-banner" style={{ background: "#F3F5FF", color: "#18181B", flexWrap: "wrap", fontSize: 14 }}>
+        <div className="fc-banner" style={{ background: "var(--dk-b-f3f5ff)", color: "var(--dk-f-18181b)", flexWrap: "wrap", fontSize: 14 }}>
           <span>{selected.size} seleccionada{selected.size === 1 ? "" : "s"}</span>
           <button type="button" className="fc-btn-solid" style={{ padding: "6px 12px", fontSize: 13.5 }} onClick={() => setBulkOpen(true)}>
             <Pencil className="h-3.5 w-3.5" /> Editar ({selected.size})
@@ -295,8 +295,8 @@ export default function CampaignsTable({
       )}
 
       {/* Tabla con sus pestañas, como las tablas del diseño */}
-      <div className="fc-panel" style={{ borderRadius: 22, borderColor: "#E6E6EF", overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "4px 18px 0", borderBottom: "1px solid #ECECF2", flexWrap: "wrap" }}>
+      <div className="fc-panel" style={{ borderRadius: 22, borderColor: "var(--dk-l-e6e6ef)", overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "4px 18px 0", borderBottom: "1px solid var(--dk-l-ececf2)", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 22, flexWrap: "wrap" }} role="tablist" aria-label="Filtrar campañas por estado">
             {TABS.map((t) => (
               <button
@@ -332,7 +332,7 @@ export default function CampaignsTable({
               <Pencil className="h-3.5 w-3.5" />
               {selected.size > 0 ? `Editar (${selected.size})` : "Editar en masa"}
             </button>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #E4E4E7", borderRadius: 10, padding: "6px 10px", color: "#71717A", background: "#FFFFFF" }} className="dark:!bg-card dark:!border-border">
+            <label style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--dk-l-e4e4e7)", borderRadius: 10, padding: "6px 10px", color: "var(--dk-f-71717a)", background: "var(--dk-b-ffffff)" }} className="dark:!bg-card dark:!border-border">
               <Search className="h-4 w-4 shrink-0" />
               <input
                 value={q}
@@ -368,7 +368,7 @@ export default function CampaignsTable({
           <tbody>
             {pageRows.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-14 text-center text-[14px] text-[#71717A]">
+                <td colSpan={9} className="px-4 py-14 text-center text-[14px] text-[#71717A] dark:text-[#9FA9C2]">
                   {q.trim()
                     ? `Ninguna campaña coincide con «${q.trim()}».`
                     : "No hay campañas en esta pestaña."}

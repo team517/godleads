@@ -435,7 +435,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
       <div className={cn("flex items-center justify-between gap-3", isMobile && "pl-14")}>
         <div className="relative min-w-0">
           <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label="Capítulos del tutorial"
-            className="inline-flex max-w-full items-center gap-1 rounded-md py-0.5 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#6E58F1] hover:text-[#5B40FB]">
+            className="inline-flex max-w-full items-center gap-1 rounded-md py-0.5 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#6E58F1] dark:text-[#9382F5] hover:text-[#5B40FB] dark:hover:text-[#907EF7]">
             <ListOrdered className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{chapterLabel}</span> <ChevronDown className="h-3 w-3 shrink-0" />
           </button>
           <AnimatePresence>
@@ -449,7 +449,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
                   <li key={chapter.id}>
                     <button type="button" onClick={() => { setMenuOpen(false); go(i); }}
                       className={cn("w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-[#F1EEFC] dark:hover:bg-white/10",
-                        chapter.id === step.chapter ? "font-semibold text-[#5B40FB]" : "text-[#45556C] dark:text-white/75")}>
+                        chapter.id === step.chapter ? "font-semibold text-[#5B40FB] dark:text-[#907EF7]" : "text-[#45556C] dark:text-white/75")}>
                       {chapter.label}
                     </button>
                   </li>
@@ -461,7 +461,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
         <div className="flex shrink-0 items-center gap-1">
           <span className="text-[12px] font-medium tabular-nums text-[#65768D] dark:text-white/60" data-testid="tour-progress">{index + 1}/{steps.length}</span>
           <button type="button" onClick={() => requestClose(false)} aria-label="Cerrar el tutorial"
-            className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#65768D] transition-colors hover:bg-[#F1EEFC] hover:text-[#0F172B] dark:hover:bg-white/10 dark:hover:text-white">
+            className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#65768D] dark:text-[#ABB5C3] transition-colors hover:bg-[#F1EEFC] hover:text-[#0F172B] dark:hover:bg-white/10 dark:hover:text-white">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -476,7 +476,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
           <h2 className="mt-3 font-display text-[19px] font-semibold leading-tight tracking-[-0.02em]">Te has ido por tu cuenta</h2>
           <p className="mt-1.5 text-[14.5px] leading-[1.55] text-[#45556C] dark:text-white/75">Sin problema. Cuando quieras, sigo desde donde lo dejamos.</p>
           <div className="mt-4 flex items-center gap-2">
-            <button type="button" onClick={() => requestClose(false)} className="mr-auto rounded-md px-2 py-2 text-[13px] font-semibold text-[#65768D] hover:text-[#0F172B] dark:text-white/60">Terminar</button>
+            <button type="button" onClick={() => requestClose(false)} className="mr-auto rounded-md px-2 py-2 text-[13px] font-semibold text-[#65768D] hover:text-[#0F172B] dark:hover:text-[#8EA3D7] dark:text-white/60">Terminar</button>
             <button type="button" onClick={() => { setOffTrack(false); setRunKey((k) => k + 1); }}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#6E58F1] px-4 text-[13.5px] font-semibold text-white hover:bg-[#5B40FB]" data-testid="tour-resume">
               Seguir el tutorial <ArrowRight className="h-4 w-4" />
@@ -486,7 +486,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
       ) : (
         <>
           <h2 className="mt-3 flex items-center gap-2 font-display text-[19px] font-semibold leading-tight tracking-[-0.02em]">
-            {step.user && waitingUser && <Hand className="h-[18px] w-[18px] shrink-0 text-[#6E58F1]" aria-hidden="true" />}
+            {step.user && waitingUser && <Hand className="h-[18px] w-[18px] shrink-0 text-[#6E58F1] dark:text-[#9382F5]" aria-hidden="true" />}
             {step.title}
           </h2>
           <p className="sr-only" aria-live="polite">{text}</p>
@@ -496,7 +496,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
           >
             {text.slice(0, shown)}{typing && <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-[#6E58F1]" />}
           </p>
-          <div className="mt-1 h-5 text-[12.5px] font-medium text-[#6E58F1]" aria-live="polite" data-testid="tour-busy">
+          <div className="mt-1 h-5 text-[12.5px] font-medium text-[#6E58F1] dark:text-[#9382F5]" aria-live="polite" data-testid="tour-busy">
             {phase === "acting" && (busy
               ? <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {busy}</span>
               : <Dots reduced={reduced} />)}
@@ -512,12 +512,12 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
             {last && <span className="mr-auto" />}
             {!last && !waitingUser && (
               <button type="button" onClick={() => setAuto((a) => !a)} aria-label={auto ? "Pausar el avance automático" : "Avance automático"} title={auto ? "Pausar" : "Avance automático"}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#65768D] transition-colors hover:bg-[#F1EEFC] hover:text-[#5B40FB] dark:hover:bg-white/10">
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#65768D] dark:text-[#ABB5C3] transition-colors hover:bg-[#F1EEFC] hover:text-[#5B40FB] dark:hover:text-[#907EF7] dark:hover:bg-white/10">
                 {auto ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </button>
             )}
             <button type="button" onClick={back} disabled={index === 0} aria-label="Paso anterior"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6E3F0] text-[#45556C] transition-colors hover:border-[#6E58F1]/50 hover:text-[#5B40FB] disabled:opacity-40 dark:border-white/15 dark:text-white/80">
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6E3F0] text-[#45556C] transition-colors hover:border-[#6E58F1]/50 hover:text-[#5B40FB] dark:hover:text-[#907EF7] disabled:opacity-40 dark:border-white/15 dark:text-white/80">
               <ArrowLeft className="h-4 w-4" />
             </button>
             {waitingUser ? (
@@ -561,12 +561,12 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
             animate={{ opacity: 1, left: hole.left, top: hole.top, width: hole.width, height: hole.height }}
             exit={{ opacity: 0 }}
             transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 260, damping: 30, opacity: { duration: 0.25 } }}
-            style={{ boxShadow: `0 0 0 9999px rgba(17,12,46,${waitingUser ? ".52" : ".42"}), 0 0 0 2px ${waitingUser ? "#38BDF8" : "#8B7BFF"}, 0 0 28px 6px rgba(110,88,241,.45)` }}
+            style={{ boxShadow: `0 0 0 9999px rgba(17,12,46,${waitingUser ? ".52" : ".42"}), 0 0 0 2px ${waitingUser ? "var(--dk-s-38bdf8)" : "var(--dk-s-8b7bff)"}, 0 0 28px 6px var(--dk-s-6e58f173)` }}
             data-testid="tour-spotlight"
           >
             {!reduced && (
               <motion.span
-                className={cn("absolute -inset-1 rounded-[16px] border-2", waitingUser ? "border-[#7DD3FC]" : "border-[#A99BFF]")}
+                className={cn("absolute -inset-1 rounded-[16px] border-2", waitingUser ? "border-[#7DD3FC]" : "border-[#A99BFF] dark:border-[#3E3091]")}
                 animate={{ opacity: [0.9, 0, 0.9], scale: [1, waitingUser ? 1.08 : 1.04, 1] }}
                 transition={{ repeat: Infinity, duration: waitingUser ? 1.2 : 1.8, ease: "easeInOut" }}
               />
@@ -597,7 +597,7 @@ export default function GuidedTour({ onClose, steps: stepsProp, startIndex = 0, 
         {ripple && (
           <motion.span
             key={ripple.id}
-            className="pointer-events-none absolute z-[2] h-10 w-10 rounded-full border-2 border-[#8B7BFF] bg-[#6E58F1]/25"
+            className="pointer-events-none absolute z-[2] h-10 w-10 rounded-full border-2 border-[#8B7BFF] bg-[#6E58F1]/25 dark:bg-[rgba(110,88,241,0.375)]"
             style={{ left: ripple.p.x - 20, top: ripple.p.y - 20 }}
             initial={{ scale: 0.3, opacity: 0.9 }}
             animate={{ scale: 1.7, opacity: 0 }}
@@ -653,7 +653,7 @@ function EndPanel({ ending, onKeep, onRemove, reduced }: { ending: Exclude<Endin
   const error = typeof ending === "object" ? ending.error : null;
   return (
     <div data-testid="tour-end">
-      <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#6E58F1]">Funny · antes de irme</p>
+      <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#6E58F1] dark:text-[#9382F5]">Funny · antes de irme</p>
       <h2 className="mt-2 font-display text-[19px] font-semibold leading-tight tracking-[-0.02em]">¿Conservas la campaña de ejemplo?</h2>
       <p className="mt-1.5 text-[14.5px] leading-[1.55] text-[#45556C] dark:text-white/75">
         Está en borrador: no envía nada. Puedes quedártela como plantilla para tu primera campaña o borrarla.
@@ -679,7 +679,7 @@ function Dots({ reduced }: { reduced: boolean }) {
   return (
     <span className="inline-flex gap-1" aria-hidden="true">
       {[0, 1, 2].map((i) => (
-        <motion.span key={i} className="block h-1.5 w-1.5 rounded-full bg-[#A99BFF]"
+        <motion.span key={i} className="block h-1.5 w-1.5 rounded-full bg-[#A99BFF] dark:bg-[#2E2183]"
           animate={reduced ? undefined : { opacity: [0.3, 1, 0.3], y: [0, -2, 0] }}
           transition={reduced ? undefined : { repeat: Infinity, duration: 0.9, delay: i * 0.15 }} />
       ))}

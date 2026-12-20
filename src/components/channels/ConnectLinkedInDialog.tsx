@@ -214,7 +214,7 @@ export function ConnectLinkedInDialog({ open, onOpenChange, onConnected, onFallb
           {view === "captcha" && (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void send("auth_solve", { code: code.trim() }); }}>
               <p className="text-[14px] text-foreground">LinkedIn quiere comprobar que eres una persona. Escribe lo que ves en la imagen.</p>
-              {captchaSrc && <img src={captchaSrc} alt="Imagen de verificación" className="mx-auto max-h-40 rounded-xl border border-border/60 bg-white" />}
+              {captchaSrc && <img src={captchaSrc} alt="Imagen de verificación" className="mx-auto max-h-40 rounded-xl border border-border/60 bg-white dark:bg-[#161B2A]" />}
               <Input value={code} onChange={(e) => setCode(e.target.value)} autoFocus className="h-11 text-[15px]" />
               {error && <p className="text-[13px] text-destructive">{error}</p>}
               <button type="submit" disabled={!code.trim() || sending} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-bold text-white disabled:opacity-50" style={{ background: LI_BLUE }}>

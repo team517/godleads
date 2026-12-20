@@ -40,7 +40,7 @@ function cleanInbound(raw?: string | null): string {
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
 const ACTION_LABEL: Record<string, string> = { reply: "Respondido", copy_change: "Copy cambiado", confirm: "Confirmado", send_copys: "PDF de copys enviado", send_copys_later: "PDF en camino", deliver_copys: "PDF de copys enviado", send_report: "Informe enviado", escalate: "Escalado a team@", ignore: "Sin acción", error: "Error", skip_unknown: "Sin acción", escalate_unknown: "Escalado" };
-const ACTION_STYLE = (a: string) => a === "error" ? "bg-destructive/10 text-destructive" : (a === "copy_change" || a === "confirm") ? "bg-emerald-500/10 text-emerald-600" : (a === "reply" || a === "send_copys" || a === "send_copys_later" || a === "deliver_copys" || a === "send_report") ? "bg-blue-500/10 text-blue-600" : /escalate/.test(a) ? "bg-amber-500/10 text-amber-600" : "bg-muted text-muted-foreground";
+const ACTION_STYLE = (a: string) => a === "error" ? "bg-destructive/10 text-destructive" : (a === "copy_change" || a === "confirm") ? "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-600 dark:text-[#6FF6CC]" : (a === "reply" || a === "send_copys" || a === "send_copys_later" || a === "deliver_copys" || a === "send_report") ? "bg-blue-500/10 dark:bg-[rgba(59,130,246,0.15)] text-blue-600 dark:text-[#7EA3F3]" : /escalate/.test(a) ? "bg-amber-500/10 dark:bg-[rgba(245,158,11,0.15)] text-amber-600 dark:text-[#F6BB76]" : "bg-muted text-muted-foreground";
 
 // Owner-only automation module — an EDITABLE flow (N8N-style) of the auto-onboarding +
 // customer-service pipeline, organised as separate AI "agents" per phase. It runs on
@@ -193,9 +193,9 @@ TONO: humano y cercano, nunca defensivo. Si el cliente está molesto, reconoce e
 };
 
 const AGENT_META: Record<AgentKey, { label: string; color: string }> = {
-  onboarding: { label: "Onboarding", color: "bg-blue-500/10 text-blue-600" },
-  campaign: { label: "Campaña", color: "bg-violet-500/10 text-violet-600" },
-  replies: { label: "Atención", color: "bg-emerald-500/10 text-emerald-600" },
+  onboarding: { label: "Onboarding", color: "bg-blue-500/10 dark:bg-[rgba(59,130,246,0.15)] text-blue-600 dark:text-[#7EA3F3]" },
+  campaign: { label: "Campaña", color: "bg-violet-500/10 dark:bg-[rgba(139,92,246,0.15)] text-violet-600 dark:text-[#AA80F3]" },
+  replies: { label: "Atención", color: "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-600 dark:text-[#6FF6CC]" },
   manual: { label: "Tú", color: "bg-muted text-muted-foreground" },
 };
 
@@ -799,14 +799,14 @@ export default function AutomationFlow() {
       <Card className={google.connected ? "border-emerald-500/40" : ""}>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div className="flex items-center gap-3">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${google.connected ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"}`}>
+            <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${google.connected ? "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-600 dark:text-[#6FF6CC]" : "bg-muted text-muted-foreground"}`}>
               <Link2 className="h-5 w-5" />
             </span>
             <div>
               <p className="flex items-center gap-1.5 text-sm font-semibold">
                 Conexión con Google Forms
                 {google.connected
-                  ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span>
+                  ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-[#6FF6CC]"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span>
                   : <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"><XCircle className="h-3.5 w-3.5" /> No conectado</span>}
               </p>
               <p className="text-xs text-muted-foreground">
@@ -839,7 +839,7 @@ export default function AutomationFlow() {
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-base">
               Tus Google Forms
-              {ai.formId && <span className="ml-1 text-xs font-normal text-emerald-600">· elegido: {ai.formName}</span>}
+              {ai.formId && <span className="ml-1 text-xs font-normal text-emerald-600 dark:text-[#6FF6CC]">· elegido: {ai.formName}</span>}
             </CardTitle>
             <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => { loadForms(); loadResponses(); }} disabled={formsLoading}>
               <RefreshCw className={`h-4 w-4 ${formsLoading ? "animate-spin" : ""}`} /> Actualizar
@@ -856,12 +856,12 @@ export default function AutomationFlow() {
                   const sel = ai.formId === f.id;
                   return (
                     <button key={f.id} onClick={() => { const a = { ...ai, formId: f.id, formName: f.name, formUrl: f.url }; persistAi(a); loadResponses(); toast.success(`Formulario elegido: ${f.name}`); }}
-                      className={`flex w-full items-center justify-between rounded-lg border p-3 text-left transition ${sel ? "border-emerald-500/50 bg-emerald-500/5" : "border-border hover:border-primary/40 hover:bg-muted/40"}`}>
+                      className={`flex w-full items-center justify-between rounded-lg border p-3 text-left transition ${sel ? "border-emerald-500/50 dark:border-[rgba(95,241,193,0.5)] bg-emerald-500/5 dark:bg-[rgba(16,185,129,0.075)]" : "border-border hover:border-primary/40 hover:bg-muted/40"}`}>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{f.name}</p>
                         <a href={f.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-muted-foreground hover:underline">Abrir en Google ↗</a>
                       </div>
-                      {sel ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" /> : <span className="shrink-0 text-xs text-muted-foreground">Elegir</span>}
+                      {sel ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-[#6FF6CC]" /> : <span className="shrink-0 text-xs text-muted-foreground">Elegir</span>}
                     </button>
                   );
                 })}
@@ -887,7 +887,7 @@ export default function AutomationFlow() {
                             <span className="truncate text-sm">{r.respondent_email || "sin correo"}</span>
                           </span>
                           {respMatch[r.id]
-                            ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600"><CheckCircle2 className="h-3 w-3" /> {respMatch[r.id]}</span>
+                            ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-[#6FF6CC]"><CheckCircle2 className="h-3 w-3" /> {respMatch[r.id]}</span>
                             : <span className="shrink-0 text-xs text-muted-foreground/70">{r.received_at ? new Date(r.received_at).toLocaleDateString() : ""}</span>}
                         </div>
                       ))}
@@ -905,7 +905,7 @@ export default function AutomationFlow() {
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             <MessageSquare className="h-4 w-4 text-primary" /> Agente de atención al cliente
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" /> Activo</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-[#6FF6CC]"><CheckCircle2 className="h-3.5 w-3.5" /> Activo</span>
           </CardTitle>
           <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => { loadSupportInbox(); loadServiceActivity(); }}><RefreshCw className="h-4 w-4" /> Actualizar</Button>
         </CardHeader>
@@ -997,14 +997,14 @@ export default function AutomationFlow() {
                     <button
                       onClick={() => setEditNode(s)}
                       className={`group flex w-48 flex-col rounded-xl border p-3 text-left transition-all ${
-                        doneLike ? "border-emerald-500/50 bg-emerald-500/10"
+                        doneLike ? "border-emerald-500/50 dark:border-[rgba(95,241,193,0.5)] bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)]"
                         : state === "current" ? "border-primary bg-primary/5 ring-2 ring-primary/40"
                         : state === "pending" ? "border-border bg-muted/20 opacity-60"
                         : "border-border bg-muted/30 hover:border-primary/50 hover:bg-primary/5"}`}
                     >
                       <div className="mb-2 flex items-center justify-between">
                         <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${AGENT_META[s.agent].color}`}>{AGENT_META[s.agent].label}</span>
-                        {doneLike ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        {doneLike ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-[#6FF6CC]" />
                           : state === "current" ? <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                           : <Pencil className="h-3 w-3 text-muted-foreground/0 transition-colors group-hover:text-primary" />}
                       </div>
@@ -1021,7 +1021,7 @@ export default function AutomationFlow() {
                           : s.desc}
                       </p>
                     </button>
-                    {i < nodes.length - 1 && <div className={`flex items-center px-0.5 ${activeClient && i < activeStep ? "text-emerald-500" : "text-muted-foreground/30"}`}><ArrowRight className="h-4 w-4" /></div>}
+                    {i < nodes.length - 1 && <div className={`flex items-center px-0.5 ${activeClient && i < activeStep ? "text-emerald-500 dark:text-[#77F3CA]" : "text-muted-foreground/30"}`}><ArrowRight className="h-4 w-4" /></div>}
                   </div>
                 );
               })}
@@ -1039,7 +1039,7 @@ export default function AutomationFlow() {
         return (
           <Card className="border-amber-300 dark:border-amber-500/40">
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="h-4 w-4 text-amber-600" /> Conectar la recepción del Form</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="h-4 w-4 text-amber-600 dark:text-[#F6BB76]" /> Conectar la recepción del Form</CardTitle>
               <p className="text-xs text-muted-foreground">Ahora mismo las respuestas del Form NO entran solas, así que los clientes no avanzan. Conéctala con UNA de estas dos formas (basta una).</p>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1102,10 +1102,10 @@ export default function AutomationFlow() {
                         <p className="truncate text-xs text-muted-foreground">{c.email}{c.context ? ` · ${c.context}` : ""}</p>
                         {c.onboardingSlug && <a href={`/o/${c.onboardingSlug}`} target="_blank" rel="noreferrer" className="block text-xs text-primary hover:underline">Onboarding: /o/{c.onboardingSlug} ↗</a>}
                         {c.emailStatus === "sending" && <p className="flex items-center gap-1 text-xs text-primary"><Loader2 className="h-3 w-3 animate-spin" /> Enviando el correo…</p>}
-                        {c.emailStatus === "sent" && <p className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 className="h-3 w-3" /> Correo enviado desde {c.emailFrom || "la cuenta de envío"}</p>}
+                        {c.emailStatus === "sent" && <p className="flex items-center gap-1 text-xs text-emerald-600 dark:text-[#6FF6CC]"><CheckCircle2 className="h-3 w-3" /> Correo enviado desde {c.emailFrom || "la cuenta de envío"}</p>}
                         {c.emailStatus === "failed" && <p className="text-xs text-destructive">⚠ Correo no enviado{c.emailError ? `: ${c.emailError}` : ""}</p>}
                         {c.campaignStatus === "generating" && <p className="flex items-center gap-1 text-xs text-primary"><Loader2 className="h-3 w-3 animate-spin" /> Generando la campaña con IA…</p>}
-                        {c.campaignStatus === "done" && <p className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 className="h-3 w-3" /> Campaña en borrador creada</p>}
+                        {c.campaignStatus === "done" && <p className="flex items-center gap-1 text-xs text-emerald-600 dark:text-[#6FF6CC]"><CheckCircle2 className="h-3 w-3" /> Campaña en borrador creada</p>}
                         {c.campaignStatus === "failed" && <p className="text-xs text-destructive">⚠ Campaña no generada{c.campaignError ? `: ${c.campaignError}` : ""} <button type="button" onClick={() => retryCampaign(c)} className="underline hover:text-foreground">Reintentar</button></p>}
                       </div>
                       <div className="flex items-center gap-2">
@@ -1126,7 +1126,7 @@ export default function AutomationFlow() {
                       {waitingForm
                         ? <><Loader2 className="h-3 w-3 animate-spin text-primary" /> Esperando la respuesta del Form…</>
                         : isFinal
-                          ? <><CheckCircle2 className="h-3 w-3 text-emerald-600" /> Atención al cliente activa</>
+                          ? <><CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-[#6FF6CC]" /> Atención al cliente activa</>
                           : <><Loader2 className="h-3 w-3 animate-spin text-primary" /> {node?.desc}</>}
                     </div>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -1149,7 +1149,7 @@ export default function AutomationFlow() {
                         <p className="truncate text-sm font-semibold">{r.company} <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">nueva campaña</span></p>
                         <p className="truncate text-xs text-muted-foreground">{r.email}{r.ncr.campaign_name ? ` · ${r.ncr.campaign_name}` : ""}</p>
                         {isPending
-                          ? <p className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 className="h-3 w-3" /> Campaña en borrador creada</p>
+                          ? <p className="flex items-center gap-1 text-xs text-emerald-600 dark:text-[#6FF6CC]"><CheckCircle2 className="h-3 w-3" /> Campaña en borrador creada</p>
                           : isGenerating
                             ? <p className="flex items-center gap-1 text-xs text-primary"><Loader2 className="h-3 w-3 animate-spin" /> Creando la campaña · generando los copys con IA…</p>
                             : isError
@@ -1167,7 +1167,7 @@ export default function AutomationFlow() {
                     </div>
                     <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                       {isPending
-                        ? <><CheckCircle2 className="h-3 w-3 text-emerald-600" /> Generada y pendiente de tu aprobación</>
+                        ? <><CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-[#6FF6CC]" /> Generada y pendiente de tu aprobación</>
                         : isGenerating
                           ? <><Loader2 className="h-3 w-3 animate-spin text-primary" /> La IA está creando los mensajes según la info del formulario…</>
                           : isError
@@ -1186,7 +1186,7 @@ export default function AutomationFlow() {
       </Card>
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-[#6FF6CC]" />
         <p>
           <b className="text-foreground">Aislado y seguro:</b> no toca el motor de envío. La IA crea campañas <b className="text-foreground">en borrador</b> (nunca las activa), lo importante se escala a ti como borrador + aviso, y nada envía correos en masa. Por ahora el flujo y la memoria se guardan en tu navegador; cuando restauremos el deploy, se conecta al backend para persistir y ejecutarse solo.
         </p>
@@ -1493,7 +1493,7 @@ function ReviewDialog({ client, onClose, onApprove }: { client: FlowClient | nul
           <p className="text-sm text-muted-foreground">Estos son los correos que ha creado la IA. Revísalos y aprueba.</p>
         </DialogHeader>
         <div className="space-y-4 py-1">
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 dark:bg-[rgba(245,158,11,0.075)] p-3 text-xs text-muted-foreground">
             <p className="mb-1 font-semibold text-foreground">Notas a tener en cuenta</p>
             <ul className="ml-4 list-disc space-y-0.5">
               <li>Empieza siempre con <b className="text-foreground">{"Hola {{firstName}}, soy [persona]"}</b>.</li>

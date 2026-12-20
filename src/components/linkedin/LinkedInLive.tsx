@@ -49,7 +49,7 @@ export function LinkedInLive({ events: given }: { events?: LiveEvent[] | null })
 
   return (
     <div className="lkd-vid" style={{ minHeight: "100%", height: "100%", boxSizing: "border-box" }}>
-      <div style={{ position: "absolute", left: 16, top: 14, display: "flex", alignItems: "center", gap: 8, color: "#FFFFFF", fontSize: 12.5, fontWeight: 700, background: "rgba(11,11,30,.35)", borderRadius: 999, padding: "5px 12px 5px 6px", zIndex: 2 }}>
+      <div style={{ position: "absolute", left: 16, top: 14, display: "flex", alignItems: "center", gap: 8, color: "var(--dk-f-ffffff)", fontSize: 12.5, fontWeight: 700, background: "var(--dk-b-0b0b1e59)", borderRadius: 999, padding: "5px 12px 5px 6px", zIndex: 2 }}>
         <LiImg size={20} radius={5} />{live ? "Campaña LinkedIn · en directo" : "Así trabaja una campaña de LinkedIn"}
       </div>
       {real !== null && (
@@ -57,11 +57,11 @@ export function LinkedInLive({ events: given }: { events?: LiveEvent[] | null })
           {items.slice(0, 5).map((e, i) => {
             const m = ACT_META[e.kind] || ACT_META.visit;
             return (
-              <div key={i} className={`lkd-lv lkd-lv${i + 1}`} style={{ display: "flex", alignItems: "center", gap: 10, background: "#FFFFFF", borderRadius: 12, padding: "7px 10px", boxShadow: "0 8px 20px rgba(5,8,40,.22)" }}>
-                <span style={{ width: 28, height: 28, borderRadius: 8, background: m.bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ico d={m.d} size={15} /></span>
+              <div key={i} className={`lkd-lv lkd-lv${i + 1}`} style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-ffffff)", borderRadius: 12, padding: "7px 10px", boxShadow: "0 8px 20px var(--dk-s-05082838)" }}>
+                <span style={{ width: 28, height: 28, borderRadius: 8, background: m.bg, color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ico d={m.d} size={15} /></span>
                 <span style={{ minWidth: 0 }}>
                   <b style={{ display: "block", fontSize: 13 }}>{e.title}</b>
-                  {e.sub && <span style={{ display: "block", fontSize: 11.5, color: "#71717A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{e.sub}</span>}
+                  {e.sub && <span style={{ display: "block", fontSize: 11.5, color: "var(--dk-f-71717a)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{e.sub}</span>}
                 </span>
               </div>
             );

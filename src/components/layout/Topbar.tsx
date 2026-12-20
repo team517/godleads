@@ -205,7 +205,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
   const notifBody = (<>
             <div className="space-y-4">
               {planAlert && planAlertText && (
-                <Link to="/settings?tab=plan" className="block rounded-xl border border-[#F6D7A8] bg-[#FFF7EB] p-3 text-left transition-colors hover:bg-[#FFF1DC] dark:border-warning/40 dark:bg-warning/10">
+                <Link to="/settings?tab=plan" className="block rounded-xl border border-[#F6D7A8] bg-[#FFF7EB] p-3 text-left transition-colors hover:bg-[#FFF1DC] dark:hover:bg-[#4E3A1D] dark:border-warning/40 dark:bg-warning/10">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B45309] dark:text-warning">
                     <AlertTriangle className="h-3.5 w-3.5" /> Aviso de tu plan
                   </span>
@@ -340,7 +340,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
         <div className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-0.5"}>
           <Popover open={accountMenuOpen} onOpenChange={setAccountMenuOpen}>
             <PopoverTrigger asChild>
-              <button type="button" aria-label="Cuenta" className={collapsed ? "rounded-full p-0.5 hover:bg-white" : "flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-1.5 py-1.5 text-left transition-colors hover:bg-white/70 dark:hover:bg-card/60"}>
+              <button type="button" aria-label="Cuenta" className={collapsed ? "rounded-full p-0.5 hover:bg-white dark:hover:bg-[#161B2A]" : "flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-1.5 py-1.5 text-left transition-colors hover:bg-white/70 dark:hover:bg-card/60"}>
                 <Avatar className="h-7 w-7 shrink-0">
                   <AvatarImage src={avatarSrc} />
                   <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">{(profileData.full_name || user?.email || "U").charAt(0).toUpperCase()}</AvatarFallback>
@@ -392,7 +392,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
               client={{ name: profileData.company_name || "Tu empresa", logo: profileData.logo_url, color: profileData.brand_color }}
             />
           ) : profileData.logo_url ? (
-            <span className="flex h-8 items-center rounded-md bg-white px-2 shadow-rest">
+            <span className="flex h-8 items-center rounded-md bg-white dark:bg-[#161B2A] px-2 shadow-rest">
               <img src={profileData.logo_url} alt={profileData.company_name || "Logo"} className="h-5 max-w-[120px] object-contain" />
             </span>
           ) : (
@@ -462,13 +462,13 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
           aria-label={theme === "dark" ? "Modo claro" : "Modo noche"}
           className={TOPBAR_ICON}
         >
-          {theme === "dark" ? <Sun className="h-[19px] w-[19px] text-amber-300" /> : <Moon className="h-[19px] w-[19px]" />}
+          {theme === "dark" ? <Sun className="h-[19px] w-[19px] text-amber-300 dark:text-[#F7DB80]" /> : <Moon className="h-[19px] w-[19px]" />}
         </button>
 
         {!clientLogin && (<>
         {/* Saldo de Funny Coins (19-12-2026): una pastilla que lleva a /creditos. */}
         <button type="button" onClick={openCoins} title="Funny Coins" aria-label={`Funny Coins: ${coinDisplay}. Comprar coins`}
-          className="hidden h-10 items-center gap-2 rounded-full border border-[#ebe8f8] bg-white pl-2 pr-3.5 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:bg-[#F7F7FB] dark:border-border dark:bg-card dark:text-foreground sm:flex">
+          className="hidden h-10 items-center gap-2 rounded-full border border-[#ebe8f8] bg-white pl-2 pr-3.5 text-[14px] font-semibold text-[#0b1040] shadow-[0_1px_2px_rgba(16,24,64,.05)] transition-colors hover:bg-[#F7F7FB] dark:hover:bg-[#111625] dark:border-border dark:bg-card dark:text-foreground sm:flex">
           <FunnyBill size={26} /> {coinDisplay}
         </button>
         <button type="button" onClick={openCoins} aria-label="Funny Coins" className={`${TOPBAR_ICON} sm:hidden`}>

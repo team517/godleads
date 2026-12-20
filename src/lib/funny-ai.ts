@@ -63,12 +63,13 @@ export function agruparChats(chats: AiChat[], now = new Date()): { label: string
   return Object.entries(g).filter(([, v]) => v.length).map(([label, v]) => ({ label, chats: v }));
 }
 
-/** Las 4 tarjetas de la portada (diseño: Campaña, Leads, Resultados, Respuestas). */
+/** Las 4 tarjetas de la portada (diseño: Campaña, Leads, Resultados, Respuestas). El color va como
+ *  variable de dark-inline.css: el mismo de día y uno más claro de noche. */
 export const STARTERS = [
-  { k: "Campaña", c: "#6A1BFD", d: "M3 11l18-8-8 18-2-8z", t: "Consígueme reuniones con CEOs de SaaS en Madrid" },
-  { k: "Leads", c: "#1D33FD", d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5", t: "Busca 100 leads como mis mejores clientes" },
-  { k: "Resultados", c: "#0C7A4B", d: "M3 3v18h18M8 17V10M13 17V6M18 17v-4", t: "¿Qué tal han ido las respuestas esta semana?" },
-  { k: "Respuestas", c: "#B45309", d: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v5", t: "Prepara la respuesta a mi último interesado" },
+  { k: "Campaña", c: "var(--dk-f-6a1bfd)", d: "M3 11l18-8-8 18-2-8z", t: "Consígueme reuniones con CEOs de SaaS en Madrid" },
+  { k: "Leads", c: "var(--dk-f-1d33fd)", d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5", t: "Busca 100 leads como mis mejores clientes" },
+  { k: "Resultados", c: "var(--dk-f-0c7a4b)", d: "M3 3v18h18M8 17V10M13 17V6M18 17v-4", t: "¿Qué tal han ido las respuestas esta semana?" },
+  { k: "Respuestas", c: "var(--dk-f-b45309)", d: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v5", t: "Prepara la respuesta a mi último interesado" },
 ] as const;
 
 /** Sugerencias encima del cuadro de escribir. */

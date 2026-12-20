@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 export type PickerCampaign = { id: string; name: string; status?: string | null };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
-  active: { label: "Activa", cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
-  paused: { label: "Pausada", cls: "bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  active: { label: "Activa", cls: "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-700 dark:text-emerald-400" },
+  paused: { label: "Pausada", cls: "bg-amber-500/10 dark:bg-[rgba(245,158,11,0.15)] text-amber-700 dark:text-amber-400" },
   completed: { label: "Terminada", cls: "bg-muted text-muted-foreground" },
   draft: { label: "Borrador", cls: "bg-muted text-muted-foreground" },
 };

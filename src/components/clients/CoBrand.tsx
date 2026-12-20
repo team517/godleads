@@ -35,7 +35,7 @@ export function BrandChip({
   return (
     <span className="flex min-w-0 items-center gap-2">
       {side.logo ? (
-        <span className={cn("flex shrink-0 items-center justify-center bg-white shadow-[0_1px_3px_rgba(16,24,64,.12)]", box)}>
+        <span className={cn("flex shrink-0 items-center justify-center bg-white dark:bg-[#161B2A] shadow-[0_1px_3px_rgba(16,24,64,.12)]", box)}>
           <img src={side.logo} alt={side.name} className={cn("object-contain", img)} />
         </span>
       ) : (
@@ -73,7 +73,7 @@ export function CoBrand({
       {agency && (
         <>
           <BrandChip side={agency} size={size} />
-          <span aria-hidden="true" className={cn("shrink-0 font-light leading-none", x, tone === "light" ? "text-white/55" : "text-[#9aa1c4]")}>×</span>
+          <span aria-hidden="true" className={cn("shrink-0 font-light leading-none", x, tone === "light" ? "text-white/55" : "text-[#9aa1c4] dark:text-[#9AA1C4]")}>×</span>
         </>
       )}
       <BrandChip
@@ -81,7 +81,7 @@ export function CoBrand({
         side={client.color || !agency?.color ? client : { ...client, color: agency.color }}
         size={size}
         showName={size === "bar" && !client.logo}
-        nameClassName={cn("hidden max-w-[160px] text-[15px] sm:inline", tone === "light" ? "text-white" : "text-[#0b1040]")}
+        nameClassName={cn("hidden max-w-[160px] text-[15px] sm:inline", tone === "light" ? "text-white" : "text-[#0b1040] dark:text-[#7C87E9]")}
       />
     </span>
   );

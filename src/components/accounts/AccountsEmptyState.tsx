@@ -58,19 +58,19 @@ export default function AccountsEmptyState({ onAdd, onBulk }: Props) {
 
       {/* Piezas flotantes */}
       <span aria-hidden className="wv-float absolute left-[4%] top-[42%] hidden place-items-center rounded-[16px] border border-white bg-white/85 p-3 dark:border-white/10 dark:bg-white/5 shadow-[0_12px_30px_rgba(21,17,60,.09)] backdrop-blur-sm lg:grid">
-        <SendHorizonal className="h-6 w-6 text-[#6E58F1]" strokeWidth={1.7} />
+        <SendHorizonal className="h-6 w-6 text-[#6E58F1] dark:text-[#9382F5]" strokeWidth={1.7} />
       </span>
       <span aria-hidden className="wv-float absolute right-[4%] top-[48%] hidden place-items-center rounded-[16px] border border-white bg-white/85 p-3 dark:border-white/10 dark:bg-white/5 shadow-[0_12px_30px_rgba(21,17,60,.09)] backdrop-blur-sm lg:grid" style={{ animationDelay: "1.8s" }}>
-        <Mail className="h-6 w-6 text-[#8B5CF6]" strokeWidth={1.7} />
+        <Mail className="h-6 w-6 text-[#8B5CF6] dark:text-[#A581F7]" strokeWidth={1.7} />
       </span>
-      <Sparkles aria-hidden className="absolute left-[16%] top-[58%] hidden h-5 w-5 text-[#8B6BFF]/70 lg:block" />
-      <Sparkles aria-hidden className="absolute right-[15%] top-[44%] hidden h-5 w-5 text-[#2FC6EE]/80 lg:block" />
+      <Sparkles aria-hidden className="absolute left-[16%] top-[58%] hidden h-5 w-5 text-[#8B6BFF]/70 dark:text-[rgba(144,116,246,0.7)] lg:block" />
+      <Sparkles aria-hidden className="absolute right-[15%] top-[44%] hidden h-5 w-5 text-[#2FC6EE]/80 dark:text-[rgba(126,220,244,0.8)] lg:block" />
 
       {/* Contenido */}
       <div className="relative flex flex-col items-center pt-[190px] text-center sm:pt-[230px]">
         <span className="wv-float relative grid h-[76px] w-[76px] place-items-center rounded-[20px] bg-[linear-gradient(135deg,#3B82F6_0%,#5FB8F0_45%,#6FDDAE_100%)] shadow-[0_16px_34px_rgba(59,130,246,.30)]">
           <Mail className="h-8 w-8 text-white" strokeWidth={1.8} />
-          <span aria-hidden className="absolute -right-4 -top-3 text-[#3B82F6]">
+          <span aria-hidden className="absolute -right-4 -top-3 text-[#3B82F6] dark:text-[#7DACF7]">
             <svg viewBox="0 0 22 22" className="h-5 w-5"><g stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 9L1 6" /><path d="M8 5.5L7.6 2.4" /><path d="M12.2 8.4L14.8 6" /></g></svg>
           </span>
         </span>
@@ -92,16 +92,16 @@ export default function AccountsEmptyState({ onAdd, onBulk }: Props) {
         </button>
 
         {onBulk && (
-          <button type="button" onClick={onBulk} className="mt-4 text-[14px] font-semibold text-[#65768D] underline-offset-4 dark:text-muted-foreground transition-colors hover:text-[#6E58F1] hover:underline">
+          <button type="button" onClick={onBulk} className="mt-4 text-[14px] font-semibold text-[#65768D] underline-offset-4 dark:text-muted-foreground transition-colors hover:text-[#6E58F1] dark:hover:text-[#9382F5] hover:underline">
             o conecta varias a la vez con un CSV
           </button>
         )}
 
         <ul className="mt-10 grid w-full max-w-[860px] gap-5 sm:grid-cols-3">
           {[
-            { Icon: ShieldCheck, tint: "bg-[#E8F1FE] text-[#3B89E9] dark:bg-[#3B89E9]/15", title: "Seguro", text: "Tus datos no salen de tu cuenta" },
-            { Icon: Zap, tint: "bg-[#F1EEF8] text-[#6E58F1] dark:bg-primary/15", title: "Rápido", text: "Se conecta en menos de un minuto" },
-            { Icon: BarChart3, tint: "bg-[#E8FBF2] text-[#05A063] dark:bg-[#05A063]/15", title: "Mejores resultados", text: "SPF, DKIM y DMARC revisados" },
+            { Icon: ShieldCheck, tint: "bg-[#E8F1FE] text-[#3B89E9] dark:text-[#82B4F1] dark:bg-[#3B89E9]/15", title: "Seguro", text: "Tus datos no salen de tu cuenta" },
+            { Icon: Zap, tint: "bg-[#F1EEF8] text-[#6E58F1] dark:text-[#9382F5] dark:bg-primary/15", title: "Rápido", text: "Se conecta en menos de un minuto" },
+            { Icon: BarChart3, tint: "bg-[#E8FBF2] text-[#05A063] dark:text-[#70F6C1] dark:bg-[#05A063]/15", title: "Mejores resultados", text: "SPF, DKIM y DMARC revisados" },
           ].map(({ Icon, tint, title, text }, i) => (
             <li key={title} style={{ animationDelay: `${0.08 + i * 0.09}s` }} className="chip-pop flex items-center justify-center gap-3 text-left">
               <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${tint}`}><Icon className="h-5 w-5" strokeWidth={1.9} /></span>

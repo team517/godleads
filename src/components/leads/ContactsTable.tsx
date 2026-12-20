@@ -45,7 +45,7 @@ type Props = {
   onOpen?: (row: ContactRow) => void;
 };
 
-const muted = <span className="text-[#A1A1AA]">—</span>;
+const muted = <span className="text-[#A1A1AA] dark:text-[#7786A8]">—</span>;
 
 export function ContactsTable({ rows, activity, selected, visible = DEFAULT_COLS, onToggle, onToggleAll, onDelete, onOpen }: Props) {
   const nSel = rows.filter((r) => selected.has(r.id)).length;
@@ -76,7 +76,7 @@ export function ContactsTable({ rows, activity, selected, visible = DEFAULT_COLS
             <tr key={lead.id} data-selected={on} className="group">
               <td><DesignCheck checked={on} onChange={(v) => onToggle(lead.id, v)} label={`Seleccionar ${name}`} /></td>
               <td className="max-w-[260px]">
-                <button type="button" onClick={() => onOpen?.(lead)} className="flex max-w-full items-center gap-2.5 text-left hover:text-[#1D33FD]" title={camps.length ? `En campaña: ${camps.join(", ")}` : undefined}>
+                <button type="button" onClick={() => onOpen?.(lead)} className="flex max-w-full items-center gap-2.5 text-left hover:text-[#1D33FD] dark:hover:text-[#7B87F7]" title={camps.length ? `En campaña: ${camps.join(", ")}` : undefined}>
                   <ContactAvatar name={name} size={28} />
                   <span className="truncate">{name}</span>
                 </button>
@@ -86,14 +86,14 @@ export function ContactsTable({ rows, activity, selected, visible = DEFAULT_COLS
                 <td className="max-w-[220px]">
                   <span className="flex items-center gap-2.5" title={c.domain || undefined}>
                     <CompanyLogo name={c.name} domain={c.domain} personal={c.personal} size={22} />
-                    <span className={`truncate ${c.personal ? "text-[#71717A]" : ""}`}>{c.name || "—"}</span>
+                    <span className={`truncate ${c.personal ? "text-[#71717A] dark:text-[#9FA9C2]" : ""}`}>{c.name || "—"}</span>
                   </span>
                 </td>
               )}
-              {show("ubicacion") && <td className="max-w-[200px] truncate text-[#3F3F46]">{loc || muted}</td>}
+              {show("ubicacion") && <td className="max-w-[200px] truncate text-[#3F3F46] dark:text-[#C9CFDD]">{loc || muted}</td>}
               {show("email") && (
                 <td className="max-w-[300px]">
-                  <span className="inline-flex max-w-full items-center gap-1.5 text-[#3F3F46]">
+                  <span className="inline-flex max-w-full items-center gap-1.5 text-[#3F3F46] dark:text-[#C9CFDD]">
                     <span className="truncate">{lead.email}</span>
                     <VerifiedPill v={lead.verification_status} />
                   </span>
@@ -101,13 +101,13 @@ export function ContactsTable({ rows, activity, selected, visible = DEFAULT_COLS
               )}
               {show("linkedin") && (
                 <td className="max-w-[240px] truncate">
-                  {li ? <a href={li} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] underline decoration-[#A1A1AA] underline-offset-2 hover:text-[#1D33FD]">{shortLinkedin(li)}</a> : muted}
+                  {li ? <a href={li} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] dark:text-[#C9CFDD] underline decoration-[#A1A1AA] dark:decoration-[#7786A8] underline-offset-2 hover:text-[#1D33FD] dark:hover:text-[#7B87F7]">{shortLinkedin(li)}</a> : muted}
                 </td>
               )}
               {show("puntuacion") && <td><LeadScoreCell score={act ? scoreLead(lead, act) : null} campaigns={camps} /></td>}
               {show("intro") && (
-                <td className="max-w-[320px] truncate text-[#3F3F46]">
-                  {intro ? <span title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span> : <span className="text-[#A1A1AA]">{act ? "—" : ""}</span>}
+                <td className="max-w-[320px] truncate text-[#3F3F46] dark:text-[#C9CFDD]">
+                  {intro ? <span title={act?.last_subject ? `${act.last_subject} — ${intro}` : intro}>{intro}</span> : <span className="text-[#A1A1AA] dark:text-[#7786A8]">{act ? "—" : ""}</span>}
                 </td>
               )}
               {onDelete && (

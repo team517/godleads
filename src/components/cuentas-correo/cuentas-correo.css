@@ -1,3 +1,4 @@
+/* @auto-dark — el modo noche de esta hoja se genera al compilar (postcss-auto-dark.js). */
 /* Cuentas de correo (18-12-2026): estilos calcados del diseño «Funnyleads-cuentas-de-correo-portal»
    (clases mc-*, ag-*, fa-b), todos dentro de .mc-page para no tocar el resto de la app. */
 .mc-page { margin: -10px; min-height: calc(100vh - 56px); color: #18181B; font-family: Figtree, Inter, sans-serif; position: relative;

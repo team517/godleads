@@ -460,7 +460,7 @@ export default function CampaignEmailAccounts({ campaignId }: { campaignId: stri
                         <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
                           {byTag ? (
                             <Tag
-                              className="h-3 w-3 flex-shrink-0 text-violet-500"
+                              className="h-3 w-3 flex-shrink-0 text-violet-500 dark:text-[#A581F7]"
                               aria-label="Incluida por etiqueta"
                             />
                           ) : (
@@ -523,7 +523,7 @@ export default function CampaignEmailAccounts({ campaignId }: { campaignId: stri
                           {r.bounced}
                         </span>
                         {bounceHigh && (
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label="Tasa de rebote alta" />
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-500 dark:text-[#F6C879]" aria-label="Tasa de rebote alta" />
                         )}
                       </span>
                     </td>

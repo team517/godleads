@@ -53,40 +53,40 @@ export function SaveLeadsDialog({ open, count, defaultName, onClose, onConfirm }
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent className="max-w-[460px] rounded-[18px] p-6 font-sans">
         <DialogTitle className="text-[20px] font-semibold tracking-[-.01em]">Guardar {fmtNum(count)} {count === 1 ? "lead" : "leads"}</DialogTitle>
-        <DialogDescription className="text-[14.5px] text-[#71717A]">
+        <DialogDescription className="text-[14.5px] text-[#71717A] dark:text-[#9FA9C2]">
           Te quedas su perfil de LinkedIn para usarlo en tus campañas de LinkedIn. Cuesta {COSTE_LEAD_LINKEDIN} coin por lead; los que ya tenías no se cobran.
         </DialogDescription>
 
         <div className="mt-2 space-y-2">
-          <label className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-3.5 py-3 ${pick === "new" ? "border-[#1D33FD] bg-[#F5F6FF]" : "border-[#E4E4E7]"}`}>
+          <label className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-3.5 py-3 ${pick === "new" ? "border-[#1D33FD] dark:border-[#5C6BF5] bg-[#F5F6FF] dark:bg-[#111625]" : "border-[#E4E4E7] dark:border-[#323C52]"}`}>
             <input type="radio" name="finder-folder" checked={pick === "new"} onChange={() => setPick("new")} className="accent-[#1D33FD]" />
-            <FolderPlus className="h-4 w-4 text-[#52525B]" />
+            <FolderPlus className="h-4 w-4 text-[#52525B] dark:text-[#B9C0D2]" />
             <input value={name} onChange={(e) => { setName(e.target.value); setPick("new"); }} maxLength={120} placeholder="Nombre de la carpeta"
-              className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E4E4E7] bg-white px-2.5 text-[14px] outline-none focus:border-[#1D33FD]/50" aria-label="Nombre de la carpeta nueva" />
+              className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-2.5 text-[14px] outline-none focus:border-[#1D33FD]/50 dark:focus:border-[rgba(92,107,245,0.5)]" aria-label="Nombre de la carpeta nueva" />
           </label>
           {folders === null ? (
-            <div className="flex justify-center py-3"><Loader2 className="h-4 w-4 animate-spin text-[#71717A]" /></div>
+            <div className="flex justify-center py-3"><Loader2 className="h-4 w-4 animate-spin text-[#71717A] dark:text-[#9FA9C2]" /></div>
           ) : folders.length > 0 && (
             <div className="max-h-[190px] space-y-2 overflow-y-auto pr-0.5">
               {folders.map((f) => (
-                <label key={f.id} className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-3.5 py-2.5 ${pick === f.id ? "border-[#1D33FD] bg-[#F5F6FF]" : "border-[#E4E4E7]"}`}>
+                <label key={f.id} className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-3.5 py-2.5 ${pick === f.id ? "border-[#1D33FD] dark:border-[#5C6BF5] bg-[#F5F6FF] dark:bg-[#111625]" : "border-[#E4E4E7] dark:border-[#323C52]"}`}>
                   <input type="radio" name="finder-folder" checked={pick === f.id} onChange={() => setPick(f.id)} className="accent-[#1D33FD]" />
                   <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium">{f.name}</span>
-                  <span className="text-[13px] text-[#71717A]">{fmtNum(f.count)}</span>
+                  <span className="text-[13px] text-[#71717A] dark:text-[#9FA9C2]">{fmtNum(f.count)}</span>
                 </label>
               ))}
             </div>
           )}
         </div>
 
-        <div className="mt-3 flex items-center justify-between rounded-[12px] bg-[#FAFAFA] px-3.5 py-2.5 text-[14px]">
-          <span className="text-[#52525B]">Coste</span>
+        <div className="mt-3 flex items-center justify-between rounded-[12px] bg-[#FAFAFA] dark:bg-[#111625] px-3.5 py-2.5 text-[14px]">
+          <span className="text-[#52525B] dark:text-[#B9C0D2]">Coste</span>
           <span className="font-semibold">
             {status?.free ? "Gratis en tu cuenta" : `Hasta ${fmtNum(cost)} coins`}
-            {status && !status.free && <span className="ml-1.5 font-normal text-[#71717A]">· tienes {fmtNum(status.coins)}</span>}
+            {status && !status.free && <span className="ml-1.5 font-normal text-[#71717A] dark:text-[#9FA9C2]">· tienes {fmtNum(status.coins)}</span>}
           </span>
         </div>
-        {short && <p className="text-[13.5px] text-[#B42318]">No te llegan las coins para todos. Compra un pack o elige menos leads.</p>}
+        {short && <p className="text-[13.5px] text-[#B42318] dark:text-[#EE847C]">No te llegan las coins para todos. Compra un pack o elige menos leads.</p>}
 
         <div className="mt-2 flex justify-end gap-2">
           <button type="button" className="lds-btn px-4 py-2" onClick={onClose} disabled={busy}>Cancelar</button>
@@ -134,17 +134,17 @@ export function SavedLeadsSheet({ open, onClose }: { open: boolean; onClose: () 
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[86vh] max-w-[640px] overflow-y-auto rounded-[18px] p-6 font-sans">
       <DialogTitle className="text-[20px] font-semibold tracking-[-.01em]">Leads guardados</DialogTitle>
-      <DialogDescription className="text-[14.5px] text-[#71717A]">Tus leads del buscador, listos para campañas de LinkedIn.</DialogDescription>
+      <DialogDescription className="text-[14.5px] text-[#71717A] dark:text-[#9FA9C2]">Tus leads del buscador, listos para campañas de LinkedIn.</DialogDescription>
       {folders === null ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#71717A]" /></div>
+        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#71717A] dark:text-[#9FA9C2]" /></div>
       ) : folders.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#71717A]">Aún no has guardado ningún lead. Marca los que quieras en los resultados y pulsa «Guardar».</p>
+        <p className="py-10 text-center text-[15px] text-[#71717A] dark:text-[#9FA9C2]">Aún no has guardado ningún lead. Marca los que quieras en los resultados y pulsa «Guardar».</p>
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
             {folders.map((f) => (
               <button key={f.id} type="button" onClick={() => setSel(f.id)}
-                className={`rounded-full border px-3 py-1.5 text-[13.5px] ${sel === f.id ? "border-[#1D33FD] bg-[#EEF0FF] font-medium text-[#1D33FD]" : "border-[#E4E4E7] text-[#3F3F46] hover:bg-[#FAFAFA]"}`}>
+                className={`rounded-full border px-3 py-1.5 text-[13.5px] ${sel === f.id ? "border-[#1D33FD] dark:border-[#5C6BF5] bg-[#EEF0FF] dark:bg-[#1D234E] font-medium text-[#1D33FD] dark:text-[#7B87F7]" : "border-[#E4E4E7] dark:border-[#323C52] text-[#3F3F46] dark:text-[#C9CFDD] hover:bg-[#FAFAFA] dark:hover:bg-[#111625]"}`}>
                 {f.name} <span className="opacity-70">· {fmtNum(f.count)}</span>
               </button>
             ))}
@@ -155,18 +155,18 @@ export function SavedLeadsSheet({ open, onClose }: { open: boolean; onClose: () 
               <button type="button" className="lds-btn px-3 py-2 text-[14px]" onClick={() => removeFolder(current)}><Trash2 className="h-4 w-4" />Borrar carpeta</button>
             </div>
           )}
-          {current && <p className="text-[13px] text-[#71717A]">En LinkedIn: crea o abre una campaña › Añadir leads › «Una lista de Funnyleads» › elige «{current.name}».</p>}
+          {current && <p className="text-[13px] text-[#71717A] dark:text-[#9FA9C2]">En LinkedIn: crea o abre una campaña › Añadir leads › «Una lista de Funnyleads» › elige «{current.name}».</p>}
           {leads === null ? (
-            <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-[#71717A]" /></div>
+            <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-[#71717A] dark:text-[#9FA9C2]" /></div>
           ) : (
-            <ul className="divide-y divide-[#ECECEE] rounded-[12px] border border-[#E4E4E7]">
+            <ul className="divide-y divide-[#ECECEE] dark:divide-[#323C52] rounded-[12px] border border-[#E4E4E7] dark:border-[#323C52]">
               {leads.map((l) => (
                 <li key={l.id} className="flex items-center gap-3 px-3.5 py-2.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14.5px] font-medium">{l.full_name || "—"}</span>
-                    <span className="block truncate text-[13px] text-[#71717A]">{[l.title, l.company_name].filter(Boolean).join(" · ") || "—"}</span>
+                    <span className="block truncate text-[13px] text-[#71717A] dark:text-[#9FA9C2]">{[l.title, l.company_name].filter(Boolean).join(" · ") || "—"}</span>
                   </span>
-                  <a href={l.linkedin_url} target="_blank" rel="noopener noreferrer" className="max-w-[45%] truncate text-[13px] text-[#3F3F46] underline decoration-[#A1A1AA] underline-offset-2 hover:text-[#1D33FD]">{shortLinkedin(l.linkedin_url)}</a>
+                  <a href={l.linkedin_url} target="_blank" rel="noopener noreferrer" className="max-w-[45%] truncate text-[13px] text-[#3F3F46] dark:text-[#C9CFDD] underline decoration-[#A1A1AA] dark:decoration-[#7786A8] underline-offset-2 hover:text-[#1D33FD] dark:hover:text-[#7B87F7]">{shortLinkedin(l.linkedin_url)}</a>
                 </li>
               ))}
             </ul>

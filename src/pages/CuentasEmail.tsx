@@ -31,7 +31,7 @@ const TABS: { k: Vista; label: string; hint: string }[] = [
  *  de «Cuentas conectadas» y dentro de la página blanca de FunnyMail. */
 function VistaSwitch({ vista, onChange }: { vista: Vista; onChange: (v: Vista) => void }) {
   return (
-    <div role="tablist" aria-label="Cuentas email" className="inline-flex max-w-full items-center gap-1 rounded-2xl border border-[#E6E6EF] bg-white p-1 shadow-[0_2px_10px_rgba(11,11,30,.05)]">
+    <div role="tablist" aria-label="Cuentas email" className="inline-flex max-w-full items-center gap-1 rounded-2xl border border-[#E6E6EF] dark:border-[#323C52] bg-white dark:bg-[#161B2A] p-1 shadow-[0_2px_10px_rgba(11,11,30,.05)]">
       {TABS.map((t) => {
         const on = vista === t.k;
         return (
@@ -42,7 +42,7 @@ function VistaSwitch({ vista, onChange }: { vista: Vista; onChange: (v: Vista) =
               "inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-[14.5px] font-semibold leading-5 transition-colors",
               on
                 ? "bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white shadow-[0_6px_14px_rgba(29,51,253,.22)]"
-                : "text-[#52525B] hover:bg-[#F4F4F8] hover:text-[#18181B]",
+                : "text-[#52525B] dark:text-[#B9C0D2] hover:bg-[#F4F4F8] dark:hover:bg-[#232939] hover:text-[#18181B] dark:hover:text-[#EFF1F5]",
             )}
           >
             {t.k === FUNNYMAIL_VISTA && <img src="/brand/funny-app-icon.webp" alt="" className="h-5 w-5 rounded-md" />}

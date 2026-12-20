@@ -1,3 +1,4 @@
+/* @auto-dark ignore=\.(ev-|cs-(app|cam|cur|fly|frame|main|num|r|rail|row|rows|search|tag|toast|top|type|wal)\b) — modo noche generado al compilar (postcss-auto-dark.js); el vídeo de las coins (marco cs-) es una ilustración y se queda en claro. */
 /* Funny Coins (19-12-2026): estilos calcados del diseño «Funnyleads-funny-coins-portal».
    La página va dentro de .fc-page (clases cs- y co- del diseño); el billete (fc-shine, fc-big, fc-bob)
    y el widget de saldo (.fc-widget) se usan también fuera de la página. Animaciones con prefijo fc. */

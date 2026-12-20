@@ -206,7 +206,7 @@ export default function ReportTestDialog({ client, open, onClose }: {
           {pdfUrl && (
             <div className="overflow-hidden rounded-lg border border-border/60">
               {/* El PDF es "papel": va sobre blanco en los dos temas (DESIGN.md, modo oscuro). */}
-              <iframe title="preview" src={`${pdfUrl}#zoom=page-width`} className="h-[65vh] min-h-[420px] w-full rounded-md bg-white" />
+              <iframe title="preview" src={`${pdfUrl}#zoom=page-width`} className="h-[65vh] min-h-[420px] w-full rounded-md bg-white dark:bg-[#161B2A]" />
             </div>
           )}
           {!pdfUrl && !generating && (

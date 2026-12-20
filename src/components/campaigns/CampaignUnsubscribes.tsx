@@ -32,7 +32,7 @@ export default function CampaignUnsubscribes({ campaignId }: { campaignId: strin
     <Card>
       <CardContent className="p-4">
         <div className="mb-3 flex items-center gap-2">
-          <Ban className="h-4 w-4 text-rose-500" />
+          <Ban className="h-4 w-4 text-rose-500 dark:text-[#F77E92]" />
           <h3 className="font-display tracking-[-0.03em] text-sm font-semibold">Bajas ({rows.length})</h3>
         </div>
         {rows.length === 0 ? (

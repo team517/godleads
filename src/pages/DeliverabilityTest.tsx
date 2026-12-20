@@ -40,7 +40,7 @@ const AUTO_CHECK_MAX = 8;
 const NAME_VAR = "{{first_name}}";
 const COMPANY_VAR = "{{company_name}}";
 const PROVIDER_ORDER = ["Gmail", "Outlook", "Yahoo", "iCloud", "Zoho"];
-const RING: Record<string, string> = { empty: "#C4C4CF", good: "#16A34A", fair: "#F59E0B", bad: "#EF4444" };
+const RING: Record<string, string> = { empty: "var(--dk-f-c4c4cf)", good: "var(--dk-f-16a34a)", fair: "var(--dk-f-f59e0b)", bad: "var(--dk-f-ef4444)" };
 
 // Auto-detect IMAP host from the email domain for the big providers (gestor de buzones de la agencia).
 function detectImap(email: string): { host: string; port: number; provider: string } {
@@ -657,15 +657,15 @@ export default function DeliverabilityTest() {
             <>
               <div style={{ marginTop: 18 }}>
                 <div className="en-bar">
-                  <span style={{ width: shown ? pct(shown.inbox) : "0%", background: "#16A34A" }} />
-                  <span style={{ width: shown ? pct(shown.promotions) : "0%", background: "#F59E0B" }} />
-                  <span style={{ width: shown ? pct(shown.spam) : "0%", background: "#EF4444" }} />
+                  <span style={{ width: shown ? pct(shown.inbox) : "0%", background: "var(--dk-b-16a34a)" }} />
+                  <span style={{ width: shown ? pct(shown.promotions) : "0%", background: "var(--dk-b-f59e0b)" }} />
+                  <span style={{ width: shown ? pct(shown.spam) : "0%", background: "var(--dk-b-ef4444)" }} />
                 </div>
                 <div className="en-legend">
-                  <span><i style={{ background: "#16A34A" }} />Bandeja de entrada <b>{shown ? shown.inbox : "…"}</b></span>
-                  <span><i style={{ background: "#F59E0B" }} />Promociones <b>{shown ? shown.promotions : "…"}</b></span>
-                  <span><i style={{ background: "#EF4444" }} />Spam <b>{shown ? shown.spam : "…"}</b></span>
-                  {!!shown && shown.missing + shown.error > 0 && <span><i style={{ background: "#C4C4CF" }} />Sin llegar <b>{shown.missing + shown.error}</b></span>}
+                  <span><i style={{ background: "var(--dk-b-16a34a)" }} />Bandeja de entrada <b>{shown ? shown.inbox : "…"}</b></span>
+                  <span><i style={{ background: "var(--dk-b-f59e0b)" }} />Promociones <b>{shown ? shown.promotions : "…"}</b></span>
+                  <span><i style={{ background: "var(--dk-b-ef4444)" }} />Spam <b>{shown ? shown.spam : "…"}</b></span>
+                  {!!shown && shown.missing + shown.error > 0 && <span><i style={{ background: "var(--dk-b-c4c4cf)" }} />Sin llegar <b>{shown.missing + shown.error}</b></span>}
                 </div>
               </div>
               <div style={{ marginTop: 10 }}>
@@ -675,7 +675,7 @@ export default function DeliverabilityTest() {
                     <div key={r.provider} className="en-pr">
                       <span style={{ display: "flex" }}><ProviderLogo provider={r.provider} /></span>
                       <span><span className="n">{r.provider}</span><span className="c">{rowCount(r)}</span></span>
-                      <span className="bar"><span className="en-bar" style={{ height: 8 }}><span style={{ width: n ? `${(r.inbox / n) * 100}%` : "0%", background: "#16A34A" }} /></span></span>
+                      <span className="bar"><span className="en-bar" style={{ height: 8 }}><span style={{ width: n ? `${(r.inbox / n) * 100}%` : "0%", background: "var(--dk-b-16a34a)" }} /></span></span>
                       <span className="r">{rowChip(r)}</span>
                     </div>
                   );

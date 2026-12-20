@@ -58,11 +58,11 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
           )}
         </div>
       </div>
-      <div className={`rounded-xl border p-4 ${step.kind === "whatsapp" ? "bg-[#efeae2] dark:bg-[#0b141a]" : "bg-muted/20"}`}>
-        <p className={`mb-2 text-[11px] font-semibold uppercase tracking-wider ${step.kind === "whatsapp" ? "text-[#54656f] dark:text-[#8696a0]" : "text-muted-foreground"}`}>Así le llega a {SAMPLE_LEAD.first_name} ({SAMPLE_LEAD.company_name})</p>
+      <div className={`rounded-xl border p-4 ${step.kind === "whatsapp" ? "bg-[#efeae2] dark:bg-[#433928]" : "bg-muted/20"}`}>
+        <p className={`mb-2 text-[11px] font-semibold uppercase tracking-wider ${step.kind === "whatsapp" ? "text-[#54656f] dark:text-[#AAB7BF]" : "text-muted-foreground"}`}>Así le llega a {SAMPLE_LEAD.first_name} ({SAMPLE_LEAD.company_name})</p>
         {isEmail && <p className="mb-2 border-b pb-2 text-sm font-semibold text-foreground">{previewSubject || <span className="font-normal italic text-muted-foreground">{threaded ? "Re: (asunto del correo anterior)" : "Sin asunto"}</span>}</p>}
         {preview && step.kind === "whatsapp"
-          ? <div className="ml-auto w-fit max-w-[92%] rounded-lg rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-[14.5px] leading-relaxed text-[#111b21] shadow-sm dark:bg-[#005c4b] dark:text-[#e9edef]"><p className="whitespace-pre-wrap">{preview}</p><p className="mt-0.5 text-right text-[10.5px] text-[#667781] dark:text-[#8696a0]">10:24 ✓✓</p></div>
+          ? <div className="ml-auto w-fit max-w-[92%] rounded-lg rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-[14.5px] leading-relaxed text-[#111b21] shadow-sm dark:bg-[#005c4b] dark:text-[#e9edef]"><p className="whitespace-pre-wrap">{preview}</p><p className="mt-0.5 text-right text-[10.5px] text-[#667781] dark:text-[#AEB9BF]">10:24 ✓✓</p></div>
           : preview
           ? <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">{preview}</p>
           : <p className="text-sm italic text-muted-foreground">{isInvite ? "Invitación sin nota." : "Mensaje vacío."}</p>}
@@ -74,7 +74,7 @@ function StepBody({ step, onBody, onSubject, threaded = false }: { step: LiStep;
 
 // Botones de "Añadir paso" con el logo de cada canal (02-12-2026).
 const ADD_TILES: { kind: StepKind; label: string; tile: string; logo: ReactNode; badge?: ReactNode }[] = [
-  { kind: "email", label: "Correo", tile: "bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90", logo: <MailMark size={24} /> },
+  { kind: "email", label: "Correo", tile: "bg-white shadow-sm ring-1 ring-slate-200/70 dark:ring-[rgba(73,93,121,0.7)] dark:bg-white/90", logo: <MailMark size={24} /> },
   { kind: "invite", label: "LinkedIn · Invitación", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <UserPlus className="h-3 w-3" /> },
   { kind: "message", label: "LinkedIn · Mensaje", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <MessageSquare className="h-3 w-3" /> },
   { kind: "visit", label: "LinkedIn · Visitar perfil", tile: "bg-sky-50 dark:bg-sky-500/10", logo: <LinkedInLogo size={26} className="rounded-md" />, badge: <Eye className="h-3 w-3" /> },
@@ -157,7 +157,7 @@ export function SequenceEditor({ steps, onChange, locked, kinds = ALL_KINDS, met
                     className="flex flex-col items-center gap-1.5 rounded-xl border bg-card px-2 py-3 text-[13px] font-semibold text-foreground transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md disabled:pointer-events-none disabled:opacity-40">
                     <span className={`relative flex h-10 w-10 items-center justify-center rounded-xl ${t.tile}`}>
                       {t.logo}
-                      {t.badge && <span className="absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-[#0A66C2] shadow ring-1 ring-slate-200">{t.badge}</span>}
+                      {t.badge && <span className="absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white dark:bg-[#161B2A] text-[#0A66C2] dark:text-[#74B5F6] shadow ring-1 ring-slate-200 dark:ring-[#495D79]">{t.badge}</span>}
                     </span>
                     <span className="text-center leading-tight">{t.label}</span>
                   </button>

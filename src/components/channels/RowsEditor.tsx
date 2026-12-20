@@ -79,8 +79,8 @@ export function RowsEditor({ columns, rows, onChange, check }: {
                   <td className="px-2">
                     <div className="flex items-center justify-end gap-1">
                       {st && (st.ok
-                        ? <Tooltip><TooltipTrigger asChild><CheckCircle2 className="h-4 w-4 text-emerald-600" /></TooltipTrigger><TooltipContent className="text-xs">{st.note || "Listo"}</TooltipContent></Tooltip>
-                        : <Tooltip><TooltipTrigger asChild><AlertCircle className="h-4 w-4 text-amber-500" /></TooltipTrigger><TooltipContent className="max-w-xs text-xs">{"reason" in st ? st.reason : ""}</TooltipContent></Tooltip>)}
+                        ? <Tooltip><TooltipTrigger asChild><CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-[#6FF6CC]" /></TooltipTrigger><TooltipContent className="text-xs">{st.note || "Listo"}</TooltipContent></Tooltip>
+                        : <Tooltip><TooltipTrigger asChild><AlertCircle className="h-4 w-4 text-amber-500 dark:text-[#F6C879]" /></TooltipTrigger><TooltipContent className="max-w-xs text-xs">{"reason" in st ? st.reason : ""}</TooltipContent></Tooltip>)}
                       {!isEmpty(row) && (
                         <button type="button" onClick={() => remove(r)} className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Quitar fila ${r + 1}`}><X className="h-3.5 w-3.5" /></button>
                       )}

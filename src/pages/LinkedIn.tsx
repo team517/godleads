@@ -233,7 +233,7 @@ export default function LinkedIn() {
     return loadError
       ? (
         <div className="lkd-page" style={{ maxWidth: 520, margin: "0 auto", padding: 40, textAlign: "center" }}>
-          <p style={{ fontSize: 14, color: "#DC2626" }}>{loadError}</p>
+          <p style={{ fontSize: 14, color: "var(--dk-f-dc2626)" }}>{loadError}</p>
           <button type="button" className="lkd-ghost" style={{ marginTop: 16 }} onClick={() => void load()}>Reintentar</button>
         </div>
       )
@@ -241,9 +241,9 @@ export default function LinkedIn() {
         <div className="lkd-page lkd-pad" style={{ padding: "28px 36px" }}>
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}><LiImg size={28} />Campañas de LinkedIn</h1>
           <div style={{ display: "flex", gap: 18, marginTop: 26, flexWrap: "wrap" }}>
-            {[0, 1].map((i) => <div key={i} className="animate-pulse" style={{ flex: "1 1 420px", height: 230, borderRadius: 22, background: "#F1F1F5" }} />)}
+            {[0, 1].map((i) => <div key={i} className="animate-pulse" style={{ flex: "1 1 420px", height: 230, borderRadius: 22, background: "var(--dk-b-f1f1f5)" }} />)}
           </div>
-          <div className="animate-pulse" style={{ height: 320, borderRadius: 22, background: "#F1F1F5", marginTop: 18 }} />
+          <div className="animate-pulse" style={{ height: 320, borderRadius: 22, background: "var(--dk-b-f1f1f5)", marginTop: 18 }} />
         </div>
       );
   }
@@ -254,7 +254,7 @@ export default function LinkedIn() {
       <div className="lkd-page" style={{ maxWidth: 520, margin: "0 auto", padding: 40, textAlign: "center" }}>
         <span style={{ display: "flex", justifyContent: "center" }}><LiImg size={52} radius={12} /></span>
         <h1 style={{ marginTop: 16, fontSize: 24, fontWeight: 700 }}>LinkedIn llega muy pronto</h1>
-        <p style={{ marginTop: 8, fontSize: 14.5, color: "#71717A" }}>Estamos activando las campañas de LinkedIn. En cuanto estén listas podrás conectar tu cuenta desde aquí con un clic.</p>
+        <p style={{ marginTop: 8, fontSize: 14.5, color: "var(--dk-f-71717a)" }}>Estamos activando las campañas de LinkedIn. En cuanto estén listas podrás conectar tu cuenta desde aquí con un clic.</p>
       </div>
     );
   }
@@ -264,7 +264,7 @@ export default function LinkedIn() {
     <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       {!status.webhooks && <ServiceKeyCard onDone={() => void load()} />}
       {status.unclaimed > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 16, padding: "12px 16px", fontSize: 14, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 16, padding: "12px 16px", fontSize: 14, flexWrap: "wrap" }}>
           <Ico d={IC.key} /><span style={{ flex: 1 }}>Hay {status.unclaimed} cuenta{status.unclaimed === 1 ? "" : "s"} conectada{status.unclaimed === 1 ? "" : "s"} en Unipile sin asignar.</span>
           <button type="button" className="lkd-add" onClick={() => void importAccounts()} disabled={syncing}>Importar</button>
         </div>
@@ -300,7 +300,7 @@ export default function LinkedIn() {
     if (campaigns.length || stats.size || dataLoaded) body = (
       <div className="lkd-view lkd-pad" style={{ padding: "28px 36px" }}>
         <BackBtn label="LinkedIn" onClick={() => nav({})} />
-        <p style={{ marginTop: 18, fontSize: 15, color: "#71717A" }}>Esta campaña ya no existe.</p>
+        <p style={{ marginTop: 18, fontSize: 15, color: "var(--dk-f-71717a)" }}>Esta campaña ya no existe.</p>
       </div>
     );
   } else if (selected && (paso || !selected.launched_at)) {
@@ -326,13 +326,13 @@ export default function LinkedIn() {
           <BackBtn label="LinkedIn" onClick={() => nav({})} />
           <div>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>Cuentas de LinkedIn</h1>
-            <div style={{ fontSize: 15, color: "#71717A" }}>Su uso de hoy, sus topes y su horario</div>
+            <div style={{ fontSize: 15, color: "var(--dk-f-71717a)" }}>Su uso de hoy, sus topes y su horario</div>
           </div>
           <button type="button" className="lkd-ghost" style={{ marginLeft: "auto" }} onClick={() => void sync()} disabled={syncing}>{syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ico d={IC.refresh} />}Actualizar estado</button>
         </div>
         {status.seats && (
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, marginTop: 18, background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 16, padding: "12px 16px", fontSize: 14, color: "#52525B" }}>
-            <span><b style={{ color: "#18181B" }}>Cuentas:</b> {textoUso(status.seats)}</span>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, marginTop: 18, background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 16, padding: "12px 16px", fontSize: 14, color: "var(--dk-f-52525b)" }}>
+            <span><b style={{ color: "var(--dk-f-18181b)" }}>Cuentas:</b> {textoUso(status.seats)}</span>
             {!status.seats.unlimited && <span>Cada cuenta extra: {CUENTA_EXTRA_USD} $/mes</span>}
           </div>
         )}
@@ -342,19 +342,19 @@ export default function LinkedIn() {
               onReconnect={() => connect(a.id)} onRemove={() => setRemoveAcc(a)} onSaved={() => void load()} />
           ))}
           <button type="button" onClick={() => connect(undefined, true)} disabled={connecting}
-            style={{ minHeight: 160, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, border: "1.5px dashed #C9C3F5", borderRadius: 22, background: "transparent", color: "#6A1BFD", fontSize: 15, fontWeight: 600 }}>
+            style={{ minHeight: 160, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, border: "1.5px dashed var(--dk-l-c9c3f5)", borderRadius: 22, background: "transparent", color: "var(--dk-f-6a1bfd)", fontSize: 15, fontWeight: 600 }}>
             {connecting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Ico d={IC.plus} size={20} sw={2.2} />}
             {necesitaPlazaExtra(status.seats, accounts) && status.seats?.can_buy ? `Conectar otra cuenta · ${CUENTA_EXTRA_USD} $/mes` : accounts.length ? "Conectar otra cuenta" : "Conectar tu cuenta de LinkedIn"}
           </button>
         </div>
         {status.is_admin && (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 16, background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 16, padding: "12px 16px", fontSize: 13.5, color: "#52525B" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 16, background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 16, padding: "12px 16px", fontSize: 13.5, color: "var(--dk-f-52525b)" }}>
             <Ico d={IC.key} />
-            <span><b style={{ color: "#18181B" }}>Administración</b> · conexión de la plataforma activa (Unipile API V2){status.webhooks ? " · avisos al instante activos" : " · sin avisos: las respuestas se detectan antes de cada mensaje"}</span>
+            <span><b style={{ color: "var(--dk-f-18181b)" }}>Administración</b> · conexión de la plataforma activa (Unipile API V2){status.webhooks ? " · avisos al instante activos" : " · sin avisos: las respuestas se detectan antes de cada mensaje"}</span>
             <span style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
               {status.unclaimed > 0 && <button type="button" className="lkd-add" style={{ padding: "6px 10px", fontSize: 13 }} onClick={() => void importAccounts()} disabled={syncing}>Importar {status.unclaimed} de Unipile</button>}
               <button type="button" className="lkd-add" style={{ padding: "6px 10px", fontSize: 13 }} onClick={() => setKeyOpen(true)}>Cambiar clave</button>
-              <button type="button" className="lkd-add" style={{ padding: "6px 10px", fontSize: 13, color: "#DC2626", borderColor: "#F5D0D0" }} onClick={() => setRemoveKeyOpen(true)}><Ico d={IC.unplug} size={14} />Quitar</button>
+              <button type="button" className="lkd-add" style={{ padding: "6px 10px", fontSize: 13, color: "var(--dk-f-dc2626)", borderColor: "var(--dk-l-f5d0d0)" }} onClick={() => setRemoveKeyOpen(true)}><Ico d={IC.unplug} size={14} />Quitar</button>
             </span>
           </div>
         )}
@@ -372,7 +372,7 @@ export default function LinkedIn() {
           <BackBtn label="LinkedIn" onClick={() => nav({})} />
           <div>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>Seguidores</h1>
-            <div style={{ fontSize: 15, color: "#71717A" }}>Seguir perfiles cada día para ganar visibilidad, sin invitaciones ni mensajes</div>
+            <div style={{ fontSize: 15, color: "var(--dk-f-71717a)" }}>Seguir perfiles cada día para ganar visibilidad, sin invitaciones ni mensajes</div>
           </div>
           <button type="button" className="lkd-btn" style={{ marginLeft: "auto" }} onClick={() => nav({ v: "nueva", f: FOLLOW_FLOW_ID })}><Ico d={IC.plus} size={17} sw={2.4} />Nuevo flujo de seguidores</button>
         </div>
@@ -383,17 +383,17 @@ export default function LinkedIn() {
             { c: "#16A34A", k: "Flujos activos", v: nf(followCampaigns.filter((c) => c.status === "active").length), s: `de ${nf(followCampaigns.length)}` },
             { c: "#0A66C2", k: "Cuentas", v: nf(okAccounts.length), s: okAccounts.length ? okAccounts.map((a) => `${followsPerDay(a)}/día`).join(" · ") : "ninguna conectada" },
           ].map((m) => (
-            <div key={m.k} className="lkd-metric"><div className="k"><i style={{ background: m.c }} />{m.k}</div><div className="v">{m.v}</div><div style={{ fontSize: 13, color: "#71717A" }}>{m.s}</div></div>
+            <div key={m.k} className="lkd-metric"><div className="k"><i style={{ background: m.c }} />{m.k}</div><div className="v">{m.v}</div><div style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{m.s}</div></div>
           ))}
         </div>
-        <div style={{ marginTop: 14, background: "#F5F3FF", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.55, color: "#3F3F46" }}>
+        <div style={{ marginTop: 14, background: "var(--dk-b-f5f3ff)", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.55, color: "var(--dk-f-3f3f46)" }}>
           <b>Cómo funciona.</b> Cada flujo sigue a la gente de su lista con ritmo humano: el tope semanal de la cuenta se reparte entre sus días de envío para agotarse el último día, y los de cada día se reparten por toda la franja horaria (nunca de golpe), con pausas al azar. Los topes se cambian en Cuentas → Topes y horario. Si LinkedIn avisa de límite, la cuenta para hasta el día siguiente.
         </div>
-        <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 22, marginTop: 14, overflow: "hidden" }}>
+        <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 22, marginTop: 14, overflow: "hidden" }}>
           {followCampaigns.length === 0 ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8, padding: "40px 20px" }}>
               <b style={{ fontSize: 17 }}>Activa tu primer flujo de seguidores</b>
-              <span style={{ fontSize: 14.5, color: "#71717A", maxWidth: 480 }}>Sube una lista de perfiles de LinkedIn y la cuenta los irá siguiendo a diario. Es la forma más suave de ganar visibilidad.</span>
+              <span style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", maxWidth: 480 }}>Sube una lista de perfiles de LinkedIn y la cuenta los irá siguiendo a diario. Es la forma más suave de ganar visibilidad.</span>
             </div>
           ) : followCampaigns.map((c) => {
             const s = stats.get(c.id) || emptyStats(c.id);
@@ -405,13 +405,13 @@ export default function LinkedIn() {
               <div key={c.id} role="button" tabIndex={0} className="lkd-lrow" onClick={() => openCampaign(c)} onKeyDown={(e) => { if (e.key === "Enter") openCampaign(c); }}>
                 <span style={{ flex: 2.2, minWidth: 0 }}>
                   <b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.name}</b>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: STATUS_VIEW[c.status].fg, fontWeight: 700 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: STATUS_VIEW[c.status].fg }} />{STATUS_VIEW[c.status].label}<span style={{ color: "#71717A", fontWeight: 500 }}>· {acc?.name || "sin cuenta"}</span></span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: STATUS_VIEW[c.status].fg, fontWeight: 700 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: STATUS_VIEW[c.status].fg }} />{STATUS_VIEW[c.status].label}<span style={{ color: "var(--dk-f-71717a)", fontWeight: 500 }}>· {acc?.name || "sin cuenta"}</span></span>
                 </span>
                 <span style={{ flex: 1.4, minWidth: 0 }} className="lkd-hide-m">
-                  <span style={{ display: "block", height: 7, borderRadius: 99, background: "#EEEEF5", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${prog}%`, borderRadius: 99, background: "linear-gradient(90deg, #D001FB, #6A1BFD)" }} /></span>
-                  <span style={{ fontSize: 12.5, color: "#71717A" }}>{nf(s.follows_sent || 0)} seguidos de {nf(s.total)}</span>
+                  <span style={{ display: "block", height: 7, borderRadius: 99, background: "var(--dk-b-eeeef5)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${prog}%`, borderRadius: 99, background: "linear-gradient(90deg, var(--dk-b-d001fb), var(--dk-b-6a1bfd))" }} /></span>
+                  <span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{nf(s.follows_sent || 0)} seguidos de {nf(s.total)}</span>
                 </span>
-                <span style={{ flex: 0.9, fontWeight: 700 }} className="lkd-hide-m">{nf(s.queued)} <span style={{ fontWeight: 500, color: "#71717A", fontSize: 12.5 }}>en cola</span></span>
+                <span style={{ flex: 0.9, fontWeight: 700 }} className="lkd-hide-m">{nf(s.queued)} <span style={{ fontWeight: 500, color: "var(--dk-f-71717a)", fontSize: 12.5 }}>en cola</span></span>
                 <span style={{ flex: 0.9, fontWeight: 700 }} className="lkd-hide-m">{perDay ? `${nf(perDay)}/día` : "—"}</span>
                 <span style={{ flex: 0.9, fontWeight: 700 }} className="lkd-hide-m">{perDay && s.queued ? `~${nf(Math.ceil(s.queued / perDay))} días` : "—"}</span>
               </div>
@@ -431,7 +431,7 @@ export default function LinkedIn() {
   }
 
   return (
-    <div className="lkd-page" style={{ minHeight: "100%", background: "#FAFAFA" }}>
+    <div className="lkd-page" style={{ minHeight: "100%", background: "var(--dk-b-fafafa)" }}>
       {body}
 
       <Dialog open={keyOpen} onOpenChange={setKeyOpen}>

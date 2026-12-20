@@ -166,7 +166,7 @@ function ClientRow({ c, onEdit, onDelete, onTest, onCopys, onPause, canDelete }:
             <span className="inline-flex items-center gap-1 text-muted-foreground">
               <span className="font-mono text-foreground">{c.email}</span>
               <button onClick={() => copy(c.email, "e")} className="hover:text-primary" title="Copiar email">
-                {copied === "e" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                {copied === "e" ? <Check className="h-3 w-3 text-emerald-600 dark:text-[#6FF6CC]" /> : <Copy className="h-3 w-3" />}
               </button>
             </span>
             <button
@@ -697,7 +697,7 @@ function EditClientDialog({ client, saving, onClose, onSave }: {
                   {loadingAccounts ? (
                     <p className="text-[11px] text-muted-foreground"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> Cargando cuentas…</p>
                   ) : accounts.length === 0 ? (
-                    <p className="text-[11px] text-amber-600">No tienes ninguna cuenta de email conectada. Conéctala en "Cuentas Email".</p>
+                    <p className="text-[11px] text-amber-600 dark:text-[#F6BB76]">No tienes ninguna cuenta de email conectada. Conéctala en "Cuentas Email".</p>
                   ) : (
                     <select
                       value={fromAccount}
@@ -761,7 +761,7 @@ function EditClientDialog({ client, saving, onClose, onSave }: {
                         {r.sent_to ? <> · <span className="text-foreground">{r.sent_to}</span></> : null}
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
-                        {r.sent_ok ? <span className="text-emerald-600">enviado</span> : <span className="text-muted-foreground" title={r.error || ""}>{r.error ? "error" : "—"}</span>}
+                        {r.sent_ok ? <span className="text-emerald-600 dark:text-[#6FF6CC]">enviado</span> : <span className="text-muted-foreground" title={r.error || ""}>{r.error ? "error" : "—"}</span>}
                         {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">Ver PDF</a>}
                       </span>
                     </div>

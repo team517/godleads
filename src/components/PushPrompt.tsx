@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { isImpersonating } from "@/lib/impersonation";
-import { Bell, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Bell, BellRing, Loader2, X } from "lucide-react";
+import { FunnyMark } from "@/components/brand/FunnyMark";
+import "./push-prompt.css";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { isPushSupported, getPushPermission, subscribeToPush } from "@/lib/push-notifications";
@@ -78,42 +79,69 @@ export function PushPrompt() {
   };
 
   if (!show) return null;
+  return <PushPromptCard install={offer === "install"} busy={busy} onEnable={enable} onSnooze={snooze} />;
+}
 
-  // On phones it sits ABOVE the bottom nav (h-14 + safe area) so it never covers it.
+/** La tarjeta en sí (sin lógica), para poder verla en /_diseno/vista/aviso. */
+export function PushPromptCard({ install, busy = false, onEnable, onSnooze }: { install: boolean; busy?: boolean; onEnable: () => void; onSnooze: () => void }) {
+  const snooze = onSnooze, enable = onEnable;
+  // En el móvil va ENCIMA de la barra de abajo (h-14 + zona segura) para no taparla.
   return (
-    <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-[60] p-3 md:inset-x-auto md:right-4 md:bottom-4 md:max-w-sm">
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-xl">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Bell className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-sm text-foreground">Avisos de interesados y preguntas</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {offer === "install"
-                ? "En iPhone: toca Compartir y «Añadir a pantalla de inicio». Abre la app desde el icono y podrás activarlos."
-                : "Te avisamos en cuanto un lead responda con interés o con una pregunta, aunque tengas la plataforma cerrada."}
-            </p>
+    <div className="pp-wrap">
+      <div className="pp-card" role="dialog" aria-modal="false" aria-labelledby="pp-title" aria-describedby="pp-text">
+        <button type="button" onClick={snooze} aria-label="Ahora no" className="pp-close">
+          <X className="h-4 w-4" />
+        </button>
+
+        <PushPreview />
+
+        <div className="pp-body">
+          <p id="pp-title" className="pp-title">Que no se te escape ningún interesado</p>
+          <p id="pp-text" className="pp-text">
+            {install
+              ? <>En iPhone: toca <b>Compartir</b> y <b>«Añadir a pantalla de inicio»</b>. Abre Funnyleads desde el icono y podrás activar los avisos.</>
+              : <>Te avisamos <b>al momento</b> cuando un lead responda con interés o con una pregunta, aunque tengas Funnyleads cerrado.</>}
+          </p>
+          <div className="pp-actions">
+            {install ? (
+              <button type="button" className="pp-cta" onClick={snooze}>Entendido</button>
+            ) : (
+              <>
+                <button type="button" className="pp-cta" onClick={enable} disabled={busy}>
+                  {busy ? <Loader2 className="h-4 w-4 pp-spin" /> : <BellRing className="h-4 w-4" />}
+                  {busy ? "Activando…" : "Activar avisos de interesados"}
+                </button>
+                <button type="button" className="pp-later" onClick={snooze} disabled={busy}>Ahora no</button>
+              </>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={snooze}
-            aria-label="Ahora no"
-            className="-mr-1 -mt-1 flex-shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
-        <div className="mt-3 flex gap-2">
-          {offer === "ask" && (
-            <Button size="sm" className="flex-1" onClick={enable} disabled={busy}>
-              {busy ? "Activando…" : "Activar avisos"}
-            </Button>
-          )}
-          <Button size="sm" variant={offer === "ask" ? "ghost" : "default"} className={offer === "ask" ? "" : "flex-1"} onClick={snooze} disabled={busy}>
-            {offer === "ask" ? "Ahora no" : "Entendido"}
-          </Button>
-        </div>
+      </div>
+    </div>
+  );
+}
+
+/** El «mini vídeo»: suena la campana y llegan un interesado y una pregunta (CSS puro, en bucle). */
+export function PushPreview() {
+  return (
+    <div className="pp-stage" aria-hidden="true">
+      <span className="pp-bell">
+        <Bell className="h-6 w-6" strokeWidth={2.2} />
+        <span className="pp-badge">1</span>
+      </span>
+      <div className="pp-note n1">
+        <span className="ap"><FunnyMark size={18} /></span>
+        <span className="tx">
+          <span className="hd"><b>Funnyleads</b> · Unibox <i>ahora</i></span>
+          <span className="ms"><span className="pp-tag ok">Interesado</span><span>Laura · «Me encaja, ¿hablamos el jueves?»</span></span>
+        </span>
+      </div>
+      <div className="pp-note n2">
+        <span className="ap"><FunnyMark size={18} /></span>
+        <span className="tx">
+          <span className="hd"><b>Funnyleads</b> · Unibox <i>ahora</i></span>
+          <span className="ms"><span className="pp-tag q">Pregunta</span><span>Marc · «¿Cuánto cuesta para 3 buzones?»</span></span>
+        </span>
       </div>
     </div>
   );

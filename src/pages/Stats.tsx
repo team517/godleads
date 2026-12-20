@@ -181,11 +181,11 @@ export default function Stats() {
     return (
       <>
         <p className="mb-1 font-semibold capitalize">{p.full}</p>
-        <p className="font-semibold text-[#1D33FD]">{fmt(p.envios)} {p.envios === 1 ? "envío" : "envíos"}</p>
-        <p className="text-[#71717A]">· {fmt(p.nuevos)} leads nuevos</p>
-        <p className="text-[#71717A]">· {fmt(p.followups)} follow-ups</p>
-        {p.respuestas > 0 && <p className="text-[#16A34A]">{p.respuestas} {p.respuestas === 1 ? "respuesta" : "respuestas"}</p>}
-        <p className="mt-1 border-t border-[#ECECEE] pt-1 font-semibold text-[#0C7A4B]">Tasa de respuesta: {dayRate === null ? "—" : pct(dayRate)}</p>
+        <p className="font-semibold text-[#1D33FD] dark:text-[#7B87F7]">{fmt(p.envios)} {p.envios === 1 ? "envío" : "envíos"}</p>
+        <p className="text-[#71717A] dark:text-[#9FA9C2]">· {fmt(p.nuevos)} leads nuevos</p>
+        <p className="text-[#71717A] dark:text-[#9FA9C2]">· {fmt(p.followups)} follow-ups</p>
+        {p.respuestas > 0 && <p className="text-[#16A34A] dark:text-[#7BEDA5]">{p.respuestas} {p.respuestas === 1 ? "respuesta" : "respuestas"}</p>}
+        <p className="mt-1 border-t border-[#ECECEE] dark:border-[#323C52] pt-1 font-semibold text-[#0C7A4B] dark:text-[#74F1BC]">Tasa de respuesta: {dayRate === null ? "—" : pct(dayRate)}</p>
       </>
     );
   };
@@ -196,7 +196,7 @@ export default function Stats() {
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         {campaigns.length > 0 && <CampaignPicker campaigns={campaigns} selected={selected} onChange={choose} className="w-full sm:w-auto sm:min-w-[220px]" />}
-        <span className="text-[14px] text-[#71717A]">Últimos {DAYS} días en la gráfica · totales desde el inicio</span>
+        <span className="text-[14px] text-[#71717A] dark:text-[#9FA9C2]">Últimos {DAYS} días en la gráfica · totales desde el inicio</span>
       </div>
 
       {!filtered && summary.error && (
@@ -220,7 +220,7 @@ export default function Stats() {
             <div className="mt-0.5 text-[15px] text-[#52525B] dark:text-muted-foreground">Envíos y respuestas por día · últimos {DAYS} días</div>
           </div>
           {!dailyFailed && !dailyPending && (
-            <div className="ml-auto hidden text-right text-[13.5px] text-[#71717A] sm:block">
+            <div className="ml-auto hidden text-right text-[13.5px] text-[#71717A] dark:text-[#9FA9C2] sm:block">
               {fmt(totalNuevos)} leads nuevos · {fmt(totalFollowups)} follow-ups
             </div>
           )}
@@ -266,12 +266,12 @@ export default function Stats() {
                   {perCampaign.map((r) => (
                     <tr key={r.id} className="last:[&>td]:border-0 hover:bg-[#FAFAFC] dark:hover:bg-secondary/40">
                       <td className={`${FL_TABLE.td} max-w-[300px] font-semibold`}>
-                        <button type="button" className="block max-w-full truncate text-left hover:text-[#1D33FD]" title="Ver sólo esta campaña" onClick={() => choose([r.id])}>{nameOf.get(r.id)}</button>
+                        <button type="button" className="block max-w-full truncate text-left hover:text-[#1D33FD] dark:hover:text-[#7B87F7]" title="Ver sólo esta campaña" onClick={() => choose([r.id])}>{nameOf.get(r.id)}</button>
                       </td>
                       <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.contacted)}</td>
                       <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.sent)}</td>
                       <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.replied)}</td>
-                      <td className={`${FL_TABLE.td} text-right font-semibold tabular-nums text-[#1D33FD]`}>{r.pct === null ? "—" : pct(r.pct)}</td>
+                      <td className={`${FL_TABLE.td} text-right font-semibold tabular-nums text-[#1D33FD] dark:text-[#7B87F7]`}>{r.pct === null ? "—" : pct(r.pct)}</td>
                       <td className={`${FL_TABLE.td} text-right tabular-nums`}>{fmt(r.bounced)}</td>
                     </tr>
                   ))}
@@ -289,7 +289,7 @@ export default function Stats() {
                       <Pie data={pieData} cx="50%" cy="50%" innerRadius={62} outerRadius={92} dataKey="value" paddingAngle={3} stroke="hsl(var(--card))">
                         {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                       </Pie>
-                      <Tooltip contentStyle={{ background: "#fff", border: "1px solid #E4E4E7", borderRadius: 12, fontSize: 13 }} />
+                      <Tooltip contentStyle={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e4e4e7)", borderRadius: 12, fontSize: 13 }} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="space-y-3">

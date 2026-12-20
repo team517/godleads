@@ -45,8 +45,8 @@ function CopyText({ text }: { text: string }) {
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  active: { label: "Active", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30" },
-  paused: { label: "Paused", cls: "bg-amber-500/10 text-amber-600 border-amber-500/30" },
+  active: { label: "Active", cls: "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-600 dark:text-[#6FF6CC] border-emerald-500/30" },
+  paused: { label: "Paused", cls: "bg-amber-500/10 dark:bg-[rgba(245,158,11,0.15)] text-amber-600 dark:text-[#F6BB76] border-amber-500/30" },
   draft: { label: "Draft", cls: "bg-muted text-muted-foreground border-border" },
 };
 
@@ -136,7 +136,7 @@ export default function CopyClientes() {
         <div className="flex items-center gap-3">
           {selected.logo_url
             ? <img src={selected.logo_url} alt="" className="h-11 w-11 rounded-xl object-cover ring-1 ring-border" />
-            : <span className="flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold text-white" style={{ backgroundColor: selected.brand_color || "#7A5AF8" }}>
+            : <span className="flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold text-white" style={{ backgroundColor: selected.brand_color || "var(--dk-b-7a5af8)" }}>
                 {(selected.company_name || selected.email).charAt(0).toUpperCase()}
               </span>}
           <div className="min-w-0 flex-1">
@@ -265,7 +265,7 @@ export default function CopyClientes() {
               <CardContent className="flex items-center gap-3 p-4">
                 {c.logo_url
                   ? <img src={c.logo_url} alt="" className="h-10 w-10 rounded-xl object-cover ring-1 ring-border" />
-                  : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white" style={{ backgroundColor: c.brand_color || "#7A5AF8" }}>
+                  : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white" style={{ backgroundColor: c.brand_color || "var(--dk-b-7a5af8)" }}>
                       {(c.company_name || c.email).charAt(0).toUpperCase()}
                     </span>}
                 <div className="min-w-0">

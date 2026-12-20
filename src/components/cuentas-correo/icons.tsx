@@ -54,7 +54,7 @@ export function MsIcon({ s = 14 }: { s?: number }) {
 export function ProvIcon({ p, s = 16 }: { p: string; s?: number }) {
   if (p === "google") return <GoogleIcon s={s} />;
   if (p === "microsoft") return <MsIcon s={s - 2} />;
-  return <span style={{ color: "#8A8A96", display: "flex" }}><Ico d={D.mail} s={s - 1} /></span>;
+  return <span style={{ color: "var(--dk-f-8a8a96)", display: "flex" }}><Ico d={D.mail} s={s - 1} /></span>;
 }
 
 export const FUNNY_ICON = "/brand/funny-icono-app.webp";

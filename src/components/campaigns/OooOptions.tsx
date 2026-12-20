@@ -96,7 +96,7 @@ export function OooOptions({ campaignId, delay, noDate, onDelay, onNoDate }: {
     <div className="space-y-4" data-testid="ooo-options">
       <div>
         <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
-          <CalendarClock className="h-3.5 w-3.5 text-amber-600" /> Cuándo le escribimos cuando vuelve
+          <CalendarClock className="h-3.5 w-3.5 text-amber-600 dark:text-[#F6BB76]" /> Cuándo le escribimos cuando vuelve
         </p>
         <Segmented label="Cuándo le escribimos cuando vuelve" value={delay} options={OOO_DELAY_OPTIONS} onChange={onDelay} />
         <p className="mt-1.5 text-[11.5px] text-muted-foreground">
@@ -108,7 +108,7 @@ export function OooOptions({ campaignId, delay, noDate, onDelay, onNoDate }: {
 
       <div>
         <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
-          <Clock className="h-3.5 w-3.5 text-amber-600" /> Si no dice cuándo vuelve
+          <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-[#F6BB76]" /> Si no dice cuándo vuelve
         </p>
         <Segmented label="Si no dice cuándo vuelve" value={noDate} options={OOO_NO_DATE_OPTIONS} onChange={onNoDate} />
         <p className="mt-1.5 text-[11.5px] text-muted-foreground">
@@ -121,11 +121,11 @@ export function OooOptions({ campaignId, delay, noDate, onDelay, onNoDate }: {
       <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
-            <Plane className="h-3.5 w-3.5 text-amber-600" /> Esperando ahora
+            <Plane className="h-3.5 w-3.5 text-amber-600 dark:text-[#F6BB76]" /> Esperando ahora
           </p>
           {rows === null
             ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-            : <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">{rows.length}</span>}
+            : <span className="rounded-full bg-amber-500/15 dark:bg-[rgba(245,158,11,0.225)] px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">{rows.length}</span>}
         </div>
         {rows !== null && rows.length === 0 && (
           <p className="mt-1.5 text-[11.5px] text-muted-foreground">Nadie de esta campaña está esperando a volver de vacaciones ahora mismo.</p>

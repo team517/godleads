@@ -114,8 +114,8 @@ export function FunnyProView() {
     <div className="mx-auto w-full max-w-6xl space-y-6 px-1 py-4 sm:px-4">
       {/* Cabecera: el mismo bloque que la landing, en español */}
       <section className="relative overflow-hidden rounded-[24px] bg-[#312A63] px-6 py-7 text-white shadow-[0_24px_60px_-28px_rgba(49,42,99,.9)] sm:px-9 sm:py-9"
-        style={{ backgroundImage: "radial-gradient(120% 120% at 0% 0%, rgba(160,138,255,.45) 0%, rgba(49,42,99,0) 60%), radial-gradient(80% 120% at 100% 100%, rgba(110,88,241,.35) 0%, rgba(49,42,99,0) 60%)" }}>
-        <span aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white/[.06] blur-2xl" />
+        style={{ backgroundImage: "radial-gradient(120% 120% at 0% 0%, var(--dk-b-a08aff73) 0%, var(--dk-b-312a6300) 60%), radial-gradient(80% 120% at 100% 100%, var(--dk-b-6e58f159) 0%, var(--dk-b-312a6300) 60%)" }}>
+        <span aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white dark:bg-[#161B2A]/[.06] blur-2xl" />
         <div className="relative flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 max-w-2xl">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[12.5px] font-semibold">
@@ -130,7 +130,7 @@ export function FunnyProView() {
             <ul className="mt-5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
               {RESUMEN.map((t) => (
                 <li key={t} className="flex items-center gap-2.5 text-[14.5px]">
-                  <Check className="h-4 w-4 shrink-0 text-[#7DE3FF]" strokeWidth={3} /> {t}
+                  <Check className="h-4 w-4 shrink-0 text-[#7DE3FF] dark:text-[#85DFF7]" strokeWidth={3} /> {t}
                 </li>
               ))}
             </ul>
@@ -146,7 +146,7 @@ export function FunnyProView() {
             </div>
             {paid ? (
               <>
-                <span className="mt-1 inline-flex items-center gap-2 rounded-full bg-emerald-400/15 px-3.5 py-1.5 text-[14px] font-semibold text-emerald-300 ring-1 ring-emerald-300/30">
+                <span className="mt-1 inline-flex items-center gap-2 rounded-full bg-emerald-400/15 dark:bg-[rgba(52,211,153,0.225)] px-3.5 py-1.5 text-[14px] font-semibold text-emerald-300 dark:text-[#8CECC6] ring-1 ring-emerald-300/30">
                   <Check className="h-4 w-4" strokeWidth={3} /> Formación pagada
                 </span>
                 <span className="text-[13.5px] text-[#CCC7EF]">Elige día y hora para tu sesión.</span>

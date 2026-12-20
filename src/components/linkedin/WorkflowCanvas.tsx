@@ -142,7 +142,7 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
             {plusD && <path d={plusD} fill="none" stroke="#D6D3F5" strokeWidth="1.5" strokeDasharray="4 5" />}
           </svg>
           {elbls.map((e, i) => (
-            <span key={i} className="lkd-wf-elbl" style={{ left: e.x, top: e.y, background: e.neg ? "#FDECEC" : "#E7F6EE", color: e.neg ? "#B42318" : "#0C7A4B" }}>{e.t}</span>
+            <span key={i} className="lkd-wf-elbl" style={{ left: e.x, top: e.y, background: e.neg ? "var(--dk-b-fdecec)" : "var(--dk-b-e7f6ee)", color: e.neg ? "var(--dk-f-b42318)" : "var(--dk-f-0c7a4b)" }}>{e.t}</span>
           ))}
           {nodes.map((n) => {
             const p = P0(n);
@@ -163,13 +163,13 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
           )}
           {plus && addOpen && (
             <div className="lkd-wf-menu" style={{ left: plus.x + 34, top: Math.max(8, plus.y - 60) }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".05em", color: "#71717A", padding: "6px 8px" }}>AÑADIR PASO</div>
+              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".05em", color: "var(--dk-f-71717a)", padding: "6px 8px" }}>AÑADIR PASO</div>
               {ADD.map((a) => {
                 const off = (a.kind === "invite" && hasInvite) || (a.kind === "follow" && hasFollow);
                 const m = NODE_META[a.t];
                 return (
                   <button key={a.kind} type="button" className="lkd-wf-mi" disabled={off} title={off ? "Ya hay uno en la secuencia" : undefined} onClick={() => add(a.kind)}>
-                    <span className="b" style={{ background: m.img ? "#F4F4F8" : m.bg }}>{m.img ? <img src={m.img} alt="" style={{ width: 18, height: 18, objectFit: "contain" }} /> : <Ico d={m.d} size={14} sw={2} />}</span>
+                    <span className="b" style={{ background: m.img ? "var(--dk-b-f4f4f8)" : m.bg }}>{m.img ? <img src={m.img} alt="" style={{ width: 18, height: 18, objectFit: "contain" }} /> : <Ico d={m.d} size={14} sw={2} />}</span>
                     {a.label}
                   </button>
                 );
@@ -182,7 +182,7 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
 
       <div className="lkd-wf-tool" style={{ left: 14, top: 14, maxWidth: `calc(100% - ${node ? 610 : 250}px)`, overflow: "hidden" }}>
         <span style={{ padding: "0 6px", fontSize: 13.5, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          <b>{title}</b><span style={{ color: "#71717A" }}> · {steps.length} {steps.length === 1 ? "paso" : "pasos"} · {dias(flowDays(steps))}</span>
+          <b>{title}</b><span style={{ color: "var(--dk-f-71717a)" }}> · {steps.length} {steps.length === 1 ? "paso" : "pasos"} · {dias(flowDays(steps))}</span>
         </span>
         {onChangeTemplate && !locked && (
           <button type="button" className="lkd-wf-tb" onClick={onChangeTemplate}><Ico d={IC.swap} size={14} />Cambiar plantilla</button>
@@ -196,16 +196,16 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
         <button type="button" className="lkd-wf-tb" onClick={() => setZoomSet(null)}>Ajustar</button>
       </div>
       {locked && !node && (
-        <div style={{ position: "absolute", zIndex: 3, left: "50%", bottom: 18, transform: "translateX(-50%)", background: "#FFFFFF", border: "1px solid #E4E4EF", borderRadius: 999, padding: "9px 16px", fontSize: 13.5, color: "#52525B", boxShadow: "0 14px 34px rgba(29,51,253,.10)", whiteSpace: "nowrap", maxWidth: "90%", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <div style={{ position: "absolute", zIndex: 3, left: "50%", bottom: 18, transform: "translateX(-50%)", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e4e4ef)", borderRadius: 999, padding: "9px 16px", fontSize: 13.5, color: "var(--dk-f-52525b)", boxShadow: "0 14px 34px var(--dk-s-1d33fd1a)", whiteSpace: "nowrap", maxWidth: "90%", overflow: "hidden", textOverflow: "ellipsis" }}>
           La campaña ya está en marcha: puedes cambiar textos y esperas, pero no añadir ni quitar pasos.
         </div>
       )}
 
       {node && (
         <div className="lkd-wf-panel" role="dialog" aria-label={node.label}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 18px", borderBottom: "1px solid #ECECF2" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 18px", borderBottom: "1px solid var(--dk-l-ececf2)" }}>
             <span className="lkd-wf-tile" style={{ width: 46, height: 46, borderRadius: 14, boxShadow: "none" }}><Tile t={node.t} badge={30} icon={15} imgSize={26} /></span>
-            <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 16.5 }}>{node.label}</b><span style={{ fontSize: 13, color: "#71717A" }}>{kindLabel(node)}</span></span>
+            <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 16.5 }}>{node.label}</b><span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{kindLabel(node)}</span></span>
             <button type="button" className="lkd-wf-tb" onClick={() => { setSel(null); setVarOpen(false); }} aria-label="Cerrar"><Ico d={IC.close} size={18} /></button>
           </div>
           <div style={{ flex: 1, overflow: "auto", padding: "16px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
@@ -213,15 +213,15 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
               <>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: "#52525B" }}>{step.kind === "invite" ? "Nota de la invitación (opcional)" : step.kind === "email" ? "Asunto y cuerpo" : "Mensaje"}</span>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: over ? "#DC2626" : "#71717A" }}>{display.length} / {max === MESSAGE_MAX ? "8.000" : max}</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: "var(--dk-f-52525b)" }}>{step.kind === "invite" ? "Nota de la invitación (opcional)" : step.kind === "email" ? "Asunto y cuerpo" : "Mensaje"}</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: over ? "var(--dk-f-dc2626)" : "var(--dk-f-71717a)" }}>{display.length} / {max === MESSAGE_MAX ? "8.000" : max}</span>
                   </div>
                   {step.kind === "email" && (
                     <input className="lkd-in" value={toDisplay(step.subject || "")} onChange={(e) => set(stepIdx, { subject: toStore(e.target.value).slice(0, 250) })} aria-label="Asunto"
                       placeholder={steps.slice(0, stepIdx).some((x) => x.kind === "email") ? "Asunto (vacío = responde en el mismo hilo)" : "Asunto del email"}
                       style={{ borderRadius: 11, padding: "9px 12px", fontSize: 14.5, marginTop: 6 }} />
                   )}
-                  <textarea ref={taRef} className="lkd-ta" style={{ marginTop: 6, minHeight: 130, fontSize: 14.5, borderColor: over ? "#DC2626" : undefined }} value={display} aria-label={step.kind === "invite" ? "Nota de la invitación" : "Texto del mensaje"}
+                  <textarea ref={taRef} className="lkd-ta" style={{ marginTop: 6, minHeight: 130, fontSize: 14.5, borderColor: over ? "var(--dk-l-dc2626)" : undefined }} value={display} aria-label={step.kind === "invite" ? "Nota de la invitación" : "Texto del mensaje"}
                     placeholder={step.kind === "invite" ? "Sin nota, LinkedIn deja enviar más invitaciones." : step.kind === "email" ? "Texto del email. Se añade la firma de tu buzón." : "Escribe el mensaje…"}
                     onChange={(e) => { set(stepIdx, { body: toStore(e.target.value) }); setCaret(e.target.selectionStart); }}
                     onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)} />
@@ -231,41 +231,41 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
                     </button>
                     {varOpen && (
                       <div className="lkd-vp">
-                        <div style={{ padding: 10, borderBottom: "1px solid #F0F0F5" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #E4E4EF", borderRadius: 10, padding: "7px 10px", color: "#71717A" }}>
+                        <div style={{ padding: 10, borderBottom: "1px solid var(--dk-l-f0f0f5)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--dk-l-e4e4ef)", borderRadius: 10, padding: "7px 10px", color: "var(--dk-f-71717a)" }}>
                             <Ico d={IC.search} size={15} />
                             <input value={varQ} onChange={(e) => setVarQ(e.target.value)} placeholder="Buscar variable" autoFocus aria-label="Buscar variable" style={{ border: 0, outline: "none", font: "inherit", fontSize: 14, flex: 1, minWidth: 0 }} />
                           </div>
                         </div>
                         <div style={{ maxHeight: 300, overflow: "auto", padding: "4px 0" }}>
                           {varItems.length ? <>
-                            <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".06em", color: "#A1A1AA", padding: "8px 12px 4px" }}>LEAD</div>
+                            <div style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: ".06em", color: "var(--dk-f-a1a1aa)", padding: "8px 12px 4px" }}>LEAD</div>
                             {varItems.map((v) => (
                               <button key={v.key} type="button" className="lkd-vp-i" onClick={() => insertVar(v.label)}>
-                                <code>{`{${v.label}}`}</code><span style={{ fontSize: 13, color: "#71717A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.example}</span>
+                                <code>{`{${v.label}}`}</code><span style={{ fontSize: 13, color: "var(--dk-f-71717a)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.example}</span>
                               </button>
                             ))}
-                          </> : <div style={{ padding: "10px 12px", fontSize: 13.5, color: "#71717A" }}>No hay ninguna variable con ese nombre.</div>}
+                          </> : <div style={{ padding: "10px 12px", fontSize: 13.5, color: "var(--dk-f-71717a)" }}>No hay ninguna variable con ese nombre.</div>}
                         </div>
                       </div>
                     )}
                   </div>
-                  <div style={{ fontSize: 12.5, color: "#71717A", marginTop: 8 }}>Si a un lead le falta un dato, usamos un valor por defecto (p. ej. «tu equipo»).</div>
+                  <div style={{ fontSize: 12.5, color: "var(--dk-f-71717a)", marginTop: 8 }}>Si a un lead le falta un dato, usamos un valor por defecto (p. ej. «tu equipo»).</div>
                 </div>
-                <div style={{ background: "#F4F2EE", borderRadius: 16, padding: 12 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#71717A", marginBottom: 8 }}>ASÍ LO VERÁ {LI_VARS[0].example.toUpperCase()}</div>
-                  <div style={{ background: "#FFFFFF", borderRadius: 12, padding: 12, fontSize: 14, lineHeight: 1.55, color: "#27272A", whiteSpace: "pre-line" }}>
+                <div style={{ background: "var(--dk-b-f4f2ee)", borderRadius: 16, padding: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--dk-f-71717a)", marginBottom: 8 }}>ASÍ LO VERÁ {LI_VARS[0].example.toUpperCase()}</div>
+                  <div style={{ background: "var(--dk-b-ffffff)", borderRadius: 12, padding: 12, fontSize: 14, lineHeight: 1.55, color: "var(--dk-f-27272a)", whiteSpace: "pre-line" }}>
                     {step.kind === "email" && (step.subject || "").trim() && <b style={{ display: "block", marginBottom: 6 }}>{previewSegments(toDisplay(step.subject || "")).map((g, i) => <span key={i} style={g.hl ? HL : undefined}>{g.t}</span>)}</b>}
                     {display.trim()
                       ? previewSegments(display).map((g, i) => <span key={i} style={g.hl ? HL : undefined}>{g.t}</span>)
-                      : <span style={{ color: "#A1A1AA" }}>{step.kind === "invite" ? "Sin nota: solo la invitación." : "Mensaje vacío."}</span>}
+                      : <span style={{ color: "var(--dk-f-a1a1aa)" }}>{step.kind === "invite" ? "Sin nota: solo la invitación." : "Mensaje vacío."}</span>}
                   </div>
                 </div>
                 <div className="lkd-row" style={{ padding: "12px 14px", fontSize: 14.5 }}>
                   <span style={{ flex: 1 }}>{step.kind === "invite" ? `Si no acepta en ${dias(withdrawDays)}, se retira la invitación` : "Solo se envía si todavía no ha respondido"}</span>
                   {step.kind === "invite"
-                    ? <button type="button" className="lkd-wf-tb" style={{ color: "#1D33FD" }} onClick={() => pick("c")}>Cambiar</button>
-                    : <span className="lkd-chip" style={{ background: "#E7F6EE", color: "#0C7A4B" }}>Siempre</span>}
+                    ? <button type="button" className="lkd-wf-tb" style={{ color: "var(--dk-f-1d33fd)" }} onClick={() => pick("c")}>Cambiar</button>
+                    : <span className="lkd-chip" style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)" }}>Siempre</span>}
                 </div>
               </>
             )}
@@ -282,7 +282,7 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
                     </span>días
                   </span>
                 </div>
-                <div style={{ fontSize: 14.5, color: "#52525B", lineHeight: 1.55, background: "#F7F7FB", borderRadius: 14, padding: 14 }}>
+                <div style={{ fontSize: 14.5, color: "var(--dk-f-52525b)", lineHeight: 1.55, background: "var(--dk-b-f7f7fb)", borderRadius: 14, padding: 14 }}>
                   Cuenta {waitFrom}. Funny solo actúa en los días y horas de envío de la cuenta.
                 </div>
               </>
@@ -291,7 +291,7 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
             {node.t === "cond" && (
               <>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "#52525B", marginBottom: 8 }}>Comprobar si el lead…</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--dk-f-52525b)", marginBottom: 8 }}>Comprobar si el lead…</div>
                   <div className="lkd-pick on" style={{ padding: "11px 14px" }}><span style={{ fontSize: 14.5, fontWeight: 600 }}>Acepta la invitación</span><span className="rd" /></div>
                 </div>
                 <div className="lkd-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
@@ -304,14 +304,14 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
                     </span>días
                   </span>
                 </div>
-                <div style={{ display: "flex", gap: 8, fontSize: 13.5, color: "#52525B", background: "#F5F6FF", borderRadius: 12, padding: "10px 12px" }}>
+                <div style={{ display: "flex", gap: 8, fontSize: 13.5, color: "var(--dk-f-52525b)", background: "var(--dk-b-f5f6ff)", borderRadius: 12, padding: "10px 12px" }}>
                   <Ico d={IC.cond} style={{ flex: "none", marginTop: 1 }} />Arriba sigue si acepta; abajo, si no: se retira la invitación{steps.some((s, j) => s.kind === "email" && j > steps.findIndex((x) => x.kind === "invite")) ? " y sigue por email" : ""}.
                 </div>
               </>
             )}
 
             {(node.t === "start" || node.t === "end" || node.t === "visit" || node.t === "follow") && (
-              <div style={{ fontSize: 14.5, color: "#52525B", lineHeight: 1.55, background: "#F7F7FB", borderRadius: 14, padding: 14 }}>
+              <div style={{ fontSize: 14.5, color: "var(--dk-f-52525b)", lineHeight: 1.55, background: "var(--dk-b-f7f7fb)", borderRadius: 14, padding: 14 }}>
                 {node.t === "start" ? "Aquí entran los leads de la campaña. Los añades o cambias en el paso «Leads»."
                   : node.t === "end" ? `Si no acepta en ${dias(withdrawDays)}, Funny retira la invitación para no acumular pendientes. Si la secuencia tiene emails, le siguen llegando.`
                   : node.t === "visit" ? "Funny visita su perfil para que te vea en «Quién ha visto tu perfil». No envía nada."
@@ -332,10 +332,10 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
               </div>
             )}
             {!locked && stepIdx !== undefined && node.t !== "wait" && (
-              <button type="button" className="lkd-add" onClick={() => remove(stepIdx)} style={{ alignSelf: "flex-start", color: "#DC2626", borderColor: "#F5D0D0" }}><Ico d={IC.trash} size={15} />Eliminar paso</button>
+              <button type="button" className="lkd-add" onClick={() => remove(stepIdx)} style={{ alignSelf: "flex-start", color: "var(--dk-f-dc2626)", borderColor: "var(--dk-l-f5d0d0)" }}><Ico d={IC.trash} size={15} />Eliminar paso</button>
             )}
             {node.t === "wait" && stepIdx !== undefined && (
-              <button type="button" className="lkd-add" onClick={() => set(stepIdx, { delay_days: 0 })} style={{ alignSelf: "flex-start", color: "#DC2626", borderColor: "#F5D0D0" }}><Ico d={IC.trash} size={15} />Quitar espera</button>
+              <button type="button" className="lkd-add" onClick={() => set(stepIdx, { delay_days: 0 })} style={{ alignSelf: "flex-start", color: "var(--dk-f-dc2626)", borderColor: "var(--dk-l-f5d0d0)" }}><Ico d={IC.trash} size={15} />Quitar espera</button>
             )}
           </div>
         </div>
@@ -344,4 +344,4 @@ export function WorkflowCanvas({ steps, onChange, locked, withdrawDays, onWithdr
   );
 }
 
-const HL = { background: "#F1EEFF", color: "#6A1BFD", borderRadius: 5, padding: "0 3px", fontWeight: 600 } as const;
+const HL = { background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", borderRadius: 5, padding: "0 3px", fontWeight: 600 } as const;

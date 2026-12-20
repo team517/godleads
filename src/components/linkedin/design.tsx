@@ -76,14 +76,14 @@ export function BackBtn({ label, onClick }: { label: string; onClick: () => void
 }
 
 export const CHIP = {
-  green: { background: "#E7F6EE", color: "#0C7A4B" },
-  amber: { background: "#FFF4E5", color: "#B45309" },
-  red: { background: "#FDECEC", color: "#B42318" },
-  blue: { background: "#EEF0FF", color: "#1D33FD" },
-  violet: { background: "#F1EEFF", color: "#6A1BFD" },
-  magenta: { background: "#FBE5FF", color: "#D001FB" },
-  gray: { background: "#F1F1F5", color: "#52525B" },
-  li: { background: "#E8F3FC", color: "#0A66C2" },
+  green: { background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)" },
+  amber: { background: "var(--dk-b-fff4e5)", color: "var(--dk-f-b45309)" },
+  red: { background: "var(--dk-b-fdecec)", color: "var(--dk-f-b42318)" },
+  blue: { background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)" },
+  violet: { background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)" },
+  magenta: { background: "var(--dk-b-fbe5ff)", color: "var(--dk-f-d001fb)" },
+  gray: { background: "var(--dk-b-f1f1f5)", color: "var(--dk-f-52525b)" },
+  li: { background: "var(--dk-b-e8f3fc)", color: "var(--dk-f-0a66c2)" },
 } as const;
 export type ChipTone = keyof typeof CHIP;
 
@@ -107,7 +107,7 @@ export function Avatar({ name, src, size = 34, style }: { name: string; src?: st
   const initials = (name || "?").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   return src
     ? <img src={src} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", display: "block", flex: "none", ...style }} />
-    : <span aria-hidden style={{ width: size, height: size, borderRadius: "50%", background: "#EEF0FF", color: "#1D33FD", fontWeight: 700, fontSize: Math.round(size / 2.8), display: "flex", alignItems: "center", justifyContent: "center", flex: "none", ...style }}>{initials}</span>;
+    : <span aria-hidden style={{ width: size, height: size, borderRadius: "50%", background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)", fontWeight: 700, fontSize: Math.round(size / 2.8), display: "flex", alignItems: "center", justifyContent: "center", flex: "none", ...style }}>{initials}</span>;
 }
 
 /** Número a la española. */

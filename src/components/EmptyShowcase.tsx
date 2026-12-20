@@ -33,7 +33,7 @@ function Glass({ className, rotate, delay = 0, children }: { className: string; 
 
 const Bars = () => (
   <span className="flex items-end gap-[3px]" aria-hidden>
-    {[10, 16, 22, 30].map((h, i) => <span key={i} className="w-[5px] rounded-full bg-gradient-to-t from-[#b9b0ff] to-[#8b7bff]" style={{ height: h, opacity: 0.35 + i * 0.2 }} />)}
+    {[10, 16, 22, 30].map((h, i) => <span key={i} className="w-[5px] rounded-full bg-gradient-to-t from-[#b9b0ff] dark:from-[#231D4E] to-[#8b7bff] dark:to-[#2D2183]" style={{ height: h, opacity: 0.35 + i * 0.2 }} />)}
   </span>
 );
 const Squiggle = () => (
@@ -66,7 +66,7 @@ function Person({ initials, label, time, tone }: { initials: string; label: stri
         <p className="text-[14px] text-[#4b5382] dark:text-muted-foreground">{label}</p>
         <Lines />
       </div>
-      <span className="self-start text-[12px] text-[#9aa0c2]">{time}</span>
+      <span className="self-start text-[12px] text-[#9aa0c2] dark:text-[#9AA0C2]">{time}</span>
     </div>
   );
 }
@@ -83,7 +83,7 @@ function AgentChip({ Icon, label, tone }: { Icon: typeof Bot; label: string; ton
   );
 }
 
-function IconTile({ Icon, className, delay = 0, tone = "text-[#6a4cff]" }: { Icon: typeof Bot; className: string; delay?: number; tone?: string }) {
+function IconTile({ Icon, className, delay = 0, tone = "text-[#6a4cff] dark:text-[#9480F7]" }: { Icon: typeof Bot; className: string; delay?: number; tone?: string }) {
   return (
     <div className={cn("absolute hidden xl:block", className)}>
       <span className={cn("wv-float grid h-14 w-14 place-items-center rounded-[16px] border border-white/90 bg-white/80 shadow-[0_12px_28px_rgba(82,78,200,.12)] dark:border-border dark:bg-card", tone)} style={{ animationDelay: `${delay}s` }}>
@@ -147,25 +147,25 @@ function Decor({ variant }: { variant: EmptyVariant }) {
   if (variant === "analytics") return (
     <>
       <Glass className="left-[14%] top-[10%]" rotate={-6} delay={0.3}><Stat label="Emails enviados" value="0" icon={<Bars />} /></Glass>
-      <Glass className="left-[10%] top-[52%]" rotate={4} delay={1.2}><Stat label="Leads generados" value="0" icon={<Users className="h-9 w-9 text-[#8ea2ff]" strokeWidth={1.5} />} /></Glass>
+      <Glass className="left-[10%] top-[52%]" rotate={4} delay={1.2}><Stat label="Leads generados" value="0" icon={<Users className="h-9 w-9 text-[#8ea2ff] dark:text-[#95A6F8]" strokeWidth={1.5} />} /></Glass>
       <Glass className="right-[12%] top-[8%]" rotate={6} delay={0.7}><Stat label="Tasa de respuesta" value="0%" icon={<Squiggle />} /></Glass>
       <Glass className="right-[8%] top-[50%]" rotate={-5} delay={1.8}><Stat label="Oportunidades" value="0" icon={<Bars />} /></Glass>
     </>
   );
   if (variant === "unibox") return (
     <>
-      <Glass className="left-[12%] top-[12%]" rotate={-7} delay={0.2}><Person initials="LC" label="Nuevo lead" time="2h" tone="bg-[#eceafe] text-[#6a4cff]" /></Glass>
-      <Glass className="left-[14%] top-[50%]" rotate={4} delay={1.3}><Person initials="JM" label="Reunión agendada" time="1d" tone="bg-[#eef0fb] text-[#5b62a8]" /></Glass>
-      <Glass className="right-[12%] top-[10%]" rotate={7} delay={0.8}><Person initials="AP" label="Respuesta" time="5h" tone="bg-[#fde8f6] text-[#c026d3]" /></Glass>
-      <Glass className="right-[10%] top-[50%]" rotate={-6} delay={1.7}><Person initials="SR" label="Interesado" time="3d" tone="bg-[#e3f6f9] text-[#0e8fa3]" /></Glass>
+      <Glass className="left-[12%] top-[12%]" rotate={-7} delay={0.2}><Person initials="LC" label="Nuevo lead" time="2h" tone="bg-[#eceafe] dark:bg-[#24204B] text-[#6a4cff] dark:text-[#9480F7]" /></Glass>
+      <Glass className="left-[14%] top-[50%]" rotate={4} delay={1.3}><Person initials="JM" label="Reunión agendada" time="1d" tone="bg-[#eef0fb] dark:bg-[#272B44] text-[#5b62a8] dark:text-[#A2A6CE]" /></Glass>
+      <Glass className="right-[12%] top-[10%]" rotate={7} delay={0.8}><Person initials="AP" label="Respuesta" time="5h" tone="bg-[#fde8f6] dark:bg-[#4A213C] text-[#c026d3] dark:text-[#DE85E9]" /></Glass>
+      <Glass className="right-[10%] top-[50%]" rotate={-6} delay={1.7}><Person initials="SR" label="Interesado" time="3d" tone="bg-[#e3f6f9] dark:bg-[#264145] text-[#0e8fa3] dark:text-[#74E2F3]" /></Glass>
     </>
   );
   return (
     <>
-      <Glass className="left-[2%] top-[14%]" rotate={-9} delay={0.2}><AgentChip Icon={MessageSquareReply} label="Agente de respuestas" tone="bg-sky-50 text-sky-600" /></Glass>
-      <Glass className="left-[4%] top-[54%]" rotate={6} delay={1.2}><AgentChip Icon={Mail} label="Borradores para revisar" tone="bg-fuchsia-50 text-fuchsia-600" /></Glass>
-      <Glass className="right-[2%] top-[12%]" rotate={8} delay={0.7}><AgentChip Icon={BarChart3} label="Asistente del Unibox" tone="bg-violet-50 text-violet-600" /></Glass>
-      <Glass className="right-[4%] top-[52%]" rotate={-7} delay={1.8}><AgentChip Icon={Users} label="Respuestas automáticas" tone="bg-cyan-50 text-cyan-600" /></Glass>
+      <Glass className="left-[2%] top-[14%]" rotate={-9} delay={0.2}><AgentChip Icon={MessageSquareReply} label="Agente de respuestas" tone="bg-sky-50 dark:bg-[#1D3A4E] text-sky-600 dark:text-[#74CAF6]" /></Glass>
+      <Glass className="left-[4%] top-[54%]" rotate={6} delay={1.2}><AgentChip Icon={Mail} label="Borradores para revisar" tone="bg-fuchsia-50 dark:bg-[#111625] text-fuchsia-600 dark:text-[#DE85E9]" /></Glass>
+      <Glass className="right-[2%] top-[12%]" rotate={8} delay={0.7}><AgentChip Icon={BarChart3} label="Asistente del Unibox" tone="bg-violet-50 dark:bg-[#251D4E] text-violet-600 dark:text-[#AA80F3]" /></Glass>
+      <Glass className="right-[4%] top-[52%]" rotate={-7} delay={1.8}><AgentChip Icon={Users} label="Respuestas automáticas" tone="bg-cyan-50 dark:bg-[#1D4B4E] text-cyan-600 dark:text-[#72DCF6]" /></Glass>
       <IconTile Icon={Bot} className="left-[38%] top-[0%]" delay={0.4} />
       <IconTile Icon={BarChart3} className="right-[37%] top-[4%]" delay={1.1} />
       <IconTile Icon={Mail} className="left-[34%] top-[40%]" delay={1.6} />
@@ -249,7 +249,7 @@ export default function EmptyShowcase({ variant, title, text, cta, secondary, cl
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <span className="absolute -left-[10%] bottom-[-45%] h-[80%] w-[70%] rounded-[50%] bg-gradient-to-tr from-[#e7e4ff]/70 to-transparent dark:from-primary/10" />
         <span className="absolute -right-[10%] bottom-[-50%] h-[85%] w-[75%] rounded-[50%] bg-gradient-to-tl from-[#f3e6ff]/70 to-transparent dark:from-primary/5" />
-        <span className="absolute left-1/2 top-[18%] h-[260px] w-[260px] -translate-x-1/2 rounded-full bg-[#b9a8ff]/15 blur-3xl" />
+        <span className="absolute left-1/2 top-[18%] h-[260px] w-[260px] -translate-x-1/2 rounded-full bg-[#b9a8ff]/15 dark:bg-[rgba(185,168,255,0.225)] blur-3xl" />
       </div>
       {/* Todo (dibujo + textos + botón) se escala a la vez, sin deformarse, hasta que cabe. Sale ya a
           su tamaño (sin la animación de "encogerse" al cargar): invisible hasta medir y luego un fundido. */}

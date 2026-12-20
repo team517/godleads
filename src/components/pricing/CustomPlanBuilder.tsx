@@ -170,19 +170,19 @@ export function CustomPlanBuilder({ className }: { className?: string }) {
   return (
     <section
       className={cn("rounded-[24px] p-[1.5px] shadow-[0_18px_50px_-24px_rgba(91,59,255,.45)]", className)}
-      style={{ background: "linear-gradient(135deg, rgba(0,200,240,.55), rgba(91,59,255,.45) 45%, rgba(138,28,255,.55))" }}
+      style={{ background: "linear-gradient(135deg, var(--dk-b-00c8f08c), var(--dk-b-5b3bff73) 45%, var(--dk-b-8a1cff8c))" }}
       aria-labelledby="plan-a-medida-title" data-tour="custom-plan"
     >
-      <div className={cn("relative overflow-hidden rounded-[22.5px]", dark ? "bg-[hsl(var(--card))]" : "bg-white/95")}>
+      <div className={cn("relative overflow-hidden rounded-[22.5px]", dark ? "bg-[hsl(var(--card))]" : "bg-white/95 dark:bg-[rgba(22,27,42,0.95)]")}>
         {/* luz de fondo */}
-        <span aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#00C8F0]/10 blur-3xl" />
-        <span aria-hidden="true" className="pointer-events-none absolute -right-24 top-10 h-72 w-72 rounded-full bg-[#8A1CFF]/10 blur-3xl" />
+        <span aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[#00C8F0]/10 dark:bg-[rgba(0,200,240,0.15)] blur-3xl" />
+        <span aria-hidden="true" className="pointer-events-none absolute -right-24 top-10 h-72 w-72 rounded-full bg-[#8A1CFF]/10 dark:bg-[rgba(138,28,255,0.15)] blur-3xl" />
 
         <div className="relative p-5 sm:p-8">
           {/* Cabecera */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="inline-flex items-center gap-1.5 rounded-full bg-[#6E58F1]/10 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#6E58F1] dark:text-[#B9A8FF]">
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-[#6E58F1]/10 dark:bg-[rgba(110,88,241,0.15)] px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#6E58F1] dark:text-[#9382F5]">
                 <StarGlyph size={13} /> Plan a medida
               </p>
               <h3 id="plan-a-medida-title" className="mt-2.5 font-display text-[24px] font-semibold tracking-[-0.03em] text-foreground sm:text-[28px]">¿Necesitas más? Ajusta tu volumen</h3>
@@ -192,7 +192,7 @@ export function CustomPlanBuilder({ className }: { className?: string }) {
               {(["month", "year"] as const).map((p) => (
                 <button key={p} type="button" role="radio" aria-checked={interval === p} onClick={() => setInterval_(p)}
                   className={cn("rounded-full px-4 py-1.5 text-[13px] font-semibold transition-all", interval === p ? "bg-gradient-to-r from-[#3B5BFF] to-[#8A1CFF] text-white shadow-[0_6px_16px_rgba(91,59,255,.35)]" : "text-muted-foreground hover:text-foreground")}>
-                  {p === "month" ? "Mensual" : <>Anual <span className={cn("ml-1 rounded-full px-1.5 py-0.5 text-[10.5px]", interval === p ? "bg-white/20" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400")}>-17 %</span></>}
+                  {p === "month" ? "Mensual" : <>Anual <span className={cn("ml-1 rounded-full px-1.5 py-0.5 text-[10.5px]", interval === p ? "bg-white/20" : "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-600 dark:text-emerald-400")}>-17 %</span></>}
                 </button>
               ))}
             </div>
@@ -216,7 +216,7 @@ export function CustomPlanBuilder({ className }: { className?: string }) {
                   { Icon: Zap, label: "Clientes (workspaces)", value: l.clients },
                 ].map(({ Icon, label, value }) => (
                   <div key={label} className="rounded-2xl border border-[#6E58F1]/15 bg-gradient-to-b from-[#6E58F1]/[0.06] to-transparent px-4 py-3.5 dark:border-white/10 dark:from-white/[0.04]">
-                    <dt className="flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground"><Icon className="h-3.5 w-3.5 text-[#6E58F1] dark:text-[#B9A8FF]" /> {label}</dt>
+                    <dt className="flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground"><Icon className="h-3.5 w-3.5 text-[#6E58F1] dark:text-[#9382F5]" /> {label}</dt>
                     <dd className="mt-1 font-display text-[24px] font-semibold tracking-[-0.03em] text-foreground"><AnimatedNumber value={value} /></dd>
                   </div>
                 ))}
@@ -224,7 +224,7 @@ export function CustomPlanBuilder({ className }: { className?: string }) {
               <ul className="mt-4 grid gap-x-4 gap-y-2 sm:grid-cols-2">
                 {CUSTOM_FEATURES.map((f) => (
                   <li key={f} className="flex items-center gap-2 text-[13.5px] text-foreground">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#6E58F1]/12 text-[#6E58F1] dark:text-[#B9A8FF]"><Check className="h-3 w-3" strokeWidth={3} /></span> {f}
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#6E58F1]/12 dark:bg-[rgba(110,88,241,0.18)] text-[#6E58F1] dark:text-[#9382F5]"><Check className="h-3 w-3" strokeWidth={3} /></span> {f}
                   </li>
                 ))}
               </ul>
@@ -233,7 +233,7 @@ export function CustomPlanBuilder({ className }: { className?: string }) {
             <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#6E58F1]/20 bg-gradient-to-br from-[#3B5BFF]/[0.07] via-transparent to-[#8A1CFF]/[0.08] p-5 dark:border-white/10">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-[#6E58F1]/10 px-2.5 py-1 text-[12px] font-semibold text-[#6E58F1] dark:text-[#B9A8FF]">Nivel {level} de 10</span>
+                  <span className="rounded-full bg-[#6E58F1]/10 dark:bg-[rgba(110,88,241,0.15)] px-2.5 py-1 text-[12px] font-semibold text-[#6E58F1] dark:text-[#9382F5]">Nivel {level} de 10</span>
                   {esActual && <span className="rounded-full bg-gradient-to-r from-[#3B5BFF] to-[#8A1CFF] px-2.5 py-1 text-[12px] font-semibold text-white">Tu plan</span>}
                 </div>
                 <p className="mt-3 flex items-baseline gap-1">

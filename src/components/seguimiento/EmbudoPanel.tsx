@@ -85,7 +85,7 @@ export function funnelStats(leads: FunnelLead[], now = Date.now()) {
 const initials = (l: FunnelLead) => initialsOf(l.name, l.email);
 const when = (iso: string) => new Date(iso).toLocaleString("es-ES", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** Colores de cada capa del diseño (texto, fondo del degradado, borde); la última, verde. */
-const FXC = [["#7C3AED", "#F3EEFF", "#E4D9FF"], ["#4F46E5", "#EEF0FF", "#DADDFE"], ["#2563EB", "#EAF2FF", "#D2E3FD"], ["#0891B2", "#E6F8FB", "#C9EEF5"], ["#0284C7", "#E8F5FD", "#CDE8F8"], ["#16A34A", "#E9F8EF", "#C8EED6"]];
+const FXC = [["var(--dk-f-7c3aed)", "var(--dk-b-f3eeff)", "var(--dk-l-e4d9ff)"], ["var(--dk-f-4f46e5)", "var(--dk-b-eef0ff)", "var(--dk-l-daddfe)"], ["var(--dk-f-2563eb)", "var(--dk-b-eaf2ff)", "var(--dk-l-d2e3fd)"], ["var(--dk-f-0891b2)", "var(--dk-b-e6f8fb)", "var(--dk-l-c9eef5)"], ["var(--dk-f-0284c7)", "var(--dk-b-e8f5fd)", "var(--dk-l-cde8f8)"], ["var(--dk-f-16a34a)", "var(--dk-b-e9f8ef)", "var(--dk-l-c8eed6)"]];
 const layerColor = (i: number, n: number) => (n > 1 && i === n - 1 ? FXC[5] : FXC[Math.min(i, 4)]);
 /** Nombre corto de dónde está cada lead («Ahora en «Reunión»»). */
 const CORE_NAME: Record<string, string> = { invited: "Agendada", accepted: "Aceptó", meeting: "Reunión", show: "Show", no_show: "No-show", declined: "Rechazó o canceló", lost: "Perdidos" };
@@ -95,8 +95,8 @@ function Bubble({ lead, onClick, size = 32, on = false, side = false, delay = 0 
     <button type="button" onClick={onClick} title={`${lead.name || lead.email} · ${PLACE_LABEL[lead.place] || "Etapa propia"}`} aria-label={lead.name || lead.email}
       className={side ? "seg-fn-sav" : `seg-fx-av${on ? " on" : ""}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), background: colorOf(lead.email), animationDelay: `${delay}ms` }}>
       {initials(lead)}
-      {lead.place === "meeting" && <span className="q" aria-hidden="true" style={side ? { position: "absolute", right: -4, top: -5, width: 14, height: 14, borderRadius: "50%", background: "#FBBF24", color: "#18181B", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", border: "1.5px solid #FFFFFF" } : undefined}>?</span>}
-      {lead.rebooked && lead.place !== "meeting" && <span className="r" aria-hidden="true" style={side ? { position: "absolute", right: -4, top: -5, width: 14, height: 14, borderRadius: "50%", background: "#16A34A", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", border: "1.5px solid #FFFFFF" } : undefined}><Ic d={D.undo} size={8} sw={3} /></span>}
+      {lead.place === "meeting" && <span className="q" aria-hidden="true" style={side ? { position: "absolute", right: -4, top: -5, width: 14, height: 14, borderRadius: "50%", background: "#FBBF24", color: "#18181B", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", border: "1.5px solid var(--dk-l-ffffff)" } : undefined}>?</span>}
+      {lead.rebooked && lead.place !== "meeting" && <span className="r" aria-hidden="true" style={side ? { position: "absolute", right: -4, top: -5, width: 14, height: 14, borderRadius: "50%", background: "#16A34A", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", border: "1.5px solid var(--dk-l-ffffff)" } : undefined}><Ic d={D.undo} size={8} sw={3} /></span>}
     </button>
   );
 }
@@ -192,7 +192,7 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
   };
 
   const hero = <SegHero kind="fn" />;
-  if (!conn) return <div className="seg-body seg-view">{hero}<p style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#71717A" }}><Loader2 className="h-4 w-4 animate-spin" /> Cargando embudo…</p></div>;
+  if (!conn) return <div className="seg-body seg-view">{hero}<p style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--dk-f-71717a)" }}><Loader2 className="h-4 w-4 animate-spin" /> Cargando embudo…</p></div>;
   if (!conn.connected) {
     return (
       <div className="seg-body seg-view">
@@ -200,8 +200,8 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
         <div className="seg-card" style={{ padding: "40px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
           <GoogleCalendarMark size={52} />
           <b style={{ fontSize: 19 }}>Conecta tu Google Calendar</b>
-          <p style={{ maxWidth: 460, fontSize: 15, color: "#52525B", lineHeight: 1.5, margin: 0 }}>El embudo se llena solo con tus reuniones: quién agenda, quién acepta, quién se presenta y quién no.</p>
-          <Link to="/settings?tab=conexiones" className="seg-btn" style={{ marginTop: 6, color: "#FFFFFF" }}>Ir a Configuración › Conexiones</Link>
+          <p style={{ maxWidth: 460, fontSize: 15, color: "var(--dk-f-52525b)", lineHeight: 1.5, margin: 0 }}>El embudo se llena solo con tus reuniones: quién agenda, quién acepta, quién se presenta y quién no.</p>
+          <Link to="/settings?tab=conexiones" className="seg-btn" style={{ marginTop: 6, color: "var(--dk-f-ffffff)" }}>Ir a Configuración › Conexiones</Link>
         </div>
       </div>
     );
@@ -217,11 +217,11 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
       <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div className="seg-card" style={{ flex: "1 1 600px", minWidth: 0, padding: "20px 22px 24px", borderRadius: 26 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.funnel} size={20} /></span>
+            <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ic d={D.funnel} size={20} /></span>
             <b style={{ fontSize: 18 }}>Embudo de ventas</b>
-            <span style={{ fontSize: 13, color: "#71717A" }}>{leads.length} {leads.length === 1 ? "persona" : "personas"} · últimos 4 meses</span>
+            <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{leads.length} {leads.length === 1 ? "persona" : "personas"} · últimos 4 meses</span>
             <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
-              <button type="button" className="seg-add" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await onLoad(); } finally { setRefreshing(false); } }} style={{ border: 0, color: "#6A1BFD", background: "transparent" }}>
+              <button type="button" className="seg-add" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await onLoad(); } finally { setRefreshing(false); } }} style={{ border: 0, color: "var(--dk-f-6a1bfd)", background: "transparent" }}>
                 {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ic d={D.sync} />}Actualizar
               </button>
               <button type="button" className={design ? "seg-mt-send on" : "seg-mt-send"} onClick={() => setDesign((v) => !v)} aria-pressed={design}><Ic d={D.sliders} />Diseñar embudo</button>
@@ -229,19 +229,19 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
           </div>
 
           {toMark.length > 0 && (
-            <div style={{ marginTop: 14, background: "#FFF8E6", borderRadius: 16, padding: "12px 14px" }}>
-              <b style={{ fontSize: 14.5, display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 18, height: 18, borderRadius: "50%", background: "#FBBF24", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900 }}>?</span>{toMark.length} reunión{toMark.length === 1 ? "" : "es"} por marcar: ¿se presentaron?</b>
-              {toMark.length > 3 && <button type="button" onClick={() => setAllMark((v) => !v)} style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 13, fontWeight: 600, color: "#6A1BFD", cursor: "pointer", marginTop: 2 }}>{allMark ? "Ver menos" : `Ver las ${toMark.length}`}</button>}
+            <div style={{ marginTop: 14, background: "var(--dk-b-fff8e6)", borderRadius: 16, padding: "12px 14px" }}>
+              <b style={{ fontSize: 14.5, display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--dk-b-fbbf24)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900 }}>?</span>{toMark.length} reunión{toMark.length === 1 ? "" : "es"} por marcar: ¿se presentaron?</b>
+              {toMark.length > 3 && <button type="button" onClick={() => setAllMark((v) => !v)} style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 13, fontWeight: 600, color: "var(--dk-f-6a1bfd)", cursor: "pointer", marginTop: 2 }}>{allMark ? "Ver menos" : `Ver las ${toMark.length}`}</button>}
               <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
                 {toMark.slice(0, allMark ? 50 : 3).map((l) => (
                   <div key={l.email} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <Bubble lead={l} onClick={() => setSel(l.email)} size={30} side />
-                    <button type="button" onClick={() => setSel(l.email)} style={{ flex: "1 1 180px", minWidth: 0, border: 0, background: "transparent", padding: 0, font: "inherit", textAlign: "left", cursor: "pointer", color: "#18181B" }}>
+                    <button type="button" onClick={() => setSel(l.email)} style={{ flex: "1 1 180px", minWidth: 0, border: 0, background: "transparent", padding: 0, font: "inherit", textAlign: "left", cursor: "pointer", color: "var(--dk-f-18181b)" }}>
                       <b style={{ display: "block", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name || l.email}</b>
-                      <span style={{ display: "block", fontSize: 12.5, color: "#71717A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.current?.summary || "Reunión"} · {l.current ? when(l.current.start_at) : ""}</span>
+                      <span style={{ display: "block", fontSize: 12.5, color: "var(--dk-f-71717a)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.current?.summary || "Reunión"} · {l.current ? when(l.current.start_at) : ""}</span>
                     </button>
-                    <button type="button" className="seg-add" style={{ padding: "6px 11px", fontSize: 13, color: "#0C7A4B", borderColor: "#CDEBDB" }} disabled={busy === l.email} onClick={() => onOutcome(l, "show")}><Ic d={D.check} size={13} sw={2.6} />Show</button>
-                    <button type="button" className="seg-add" style={{ padding: "6px 11px", fontSize: 13, color: "#DC2626", borderColor: "#F5D0D0" }} disabled={busy === l.email} onClick={() => onOutcome(l, "no_show")}><Ic d={D.userX} size={13} />No-show</button>
+                    <button type="button" className="seg-add" style={{ padding: "6px 11px", fontSize: 13, color: "var(--dk-f-0c7a4b)", borderColor: "var(--dk-l-cdebdb)" }} disabled={busy === l.email} onClick={() => onOutcome(l, "show")}><Ic d={D.check} size={13} sw={2.6} />Show</button>
+                    <button type="button" className="seg-add" style={{ padding: "6px 11px", fontSize: 13, color: "var(--dk-f-dc2626)", borderColor: "var(--dk-l-f5d0d0)" }} disabled={busy === l.email} onClick={() => onOutcome(l, "no_show")}><Ic d={D.userX} size={13} />No-show</button>
                   </div>
                 ))}
               </div>
@@ -257,12 +257,12 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
               return (
                 <div key={l.id}>
                   <div className="seg-fx-row">
-                    <div className="seg-fx-bar" style={{ width: `${w}%`, background: `linear-gradient(90deg,${bg},#FFFFFF)`, border: `1px solid ${bd}` }} title={l.hint}>
+                    <div className="seg-fx-bar" style={{ width: `${w}%`, background: `linear-gradient(90deg,${bg},var(--dk-b-ffffff))`, border: `1px solid ${bd}` }} title={l.hint}>
                       <span style={{ width: 10, height: 10, borderRadius: "50%", background: c, flex: "none" }} />
-                      <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15, color: "#111114" }}>{l.name}</b><span style={{ fontSize: 12.5, color: "#6B6B76" }}>{l.here.length} aquí</span></span>
+                      <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15, color: "var(--dk-f-111114)" }}>{l.name}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-6b6b76)" }}>{l.here.length} aquí</span></span>
                       <span style={{ display: "flex", alignItems: "center", marginLeft: "auto", paddingLeft: 8, flexWrap: "wrap", justifyContent: "flex-end", rowGap: 4 }}>
                         {l.here.slice(0, lim).map((x, j) => <Bubble key={x.email} lead={x} onClick={() => setSel(x.email)} on={sel === x.email} delay={j * 40} />)}
-                        {l.here.length > lim && <button type="button" className="seg-fx-av" onClick={() => setExpanded((e) => [...e, l.id])} style={{ background: "#FFFFFF", color: "#3F3F46", borderColor: bd }} aria-label={`Ver ${l.here.length - lim} más`}>+{l.here.length - lim}</button>}
+                        {l.here.length > lim && <button type="button" className="seg-fx-av" onClick={() => setExpanded((e) => [...e, l.id])} style={{ background: "var(--dk-b-ffffff)", color: "var(--dk-f-3f3f46)", borderColor: bd }} aria-label={`Ver ${l.here.length - lim} más`}>+{l.here.length - lim}</button>}
                       </span>
                       <b style={{ fontSize: 15, color: c, width: 46, textAlign: "right", flex: "none" }}>{Math.round((l.reached / total) * 100)}%</b>
                     </div>
@@ -271,7 +271,7 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
                     <div className="seg-fx-conv">
                       <Ic d={D.arrowDown} size={13} />
                       <span><b>{next.rate ?? 0} %</b> pasan a «{next.name}»</span>
-                      {l.reached - next.reached > 0 && <span style={{ color: "#E5484D" }}>· se quedan {l.reached - next.reached}</span>}
+                      {l.reached - next.reached > 0 && <span style={{ color: "var(--dk-f-e5484d)" }}>· se quedan {l.reached - next.reached}</span>}
                     </div>
                   )}
                 </div>
@@ -279,10 +279,10 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
             })}
           </div>
           {!leads.length ? (
-            <p style={{ marginTop: 14, textAlign: "center", fontSize: 14, color: "#71717A" }}>Todavía no hay reuniones con gente de fuera: cuando agenden, aparecerán aquí.</p>
+            <p style={{ marginTop: 14, textAlign: "center", fontSize: 14, color: "var(--dk-f-71717a)" }}>Todavía no hay reuniones con gente de fuera: cuando agenden, aparecerán aquí.</p>
           ) : (
-            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, color: "#52525B", marginTop: 14, justifyContent: "center" }}>
-              <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 16, height: 16, borderRadius: "50%", background: "#FBBF24", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 900 }}>?</span>Falta marcar si se presentó</span>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, color: "var(--dk-f-52525b)", marginTop: 14, justifyContent: "center" }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 16, height: 16, borderRadius: "50%", background: "var(--dk-b-fbbf24)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 900 }}>?</span>Falta marcar si se presentó</span>
               <span>Haz clic en una persona para moverla de etapa</span>
             </div>
           )}
@@ -295,21 +295,21 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
               onClose={() => setSel(null)} onOutcome={onOutcome} onMove={onMove} onFollowup={onFollowup} onSheet={() => setSheet(lead.email)} />
           )}
           <div className="seg-fn-side">
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "#DC2626", display: "flex" }}><Ic d={D.userX} size={20} /></span><b style={{ fontSize: 17, color: "#DC2626" }}>No-show</b><span className="seg-count">{stats.noShow}</span></div>
-            <div style={{ fontSize: 14, color: "#52525B", marginTop: 6, lineHeight: 1.5 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "var(--dk-f-dc2626)", display: "flex" }}><Ic d={D.userX} size={20} /></span><b style={{ fontSize: 17, color: "var(--dk-f-dc2626)" }}>No-show</b><span className="seg-count">{stats.noShow}</span></div>
+            <div style={{ fontSize: 14, color: "var(--dk-f-52525b)", marginTop: 6, lineHeight: 1.5 }}>
               {stats.noShow ? <>{stats.noShow} reunión{stats.noShow === 1 ? "" : "es"} sin presentarse · {exits.no_show.length} pendiente{exits.no_show.length === 1 ? "" : "s"} · {stats.recovered} volvi{stats.recovered === 1 ? "ó" : "eron"} a agendar. </> : "Ninguno marcado todavía: márcalos al hacer clic en cada persona. "}
               {auto ? "Les reenviamos el enlace para volver a agendar." : "Reenvío del enlace apagado."}
             </div>
             <div className="seg-fn-box">{exits.no_show.map((l) => <Bubble key={l.email} lead={l} onClick={() => setSel(l.email)} side />)}</div>
-            <div style={{ borderTop: "1px solid #ECECF2", marginTop: 12, paddingTop: 10, fontSize: 12.5, fontWeight: 800, letterSpacing: ".05em", color: "#71717A", textTransform: "uppercase" }}>Correos enviados · {nsMails.length}</div>
-            {!nsMails.length ? <p style={{ fontSize: 13, color: "#71717A", margin: "8px 0 0" }}>Aún no se ha enviado ninguno.</p> : (
+            <div style={{ borderTop: "1px solid var(--dk-l-ececf2)", marginTop: 12, paddingTop: 10, fontSize: 12.5, fontWeight: 800, letterSpacing: ".05em", color: "var(--dk-f-71717a)", textTransform: "uppercase" }}>Correos enviados · {nsMails.length}</div>
+            {!nsMails.length ? <p style={{ fontSize: 13, color: "var(--dk-f-71717a)", margin: "8px 0 0" }}>Aún no se ha enviado ninguno.</p> : (
               <div style={{ maxHeight: 260, overflowY: "auto" }}>
                 {nsMails.map((m) => (
-                  <button key={m.id} type="button" onClick={() => setMail(m)} style={{ display: "flex", gap: 10, padding: "9px 0", width: "100%", border: 0, background: "transparent", font: "inherit", textAlign: "left", cursor: "pointer", color: "#18181B" }}>
-                    <span style={{ color: m.ok ? "#8B8BF5" : "#DC2626", display: "flex", marginTop: 2 }}><Ic d={m.ok ? D.mail : D.alert} size={15} /></span>
+                  <button key={m.id} type="button" onClick={() => setMail(m)} style={{ display: "flex", gap: 10, padding: "9px 0", width: "100%", border: 0, background: "transparent", font: "inherit", textAlign: "left", cursor: "pointer", color: "var(--dk-f-18181b)" }}>
+                    <span style={{ color: m.ok ? "var(--dk-f-8b8bf5)" : "var(--dk-f-dc2626)", display: "flex", marginTop: 2 }}><Ic d={m.ok ? D.mail : D.alert} size={15} /></span>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name || m.to_email}</b><span style={{ fontSize: 12.5, color: "#71717A", flex: "none" }}>{new Date(m.created_at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span></span>
-                      <span style={{ display: "block", fontSize: 13, color: "#71717A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.step_name || "No-show"} · {m.subject}</span>
+                      <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name || m.to_email}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)", flex: "none" }}>{new Date(m.created_at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span></span>
+                      <span style={{ display: "block", fontSize: 13, color: "var(--dk-f-71717a)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.step_name || "No-show"} · {m.subject}</span>
                     </span>
                   </button>
                 ))}
@@ -326,8 +326,8 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
             { key: "lost", title: "Perdidos", d: D.x, text: "Los que marcas tú como perdidos.", list: exits.lost },
           ].map((x) => (
             <div key={x.key} className="seg-fn-side">
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "#52525B", display: "flex" }}><Ic d={x.d} size={19} /></span><b style={{ fontSize: 17 }}>{x.title}</b><span className="seg-count">{x.list.length}</span></div>
-              <div style={{ fontSize: 14, color: "#52525B", marginTop: 6 }}>{x.text}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "var(--dk-f-52525b)", display: "flex" }}><Ic d={x.d} size={19} /></span><b style={{ fontSize: 17 }}>{x.title}</b><span className="seg-count">{x.list.length}</span></div>
+              <div style={{ fontSize: 14, color: "var(--dk-f-52525b)", marginTop: 6 }}>{x.text}</div>
               {x.list.length > 0 && <div className="seg-fn-box">{x.list.map((l) => <Bubble key={l.email} lead={l} onClick={() => setSel(l.email)} side />)}</div>}
             </div>
           ))}
@@ -346,8 +346,8 @@ export function EmbudoView({ conn, data, busy, onLoad, onOutcome, onMove, onNoSh
               Para {mail?.name ? `${mail.name} · ` : ""}{mail?.to_email} · {mail ? when(mail.created_at) : ""} · {mail?.step_name || "No-show"}{mail?.manual ? " · a mano" : ""}
             </DialogDescription>
           </DialogHeader>
-          {mail && !mail.ok && <p className="text-sm text-red-600">No se pudo enviar{mail.error ? `: ${mail.error}` : ""}</p>}
-          <p style={{ whiteSpace: "pre-wrap", background: "#F7F7FB", borderRadius: 14, padding: 16, fontSize: 14, lineHeight: 1.6, margin: 0 }}>{mail?.body || "(sin texto guardado)"}</p>
+          {mail && !mail.ok && <p className="text-sm text-red-600 dark:text-[#EB8484]">No se pudo enviar{mail.error ? `: ${mail.error}` : ""}</p>}
+          <p style={{ whiteSpace: "pre-wrap", background: "var(--dk-b-f7f7fb)", borderRadius: 14, padding: 16, fontSize: 14, lineHeight: 1.6, margin: 0 }}>{mail?.body || "(sin texto guardado)"}</p>
         </DialogContent>
       </Dialog>
 
@@ -380,29 +380,29 @@ function LeadCard({ lead, stages, busy, auto, placeName, resending, onResend, on
         <span className="seg-fn-sav" style={{ width: 46, height: 46, fontSize: 15, background: colorOf(lead.email), cursor: "default" }} aria-hidden="true">{initials(lead)}</span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: "block", fontSize: 16.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={lead.email}>{lead.name || lead.email}</b>
-          <span style={{ fontSize: 13, color: "#71717A" }}>Ahora en «{placeName}»</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>Ahora en «{placeName}»</span>
         </span>
-        <button type="button" className="seg-x" onClick={onClose} aria-label="Cerrar" style={{ color: "#71717A" }}><Ic d={D.x} size={17} /></button>
+        <button type="button" className="seg-x" onClick={onClose} aria-label="Cerrar" style={{ color: "var(--dk-f-71717a)" }}><Ic d={D.x} size={17} /></button>
       </div>
       {lead.place === "meeting" && cur && (
-        <div style={{ marginTop: 12, background: "#FFF8E6", borderRadius: 14, padding: 12 }}>
+        <div style={{ marginTop: 12, background: "var(--dk-b-fff8e6)", borderRadius: 14, padding: 12 }}>
           <b style={{ fontSize: 14.5 }}>¿Se presentó a la reunión?</b>
-          <div style={{ fontSize: 12.5, color: "#71717A", marginTop: 2 }}>{cur.summary || "Reunión"} · {when(cur.start_at)}</div>
+          <div style={{ fontSize: 12.5, color: "var(--dk-f-71717a)", marginTop: 2 }}>{cur.summary || "Reunión"} · {when(cur.start_at)}</div>
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <button type="button" className="seg-btn" disabled={busy} onClick={() => onOutcome(lead, "show")} style={{ padding: "8px 14px", fontSize: 14 }}><Ic d={D.check} size={15} sw={2.6} />Sí, vino</button>
-            <button type="button" className="seg-ghost" disabled={busy} onClick={() => onOutcome(lead, "no_show")} style={{ padding: "8px 14px", fontSize: 14, color: "#DC2626" }}>No-show</button>
+            <button type="button" className="seg-ghost" disabled={busy} onClick={() => onOutcome(lead, "no_show")} style={{ padding: "8px 14px", fontSize: 14, color: "var(--dk-f-dc2626)" }}>No-show</button>
           </div>
         </div>
       )}
       {lead.place === "no_show" && (
-        <div style={{ marginTop: 12, background: "#FDF2F2", borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-          <b style={{ fontSize: 14.5, color: "#B42318" }}>No se presentó</b>
-          <span style={{ fontSize: 13, color: "#52525B", lineHeight: 1.45 }}>
+        <div style={{ marginTop: 12, background: "var(--dk-b-fdf2f2)", borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+          <b style={{ fontSize: 14.5, color: "var(--dk-f-b42318)" }}>No se presentó</b>
+          <span style={{ fontSize: 13, color: "var(--dk-f-52525b)", lineHeight: 1.45 }}>
             {lead.agenda
-              ? <>Enlace para volver a agendar: <a href={lead.agenda} target="_blank" rel="noreferrer" style={{ color: "#6A1BFD", wordBreak: "break-all" }}>{lead.agenda}</a> <span style={{ whiteSpace: "nowrap" }}>({lead.agenda_source}{lead.agenda_from_event ? ", del calendario de donde vino" : ", el de tus ajustes"})</span></>
+              ? <>Enlace para volver a agendar: <a href={lead.agenda} target="_blank" rel="noreferrer" style={{ color: "var(--dk-f-6a1bfd)", wordBreak: "break-all" }}>{lead.agenda}</a> <span style={{ whiteSpace: "nowrap" }}>({lead.agenda_source}{lead.agenda_from_event ? ", del calendario de donde vino" : ", el de tus ajustes"})</span></>
               : <>No sé de qué calendario vino: pon tu enlace para agendar en «Diseñar embudo».</>}
           </span>
-          <span style={{ fontSize: 13, color: "#71717A" }}>
+          <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>
             {lead.noshow_sent ? `Ya le hemos escrito ${lead.noshow_sent} ${lead.noshow_sent === 1 ? "vez" : "veces"}. ` : ""}
             {auto ? (lead.noshow_next ? `Ahora sale: ${lead.noshow_next}.` : "El flujo sigue solo hasta que vuelva a agendar.") : "El envío automático está apagado."}
           </span>
@@ -412,10 +412,10 @@ function LeadCard({ lead, stages, busy, auto, placeName, resending, onResend, on
         </div>
       )}
       <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-        {adv && <button type="button" className="seg-add" disabled={busy} onClick={() => onMove(lead, adv.id)} style={{ color: "#1D33FD", borderColor: "#DDE0FF" }}>Mover a «{adv.name}»<Ic d={D.arrowRight} size={14} sw={2.4} /></button>}
+        {adv && <button type="button" className="seg-add" disabled={busy} onClick={() => onMove(lead, adv.id)} style={{ color: "var(--dk-f-1d33fd)", borderColor: "var(--dk-l-dde0ff)" }}>Mover a «{adv.name}»<Ic d={D.arrowRight} size={14} sw={2.4} /></button>}
         {back && <button type="button" className="seg-add" disabled={busy} onClick={back.go}>{back.t}</button>}
         {onFollowup && <button type="button" className="seg-add" onClick={() => onFollowup(lead.email)}><Ic d={D.cal} size={15} />Follow-up</button>}
-        {lead.place !== "lost" && <button type="button" className="seg-add" disabled={busy} onClick={() => onMove(lead, "lost")} style={{ color: "#DC2626", borderColor: "#F5D0D0" }}>Marcar perdido</button>}
+        {lead.place !== "lost" && <button type="button" className="seg-add" disabled={busy} onClick={() => onMove(lead, "lost")} style={{ color: "var(--dk-f-dc2626)", borderColor: "var(--dk-l-f5d0d0)" }}>Marcar perdido</button>}
         <button type="button" className="seg-add" onClick={onSheet}><Ic d={D.list} size={15} />Ver ficha</button>
       </div>
     </div>
@@ -460,7 +460,7 @@ function LeadSheet({ lead, stages, busy, auto, onClose, onOutcome, onMove, onRel
         <div className="mt-5 space-y-4">
           <div className="flex flex-wrap gap-2">
             <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{PLACE_LABEL[lead.place] || stages.find((s) => s.id === lead.place)?.name || lead.place}</span>
-            {lead.rebooked && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700"><RotateCcw className="h-3 w-3" /> Volvió a agendar</span>}
+            {lead.rebooked && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-[#6FF6D0]"><RotateCcw className="h-3 w-3" /> Volvió a agendar</span>}
             <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs"><Mail className="h-3 w-3" /> {lead.mails} correo{lead.mails === 1 ? "" : "s"}</span>
           </div>
 
@@ -479,7 +479,7 @@ function LeadSheet({ lead, stages, busy, auto, onClose, onOutcome, onMove, onRel
                   </Button>
                 </div>
               ) : <p className="text-[11px] text-muted-foreground">Cuando empiece la reunión podrás marcar si se presentó.</p>}
-              {cur.last_error && <p className="text-xs text-red-600">{cur.last_error}</p>}
+              {cur.last_error && <p className="text-xs text-red-600 dark:text-[#EB8484]">{cur.last_error}</p>}
             </div>
           )}
 
@@ -558,22 +558,22 @@ function DisenoEmbudo({ conn, data, onSaved }: { conn: GcalStatus; data: FunnelR
   return (
     <div className="seg-view" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="seg-card" style={{ padding: 18 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.sliders} size={19} /></span><b style={{ fontSize: 17 }}>Capas del embudo</b></div>
-        <div style={{ fontSize: 14, color: "#71717A", margin: "6px 0 12px" }}>Las cuatro primeras se mueven solas con el calendario. Después de «Show» van las tuyas (propuesta, negociación, cliente…): a esas mueves tú a cada lead desde su ficha.</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ic d={D.sliders} size={19} /></span><b style={{ fontSize: 17 }}>Capas del embudo</b></div>
+        <div style={{ fontSize: 14, color: "var(--dk-f-71717a)", margin: "6px 0 12px" }}>Las cuatro primeras se mueven solas con el calendario. Después de «Show» van las tuyas (propuesta, negociación, cliente…): a esas mueves tú a cada lead desde su ficha.</div>
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {CORE.map((c, i) => (
-            <li key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#F7F7FB", borderRadius: 14, padding: "10px 12px", fontSize: 14 }}>
-              <span className="seg-num" style={{ background: "#E4E2FB", color: "#4C1D95" }}>{i + 1}</span>
-              <b style={{ fontWeight: 600 }}>{c.name}</b><span style={{ color: "#71717A", fontSize: 13 }}>· {c.hint}</span><span style={{ marginLeft: "auto", fontSize: 12, color: "#71717A" }}>automática</span>
+            <li key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-f7f7fb)", borderRadius: 14, padding: "10px 12px", fontSize: 14 }}>
+              <span className="seg-num" style={{ background: "var(--dk-b-e4e2fb)", color: "var(--dk-f-4c1d95)" }}>{i + 1}</span>
+              <b style={{ fontWeight: 600 }}>{c.name}</b><span style={{ color: "var(--dk-f-71717a)", fontSize: 13 }}>· {c.hint}</span><span style={{ marginLeft: "auto", fontSize: 12, color: "var(--dk-f-71717a)" }}>automática</span>
             </li>
           ))}
           {stages.map((s, i) => (
-            <li key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #EEEEF4", borderRadius: 14, padding: "6px 10px" }}>
+            <li key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--dk-l-eeeef4)", borderRadius: 14, padding: "6px 10px" }}>
               <span className="seg-num">{CORE.length + i + 1}</span>
               <input className="seg-field" aria-label={`Nombre de la etapa ${i + 1}`} value={s.name} maxLength={40} style={{ flex: 1, padding: "7px 10px" }} onChange={(e) => setStages((xs) => xs.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} />
-              <button type="button" className="seg-x" style={{ color: "#71717A" }} aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}><Ic d={D.up} size={15} /></button>
-              <button type="button" className="seg-x" style={{ color: "#71717A" }} aria-label="Bajar" disabled={i === stages.length - 1} onClick={() => move(i, 1)}><Ic d={D.down} size={15} /></button>
-              <button type="button" className="seg-x" style={{ color: "#DC2626" }} aria-label={`Quitar «${s.name}»`} onClick={() => setStages((xs) => xs.filter((x) => x.id !== s.id))}><Ic d={D.trash} size={15} /></button>
+              <button type="button" className="seg-x" style={{ color: "var(--dk-f-71717a)" }} aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}><Ic d={D.up} size={15} /></button>
+              <button type="button" className="seg-x" style={{ color: "var(--dk-f-71717a)" }} aria-label="Bajar" disabled={i === stages.length - 1} onClick={() => move(i, 1)}><Ic d={D.down} size={15} /></button>
+              <button type="button" className="seg-x" style={{ color: "var(--dk-f-dc2626)" }} aria-label={`Quitar «${s.name}»`} onClick={() => setStages((xs) => xs.filter((x) => x.id !== s.id))}><Ic d={D.trash} size={15} /></button>
             </li>
           ))}
         </ol>
@@ -587,7 +587,7 @@ function DisenoEmbudo({ conn, data, onSaved }: { conn: GcalStatus; data: FunnelR
         <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
           <div style={{ flex: 1 }}>
             <b style={{ fontSize: 17 }}>Reenviar el enlace a los no-show</b>
-            <div style={{ fontSize: 14, color: "#71717A", marginTop: 4, lineHeight: 1.5 }}>Al marcar un no-show le escribimos con el enlace del calendario de donde vino la reunión (el «Reprogramar» de Calendly, tu página de Cal.com o de Google…). Se para en cuanto vuelve a agendar.</div>
+            <div style={{ fontSize: 14, color: "var(--dk-f-71717a)", marginTop: 4, lineHeight: 1.5 }}>Al marcar un no-show le escribimos con el enlace del calendario de donde vino la reunión (el «Reprogramar» de Calendly, tu página de Cal.com o de Google…). Se para en cuanto vuelve a agendar.</div>
           </div>
           <button type="button" role="switch" aria-checked={noshowOn} aria-label="Reenviar el enlace a los no-show" className={`seg-sw ${noshowOn ? "on" : "off"}`} disabled={busy} onClick={() => void save({ noshow_auto: !noshowOn }, !noshowOn ? "Reenvío a no-show activado" : "Reenvío a no-show apagado")}><i /></button>
         </div>
@@ -597,8 +597,8 @@ function DisenoEmbudo({ conn, data, onSaved }: { conn: GcalStatus; data: FunnelR
             <input className="seg-field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={data.calendly_url || "https://calendly.com/tu-usuario/30min"} aria-label="Enlace para agendar por defecto" />
             <button type="button" className="seg-add" disabled={busy || url === (data.rebook_url || "")} onClick={() => void save({ rebook_url: url }, "Enlace guardado")}>Guardar</button>
           </div>
-          {data.calendly_url && !data.rebook_url && <p style={{ fontSize: 12.5, color: "#71717A", margin: "6px 0 0" }}>Si lo dejas vacío, se usa tu página de Calendly conectada: <a style={{ color: "#6A1BFD" }} href={data.calendly_url} target="_blank" rel="noreferrer">{data.calendly_url}</a></p>}
-          {!data.auto_send && <p style={{ fontSize: 12.5, color: "#B45309", margin: "6px 0 0" }}>Ojo: «Enviar los correos solo» está apagado en Conexiones › Google Calendar, así que no sale nada solo.</p>}
+          {data.calendly_url && !data.rebook_url && <p style={{ fontSize: 12.5, color: "var(--dk-f-71717a)", margin: "6px 0 0" }}>Si lo dejas vacío, se usa tu página de Calendly conectada: <a style={{ color: "var(--dk-f-6a1bfd)" }} href={data.calendly_url} target="_blank" rel="noreferrer">{data.calendly_url}</a></p>}
+          {!data.auto_send && <p style={{ fontSize: 12.5, color: "var(--dk-f-b45309)", margin: "6px 0 0" }}>Ojo: «Enviar los correos solo» está apagado en Conexiones › Google Calendar, así que no sale nada solo.</p>}
         </div>
       </div>
 
@@ -617,24 +617,24 @@ function SplitBar({ title, total, parts, note }: { title: string; total: number;
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
         <b style={{ fontSize: 15 }}>{title}</b>
-        <span style={{ fontSize: 13, color: "#71717A" }}>{total} en total</span>
+        <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{total} en total</span>
       </div>
       <div style={{ display: "flex", height: 10, width: "100%", gap: 2, overflow: "hidden" }} role="img" aria-label={`${title}: ${parts.map((p) => `${p.label} ${p.n}`).join(", ")}`}>
         {total ? parts.filter((p) => p.n > 0).map((p) => (
           <span key={p.label} title={`${p.label}: ${p.n} (${Math.round((p.n / total) * 100)} %)`} style={{ height: "100%", borderRadius: 4, width: `${(p.n / total) * 100}%`, background: SLOT[p.slot] }} />
-        )) : <span style={{ height: "100%", width: "100%", borderRadius: 4, background: "#F1F1F5" }} />}
+        )) : <span style={{ height: "100%", width: "100%", borderRadius: 4, background: "var(--dk-b-f1f1f5)" }} />}
       </div>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {parts.map((p) => (
           <li key={p.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
             <span style={{ width: 10, height: 10, borderRadius: 3, background: SLOT[p.slot], flex: "none" }} aria-hidden />
-            <span style={{ flex: 1, color: "#3F3F46" }}>{p.label}</span>
+            <span style={{ flex: 1, color: "var(--dk-f-3f3f46)" }}>{p.label}</span>
             <b style={{ fontVariantNumeric: "tabular-nums" }}>{p.n}</b>
-            <span style={{ width: 44, textAlign: "right", color: "#71717A", fontVariantNumeric: "tabular-nums" }}>{total ? `${Math.round((p.n / total) * 100)} %` : "—"}</span>
+            <span style={{ width: 44, textAlign: "right", color: "var(--dk-f-71717a)", fontVariantNumeric: "tabular-nums" }}>{total ? `${Math.round((p.n / total) * 100)} %` : "—"}</span>
           </li>
         ))}
       </ul>
-      {note && <p style={{ fontSize: 12.5, color: "#71717A", margin: 0 }}>{note}</p>}
+      {note && <p style={{ fontSize: 12.5, color: "var(--dk-f-71717a)", margin: 0 }}>{note}</p>}
     </div>
   );
 }
@@ -652,15 +652,15 @@ function Estadisticas({ stats, kinds, leads }: { stats: ReturnType<typeof funnel
   return (
     <div className="seg-card" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
       <div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "#6A1BFD", display: "flex" }}><Ic d="M3 3v18h18M8 17V10M13 17V6M18 17v-4" size={19} /></span><b style={{ fontSize: 17 }}>Estadísticas</b></div>
-        <div style={{ fontSize: 14, color: "#71717A", marginTop: 4 }}>Reuniones de los últimos 4 meses y las próximas, solo con gente de fuera.</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ic d="M3 3v18h18M8 17V10M13 17V6M18 17v-4" size={19} /></span><b style={{ fontSize: 17 }}>Estadísticas</b></div>
+        <div style={{ fontSize: 14, color: "var(--dk-f-71717a)", marginTop: 4 }}>Reuniones de los últimos 4 meses y las próximas, solo con gente de fuera.</div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 12 }}>
         {tiles.map((t) => (
           <div key={t.label} className="seg-metric">
             <div className="k"><i style={{ background: t.c }} />{t.label}</div>
             <div className="v" style={{ fontVariantNumeric: "tabular-nums" }}>{t.v}</div>
-            <div style={{ fontSize: 13, color: "#71717A" }}>{t.sub}</div>
+            <div style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{t.sub}</div>
           </div>
         ))}
       </div>
@@ -674,12 +674,12 @@ function Estadisticas({ stats, kinds, leads }: { stats: ReturnType<typeof funnel
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <b style={{ fontSize: 15 }}>Correos enviados por tipo</b>
-        {!mailRows.length ? <p style={{ fontSize: 13, color: "#71717A", margin: 0 }}>Todavía no se ha enviado ninguno.</p> : (
+        {!mailRows.length ? <p style={{ fontSize: 13, color: "var(--dk-f-71717a)", margin: 0 }}>Todavía no se ha enviado ninguno.</p> : (
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
             {mailRows.map((r) => (
               <li key={r.k} style={{ display: "grid", gridTemplateColumns: "minmax(0,200px) 1fr auto", alignItems: "center", gap: 12, fontSize: 14 }} title={`${r.label}: ${r.n}`}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#3F3F46" }}>{r.label}</span>
-                <span style={{ height: 10, borderRadius: 4, width: `${Math.max(2, (r.n / maxMail) * 100)}%`, background: "linear-gradient(90deg,#1D33FD,#6A1BFD)" }} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--dk-f-3f3f46)" }}>{r.label}</span>
+                <span style={{ height: 10, borderRadius: 4, width: `${Math.max(2, (r.n / maxMail) * 100)}%`, background: "linear-gradient(90deg,var(--dk-b-1d33fd),var(--dk-b-6a1bfd))" }} />
                 <b style={{ width: 32, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{r.n}</b>
               </li>
             ))}

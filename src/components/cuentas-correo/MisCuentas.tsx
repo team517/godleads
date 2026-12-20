@@ -68,43 +68,43 @@ export default function MisCuentas(props: {
     <div className="mc-body">
       <div className="mc-stats">
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#EEF0FF", color: "#1D33FD" }}><Ico d={D.mail} s={15} /></span>Buzones activos</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)" }}><Ico d={D.mail} s={15} /></span>Buzones activos</span>
           <b>{rows ? stats.active.toLocaleString("es-ES") : "—"}</b>
-          <span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "#52525B", flexWrap: "wrap" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--dk-f-52525b)", flexWrap: "wrap" }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><GoogleIcon s={14} />{stats.google} Google</span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><MsIcon s={12} />{stats.microsoft} Microsoft</span>
             {stats.other > 0 && <span>{stats.other} SMTP</span>}
           </span>
         </div>
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#F1EEFF", color: "#6A1BFD" }}><Ico d={D.send} s={15} /></span>Capacidad diaria</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)" }}><Ico d={D.send} s={15} /></span>Capacidad diaria</span>
           <b>{rows ? stats.capacity.toLocaleString("es-ES") : "—"}</b>
-          <span style={{ fontSize: 13, color: "#52525B" }}>emails al día · límite seguro</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>emails al día · límite seguro</span>
         </div>
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#E7F6EE", color: "#16A34A" }}><Ico d={D.shield} s={15} /></span>Salud media</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-16a34a)" }}><Ico d={D.shield} s={15} /></span>Salud media</span>
           <b>{stats.health == null ? "—" : `${stats.health} %`}</b>
-          <div className="mc-bar"><i style={{ width: `${stats.health ?? 0}%`, background: "linear-gradient(90deg,#22C55E,#16A34A)" }} /></div>
+          <div className="mc-bar"><i style={{ width: `${stats.health ?? 0}%`, background: "linear-gradient(90deg,var(--dk-b-22c55e),var(--dk-b-16a34a))" }} /></div>
         </div>
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#FFF4E5", color: "#F97316" }}><Ico d={D.flame} s={15} /></span>Calentando</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-fff4e5)", color: "var(--dk-f-f97316)" }}><Ico d={D.flame} s={15} /></span>Calentando</span>
           <b>{rows ? stats.warming : "—"}</b>
-          <span style={{ fontSize: 13, color: "#52525B" }}>{readyText(stats.readyAt)}</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>{readyText(stats.readyAt)}</span>
         </div>
       </div>
 
       {activeOrders.map((o) => (
-        <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "12px 18px", background: "#FFFFFF", border: "1px solid #E6E6EF" }}>
+        <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "12px 18px", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)" }}>
           <span className="mc-spin" style={{ flex: "none" }} />
-          <div style={{ flex: 1, fontSize: 14.5, color: "#27272A" }}><b>Pedido en marcha: {o.mailbox_count} buzones.</b> {orderStatusText(o.status)}.</div>
+          <div style={{ flex: 1, fontSize: 14.5, color: "var(--dk-f-27272a)" }}><b>Pedido en marcha: {o.mailbox_count} buzones.</b> {orderStatusText(o.status)}.</div>
           <button type="button" className="fa-b" onClick={() => onOpenOrder(o.id)}>Ver el pedido</button>
         </div>
       ))}
 
       {recommendation && (
-        <div style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "14px 18px", background: "linear-gradient(90deg,#F4F2FF,#EEF6FF)", border: "1px solid #E1DCFF", flexWrap: "wrap" }}>
-          <img src={FUNNY_ICON} alt="" style={{ width: 40, height: 40, borderRadius: 12, boxShadow: "0 8px 18px rgba(29,51,253,.25)" }} />
-          <div style={{ flex: 1, minWidth: 220, fontSize: 14.5, lineHeight: 1.5, color: "#27272A" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "14px 18px", background: "linear-gradient(90deg,var(--dk-b-f4f2ff),var(--dk-b-eef6ff))", border: "1px solid var(--dk-l-e1dcff)", flexWrap: "wrap" }}>
+          <img src={FUNNY_ICON} alt="" style={{ width: 40, height: 40, borderRadius: 12, boxShadow: "0 8px 18px var(--dk-s-1d33fd40)" }} />
+          <div style={{ flex: 1, minWidth: 220, fontSize: 14.5, lineHeight: 1.5, color: "var(--dk-f-27272a)" }}>
             <b>Funny te recomienda {recommendation.mailboxes} buzones más.</b>{" "}
             Con ellos {recommendation.campaign ? `«${recommendation.campaign}» y tus otras campañas llegan` : "tus campañas llegan"} a {recommendation.target.toLocaleString("es-ES")} envíos al día sin pasar el límite seguro de ninguna cuenta.
           </div>
@@ -130,7 +130,7 @@ export default function MisCuentas(props: {
           <div key={i} className="mc-row"><span className="mc-shim" style={{ height: 18 }} /><span className="mc-shim mc-hide-sm mc-hide-md" style={{ height: 14 }} /><span className="mc-shim" style={{ height: 14 }} /><span className="mc-hide-sm" /><span className="mc-hide-sm" /><span /><span className="mc-hide-sm" /></div>
         ))}
         {rows && visible.length === 0 && (
-          <div style={{ padding: "28px 18px", textAlign: "center", color: "#71717A", fontSize: 14.5, borderTop: "1px solid #F1F1F6" }}>
+          <div style={{ padding: "28px 18px", textAlign: "center", color: "var(--dk-f-71717a)", fontSize: 14.5, borderTop: "1px solid var(--dk-l-f1f1f6)" }}>
             {rows.length === 0 ? <>Aún no tienes buzones. <button type="button" className="fa-b p" style={{ marginLeft: 8 }} onClick={onBuy}>Comprar cuentas</button></> : "Ningún buzón coincide con el filtro."}
           </div>
         )}
@@ -141,8 +141,8 @@ export default function MisCuentas(props: {
           const on = !a.sending_paused_at;
           const lim = Math.max(1, a.daily_limit || 0);
           const sent = on ? a.sent_today || 0 : 0;
-          const S = st.state === "pause" ? ["Pausada", "#F4F4F7", "#52525B"] : st.state === "off" ? ["Sin conexión", "#FDECEC", "#B42318"]
-            : st.state === "warm" ? [`Calentando · ${st.warmPct} %`, "#FFF4E5", "#B45309"] : ["Activa", "#E7F6EE", "#0C7A4B"];
+          const S = st.state === "pause" ? ["Pausada", "var(--dk-b-f4f4f7)", "var(--dk-f-52525b)"] : st.state === "off" ? ["Sin conexión", "var(--dk-b-fdecec)", "var(--dk-f-b42318)"]
+            : st.state === "warm" ? [`Calentando · ${st.warmPct} %`, "var(--dk-b-fff4e5)", "var(--dk-f-b45309)"] : ["Activa", "var(--dk-b-e7f6ee)", "var(--dk-f-0c7a4b)"];
           const name = [a.first_name, a.last_name].filter(Boolean).join(" ");
           return (
             <div key={a.id} className="mc-row">
@@ -150,26 +150,26 @@ export default function MisCuentas(props: {
                 <span className="mc-logo"><ProvIcon p={p} s={19} /></span>
                 <span style={{ minWidth: 0 }}>
                   <b style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.email}</b>
-                  <span style={{ display: "block", fontSize: 12.5, color: "#8A8A96", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name ? `${name} · ` : ""}{a.email.split("@")[1]}</span>
+                  <span style={{ display: "block", fontSize: 12.5, color: "var(--dk-f-8a8a96)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name ? `${name} · ` : ""}{a.email.split("@")[1]}</span>
                 </span>
               </span>
-              <span className="mc-hide-sm mc-hide-md" style={{ fontSize: 13.5, color: "#3F3F46" }}>{providerLabel(p)}</span>
+              <span className="mc-hide-sm mc-hide-md" style={{ fontSize: 13.5, color: "var(--dk-f-3f3f46)" }}>{providerLabel(p)}</span>
               <span style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                 <span className="mc-chip" style={{ background: S[1], color: S[2], alignSelf: "flex-start" }}>{S[0]}</span>
-                {st.state === "warm" && <div className="mc-bar" style={{ width: 110 }}><i style={{ width: `${st.warmPct}%`, background: "linear-gradient(90deg,#F59E0B,#F97316)" }} /></div>}
+                {st.state === "warm" && <div className="mc-bar" style={{ width: 110 }}><i style={{ width: `${st.warmPct}%`, background: "linear-gradient(90deg,var(--dk-b-f59e0b),var(--dk-b-f97316))" }} /></div>}
               </span>
-              <span className="mc-hide-sm" style={{ fontWeight: 800, color: h == null || st.state === "warm" ? "#A1A1AA" : h >= 95 ? "#16A34A" : h >= 85 ? "#B45309" : "#DC2626" }}>
+              <span className="mc-hide-sm" style={{ fontWeight: 800, color: h == null || st.state === "warm" ? "var(--dk-f-a1a1aa)" : h >= 95 ? "var(--dk-f-16a34a)" : h >= 85 ? "var(--dk-f-b45309)" : "var(--dk-f-dc2626)" }}>
                 {h == null || st.state === "warm" ? "—" : `${h} %`}
               </span>
-              <span className="mc-hide-sm" style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 13, color: "#52525B" }}>
+              <span className="mc-hide-sm" style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 13, color: "var(--dk-f-52525b)" }}>
                 {sent}/{a.daily_limit || 0}
-                <div className="mc-bar"><i style={{ width: `${Math.min(100, Math.round((sent / lim) * 100))}%`, background: "linear-gradient(90deg,#1D33FD,#6A1BFD)" }} /></div>
+                <div className="mc-bar"><i style={{ width: `${Math.min(100, Math.round((sent / lim) * 100))}%`, background: "linear-gradient(90deg,var(--dk-b-1d33fd),var(--dk-b-6a1bfd))" }} /></div>
               </span>
               <span>
                 <button type="button" className={on ? "ag-sw on" : "ag-sw off"} disabled={busy.has(a.id)} onClick={() => flip(a)} aria-label={on ? `Pausar ${a.email}` : `Activar ${a.email}`} title={on ? "Activa: envía campañas" : "Pausada: no envía campañas (sigue recibiendo y calentando)"}><i /></button>
               </span>
               <span className="mc-hide-sm" style={{ position: "relative", display: "flex" }}>
-                <button type="button" onClick={() => setMenu(menu === a.id ? null : a.id)} aria-label={`Más opciones de ${a.email}`} style={{ border: 0, background: "transparent", color: "#A1A1AA", cursor: "pointer", display: "flex", padding: 4 }}>
+                <button type="button" onClick={() => setMenu(menu === a.id ? null : a.id)} aria-label={`Más opciones de ${a.email}`} style={{ border: 0, background: "transparent", color: "var(--dk-f-a1a1aa)", cursor: "pointer", display: "flex", padding: 4 }}>
                   <Ico d={D.dots} s={18} w={3} />
                 </button>
                 {menu === a.id && (
@@ -183,12 +183,12 @@ export default function MisCuentas(props: {
           );
         })}
         {visible.length > limit && (
-          <div style={{ padding: "12px 18px", borderTop: "1px solid #F1F1F6", textAlign: "center" }}>
+          <div style={{ padding: "12px 18px", borderTop: "1px solid var(--dk-l-f1f1f6)", textAlign: "center" }}>
             <button type="button" className="fa-b" onClick={() => setLimit((l) => l + PAGE * 3)}>Ver {Math.min(PAGE * 3, visible.length - limit)} más de {visible.length - limit}</button>
           </div>
         )}
       </div>
-      <div style={{ fontSize: 12.5, color: "#8A8A96" }}>
+      <div style={{ fontSize: 12.5, color: "var(--dk-f-8a8a96)" }}>
         Capacidad: {SHOP.safePerMailboxDay} emails al día por buzón activo. «Activa» apagado = el buzón no envía campañas; sigue recibiendo respuestas y calentando.
       </div>
     </div>

@@ -112,20 +112,20 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey,
   const pages = Math.max(1, Math.ceil(count / PAGE));
 
   return (
-    <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 20, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "16px 18px", borderBottom: "1px solid #ECECF2", flexWrap: "wrap" }}>
+    <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 20, overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "16px 18px", borderBottom: "1px solid var(--dk-l-ececf2)", flexWrap: "wrap" }}>
         <b style={{ fontSize: 18 }}>Leads</b>
-        <span style={{ marginLeft: "auto", fontSize: 13.5, color: "#71717A" }}>{total === null ? "" : `${nf(total)} en la campaña`}</span>
+        <span style={{ marginLeft: "auto", fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{total === null ? "" : `${nf(total)} en la campaña`}</span>
         <button type="button" className="lkd-add" style={{ padding: "6px 10px", fontSize: 13 }} onClick={onAdd}><Ico d={IC.plus} size={14} />Añadir leads</button>
       </div>
       {(total || 0) > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px", borderBottom: "1px solid #F3F3F7", flexWrap: "wrap", background: "#FBFBFD" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px", borderBottom: "1px solid var(--dk-l-f3f3f7)", flexWrap: "wrap", background: "var(--dk-b-fbfbfd)" }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {FILTERS.map((f) => (
               <button key={f.key} type="button" aria-pressed={filter === f.key} className={`lkd-cat${filter === f.key ? " on" : ""}`} style={{ padding: "5px 11px", fontSize: 12.5 }} onClick={() => setFilter(f.key)}>{f.label}</button>
             ))}
           </div>
-          <label style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6, background: "#FFFFFF", border: "1px solid #E4E4EF", borderRadius: 10, padding: "6px 10px", color: "#71717A", minWidth: 180 }}>
+          <label style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6, background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e4e4ef)", borderRadius: 10, padding: "6px 10px", color: "var(--dk-f-71717a)", minWidth: 180 }}>
             <Ico d={IC.search} size={14} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar nombre o empresa" aria-label="Buscar leads" style={{ border: 0, outline: "none", font: "inherit", fontSize: 13, flex: 1, minWidth: 0, background: "transparent" }} />
           </label>
@@ -136,7 +136,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey,
         <div style={{ display: "flex", justifyContent: "center", padding: 40 }}><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
       ) : rows.length === 0 ? (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "34px 20px", textAlign: "center" }}>
-          <span style={{ width: 44, height: 44, borderRadius: 14, background: "#EEF0FF", color: "#1D33FD", display: "flex", alignItems: "center", justifyContent: "center" }}><Ico d={IC.users} size={22} /></span>
+          <span style={{ width: 44, height: 44, borderRadius: 14, background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ico d={IC.users} size={22} /></span>
           <b style={{ fontSize: 15 }}>{count === 0 && filter === "all" && !q ? "Aún no hay leads" : "Nada con este filtro"}</b>
           {filter === "all" && !q && <button type="button" className="lkd-add" onClick={onAdd}><Ico d={IC.plus} size={15} />Añadir leads</button>}
         </div>
@@ -148,15 +148,15 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey,
             const line = nextLine(l, steps, live);
             const extra = [l.email, l.phone ? formatPhone(l.phone) : ""].filter(Boolean).join(" · ");
             return (
-              <li key={l.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid #F3F3F7" }}>
+              <li key={l.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid var(--dk-l-f3f3f7)" }}>
                 <Avatar name={name} src={l.picture_url} size={34} />
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <a href={l.linkedin_url} target="_blank" rel="noopener noreferrer" style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: "#18181B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</a>
-                  <span style={{ display: "block", fontSize: 12.5, color: "#71717A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={extra || undefined}>{[l.title, l.company_name].filter(Boolean).join(" · ") || extra || "—"}</span>
-                  <span style={{ display: "block", fontSize: 12, color: l.last_error && (l.status === "failed" || l.status === "skipped") ? "#DC2626" : "#A1A1AA", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={line}>{line}</span>
+                  <a href={l.linkedin_url} target="_blank" rel="noopener noreferrer" style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: "var(--dk-f-18181b)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</a>
+                  <span style={{ display: "block", fontSize: 12.5, color: "var(--dk-f-71717a)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={extra || undefined}>{[l.title, l.company_name].filter(Boolean).join(" · ") || extra || "—"}</span>
+                  <span style={{ display: "block", fontSize: 12, color: l.last_error && (l.status === "failed" || l.status === "skipped") ? "var(--dk-f-dc2626)" : "var(--dk-f-a1a1aa)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={line}>{line}</span>
                 </span>
                 {l.last_error && !["failed", "skipped"].includes(l.status) && (
-                  <span title={`Último intento: ${l.last_error}`} style={{ color: "#D97706", display: "flex" }}><Ico d={IC.alert} size={15} /></span>
+                  <span title={`Último intento: ${l.last_error}`} style={{ color: "var(--dk-f-d97706)", display: "flex" }}><Ico d={IC.alert} size={15} /></span>
                 )}
                 {SENDABLE.includes(l.status) && (
                   <button type="button" className="lkd-add" style={{ padding: "5px 9px", fontSize: 12.5 }} disabled={sendingId === l.id} onClick={() => void sendNow(l.id)}
@@ -167,7 +167,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey,
                 <Chip tone={chip.tone}>{chip.t}</Chip>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button type="button" aria-label="Opciones del lead" style={{ border: 0, background: "transparent", color: "#A1A1AA", display: "flex", padding: 4, borderRadius: 8 }}><Ico d={IC.dots} size={18} sw={3} /></button>
+                    <button type="button" aria-label="Opciones del lead" style={{ border: 0, background: "transparent", color: "var(--dk-f-a1a1aa)", display: "flex", padding: 4, borderRadius: 8 }}><Ico d={IC.dots} size={18} sw={3} /></button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {!["replied", "finished", "not_accepted", "failed", "skipped"].includes(l.status) && (
@@ -183,7 +183,7 @@ export function LinkedInLeadsTable({ campaignId, steps, live, onAdd, refreshKey,
       )}
 
       {count > PAGE && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, padding: "10px 18px", fontSize: 12.5, color: "#71717A" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, padding: "10px 18px", fontSize: 12.5, color: "var(--dk-f-71717a)" }}>
           <span>{nf(page * PAGE + 1)}–{nf(Math.min(count, page * PAGE + PAGE))} de {nf(count)}</span>
           <button type="button" className="lkd-add" style={{ padding: "5px 8px" }} disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Página anterior"><Ico d={IC.back} size={14} /></button>
           <button type="button" className="lkd-add" style={{ padding: "5px 8px" }} disabled={page >= pages - 1} onClick={() => setPage((p) => p + 1)} aria-label="Página siguiente"><Ico d={IC.next} size={14} /></button>

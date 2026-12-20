@@ -71,7 +71,7 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
   return (
     <div className="ag-box" style={{ marginTop: 18 }}>
       <div style={{ fontSize: 15, fontWeight: 700 }}>{title}</div>
-      {desc && <div style={{ fontSize: 14, color: "#71717A", marginTop: 2 }}>{desc}</div>}
+      {desc && <div style={{ fontSize: 14, color: "var(--dk-f-71717a)", marginTop: 2 }}>{desc}</div>}
       {children}
     </div>
   );
@@ -82,7 +82,7 @@ function Counter({ value, onChange, placeholder, rows = 4, label }: { value: str
     <div style={{ marginTop: 10 }}>
       <textarea className="ag-input" aria-label={label} value={value} placeholder={placeholder} rows={rows} maxLength={MAX_CONTEXT_CHARS}
         onChange={(e) => onChange(e.target.value.slice(0, MAX_CONTEXT_CHARS))} />
-      <div style={{ textAlign: "right", fontSize: 12, color: "#A1A1AA", marginTop: 4 }}>
+      <div style={{ textAlign: "right", fontSize: 12, color: "var(--dk-f-a1a1aa)", marginTop: 4 }}>
         {value.length.toLocaleString("es-ES")} / {MAX_CONTEXT_CHARS.toLocaleString("es-ES")}
       </div>
     </div>
@@ -99,7 +99,7 @@ function NumberRow({ label, value, min, max, suffix, onChange, tip }: { label: s
         <input type="number" inputMode="numeric" aria-label={label} min={min} max={max} value={value}
           onChange={(e) => onChange(clamp(parseInt(e.target.value) || min))}
           className="ag-input" style={{ width: 92, padding: "8px 10px", fontSize: 15, textAlign: "right" }} />
-        {suffix && <span style={{ fontSize: 14, color: "#71717A" }}>{suffix}</span>}
+        {suffix && <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>{suffix}</span>}
       </span>
     </div>
   );
@@ -278,7 +278,7 @@ export function ReplyAgentEditor({
       </div>
 
       {/* Pasos */}
-      <nav aria-label="Pasos" style={{ display: "flex", gap: 6, marginTop: 18, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid #ECECF2", paddingBottom: 12 }}>
+      <nav aria-label="Pasos" style={{ display: "flex", gap: 6, marginTop: 18, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid var(--dk-l-ececf2)", paddingBottom: 12 }}>
         {STEPS.map((t, i) => {
           const n = (i + 1) as Step;
           const locked = (editing && n === 1) || (!isReply && n > 1);
@@ -288,7 +288,7 @@ export function ReplyAgentEditor({
               <button type="button" className={cls} disabled={locked} aria-current={n === step ? "step" : undefined} onClick={() => setStep(n)}>
                 <b>{n < step || (editing && n === 1) ? "✓" : n}</b>{t}
               </button>
-              {i < STEPS.length - 1 && <span style={{ color: "#D4D4DC", margin: "0 4px" }}>›</span>}
+              {i < STEPS.length - 1 && <span style={{ color: "var(--dk-f-d4d4dc)", margin: "0 4px" }}>›</span>}
             </span>
           );
         })}
@@ -300,19 +300,19 @@ export function ReplyAgentEditor({
           {step === 1 && (
             <>
               <div style={{ fontSize: 18, fontWeight: 700 }}>¿Qué quieres que haga tu agente?</div>
-              <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Puedes crear más agentes y combinarlos después.</div>
+              <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 4 }}>Puedes crear más agentes y combinarlos después.</div>
               <div role="radiogroup" aria-label="Tipo de agente" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))", gap: 12, marginTop: 16 }}>
                 {types.map((t) => (
                   <button key={t.k} type="button" role="radio" aria-checked={t.k === type} className={`ag-type${t.k === type ? " on" : ""}`} onClick={() => setType(t.k)}>
                     <span className="ag-ic" style={{ background: t.bg }}><Glyph d={t.d} size={20} sw={2} /></span>
                     <b style={{ fontSize: 16.5 }}>{t.name}</b>
-                    <span style={{ fontSize: 14, color: "#52525B", lineHeight: 1.45 }}>{t.desc}</span>
+                    <span style={{ fontSize: 14, color: "var(--dk-f-52525b)", lineHeight: 1.45 }}>{t.desc}</span>
                   </button>
                 ))}
               </div>
               {!isReply && selType.where && (
-                <div style={{ display: "flex", gap: 10, background: "#F3F1FF", border: "1px solid #DCD5FF", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.45, marginTop: 16 }}>
-                  <span style={{ color: "#6A1BFD", display: "flex" }}><Glyph d={P.info} size={18} /></span>
+                <div style={{ display: "flex", gap: 10, background: "var(--dk-b-f3f1ff)", border: "1px solid var(--dk-l-dcd5ff)", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.45, marginTop: 16 }}>
+                  <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Glyph d={P.info} size={18} /></span>
                   <span><b>{selType.name} ya trabaja dentro de Funnyleads.</b> {selType.where}</span>
                 </div>
               )}
@@ -335,14 +335,14 @@ export function ReplyAgentEditor({
                     </button>
                   ))}
                 </div>
-                <div style={{ fontSize: 14, color: "#52525B", fontStyle: "italic", marginTop: 10 }}>Ejemplo: “{tone.ex}”</div>
+                <div style={{ fontSize: 14, color: "var(--dk-f-52525b)", fontStyle: "italic", marginTop: 10 }}>Ejemplo: “{tone.ex}”</div>
                 <div style={{ fontSize: 15, fontWeight: 700, marginTop: 18 }}>Largo de las respuestas</div>
                 <div className="ag-seg" role="radiogroup" aria-label="Largo de las respuestas" style={{ marginTop: 10 }}>
                   {LENS.map((o) => (
                     <button key={o.value} type="button" role="radio" aria-checked={o.value === draft.length} className={o.value === draft.length ? "on" : ""} onClick={() => set("length", o.value)}>{o.label}</button>
                   ))}
                 </div>
-                <div style={{ fontSize: 14, color: "#52525B", fontStyle: "italic", marginTop: 10 }}>Ejemplo: “{len.ex}”{words && <span style={{ fontStyle: "normal", color: "#A1A1AA" }}> · {words}</span>}</div>
+                <div style={{ fontSize: 14, color: "var(--dk-f-52525b)", fontStyle: "italic", marginTop: 10 }}>Ejemplo: “{len.ex}”{words && <span style={{ fontStyle: "normal", color: "var(--dk-f-a1a1aa)" }}> · {words}</span>}</div>
               </Section>
 
               <Section title="Objetivo principal" desc="Hacia dónde empuja el agente cada conversación.">
@@ -362,24 +362,24 @@ export function ReplyAgentEditor({
                 <div className="ag-row">
                   <span style={{ flex: 1 }}>Piloto automático: enviar sin revisión</span>
                   <InfoTip text="El agente responde solo, sin que apruebes cada mensaje." />
-                  <span style={{ fontSize: 14, color: "#71717A", width: 26, textAlign: "right" }}>{draft.reply_mode === "auto" ? "Sí" : "No"}</span>
+                  <span style={{ fontSize: 14, color: "var(--dk-f-71717a)", width: 26, textAlign: "right" }}>{draft.reply_mode === "auto" ? "Sí" : "No"}</span>
                   <Switch on={draft.reply_mode === "auto"} label="Piloto automático: enviar sin revisión" onChange={() => void setMode(draft.reply_mode === "auto" ? "draft" : "auto")} />
                 </div>
                 {draft.reply_mode !== "auto" && (
-                  <div style={{ display: "flex", gap: 10, background: "#F3F1FF", border: "1px solid #DCD5FF", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.45 }}>
-                    <span style={{ color: "#6A1BFD", display: "flex" }}><Glyph d={P.info} size={18} /></span>
+                  <div style={{ display: "flex", gap: 10, background: "var(--dk-b-f3f1ff)", border: "1px solid var(--dk-l-dcd5ff)", borderRadius: 16, padding: "14px 16px", fontSize: 14, lineHeight: 1.45 }}>
+                    <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Glyph d={P.info} size={18} /></span>
                     <span><b>Revisión humana activada.</b> Funny prepara cada respuesta y tú la apruebas con un clic desde el Unibox.</span>
                   </div>
                 )}
                 <div className="ag-row">
                   <span style={{ flex: 1 }}>Responder a todo tipo de respuestas</span>
                   <InfoTip text={`${NEVER_REPLY_CATEGORIES.join(", ")} nunca reciben respuesta del agente, elijas lo que elijas.`} />
-                  <span style={{ fontSize: 14, color: "#71717A", width: 26, textAlign: "right" }}>{draft.category_mode === "all" ? "Sí" : "No"}</span>
+                  <span style={{ fontSize: 14, color: "var(--dk-f-71717a)", width: 26, textAlign: "right" }}>{draft.category_mode === "all" ? "Sí" : "No"}</span>
                   <Switch on={draft.category_mode === "all"} label="Responder a todo tipo de respuestas" onChange={() => set("category_mode", draft.category_mode === "all" ? "specific" : "all")} />
                 </div>
                 {draft.category_mode === "specific" && (
                   <div className="ag-row" style={{ flexWrap: "wrap" }}>
-                    <span style={{ flex: "1 1 160px", fontSize: 14.5, color: "#3F3F46" }}>Solo responde a</span>
+                    <span style={{ flex: "1 1 160px", fontSize: 14.5, color: "var(--dk-f-3f3f46)" }}>Solo responde a</span>
                     <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {REPLYABLE_CATEGORIES.map((c) => (
                         <button key={c} type="button" aria-pressed={draft.categories.includes(c)} className={`ag-pick${draft.categories.includes(c) ? " on" : ""}`} onClick={() => toggleIn("categories", c)}>{c}</button>
@@ -401,7 +401,7 @@ export function ReplyAgentEditor({
                       <input className="ag-input" style={{ padding: "9px 12px", fontSize: 14.5, marginBottom: 10 }} placeholder="Buscar campaña…" aria-label="Buscar campaña" value={campaignSearch} onChange={(e) => setCampaignSearch(e.target.value)} />
                     )}
                     {campaigns.length === 0 ? (
-                      <div style={{ fontSize: 14, color: "#71717A" }}>Aún no tienes campañas.</div>
+                      <div style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Aún no tienes campañas.</div>
                     ) : (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", maxHeight: 220, overflowY: "auto" }}>
                         {shownCampaigns.map((c) => (
@@ -416,7 +416,7 @@ export function ReplyAgentEditor({
                 {draft.scope_type === "tags" && (
                   <div style={{ marginTop: 12 }}>
                     {availableTags.length === 0 ? (
-                      <div style={{ fontSize: 14, color: "#71717A" }}>No hay etiquetas en tus cuentas de email.</div>
+                      <div style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>No hay etiquetas en tus cuentas de email.</div>
                     ) : (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         {availableTags.map((t) => (
@@ -441,12 +441,12 @@ export function ReplyAgentEditor({
           {step === 3 && (
             <>
               <div style={{ fontSize: 18, fontWeight: 700 }}>Conocimiento</div>
-              <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Enlaces que el agente puede compartir y lo que debe saber de tu negocio.</div>
+              <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 4 }}>Enlaces que el agente puede compartir y lo que debe saber de tu negocio.</div>
               <form
                 onSubmit={(e) => { e.preventDefault(); if (addResource(newRes.name, newRes.url)) setNewRes({ name: "", url: "" }); }}
-                style={{ display: "flex", gap: 12, marginTop: 16, flexWrap: "wrap", alignItems: "center", border: "1.5px dashed #D6D3F5", background: "#FBFAFF", borderRadius: 18, padding: 18 }}
+                style={{ display: "flex", gap: 12, marginTop: 16, flexWrap: "wrap", alignItems: "center", border: "1.5px dashed var(--dk-l-d6d3f5)", background: "var(--dk-b-fbfaff)", borderRadius: 18, padding: 18 }}
               >
-                <span style={{ width: 42, height: 42, borderRadius: "50%", background: "#FFFFFF", border: "1px solid #E6E6EF", color: "#1D33FD", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Glyph d={P.link} size={18} /></span>
+                <span style={{ width: 42, height: 42, borderRadius: "50%", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", color: "var(--dk-f-1d33fd)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Glyph d={P.link} size={18} /></span>
                 <input className="ag-input" style={{ flex: "1 1 150px", padding: "10px 12px", fontSize: 15 }} placeholder="Nombre (ej: Tarifas y planes)" aria-label="Nombre del recurso" value={newRes.name} onChange={(e) => setNewRes({ ...newRes, name: e.target.value })} />
                 <input className="ag-input" style={{ flex: "2 1 220px", padding: "10px 12px", fontSize: 15 }} placeholder="https://…" aria-label="Enlace del recurso" value={newRes.url} onChange={(e) => setNewRes({ ...newRes, url: e.target.value })} />
                 <button type="submit" className="ag-ghost" style={{ borderRadius: 14 }}><Glyph d={P.plus} size={17} />Añadir enlace</button>
@@ -454,13 +454,13 @@ export function ReplyAgentEditor({
               <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
                 {draft.resources.map((r, i) => (
                   <div key={i} className="ag-row">
-                    <span style={{ width: 38, height: 38, borderRadius: 11, background: "#E7F6EE", color: "#0C7A4B", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Glyph d={P.link} size={18} /></span>
+                    <span style={{ width: 38, height: 38, borderRadius: 11, background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Glyph d={P.link} size={18} /></span>
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <b style={{ display: "block", fontSize: 15 }}>{r.name || "Sin nombre"}</b>
-                      <span style={{ fontSize: 13.5, color: r.url ? "#71717A" : "#DC2626", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.url || "Falta el enlace"}</span>
+                      <span style={{ fontSize: 13.5, color: r.url ? "var(--dk-f-71717a)" : "var(--dk-f-dc2626)", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.url || "Falta el enlace"}</span>
                     </span>
                     <button type="button" aria-label={`Quitar ${r.name || "recurso"}`} onClick={() => set("resources", draft.resources.filter((_, idx) => idx !== i))}
-                      style={{ color: "#A1A1AA", display: "flex", border: 0, background: "none", cursor: "pointer", padding: 4 }}><Glyph d={P.x} size={16} /></button>
+                      style={{ color: "var(--dk-f-a1a1aa)", display: "flex", border: 0, background: "none", cursor: "pointer", padding: 4 }}><Glyph d={P.x} size={16} /></button>
                   </div>
                 ))}
               </div>
@@ -484,16 +484,16 @@ export function ReplyAgentEditor({
           {step === 4 && (
             <>
               <div style={{ fontSize: 18, fontWeight: 700 }}>Integraciones</div>
-              <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Conecta tu agente con las apps que ya usas.</div>
+              <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 4 }}>Conecta tu agente con las apps que ya usas.</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
                 <div className="ag-box">
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                     <img src="/brand/calendly.svg" alt="" style={{ width: 34, height: 34 }} />
-                    <span style={{ flex: 1 }}><b style={{ display: "block" }}>Calendly</b><span style={{ fontSize: 14, color: "#71717A" }}>El agente ofrece tu enlace de reserva para agendar la reunión</span></span>
+                    <span style={{ flex: 1 }}><b style={{ display: "block" }}>Calendly</b><span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>El agente ofrece tu enlace de reserva para agendar la reunión</span></span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
                     {cal === null ? (
-                      <span style={{ fontSize: 14, color: "#71717A" }}>Comprobando la conexión…</span>
+                      <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Comprobando la conexión…</span>
                     ) : cal.connected ? (
                       <>
                         {cal.scheduling_url && !calResource ? (
@@ -503,12 +503,12 @@ export function ReplyAgentEditor({
                         ) : (
                           <Link to="/settings?tab=conexiones" className="ag-ghost">✓ Calendly conectado</Link>
                         )}
-                        <span style={{ fontSize: 13.5, color: "#71717A" }}>{calResource ? "El agente ya ofrece este enlace: " : ""}{cal.scheduling_url || cal.email || "Cuenta conectada"}</span>
+                        <span style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{calResource ? "El agente ya ofrece este enlace: " : ""}{cal.scheduling_url || cal.email || "Cuenta conectada"}</span>
                       </>
                     ) : (
                       <>
                         <Link to="/settings?tab=conexiones" className="ag-btn">+ Conectar Calendly</Link>
-                        <span style={{ fontSize: 13.5, color: "#71717A" }}>Se conecta en Configuración › Conexiones.</span>
+                        <span style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>Se conecta en Configuración › Conexiones.</span>
                       </>
                     )}
                   </div>
@@ -518,7 +518,7 @@ export function ReplyAgentEditor({
                     <img src="/brand/gmail.png" alt="" style={{ width: 28, height: 28, objectFit: "contain" }} />
                     <span style={{ flex: 1 }}>
                       <b style={{ display: "block", fontSize: 15 }}>Buzones{typeof mailboxes === "number" ? ` · ${mailboxes.toLocaleString("es-ES")}` : ""}</b>
-                      {mailboxes ? <span style={{ fontSize: 13, color: "#0C7A4B", fontWeight: 600 }}>● Conectados</span>
+                      {mailboxes ? <span style={{ fontSize: 13, color: "var(--dk-f-0c7a4b)", fontWeight: 600 }}>● Conectados</span>
                         : <Link to="/email-accounts" style={{ fontSize: 13, fontWeight: 600 }}>Conectar un buzón</Link>}
                     </span>
                   </div>
@@ -526,14 +526,14 @@ export function ReplyAgentEditor({
                     <img src="/brand/google-calendar-icon.png" alt="" style={{ width: 28, height: 28, objectFit: "contain" }} />
                     <span style={{ flex: 1 }}>
                       <b style={{ display: "block", fontSize: 15 }}>Google Calendar</b>
-                      {gcal === null ? <span style={{ fontSize: 13, color: "#71717A" }}>Comprobando…</span>
-                        : gcal.connected ? <span style={{ fontSize: 13, color: "#0C7A4B", fontWeight: 600 }}>● Conectado</span>
+                      {gcal === null ? <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>Comprobando…</span>
+                        : gcal.connected ? <span style={{ fontSize: 13, color: "var(--dk-f-0c7a4b)", fontWeight: 600 }}>● Conectado</span>
                           : <Link to="/settings?tab=conexiones" style={{ fontSize: 13, fontWeight: 600 }}>Conectar</Link>}
                     </span>
                   </div>
                 </div>
-                <button type="button" onClick={() => openChatbot()} style={{ alignSelf: "flex-start", border: 0, background: "none", padding: 2, font: "inherit", fontSize: 14, color: "#71717A", cursor: "pointer" }}>
-                  ¿Necesitas otra integración? <b style={{ color: "#1D33FD" }}>Pregúntale a Funny</b>
+                <button type="button" onClick={() => openChatbot()} style={{ alignSelf: "flex-start", border: 0, background: "none", padding: 2, font: "inherit", fontSize: 14, color: "var(--dk-f-71717a)", cursor: "pointer" }}>
+                  ¿Necesitas otra integración? <b style={{ color: "var(--dk-f-1d33fd)" }}>Pregúntale a Funny</b>
                 </button>
               </div>
             </>
@@ -567,7 +567,7 @@ export function ReplyAgentEditor({
               {isReply ? <AgentTile bg={GRAD.reply} size={36} radius={11} inner={20} /> : <AgentTile bg={selType.bg} size={36} radius={11} inner={20} icon={selType.d} />}
               <span style={{ flex: 1, minWidth: 0 }}>
                 <b style={{ display: "block", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{agentName}</b>
-                <span style={{ fontSize: 13, color: "#71717A" }}>{isReply ? `Agente de respuestas · tono ${tone.label.toLowerCase()}` : "Ya trabaja dentro de Funnyleads"}</span>
+                <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{isReply ? `Agente de respuestas · tono ${tone.label.toLowerCase()}` : "Ya trabaja dentro de Funnyleads"}</span>
               </span>
               <Chip>Vista previa</Chip>
             </div>
@@ -575,14 +575,14 @@ export function ReplyAgentEditor({
               <>
                 <div style={{ marginTop: 14 }}><ReplyDemo reply={tone.ex} /></div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14, fontSize: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Modo</span><b>{draft.reply_mode === "auto" ? "Piloto automático" : "Revisión humana"}</b></div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Respuestas</span><b>{len.label}</b></div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Objetivo</span><b style={{ textAlign: "right" }}>{draft.primary_goal === "custom" ? draft.custom_goal.trim() || "Personalizado" : GOAL_LABELS[draft.primary_goal]}</b></div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#71717A" }}>Campañas</span><b style={{ textAlign: "right", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{scopeText}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--dk-f-71717a)" }}>Modo</span><b>{draft.reply_mode === "auto" ? "Piloto automático" : "Revisión humana"}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--dk-f-71717a)" }}>Respuestas</span><b>{len.label}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--dk-f-71717a)" }}>Objetivo</span><b style={{ textAlign: "right" }}>{draft.primary_goal === "custom" ? draft.custom_goal.trim() || "Personalizado" : GOAL_LABELS[draft.primary_goal]}</b></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--dk-f-71717a)" }}>Campañas</span><b style={{ textAlign: "right", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{scopeText}</b></div>
                 </div>
               </>
             ) : (
-              <div style={{ marginTop: 14, fontSize: 14.5, color: "#52525B", lineHeight: 1.5 }}>{selType.desc}</div>
+              <div style={{ marginTop: 14, fontSize: 14.5, color: "var(--dk-f-52525b)", lineHeight: 1.5 }}>{selType.desc}</div>
             )}
           </div>
         </div>

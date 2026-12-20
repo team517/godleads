@@ -70,7 +70,7 @@ export function HistorialInvitado({ meetingId, onClose }: { meetingId: string | 
                   return (
                     <li key={it.id} className="relative pl-8">
                       {i < data.items.length - 1 && <span className="absolute left-[11px] top-7 h-[calc(100%-8px)] w-px bg-border" aria-hidden />}
-                      <span className={cn("absolute left-0 top-1.5 flex h-6 w-6 items-center justify-center rounded-full", it.ok ? "bg-primary/10 text-primary" : "bg-red-500/10 text-red-600")}>
+                      <span className={cn("absolute left-0 top-1.5 flex h-6 w-6 items-center justify-center rounded-full", it.ok ? "bg-primary/10 text-primary" : "bg-red-500/10 dark:bg-[rgba(239,68,68,0.15)] text-red-600 dark:text-[#EB8484]")}>
                         {it.ok ? <Mail className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
                       </span>
                       <button type="button" className="w-full rounded-xl border border-border text-left" onClick={() => setOpen(isOpen ? null : it.id)} aria-expanded={isOpen}>
@@ -80,7 +80,7 @@ export function HistorialInvitado({ meetingId, onClose }: { meetingId: string | 
                               <span className="font-semibold text-foreground">{it.name || KIND_NAME[it.kind] || it.kind}</span>
                               <span>{when(it.at)}</span>
                               {it.manual && <span className="inline-flex items-center gap-0.5"><Hand className="h-3 w-3" /> a mano</span>}
-                              {!it.ok && <span className="font-semibold text-red-600">No se pudo enviar</span>}
+                              {!it.ok && <span className="font-semibold text-red-600 dark:text-[#EB8484]">No se pudo enviar</span>}
                             </p>
                             <p className="truncate text-sm">{it.subject || "(sin asunto)"}</p>
                             {!it.this_meeting && it.meeting && <p className="text-[11px] text-muted-foreground">De otra reunión: {it.meeting.summary || "Reunión"} · {when(it.meeting.start_at)}</p>}
@@ -90,7 +90,7 @@ export function HistorialInvitado({ meetingId, onClose }: { meetingId: string | 
                         {isOpen && (
                           <div className="space-y-2 border-t border-border px-3 py-2.5">
                             {it.from_email && <p className="text-[11px] text-muted-foreground">Desde {it.from_email}</p>}
-                            {it.error && <p className="text-xs text-red-600">{it.error}</p>}
+                            {it.error && <p className="text-xs text-red-600 dark:text-[#EB8484]">{it.error}</p>}
                             <p className="whitespace-pre-wrap text-sm leading-relaxed">{it.body || "(sin texto guardado)"}</p>
                             {it.approx && <p className="text-[11px] italic text-muted-foreground">Texto aproximado: los correos de antes del 9 de diciembre no guardaban el texto exacto, se muestra con la plantilla.</p>}
                           </div>
@@ -103,7 +103,7 @@ export function HistorialInvitado({ meetingId, onClose }: { meetingId: string | 
             )}
 
             {data.next && (
-              <p className="flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              <p className="flex items-center gap-2 rounded-xl bg-amber-500/10 dark:bg-[rgba(245,158,11,0.15)] px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
                 <Clock className="h-4 w-4 flex-shrink-0" /> Próximo: <b>{data.next.name}</b> · {when(data.next.at)}
               </p>
             )}

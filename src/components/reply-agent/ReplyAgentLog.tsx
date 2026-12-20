@@ -118,7 +118,7 @@ export function ReplyAgentLog({ ruleId }: { ruleId?: string } = {}) {
             <ScrollText className="h-7 w-7" />
           </div>
           <h3 className="mb-1 text-[17px] font-bold tracking-[-0.01em]">Sin actividad del agente</h3>
-          <p className="max-w-sm text-center text-[14.5px] text-[#71717A]">
+          <p className="max-w-sm text-center text-[14.5px] text-[#71717A] dark:text-[#9FA9C2]">
             Aquí verás cada respuesta que el agente redacte o envíe.
           </p>
         </CardContent>
@@ -134,7 +134,7 @@ export function ReplyAgentLog({ ruleId }: { ruleId?: string } = {}) {
           onClick={() => setFilter(null)}
           className={cn(
             "rounded-full border px-3.5 py-2 text-[13.5px] font-semibold leading-none transition-colors",
-            filter === null ? "border-transparent bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white" : "border-[#E4E4EF] bg-card text-[#3F3F46] hover:border-[#C9CBF5] dark:border-border dark:text-muted-foreground",
+            filter === null ? "border-transparent bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white" : "border-[#E4E4EF] bg-card text-[#3F3F46] hover:border-[#C9CBF5] dark:hover:border-[#404382] dark:border-border dark:text-muted-foreground",
           )}
         >
           Todas ({logs.length})
@@ -146,7 +146,7 @@ export function ReplyAgentLog({ ruleId }: { ruleId?: string } = {}) {
             onClick={() => setFilter(filter === s ? null : s)}
             className={cn(
               "rounded-full border px-3.5 py-2 text-[13.5px] font-semibold leading-none transition-colors",
-              filter === s ? "border-transparent bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white" : "border-[#E4E4EF] bg-card text-[#3F3F46] hover:border-[#C9CBF5] dark:border-border dark:text-muted-foreground",
+              filter === s ? "border-transparent bg-gradient-to-r from-[#1D33FD] to-[#6A1BFD] text-white" : "border-[#E4E4EF] bg-card text-[#3F3F46] hover:border-[#C9CBF5] dark:hover:border-[#404382] dark:border-border dark:text-muted-foreground",
             )}
           >
             {LOG_STATUS_LABELS[s]} ({counts[s]})

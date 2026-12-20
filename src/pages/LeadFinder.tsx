@@ -71,7 +71,7 @@ async function callFinder<T>(body: Record<string, unknown>): Promise<T> {
 
 /* Tres círculos con las iniciales de personas reales del resultado (s.names). Antes del 18-12 se
    ponían fotos de stock del diseño, y sobre resultados reales parecían personas de la búsqueda. */
-const NAME_TONES = [["#EEF0FF", "#1D33FD"], ["#F3E8FF", "#6A1BFD"], ["#E7F6EE", "#0C7A4B"], ["#FFF4E5", "#B45309"], ["#FDECEF", "#BE123C"]];
+const NAME_TONES = [["var(--dk-b-eef0ff)", "var(--dk-f-1d33fd)"], ["var(--dk-b-f3e8ff)", "var(--dk-f-6a1bfd)"], ["var(--dk-b-e7f6ee)", "var(--dk-f-0c7a4b)"], ["var(--dk-b-fff4e5)", "var(--dk-f-b45309)"], ["var(--dk-b-fdecef)", "var(--dk-f-be123c)"]];
 function iniciales(n: string): string {
   const p = n.trim().split(/\s+/).filter(Boolean);
   return ((p[0]?.[0] || "") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase() || "·";
@@ -87,7 +87,7 @@ function NameStack({ names }: { names: string[] }) {
         const [bg, fg] = NAME_TONES[(n ? h : i) % NAME_TONES.length];
         return (
           <span key={i} className="flex items-center justify-center rounded-full text-[13px] font-bold"
-            style={{ width: 40, height: 40, background: bg, color: fg, border: "2px solid #F4F4F5", marginLeft: i ? -12 : 0 }}>
+            style={{ width: 40, height: 40, background: bg, color: fg, border: "2px solid var(--dk-l-f4f4f5)", marginLeft: i ? -12 : 0 }}>
             {n ? iniciales(n) : ""}
           </span>
         );
@@ -101,9 +101,9 @@ function Chips({ items, onRemove, label }: { items: string[]; onRemove: (v: stri
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((v) => (
-        <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#EEF0FF] py-0.5 pl-2.5 pr-1 text-[12.5px] font-medium text-[#1D33FD]">
+        <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#EEF0FF] dark:bg-[#1D234E] py-0.5 pl-2.5 pr-1 text-[12.5px] font-medium text-[#1D33FD] dark:text-[#7B87F7]">
           <span className="truncate">{label ? label(v) : v}</span>
-          <button type="button" onClick={() => onRemove(v)} className="rounded-full p-0.5 hover:bg-[#1D33FD]/10" aria-label={`Quitar ${label ? label(v) : v}`}><X className="h-3 w-3" /></button>
+          <button type="button" onClick={() => onRemove(v)} className="rounded-full p-0.5 hover:bg-[#1D33FD]/10 dark:hover:bg-[rgba(29,51,253,0.15)]" aria-label={`Quitar ${label ? label(v) : v}`}><X className="h-3 w-3" /></button>
         </span>
       ))}
     </div>
@@ -125,7 +125,7 @@ function TagInput({ values, onChange, placeholder }: { values: string[]; onChang
   return (
     <div className="space-y-2">
       <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onBlur={add} placeholder={placeholder}
-        className="h-10 w-full rounded-[10px] border border-[#E4E4E7] bg-white px-3 text-[14px] outline-none placeholder:text-[#A1A1AA] focus:border-[#1D33FD]/50" />
+        className="h-10 w-full rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-3 text-[14px] outline-none placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8] focus:border-[#1D33FD]/50 dark:focus:border-[rgba(92,107,245,0.5)]" />
       <Chips items={values} onRemove={(v) => onChange(values.filter((x) => x !== v))} />
     </div>
   );
@@ -139,7 +139,7 @@ function PillPick({ options, values, onChange, label }: { options: readonly stri
         const on = values.includes(o);
         return (
           <button key={o} type="button" aria-pressed={on} onClick={() => onChange(on ? values.filter((x) => x !== o) : [...values, o])}
-            className={`rounded-full border px-2.5 py-1 text-[13px] transition-colors ${on ? "border-[#1D33FD] bg-[#EEF0FF] font-medium text-[#1D33FD]" : "border-[#E4E4E7] bg-white text-[#3F3F46] hover:border-[#D4D4D8]"}`}>
+            className={`rounded-full border px-2.5 py-1 text-[13px] transition-colors ${on ? "border-[#1D33FD] dark:border-[#5C6BF5] bg-[#EEF0FF] dark:bg-[#1D234E] font-medium text-[#1D33FD] dark:text-[#7B87F7]" : "border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-[#3F3F46] dark:text-[#C9CFDD] hover:border-[#D4D4D8] dark:hover:border-[#323C52]"}`}>
             {label(o)}
           </button>
         );
@@ -150,12 +150,12 @@ function PillPick({ options, values, onChange, label }: { options: readonly stri
 
 function FilterRow({ icon: Icon, label, count, open, onToggle, children }: { icon: LucideIcon; label: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <div className="border-b border-[#ECECEE] last:border-0">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAFAFA]">
-        <Icon className="h-[17px] w-[17px] flex-shrink-0 text-[#52525B]" strokeWidth={1.9} />
-        <span className="flex-1 text-[14.5px] font-medium text-[#18181B]">{label}</span>
+    <div className="border-b border-[#ECECEE] dark:border-[#323C52] last:border-0">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">
+        <Icon className="h-[17px] w-[17px] flex-shrink-0 text-[#52525B] dark:text-[#B9C0D2]" strokeWidth={1.9} />
+        <span className="flex-1 text-[14.5px] font-medium text-[#18181B] dark:text-[#EFF1F5]">{label}</span>
         {count > 0 && <span className="rounded-md bg-[#1D33FD] px-1.5 text-[11.5px] font-bold leading-[18px] text-white">{count}</span>}
-        <ChevronRight className={`h-4 w-4 text-[#A1A1AA] transition-transform ${open ? "rotate-90" : ""}`} strokeWidth={2} />
+        <ChevronRight className={`h-4 w-4 text-[#A1A1AA] dark:text-[#7786A8] transition-transform ${open ? "rotate-90" : ""}`} strokeWidth={2} />
       </button>
       {open && <div className="space-y-2 px-4 pb-4">{children}</div>}
     </div>
@@ -180,23 +180,23 @@ function LeadsTable({ leads, mode, dim, onOpen, base = 0, picked, onPick }: {
     </span>
   );
   const person = (l: FinderLead) => (
-    <button type="button" onClick={() => onOpen(l)} className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-[#1D33FD]">
+    <button type="button" onClick={() => onOpen(l)} className="flex min-w-0 max-w-full items-center gap-2.5 text-left hover:text-[#1D33FD] dark:hover:text-[#7B87F7]">
       {l.hidden
-        ? <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#F4F4F5] text-[12px] font-semibold text-[#71717A]" aria-hidden>?</span>
+        ? <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#F4F4F5] dark:bg-[#232939] text-[12px] font-semibold text-[#71717A] dark:text-[#9FA9C2]" aria-hidden>?</span>
         : <ContactAvatar name={l.name} size={28} />}
-      <span className={`truncate ${l.hidden ? "italic text-[#71717A]" : ""}`}>{l.name}</span>
+      <span className={`truncate ${l.hidden ? "italic text-[#71717A] dark:text-[#9FA9C2]" : ""}`}>{l.name}</span>
     </button>
   );
   const linkedin = (l: FinderLead) => l.linkedin
-    ? <a href={l.linkedin} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] underline decoration-[#A1A1AA] underline-offset-2 hover:text-[#1D33FD]">{shortLinkedin(l.linkedin)}</a>
-    : l.has_linkedin ? <span className="text-[#71717A]">Perfil disponible</span> : <span className="text-[#A1A1AA]">—</span>;
+    ? <a href={l.linkedin} target="_blank" rel="noopener noreferrer" className="text-[#3F3F46] dark:text-[#C9CFDD] underline decoration-[#A1A1AA] dark:decoration-[#7786A8] underline-offset-2 hover:text-[#1D33FD] dark:hover:text-[#7B87F7]">{shortLinkedin(l.linkedin)}</a>
+    : l.has_linkedin ? <span className="text-[#71717A] dark:text-[#9FA9C2]">Perfil disponible</span> : <span className="text-[#A1A1AA] dark:text-[#7786A8]">—</span>;
   const cols = mode === "companies" ? ["Empresa", "Contacto", "Cargo", "Ubicación", "LinkedIn"] : ["Nombre", "Cargo", "Empresa", "Ubicación", "LinkedIn"];
   const box = (on: boolean, disabled: boolean, label: string, flip: () => void) => (
     <input type="checkbox" checked={on} disabled={disabled} onChange={flip} aria-label={label}
       className="h-4 w-4 cursor-pointer rounded accent-[#1D33FD] disabled:cursor-not-allowed disabled:opacity-30" />
   );
   return (
-    <div className={`overflow-x-auto rounded-[14px] border border-[#E4E4E7] bg-white transition-opacity ${dim ? "opacity-50" : ""}`}
+    <div className={`overflow-x-auto rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] transition-opacity ${dim ? "opacity-50" : ""}`}
       onCopy={(e) => e.preventDefault()} onCut={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} onDragStart={(e) => e.preventDefault()}>
       <table className="lds-table min-w-[960px] select-none" aria-label="Contactos encontrados">
         <thead><tr>{onPick && <th className="w-[44px]">{box(allOn, !pickable.length, "Marcar toda la página", () => onPick(pickable, !allOn))}</th>}{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
@@ -210,9 +210,9 @@ function LeadsTable({ leads, mode, dim, onOpen, base = 0, picked, onPick }: {
                   <td className="max-w-[240px]">{person(l)}</td>
                 </>
               ) : <td className="max-w-[260px]">{person(l)}</td>}
-              <td className="max-w-[260px] truncate">{l.title || <span className="text-[#A1A1AA]">—</span>}</td>
+              <td className="max-w-[260px] truncate">{l.title || <span className="text-[#A1A1AA] dark:text-[#7786A8]">—</span>}</td>
               {mode === "people" && <td className="max-w-[240px]">{company(l)}</td>}
-              <td className="max-w-[220px] truncate text-[#3F3F46]">{l.location || <span className="text-[#A1A1AA]">—</span>}</td>
+              <td className="max-w-[220px] truncate text-[#3F3F46] dark:text-[#C9CFDD]">{l.location || <span className="text-[#A1A1AA] dark:text-[#7786A8]">—</span>}</td>
               <td className="max-w-[240px] truncate">{linkedin(l)}</td>
             </tr>
           ))}
@@ -224,14 +224,14 @@ function LeadsTable({ leads, mode, dim, onOpen, base = 0, picked, onPick }: {
 
 function GhostTable() {
   return (
-    <div className="overflow-hidden rounded-[14px] border border-[#E4E4E7] bg-white" aria-hidden>
-      <div className="h-[46px] border-b border-[#ECECEE] bg-[#FAFAFA]" />
+    <div className="overflow-hidden rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A]" aria-hidden>
+      <div className="h-[46px] border-b border-[#ECECEE] dark:border-[#323C52] bg-[#FAFAFA] dark:bg-[#111625]" />
       {Array.from({ length: 9 }, (_, i) => (
-        <div key={i} className="lds-ghost flex h-[53px] items-center gap-4 border-b border-[#F1F1F3] px-[18px] last:border-0" style={{ animationDelay: `${i * 60}ms` }}>
-          <span className="block h-7 w-7 rounded-full bg-[#EFEFF1]" />
-          <span className="block h-2.5 w-40 rounded-full bg-[#E4E4E7]" />
-          <span className="block h-2.5 w-52 rounded-full bg-[#EFEFF1]" />
-          <span className="block h-2.5 w-32 rounded-full bg-[#EFEFF1]" />
+        <div key={i} className="lds-ghost flex h-[53px] items-center gap-4 border-b border-[#F1F1F3] dark:border-[#323C52] px-[18px] last:border-0" style={{ animationDelay: `${i * 60}ms` }}>
+          <span className="block h-7 w-7 rounded-full bg-[#EFEFF1] dark:bg-[#232939]" />
+          <span className="block h-2.5 w-40 rounded-full bg-[#E4E4E7] dark:bg-[#2D3549]" />
+          <span className="block h-2.5 w-52 rounded-full bg-[#EFEFF1] dark:bg-[#232939]" />
+          <span className="block h-2.5 w-32 rounded-full bg-[#EFEFF1] dark:bg-[#232939]" />
         </div>
       ))}
     </div>
@@ -459,7 +459,7 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
     { id: "keywords", icon: Search, label: "Palabras clave", count: (keywords.trim() ? 1 : 0) + companies.length, body: (
       <>
         <input value={keywords} onChange={(e) => setKeywords(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") runSearch(filters); }} placeholder="logística, SaaS, maquinaria…" maxLength={100}
-          className="h-10 w-full rounded-[10px] border border-[#E4E4E7] bg-white px-3 text-[14px] outline-none placeholder:text-[#A1A1AA] focus:border-[#1D33FD]/50" />
+          className="h-10 w-full rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-3 text-[14px] outline-none placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8] focus:border-[#1D33FD]/50 dark:focus:border-[rgba(92,107,245,0.5)]" />
         <TagInput values={companies} onChange={setCompanies} placeholder="Empresa concreta (opcional)" />
       </>
     ) },
@@ -482,10 +482,10 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
   const basedOn = profile.company_name?.trim();
 
   const ModeToggle = ({ className = "" }: { className?: string }) => (
-    <div className={`inline-flex rounded-[10px] border border-[#E4E4E7] bg-white p-0.5 ${className}`} role="tablist" aria-label="Qué buscar">
+    <div className={`inline-flex rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] p-0.5 ${className}`} role="tablist" aria-label="Qué buscar">
       {([["people", UsersRound, "Personas"], ["companies", Building2, "Empresas"]] as const).map(([id, Icon, label]) => (
         <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => switchMode(id)}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors ${mode === id ? "bg-[#EEF0FF] font-semibold text-[#1D33FD]" : "text-[#52525B] hover:text-[#18181B]"}`}>
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors ${mode === id ? "bg-[#EEF0FF] dark:bg-[#1D234E] font-semibold text-[#1D33FD] dark:text-[#7B87F7]" : "text-[#52525B] dark:text-[#B9C0D2] hover:text-[#18181B] dark:hover:text-[#EFF1F5]"}`}>
           <Icon className="h-4 w-4" strokeWidth={1.9} />{label}
         </button>
       ))}
@@ -493,12 +493,12 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
   );
 
   const filterPanel = (
-    <PopoverContent align="start" sideOffset={8} className="w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-[14px] border-[#E4E4E7] p-0 font-sans shadow-[0_12px_40px_-12px_rgba(24,24,27,.25)]">
-      <div className="flex items-center justify-between border-b border-[#ECECEE] px-4 py-3">
+    <PopoverContent align="start" sideOffset={8} className="w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-[14px] border-[#E4E4E7] dark:border-[#323C52] p-0 font-sans shadow-[0_12px_40px_-12px_rgba(24,24,27,.25)]">
+      <div className="flex items-center justify-between border-b border-[#ECECEE] dark:border-[#323C52] px-4 py-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold">Filtros {nFilters > 0 && <span className="rounded-md bg-[#1D33FD] px-1.5 text-[11.5px] font-bold leading-[18px] text-white">{nFilters}</span>}</span>
         <div className="flex items-center gap-3">
           <ModeToggle />
-          {nFilters > 0 && <button type="button" onClick={clear} className="text-[13.5px] text-[#71717A] hover:text-[#18181B]">Limpiar</button>}
+          {nFilters > 0 && <button type="button" onClick={clear} className="text-[13.5px] text-[#71717A] dark:text-[#9FA9C2] hover:text-[#18181B] dark:hover:text-[#EFF1F5]">Limpiar</button>}
         </div>
       </div>
       <div className="max-h-[min(56vh,460px)] overflow-y-auto">
@@ -506,7 +506,7 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
           <FilterRow key={s.id} icon={s.icon} label={s.label} count={s.count} open={open.has(s.id)} onToggle={() => toggle(s.id)}>{s.body}</FilterRow>
         ))}
       </div>
-      <div className="border-t border-[#ECECEE] p-3">
+      <div className="border-t border-[#ECECEE] dark:border-[#323C52] p-3">
         <button type="button" className="lds-btn-primary w-full justify-center py-2.5 text-[14.5px]" disabled={!nFilters || busy} onClick={() => runSearch(filters)}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" strokeWidth={2.2} />}
           {nFilters ? `Buscar con ${nFilters} filtro${nFilters > 1 ? "s" : ""}` : "Elige al menos un filtro"}
@@ -518,7 +518,7 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
   const personSheet = person && (
     <LeadSheet noCopy open={!!person} onOpenChange={(o) => { if (!o) setPerson(null); }}
       avatar={person.hidden
-        ? <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F4F4F5] text-[28px] font-semibold text-[#71717A]">?</span>
+        ? <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F4F4F5] dark:bg-[#232939] text-[28px] font-semibold text-[#71717A] dark:text-[#9FA9C2]">?</span>
         : <ContactAvatar name={person.name} size={80} />}
       name={person.name}
       subtitle={[person.title, person.company].filter(Boolean).join(" @ ")}
@@ -542,14 +542,14 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
             <ul className="pt-2">
               {all.map((m, i) => (
                 <li key={`${m.name}-${i}`}>
-                  <button type="button" onClick={() => { setPerson(m); setPersonTab("resumen"); }} className="flex w-full items-center gap-3 border-b border-[#ECECEE] py-3 text-left transition-colors hover:bg-[#FAFAFA]">
+                  <button type="button" onClick={() => { setPerson(m); setPersonTab("resumen"); }} className="flex w-full items-center gap-3 border-b border-[#ECECEE] dark:border-[#323C52] py-3 text-left transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">
                     <ContactAvatar name={m.name} size={36} />
-                    <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-medium">{m.name}</span><span className="block truncate text-[13.5px] text-[#71717A]">{m.title || "—"}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-medium">{m.name}</span><span className="block truncate text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">{m.title || "—"}</span></span>
                   </button>
                 </li>
               ))}
             </ul>
-          ) : <p className="py-10 text-center text-[15px] text-[#71717A]">No hay más personas de {person.company || "esta empresa"} en esta búsqueda.</p>;
+          ) : <p className="py-10 text-center text-[15px] text-[#71717A] dark:text-[#9FA9C2]">No hay más personas de {person.company || "esta empresa"} en esta búsqueda.</p>;
         })() },
       ]}
     />
@@ -560,22 +560,22 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
     const last = firstIdx + view.length - 1;
     return (
       <div ref={topRef} className={`scroll-mt-4 ${embedded ? "md:-mt-2" : ""}`}>
-        <button type="button" onClick={backHome} className="inline-flex items-center gap-2 text-[16px] text-[#52525B] transition-colors hover:text-[#18181B]">
+        <button type="button" onClick={backHome} className="inline-flex items-center gap-2 text-[16px] text-[#52525B] dark:text-[#B9C0D2] transition-colors hover:text-[#18181B] dark:hover:text-[#EFF1F5]">
           <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2} /> Volver
         </button>
         <div className="mt-[18px] flex flex-wrap items-end gap-4">
           <div className="min-w-0">
             <div className="text-[18px]">
-              {session && !busy ? <><b className="font-semibold">{fmtTotal(session.total)}</b> resultados encontrados</> : <span className="text-[#71717A]">Buscando…</span>}
+              {session && !busy ? <><b className="font-semibold">{fmtTotal(session.total)}</b> resultados encontrados</> : <span className="text-[#71717A] dark:text-[#9FA9C2]">Buscando…</span>}
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-3">
-              {session?.label && !busy && <span className="text-[15px] text-[#1D33FD]">{session.label}</span>}
+              {session?.label && !busy && <span className="text-[15px] text-[#1D33FD] dark:text-[#7B87F7]">{session.label}</span>}
               <button type="button" className="lds-btn px-3 py-[7px]" onClick={() => { backHome(); setTimeout(() => aiRef.current?.focus(), 50); }}>Editar búsqueda</button>
             </div>
           </div>
           {session && !busy && view.length > 0 && (
             <div className="ml-auto flex items-center gap-2.5">
-              <span className="border-b border-dashed border-[#A1A1AA] text-[15px] text-[#52525B]">
+              <span className="border-b border-dashed border-[#A1A1AA] dark:border-[#424E6C] text-[15px] text-[#52525B] dark:text-[#B9C0D2]">
                 {paging ? "Cargando…" : `${nf.format(firstIdx)}–${nf.format(last)} de ${fmtTotal(session.total)}`}
               </span>
               <button type="button" className="lds-icon-btn" aria-label="Página anterior" disabled={paging || session.page <= 1} onClick={() => goPage(session.page - 1)}><ChevronLeft className="h-4 w-4" /></button>
@@ -584,9 +584,9 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
           )}
         </div>
 
-        <div className="mt-[18px] flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] bg-white py-2.5 pl-[18px] pr-3">
+        <div className="mt-[18px] flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] py-2.5 pl-[18px] pr-3">
           <span className="text-[15px]">{session && !busy ? <><b className="font-semibold">{nf.format(view.length)}</b> en esta página</> : "Buscando contactos…"}</span>
-          {session?.remaining && !busy && <span className="text-[14px] text-[#71717A]">· Te quedan {session.remaining.day} búsquedas hoy</span>}
+          {session?.remaining && !busy && <span className="text-[14px] text-[#71717A] dark:text-[#9FA9C2]">· Te quedan {session.remaining.day} búsquedas hoy</span>}
           <span className="ml-auto flex flex-wrap items-center gap-2">
             {picked.size > 0 && !demo && (
               <button type="button" className="lds-btn-primary px-3.5 py-[7px] text-[14px]" onClick={() => setSaveOpen(true)}>
@@ -600,14 +600,14 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
 
         <div className="mt-3">
           {error ? (
-            <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-14 text-center text-[15px] font-medium text-destructive">{error}</div>
+            <div className="rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-6 py-14 text-center text-[15px] font-medium text-destructive">{error}</div>
           ) : busy || !session ? <GhostTable /> : view.length === 0 ? (
-            <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-16 text-center text-[15px] text-[#71717A]">No hay contactos con esos filtros. Prueba a quitar alguno.</div>
+            <div className="rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-6 py-16 text-center text-[15px] text-[#71717A] dark:text-[#9FA9C2]">No hay contactos con esos filtros. Prueba a quitar alguno.</div>
           ) : <LeadsTable leads={view} mode={session.mode} dim={paging} onOpen={(l) => { setPerson(l); setPersonTab("resumen"); }}
                 base={(() => { const { batch, offset } = pageToBatch(session.page); return batch * 50 + offset; })()} picked={picked} onPick={demo ? undefined : onPick} />}
         </div>
         {session && !busy && view.length > 0 && !demo && (
-          <p className="mt-2.5 text-[13px] text-[#71717A]">Marca los leads que quieras y guárdalos: te quedas su LinkedIn para tus campañas de LinkedIn por 1 coin cada uno. Los que ya tienes no se cobran.</p>
+          <p className="mt-2.5 text-[13px] text-[#71717A] dark:text-[#9FA9C2]">Marca los leads que quieras y guárdalos: te quedas su LinkedIn para tus campañas de LinkedIn por 1 coin cada uno. Los que ya tienes no se cobran.</p>
         )}
         {personSheet}
         <SaveLeadsDialog open={saveOpen} count={picked.size} defaultName={session?.label || "Leads del buscador"} onClose={() => setSaveOpen(false)} onConfirm={saveLeads} />
@@ -622,39 +622,39 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
     {header}
     <div ref={topRef} className="mx-auto w-full max-w-[864px] scroll-mt-4 pb-14 pt-9 md:pb-[52px]">
       <div className="lds-rise flex items-center gap-3">
-        <span className="text-[14px] font-bold tracking-[.02em] text-[#1D33FD]">{modeWord} · LEADS B2B VERIFICADOS</span>
-        {!demo && <button type="button" onClick={() => setSavedOpen(true)} className="ml-auto text-[14px] font-medium text-[#52525B] underline decoration-[#D4D4D8] underline-offset-4 hover:text-[#18181B]">Leads guardados</button>}
+        <span className="text-[14px] font-bold tracking-[.02em] text-[#1D33FD] dark:text-[#7B87F7]">{modeWord} · LEADS B2B VERIFICADOS</span>
+        {!demo && <button type="button" onClick={() => setSavedOpen(true)} className="ml-auto text-[14px] font-medium text-[#52525B] dark:text-[#B9C0D2] underline decoration-[#D4D4D8] dark:decoration-[#61739E] underline-offset-4 hover:text-[#18181B] dark:hover:text-[#EFF1F5]">Leads guardados</button>}
       </div>
-      <h1 className="lds-rise lds-rise-1 mt-2.5 text-[32px] font-semibold leading-[1.15] tracking-[-.02em] text-[#18181B] sm:text-[40px]">
+      <h1 className="lds-rise lds-rise-1 mt-2.5 text-[32px] font-semibold leading-[1.15] tracking-[-.02em] text-[#18181B] dark:text-[#EFF1F5] sm:text-[40px]">
         {mode === "companies" ? "¿A qué empresas quieres vender?" : "¿A quién quieres vender?"}
       </h1>
 
-      <form className="lds-rise lds-rise-2 mt-[26px] rounded-[20px] border border-[#E4E4E7] bg-white px-[18px] pb-3.5 pt-[18px] shadow-[0_1px_2px_rgba(0,0,0,.04)] transition-[border-color,box-shadow] focus-within:border-[#C7CCFE] focus-within:shadow-[0_0_0_4px_rgba(29,51,253,.06)]"
+      <form className="lds-rise lds-rise-2 mt-[26px] rounded-[20px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-[18px] pb-3.5 pt-[18px] shadow-[0_1px_2px_rgba(0,0,0,.04)] transition-[border-color,box-shadow] focus-within:border-[#C7CCFE] dark:focus-within:border-[#323B90] focus-within:shadow-[0_0_0_4px_rgba(29,51,253,.06)]"
         onSubmit={(e) => { e.preventDefault(); void aiSearch(); }}>
         <label htmlFor="lds-ai" className="sr-only">Describe tu cliente ideal</label>
         <textarea id="lds-ai" ref={aiRef} rows={2} value={aiText} maxLength={300} onChange={(e) => setAiText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void aiSearch(); } }}
           placeholder="CEOs y Heads of Sales de empresas SaaS en España con 11–200 empleados que están contratando comerciales"
-          className="block w-full resize-none border-0 bg-transparent text-[17px] leading-[1.5] text-[#18181B] outline-none placeholder:text-[#A1A1AA]" />
+          className="block w-full resize-none border-0 bg-transparent text-[17px] leading-[1.5] text-[#18181B] dark:text-[#EFF1F5] outline-none placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8]" />
         <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
           <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
             <PopoverTrigger asChild>
               <button type="button" aria-label="Añadir filtro" title="Filtros"
-                className="relative flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:bg-[#FAFAFA]">
+                className="relative flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-[#18181B] dark:text-[#EFF1F5] transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">
                 <Plus className="h-[18px] w-[18px]" strokeWidth={2} />
                 {nFilters > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#1D33FD] px-1 text-[11px] font-bold text-white">{nFilters}</span>}
               </button>
             </PopoverTrigger>
             {filterPanel}
           </Popover>
-          <span className="text-[13px] text-[#71717A]">
+          <span className="text-[13px] text-[#71717A] dark:text-[#9FA9C2]">
             {HINTS.map((h, i) => (
               <span key={h.id}>
                 {i > 0 && " · "}
-                <button type="button" onClick={() => openFilters(h.id)} className={`transition-colors hover:text-[#18181B] ${countOf(h.id) ? "font-semibold text-[#1D33FD]" : ""}`}>{h.label}</button>
+                <button type="button" onClick={() => openFilters(h.id)} className={`transition-colors hover:text-[#18181B] dark:hover:text-[#EFF1F5] ${countOf(h.id) ? "font-semibold text-[#1D33FD] dark:text-[#7B87F7]" : ""}`}>{h.label}</button>
               </span>
             ))}
-            {nFilters > 0 && <> · <button type="button" onClick={clear} className="underline decoration-[#D4D4D8] underline-offset-2 hover:text-[#18181B]">Quitar filtros</button></>}
+            {nFilters > 0 && <> · <button type="button" onClick={clear} className="underline decoration-[#D4D4D8] dark:decoration-[#61739E] underline-offset-2 hover:text-[#18181B] dark:hover:text-[#EFF1F5]">Quitar filtros</button></>}
           </span>
           <button type="submit" disabled={aiBusy || busy}
             className="ml-auto flex items-center gap-2 rounded-[12px] bg-[#1D33FD] px-[18px] py-[11px] text-[15px] font-semibold text-white transition-[background-color,box-shadow] hover:bg-[#1527D9] hover:shadow-[0_8px_20px_-10px_rgba(29,51,253,.7)] disabled:opacity-70">
@@ -663,45 +663,45 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
           </button>
         </div>
       </form>
-      <div className="lds-rise lds-rise-2 mt-2.5 flex items-center gap-2 text-[13.5px] text-[#71717A]">
+      <div className="lds-rise lds-rise-2 mt-2.5 flex items-center gap-2 text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">
         <Info className="h-[15px] w-[15px] flex-shrink-0" strokeWidth={2} />
         Describe a tu cliente ideal y te damos una lista de decisores que encajan.
       </div>
 
       <div className="lds-rise lds-rise-3 mt-12 flex flex-wrap items-center gap-3">
-        <div className="text-[15px] text-[#52525B]"><b className="font-bold tracking-[.02em]">EMPIEZA DESDE</b> · Sugerencias {basedOn ? `basadas en ${basedOn}` : "para tu negocio"}</div>
+        <div className="text-[15px] text-[#52525B] dark:text-[#B9C0D2]"><b className="font-bold tracking-[.02em]">EMPIEZA DESDE</b> · Sugerencias {basedOn ? `basadas en ${basedOn}` : "para tu negocio"}</div>
         <Popover>
           <PopoverTrigger asChild>
             <button type="button" className="lds-btn ml-auto px-3.5 py-[9px] text-[15px]"><History className="h-4 w-4" strokeWidth={2} /> Tus búsquedas</button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-[380px] rounded-[14px] border-[#E4E4E7] p-0 font-sans">
-            <p className="border-b border-[#ECECEE] px-4 py-3 text-[14px] font-semibold">Tus búsquedas recientes</p>
+          <PopoverContent align="end" className="w-[380px] rounded-[14px] border-[#E4E4E7] dark:border-[#323C52] p-0 font-sans">
+            <p className="border-b border-[#ECECEE] dark:border-[#323C52] px-4 py-3 text-[14px] font-semibold">Tus búsquedas recientes</p>
             {home?.history?.length ? (
               <ul className="max-h-80 overflow-y-auto py-1">
                 {home.history.map((h, i) => (
                   <li key={i}>
-                    <button type="button" onClick={() => fromCard(h.filters)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#FAFAFA]">
-                      <History className="h-4 w-4 flex-shrink-0 text-[#A1A1AA]" />
+                    <button type="button" onClick={() => fromCard(h.filters)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">
+                      <History className="h-4 w-4 flex-shrink-0 text-[#A1A1AA] dark:text-[#7786A8]" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-medium text-[#18181B]">{h.label}</span>
-                        <span className="text-[12.5px] text-[#71717A]">{fmtTotal(h.total)} contactos · {ago(h.created_at)}</span>
+                        <span className="block truncate text-[14px] font-medium text-[#18181B] dark:text-[#EFF1F5]">{h.label}</span>
+                        <span className="text-[12.5px] text-[#71717A] dark:text-[#9FA9C2]">{fmtTotal(h.total)} contactos · {ago(h.created_at)}</span>
                       </span>
-                      <ArrowRight className="h-4 w-4 flex-shrink-0 text-[#1D33FD]" />
+                      <ArrowRight className="h-4 w-4 flex-shrink-0 text-[#1D33FD] dark:text-[#7B87F7]" />
                     </button>
                   </li>
                 ))}
               </ul>
-            ) : <p className="px-4 py-6 text-center text-[13.5px] text-[#71717A]">Aún no has hecho ninguna búsqueda.</p>}
+            ) : <p className="px-4 py-6 text-center text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">Aún no has hecho ninguna búsqueda.</p>}
           </PopoverContent>
         </Popover>
       </div>
       <div className="mt-3.5 flex flex-col gap-2.5">
         {home?.suggestions?.length ? home.suggestions.map((s, i) => (
-          <div key={i} className={`lds-sugg lds-rise lds-rise-${Math.min(4, i + 2)} flex flex-wrap items-center gap-5 rounded-[18px] bg-[#F4F4F5] px-[22px] py-[18px]`}>
+          <div key={i} className={`lds-sugg lds-rise lds-rise-${Math.min(4, i + 2)} flex flex-wrap items-center gap-5 rounded-[18px] bg-[#F4F4F5] dark:bg-[#232939] px-[22px] py-[18px]`}>
             <NameStack names={s.names} />
             <div className="min-w-[220px] flex-1">
               <div className="text-[18px] font-semibold leading-[1.35]">{s.label}</div>
-              <div className="mt-0.5 text-[15px] text-[#71717A]">{s.subtitle}</div>
+              <div className="mt-0.5 text-[15px] text-[#71717A] dark:text-[#9FA9C2]">{s.subtitle}</div>
             </div>
             <button type="button" onClick={() => fromCard(s.filters)} disabled={busy}
               className="lds-btn px-3.5 py-[9px] text-[15px] shadow-[0_1px_2px_rgba(0,0,0,.04)]">
@@ -709,9 +709,9 @@ export function LeadFinderInner({ embedded = false, demo, header }: { embedded?:
             </button>
           </div>
         )) : homeBusy || (!home && !homeFailed) ? (
-          [0, 1, 2].map((i) => <div key={i} className="lds-ghost h-[80px] rounded-[18px] bg-[#F4F4F5]" style={{ animationDelay: `${i * 90}ms` }} />)
+          [0, 1, 2].map((i) => <div key={i} className="lds-ghost h-[80px] rounded-[18px] bg-[#F4F4F5] dark:bg-[#232939]" style={{ animationDelay: `${i * 90}ms` }} />)
         ) : (
-          <div className="rounded-[18px] bg-[#F4F4F5] px-[22px] py-[18px] text-[15px] text-[#71717A]">Escribe arriba a quién quieres vender o abre los filtros con el «+».</div>
+          <div className="rounded-[18px] bg-[#F4F4F5] dark:bg-[#232939] px-[22px] py-[18px] text-[15px] text-[#71717A] dark:text-[#9FA9C2]">Escribe arriba a quién quieres vender o abre los filtros con el «+».</div>
         )}
       </div>
     </div>

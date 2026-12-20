@@ -43,11 +43,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (this.state.reloading) {
       // Reload is underway; show a calm, minimal message instead of the scary error box.
       return (
-        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, fontFamily: "system-ui, sans-serif", color: "#666", background: "#fafafa", fontSize: 14, textAlign: "center", padding: 24 }}>
+        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, fontFamily: "system-ui, sans-serif", color: "var(--dk-f-666666)", background: "var(--dk-b-fafafa)", fontSize: 14, textAlign: "center", padding: 24 }}>
           <div>Actualizando a la última versión…</div>
           <button
             onClick={() => window.location.reload()}
-            style={{ padding: "6px 14px", borderRadius: 8, background: "transparent", color: "#6E58F1", border: "1px solid #d9d4f7", fontWeight: 600, cursor: "pointer", fontSize: 13 }}
+            style={{ padding: "6px 14px", borderRadius: 8, background: "transparent", color: "var(--dk-f-6e58f1)", border: "1px solid var(--dk-l-d9d4f7)", fontWeight: 600, cursor: "pointer", fontSize: 13 }}
           >
             Recargar ahora
           </button>
@@ -56,12 +56,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     }
     if (this.state.error) {
       return (
-        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: 24, fontFamily: "system-ui, sans-serif", textAlign: "center", background: "#fafafa" }}>
-          <h1 style={{ fontSize: 20, fontWeight: 700, color: "#111" }}>Algo se ha bloqueado</h1>
-          <p style={{ color: "#666", maxWidth: 420, margin: 0 }}>
+        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: 24, fontFamily: "system-ui, sans-serif", textAlign: "center", background: "var(--dk-b-fafafa)" }}>
+          <h1 style={{ fontSize: 20, fontWeight: 700, color: "var(--dk-f-111111)" }}>Algo se ha bloqueado</h1>
+          <p style={{ color: "var(--dk-f-666666)", maxWidth: 420, margin: 0 }}>
             Hubo un error al cargar la app. Pulsa el botón para recargar limpiando la caché — suele arreglarlo al momento.
           </p>
-          <pre style={{ fontSize: 11, color: "#b00020", maxWidth: 480, maxHeight: 120, overflow: "auto", background: "#fdecef", padding: 12, borderRadius: 8, margin: 0 }}>
+          <pre style={{ fontSize: 11, color: "var(--dk-f-b00020)", maxWidth: 480, maxHeight: 120, overflow: "auto", background: "var(--dk-b-fdecef)", padding: 12, borderRadius: 8, margin: 0 }}>
             {String(this.state.error?.message || this.state.error)}
           </pre>
           <button
@@ -70,7 +70,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
               try { sessionStorage.clear(); } catch { /* ignore */ }
               window.location.reload();
             }}
-            style={{ padding: "10px 22px", borderRadius: 8, background: "#6E58F1", color: "#fff", border: "none", fontWeight: 600, cursor: "pointer", fontSize: 14 }}
+            style={{ padding: "10px 22px", borderRadius: 8, background: "var(--dk-b-6e58f1)", color: "var(--dk-f-ffffff)", border: "none", fontWeight: 600, cursor: "pointer", fontSize: 14 }}
           >
             Recargar y limpiar caché
           </button>

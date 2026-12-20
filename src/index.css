@@ -1223,3 +1223,9 @@ main table > tbody > tr:nth-child(n+8) { animation-delay: .21s; }
 .dark .fl-nav-section { color: hsl(var(--muted-foreground)); }
 /* En escritorio no hay barra superior: la página empieza arriba. */
 @media (min-width: 768px) { :root { --topbar-h: 0px; } }
+
+/* Gráficas de noche (20-12-2026): las rayas y las cifras de los ejes van en atributos SVG con
+   colores de día; de noche se pasan a los del tema. `dk-grid`/`dk-axis` para las gráficas propias. */
+.dark .dk-grid, .dark .recharts-cartesian-grid line { stroke: hsl(var(--border)); }
+.dark .dk-axis, .dark .recharts-cartesian-axis-tick-value, .dark .recharts-cartesian-axis-tick text { fill: hsl(var(--muted-foreground)); }
+.dark .recharts-default-tooltip { background: hsl(var(--popover)) !important; border-color: hsl(var(--border)) !important; color: hsl(var(--popover-foreground)); }

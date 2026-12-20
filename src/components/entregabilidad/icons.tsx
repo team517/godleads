@@ -54,11 +54,11 @@ export function ProviderLogo({ provider, size = 26 }: { provider: string; size?:
   }
   const box = { width: size, height: size, borderRadius: Math.round(size * 0.24), display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" } as const;
   if (p === "yahoo") {
-    return <span style={{ ...box, background: "#6001D2", color: "#FFFFFF", fontWeight: 900, fontSize: Math.round(size / 2), fontFamily: "Georgia, serif" }} aria-hidden="true">y!</span>;
+    return <span style={{ ...box, background: "var(--dk-b-6001d2)", color: "var(--dk-f-ffffff)", fontWeight: 900, fontSize: Math.round(size / 2), fontFamily: "Georgia, serif" }} aria-hidden="true">y!</span>;
   }
   if (p === "icloud") {
     return (
-      <span style={{ ...box, background: "linear-gradient(180deg,#5AC8FA,#1E88E5)" }} aria-hidden="true">
+      <span style={{ ...box, background: "linear-gradient(180deg,var(--dk-b-5ac8fa),var(--dk-b-1e88e5))" }} aria-hidden="true">
         <svg viewBox="0 0 24 24" width={Math.round(size * 0.7)} height={Math.round(size * 0.7)} fill="#FFFFFF" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z" /></svg>
       </span>
     );

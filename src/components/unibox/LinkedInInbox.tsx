@@ -305,7 +305,7 @@ export function LinkedInInbox() {
                     className={`inline-flex max-w-[190px] flex-shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-semibold transition-colors ${on ? "border-transparent bg-[#0280BA] text-white" : "border-border bg-card text-muted-foreground hover:bg-muted/60"}`}>
                     {a.picture_url
                       ? <img src={a.picture_url} alt="" className="h-5 w-5 flex-shrink-0 rounded-full object-cover" />
-                      : <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${on ? "bg-white/25" : "bg-[#0280BA]/10 text-[#0280BA]"}`}>{initials}</span>}
+                      : <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${on ? "bg-white/25" : "bg-[#0280BA]/10 dark:bg-[rgba(2,128,186,0.15)] text-[#0280BA] dark:text-[#72CDF6]"}`}>{initials}</span>}
                     <span className="truncate">{a.name || "Cuenta"}</span>
                     {a.status !== "ok" && <AlertTriangle className={`h-3 w-3 flex-shrink-0 ${on ? "text-white" : "text-destructive"}`} />}
                     {st.unread > 0 && !on
@@ -340,7 +340,7 @@ export function LinkedInInbox() {
           <div className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-[#0280BA]/[0.06] px-3 py-2 text-xs">
             <button type="button" onClick={() => setSelected(selected.size === shown.length && shown.length > 0 ? new Set() : new Set(shown.map((c) => c.id)))}
               className="inline-flex items-center gap-2 rounded-md px-1 py-1 font-semibold text-foreground hover:bg-muted/60">
-              <span className={`flex h-4 w-4 items-center justify-center rounded border ${selected.size && selected.size === shown.length ? "border-[#0280BA] bg-[#0280BA] text-white" : selected.size ? "border-[#0280BA] bg-[#0280BA]/30" : "border-muted-foreground/50 bg-card"}`}>
+              <span className={`flex h-4 w-4 items-center justify-center rounded border ${selected.size && selected.size === shown.length ? "border-[#0280BA] dark:border-[#5CC4F5] bg-[#0280BA] text-white" : selected.size ? "border-[#0280BA] dark:border-[#5CC4F5] bg-[#0280BA]/30" : "border-muted-foreground/50 bg-card"}`}>
                 {selected.size > 0 && <Check className="h-3 w-3" strokeWidth={3} />}
               </span>
               {selected.size === shown.length && shown.length > 0 ? "Quitar todas" : `Todas (${shown.length})`}
@@ -390,7 +390,7 @@ export function LinkedInInbox() {
                         : "hover:bg-muted/50"} ${fresh.has(c.id) ? "ring-2 ring-inset ring-[#0280BA]/40" : ""}`}>
                       {unread && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#0280BA]" />}
                       {selecting && (
-                        <span className={`mt-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors ${selected.has(c.id) ? "border-[#0280BA] bg-[#0280BA] text-white" : "border-muted-foreground/40 bg-card"}`} aria-hidden>
+                        <span className={`mt-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors ${selected.has(c.id) ? "border-[#0280BA] dark:border-[#5CC4F5] bg-[#0280BA] text-white" : "border-muted-foreground/40 bg-card"}`} aria-hidden>
                           {selected.has(c.id) && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                         </span>
                       )}
@@ -418,7 +418,7 @@ export function LinkedInInbox() {
                               </span>
                             )}
                             {manyAccounts && accountFilter === "all" && (
-                              <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-[#0280BA]/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#0280BA] dark:text-sky-300">
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-[#0280BA]/10 dark:bg-[rgba(2,128,186,0.15)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#0280BA] dark:text-sky-300">
                                 <LinkedInLogo size={9} /><span className="truncate">{accountName(c.account_id)}</span>
                               </span>
                             )}
@@ -470,7 +470,7 @@ export function LinkedInInbox() {
               </Button>
               {open.attendee_public_identifier && (
                 <a href={`https://www.linkedin.com/in/${encodeURIComponent(open.attendee_public_identifier)}/`} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#0280BA] hover:bg-[#0280BA]/10 dark:text-sky-300" title="Ver su perfil en LinkedIn">
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#0280BA] hover:bg-[#0280BA]/10 dark:hover:bg-[rgba(2,128,186,0.15)] dark:text-sky-300" title="Ver su perfil en LinkedIn">
                   <ExternalLink className="h-3.5 w-3.5" /><span className="hidden sm:inline">Perfil</span>
                 </a>
               )}

@@ -138,7 +138,7 @@ export default function TodayMessages() {
       <div className="flex items-center gap-2 px-5 pb-3 pt-5">
         <span className="text-[18px] font-semibold">Respuestas de hoy</span>
         {messages.length > 0 && <span className="rounded-full bg-[#1D33FD] px-2 py-0.5 text-[12px] font-bold text-white">{messages.length}</span>}
-        <button onClick={() => navigate("/unibox")} className="ml-auto text-[14px] font-semibold text-[#1D33FD] hover:underline">
+        <button onClick={() => navigate("/unibox")} className="ml-auto text-[14px] font-semibold text-[#1D33FD] dark:text-[#7B87F7] hover:underline">
           Abrir Unibox →
         </button>
       </div>
@@ -146,9 +146,9 @@ export default function TodayMessages() {
         <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-muted/60" />)}</div>
       ) : messages.length === 0 ? (
         <div className="flex flex-col items-center justify-center px-5 pb-8 pt-4 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF0FF] text-[#1D33FD]"><Inbox className="h-6 w-6" /></span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF0FF] dark:bg-[#1D234E] text-[#1D33FD] dark:text-[#7B87F7]"><Inbox className="h-6 w-6" /></span>
           <p className="mt-3 text-[15px] font-semibold">Aún no ha respondido nadie hoy</p>
-          <p className="mt-0.5 text-[14px] text-[#71717A]">Las respuestas de tus campañas aparecerán aquí al momento.</p>
+          <p className="mt-0.5 text-[14px] text-[#71717A] dark:text-[#9FA9C2]">Las respuestas de tus campañas aparecerán aquí al momento.</p>
         </div>
       ) : (
         <div className="max-h-[360px] divide-y divide-[#F0F0F4] overflow-y-auto border-t border-[#F0F0F4] dark:divide-border dark:border-border">
@@ -166,9 +166,9 @@ export default function TodayMessages() {
                     <span key={l} className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[12px] font-semibold ${labelColor(l)}`}>{l}</span>
                   ))}
                 </span>
-                <span className="block truncate text-[13.5px] text-[#71717A]">{msg.subject || "(sin asunto)"}</span>
+                <span className="block truncate text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">{msg.subject || "(sin asunto)"}</span>
               </span>
-              <span className="mt-0.5 whitespace-nowrap text-[12.5px] text-[#71717A]">
+              <span className="mt-0.5 whitespace-nowrap text-[12.5px] text-[#71717A] dark:text-[#9FA9C2]">
                 {formatDistanceToNow(new Date(msg.received_at), { addSuffix: true, locale: es })}
               </span>
             </button>

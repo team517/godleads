@@ -596,7 +596,7 @@ function UserDetail({ user, onDelete, deleting, onToggleRole, togglingRole, isSe
             )}
           </div>
 
-          <div className={`rounded-lg border p-4 space-y-2 ${est.estado === "pago" ? "border-emerald-500/30 bg-emerald-500/5" : ""}`}>
+          <div className={`rounded-lg border p-4 space-y-2 ${est.estado === "pago" ? "border-emerald-500/30 bg-emerald-500/5 dark:bg-[rgba(16,185,129,0.075)]" : ""}`}>
             <h3 className="text-[10.5px] font-semibold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
               <CreditCard className="h-3.5 w-3.5" /> Plan
             </h3>

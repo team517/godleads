@@ -1662,21 +1662,21 @@ export default function EmailAccounts() {
             </span>
           </div>
           <div className="soft-stat">
-            <span className="soft-stat-icon bg-[#e9fbf4] text-[#08a76c] dark:bg-[#08a76c]/15"><ShieldCheck className="h-5 w-5" /></span>
+            <span className="soft-stat-icon bg-[#e9fbf4] text-[#08a76c] dark:text-[#71F6C5] dark:bg-[#08a76c]/15"><ShieldCheck className="h-5 w-5" /></span>
             <span>
               <span className="block font-display text-[24px] font-semibold leading-none text-foreground">{authSummary.ok}</span>
               <span className="block text-[13px] text-muted-foreground">Bien configuradas</span>
             </span>
           </div>
           <div className="soft-stat">
-            <span className="soft-stat-icon bg-[#fff0f2] text-[#ef4055] dark:bg-[#ef4055]/15"><ShieldAlert className="h-5 w-5" /></span>
+            <span className="soft-stat-icon bg-[#fff0f2] text-[#ef4055] dark:text-[#F4808E] dark:bg-[#ef4055]/15"><ShieldAlert className="h-5 w-5" /></span>
             <span>
               <span className="block font-display text-[24px] font-semibold leading-none text-foreground">{authSummary.bad}</span>
               <span className="block text-[13px] text-muted-foreground">Con registros que faltan</span>
             </span>
           </div>
           <div className="soft-stat">
-            <span className="soft-stat-icon bg-[#f0f2f7] text-[#6d7898] dark:bg-muted"><ShieldQuestion className="h-5 w-5" /></span>
+            <span className="soft-stat-icon bg-[#f0f2f7] text-[#6d7898] dark:text-[#ACB2C4] dark:bg-muted"><ShieldQuestion className="h-5 w-5" /></span>
             <span>
               <span className="block font-display text-[24px] font-semibold leading-none text-foreground">{authSummary.warn + authSummary.unknown + authSummary.checking}</span>
               <span className="block text-[13px] text-muted-foreground">Requieren configuración</span>
@@ -1687,7 +1687,7 @@ export default function EmailAccounts() {
 
       {/* Tag filter bar - always visible */}
       <div className="soft-panel flex items-center gap-2 overflow-x-auto px-4 py-3">
-        <Tag className="h-4 w-4 shrink-0 text-[#7b55ff]" />
+        <Tag className="h-4 w-4 shrink-0 text-[#7b55ff] dark:text-[#9B81F7]" />
         <button
           onClick={() => setFilterTag(null)}
           className={`soft-tagpill ${!filterTag ? "soft-tagpill-on" : ""}`}
@@ -2011,7 +2011,7 @@ export default function EmailAccounts() {
           {/* Search — filters the list; "seleccionar todas" and every bulk action then act on
               exactly what is shown, so "eric" + select-all = only Eric's mailboxes. */}
           <div className="relative order-first w-full sm:w-[290px]">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8090b4]" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8090b4] dark:text-[#A9B3CC]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -2042,7 +2042,7 @@ export default function EmailAccounts() {
           <button
             type="button"
             onClick={() => setShowSlowRamp(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#dedaf8] bg-[#faf8ff] px-3.5 text-[12.5px] font-semibold text-[#6249dc] transition-colors hover:border-[#c3b8ff] dark:border-border dark:bg-primary/10 dark:text-primary"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#dedaf8] bg-[#faf8ff] px-3.5 text-[12.5px] font-semibold text-[#6249dc] transition-colors hover:border-[#c3b8ff] dark:hover:border-[#3F3091] dark:border-border dark:bg-primary/10 dark:text-primary"
           >
             <TrendingUp className="h-4 w-4" /> Slow ramp {selectedIds.size > 0 ? `(${selectedIds.size})` : `(${filteredAccounts.length})`}
           </button>
@@ -2053,7 +2053,7 @@ export default function EmailAccounts() {
             disabled={activatingWarmup}
             title="Activa el calentamiento de las cuentas (las seleccionadas, o todas las de la lista)"
             className="inline-flex h-9 items-center gap-1.5 rounded-[9px] px-3.5 text-[12.5px] font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] disabled:opacity-60"
-            style={{ background: "linear-gradient(90deg,#2FC6EE,#8B6BFF,#FF6FC5)" }}
+            style={{ background: "linear-gradient(90deg,var(--dk-b-2fc6ee),var(--dk-b-8b6bff),var(--dk-b-ff6fc5))" }}
           >
             {activatingWarmup
               ? <><Loader2 className="h-4 w-4 animate-spin" /> Activando…</>
@@ -2066,7 +2066,7 @@ export default function EmailAccounts() {
             title={selectedIds.size > 0
               ? "Vuelve a probar ahora la conexión de las cuentas seleccionadas"
               : "Vuelve a probar ahora la conexión de las cuentas que no están conectadas"}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#dedaf8] bg-[#faf8ff] px-3.5 text-[12.5px] font-semibold text-[#6249dc] transition-colors hover:border-[#c3b8ff] disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-primary/10 dark:text-primary"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#dedaf8] bg-[#faf8ff] px-3.5 text-[12.5px] font-semibold text-[#6249dc] transition-colors hover:border-[#c3b8ff] dark:hover:border-[#3F3091] disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-primary/10 dark:text-primary"
           >
             {verifyingAll.running
               ? <><Loader2 className="h-4 w-4 animate-spin" /> Reconectando {verifyingAll.done}/{verifyingAll.total}</>

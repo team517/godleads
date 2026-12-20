@@ -174,7 +174,7 @@ export function GoogleCalendarCard() {
             <GoogleCalendarLogo height={30} />
           </CardTitle>
           {st?.connected ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span>
           ) : st ? (
             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Sin conectar</span>
           ) : null}
@@ -205,7 +205,7 @@ export function GoogleCalendarCard() {
               </button>
             )}
             <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-              <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600 dark:text-[#6FF6CC]" />
               <span>
                 Se abre Google, inicias sesión con tu cuenta y aceptas. No hace falta copiar nada. Solo pedimos <b>ver</b> tus eventos: no podemos crear, cambiar ni borrar nada de tu calendario.
                 Los correos salen desde tu buzón conectado en Funnyleads (el mismo correo con el que organizas la reunión).

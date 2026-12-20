@@ -32,8 +32,8 @@ export function SparkMark({ size = 32, boxed = false, className }: Props) {
       <span
         className={cn("flex shrink-0 select-none items-center justify-center", className)}
         style={{ width: size, height: size, borderRadius: radius, background: BOX_BG, boxShadow: big
-          ? "0 0 0 1px #EAE7F4, inset 0 1px 0 #fff, 0 2px 4px rgba(0,0,0,.04), 0 22px 40px -16px rgba(98,86,255,.38)"
-          : "0 0 0 1px #EAE7F4, 0 2px 4px rgba(0,0,0,.06)" }}
+          ? "0 0 0 1px var(--dk-s-eae7f4), inset 0 1px 0 var(--dk-s-ffffff), 0 2px 4px var(--dk-s-0000000a), 0 22px 40px -16px var(--dk-s-6256ff61)"
+          : "0 0 0 1px var(--dk-s-eae7f4), 0 2px 4px var(--dk-s-0000000f)" }}
         role="img"
         aria-label="Funnyleads"
       >

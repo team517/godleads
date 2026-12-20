@@ -12,13 +12,13 @@ import "@/components/funny-coins/funny-coins.css";
 
 // Icono y colores de cada fila de «Qué cuesta cada cosa» (por clave; lo desconocido, gris).
 const PAID_ICON: Record<string, [string, string, string]> = {
-  linkedin: [D.linkedin, "#EEF0FF", "#1D33FD"],
-  verify: [D.shieldCheck, "#E7F6EE", "#16A34A"],
-  apollo: [D.user, "#FFF4E5", "#F97316"],
-  ai: [D.sparkle, "#F1EEFF", "#6A1BFD"],
+  linkedin: [D.linkedin, "var(--dk-b-eef0ff)", "var(--dk-f-1d33fd)"],
+  verify: [D.shieldCheck, "var(--dk-b-e7f6ee)", "var(--dk-f-16a34a)"],
+  apollo: [D.user, "var(--dk-b-fff4e5)", "var(--dk-f-f97316)"],
+  ai: [D.sparkle, "var(--dk-b-f1eeff)", "var(--dk-f-6a1bfd)"],
 };
 const FREE_ICON: Record<string, string> = { dups: D.copy, unused: D.undo, campaigns: D.send, unibox: D.inbox };
-const GREY: [string, string] = ["#F4F4F7", "#52525B"];
+const GREY: [string, string] = ["var(--dk-b-f4f4f7)", "var(--dk-f-52525b)"];
 
 const euros = (cents: number) => (cents / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
 

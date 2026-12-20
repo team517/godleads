@@ -13,12 +13,12 @@ export function AccountAvatar({ account, size = 44, badge = false }: { account: 
   const initials = (account.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const img = account.picture_url
     ? <img src={account.picture_url} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", display: "block", flex: "none" }} />
-    : <span aria-hidden style={{ width: size, height: size, borderRadius: "50%", background: "#EEF0FF", color: "#1D33FD", fontWeight: 700, fontSize: Math.round(size / 2.8), display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{initials}</span>;
+    : <span aria-hidden style={{ width: size, height: size, borderRadius: "50%", background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)", fontWeight: 700, fontSize: Math.round(size / 2.8), display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{initials}</span>;
   if (!badge) return img;
   return (
     <span style={{ position: "relative", flex: "none" }}>
       {img}
-      <LiImg size={18} radius={4} style={{ position: "absolute", right: -3, bottom: -3, border: "2px solid #FFFFFF", boxSizing: "content-box", width: 14, height: 14 }} />
+      <LiImg size={18} radius={4} style={{ position: "absolute", right: -3, bottom: -3, border: "2px solid var(--dk-l-ffffff)", boxSizing: "content-box", width: 14, height: 14 }} />
     </span>
   );
 }
@@ -34,12 +34,12 @@ function Meter({ label, used, max }: { label: string; used: number; max: number 
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, fontSize: 12.5, color: "#71717A" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, fontSize: 12.5, color: "var(--dk-f-71717a)" }}>
         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
-        <span><b style={{ color: "#18181B" }}>{used}</b>/{max}</span>
+        <span><b style={{ color: "var(--dk-f-18181b)" }}>{used}</b>/{max}</span>
       </div>
-      <div style={{ marginTop: 6, height: 7, borderRadius: 99, background: "#EEEEF5", overflow: "hidden" }}>
-        <div style={{ height: "100%", width: `${pct}%`, borderRadius: 99, background: pct >= 100 ? "#F59E0B" : "linear-gradient(90deg, #0A66C2, #1D33FD)", transition: "width .3s" }} />
+      <div style={{ marginTop: 6, height: 7, borderRadius: 99, background: "var(--dk-b-eeeef5)", overflow: "hidden" }}>
+        <div style={{ height: "100%", width: `${pct}%`, borderRadius: 99, background: pct >= 100 ? "var(--dk-b-f59e0b)" : "linear-gradient(90deg, var(--dk-b-0a66c2), var(--dk-b-1d33fd))", transition: "width .3s" }} />
       </div>
     </div>
   );
@@ -71,16 +71,16 @@ export function AccountLimitsDialog({ account, open, onOpenChange, onSaved }: { 
     (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: Math.max(0, Math.round(Number(e.target.value) || 0)) }));
   const F = ({ id, label, k, min, max, fallback }: { id: string; label: string; k: Parameters<typeof num>[0]; min: number; max: number; fallback?: number }) => (
     <label htmlFor={id} style={{ display: "block" }}>
-      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#52525B", marginBottom: 6 }}>{label}</span>
+      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--dk-f-52525b)", marginBottom: 6 }}>{label}</span>
       <input id={id} type="number" min={min} max={max} value={(form[k] as number | undefined) ?? fallback ?? 0} onChange={num(k)} style={field} />
     </label>
   );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="lkd-page max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto rounded-[22px] border-[#E6E6EF] p-6">
+      <DialogContent className="lkd-page max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto rounded-[22px] border-[#E6E6EF] dark:border-[#323C52] p-6">
         <DialogTitle style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-.02em" }}>Topes y horario</DialogTitle>
-        <DialogDescription style={{ fontSize: 14, color: "#71717A" }}>LinkedIn vigila el volumen. Empieza bajo con cuentas nuevas y sube poco a poco.</DialogDescription>
+        <DialogDescription style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>LinkedIn vigila el volumen. Empieza bajo con cuentas nuevas y sube poco a poco.</DialogDescription>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           {F({ id: "li-inv", label: "Invitaciones/día", k: "daily_invites", min: 1, max: 50 })}
           {F({ id: "li-msg", label: "Mensajes/día", k: "daily_messages", min: 1, max: 100 })}
@@ -89,18 +89,18 @@ export function AccountLimitsDialog({ account, open, onOpenChange, onSaved }: { 
           {F({ id: "li-week", label: "Invitaciones por semana", k: "weekly_invites", min: 1, max: 200, fallback: 100 })}
           {F({ id: "li-folw", label: "Seguir por semana", k: "weekly_follows", min: 0, max: 500, fallback: 100 })}
         </div>
-        <div style={{ background: "#F7F7FB", borderRadius: 14, padding: 12, fontSize: 12.5, lineHeight: 1.55, color: "#52525B", display: "flex", flexDirection: "column", gap: 6 }}>
-          <p style={{ margin: 0 }}><b style={{ color: "#18181B" }}>Recomendado:</b> 20 invitaciones al día y 100 a la semana con cuenta gratuita (LinkedIn deja ~150 sin nota); con Premium o Sales Navigator, hasta 25-30 al día y 150 a la semana (LinkedIn deja ~200). Mensajes, hasta 40-50 al día. Seguir, 20-30 al día y 100 a la semana (LinkedIn no publica tope; es la acción más suave, pero cuenta como actividad).</p>
+        <div style={{ background: "var(--dk-b-f7f7fb)", borderRadius: 14, padding: 12, fontSize: 12.5, lineHeight: 1.55, color: "var(--dk-f-52525b)", display: "flex", flexDirection: "column", gap: 6 }}>
+          <p style={{ margin: 0 }}><b style={{ color: "var(--dk-f-18181b)" }}>Recomendado:</b> 20 invitaciones al día y 100 a la semana con cuenta gratuita (LinkedIn deja ~150 sin nota); con Premium o Sales Navigator, hasta 25-30 al día y 150 a la semana (LinkedIn deja ~200). Mensajes, hasta 40-50 al día. Seguir, 20-30 al día y 100 a la semana (LinkedIn no publica tope; es la acción más suave, pero cuenta como actividad).</p>
           <p style={{ margin: 0 }}>Seguir va con ritmo humano: el tope semanal se reparte entre tus días de envío para agotarse el último día, y los de cada día se reparten por toda tu franja horaria, nunca de golpe.</p>
           <p style={{ margin: 0 }}>Automático: la 1.ª semana como mucho 10 invitaciones al día y la 2.ª 15, una acción cada 3-9 min al azar, solo en tu horario, y las invitaciones sin aceptar se retiran a los 21 días. Si LinkedIn avisa de límite, la cuenta para hasta el día siguiente.</p>
-          {account.is_premium === false && <p style={{ margin: 0, color: "#B45309" }}>Tu cuenta es gratuita: LinkedIn solo deja poner nota en ~5 invitaciones al mes (200 caracteres). Las demás saldrán sin nota.</p>}
+          {account.is_premium === false && <p style={{ margin: 0, color: "var(--dk-f-b45309)" }}>Tu cuenta es gratuita: LinkedIn solo deja poner nota en ~5 invitaciones al mes (200 caracteres). Las demás saldrán sin nota.</p>}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           {F({ id: "li-from", label: "Desde (hora)", k: "send_start_hour", min: 0, max: 23 })}
           {F({ id: "li-to", label: "Hasta (hora)", k: "send_end_hour", min: 1, max: 24 })}
         </div>
         <div>
-          <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#52525B", marginBottom: 8 }}>Días</span>
+          <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--dk-f-52525b)", marginBottom: 8 }}>Días</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {DAYS.map(([d, l]) => {
               const on = form.send_days.includes(d);
@@ -110,7 +110,7 @@ export function AccountLimitsDialog({ account, open, onOpenChange, onSaved }: { 
               );
             })}
           </div>
-          <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "#71717A" }}>Hora de {account.timezone.replace("Europe/", "")}.</p>
+          <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "var(--dk-f-71717a)" }}>Hora de {account.timezone.replace("Europe/", "")}.</p>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <button type="button" className="lkd-ghost" onClick={() => onOpenChange(false)}>Cancelar</button>
@@ -134,19 +134,19 @@ export function LinkedInAccountCard({ account, usage, campaigns = 0, onReconnect
   const paused = account.paused_until && Date.parse(account.paused_until) > Date.now();
 
   return (
-    <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 22, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 22, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <AccountAvatar account={account} size={42} badge />
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{account.name || "Cuenta de LinkedIn"}</b>
-          <span style={{ fontSize: 13, color: "#71717A" }}>
+          <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>
             {account.is_premium === true ? "Premium" : account.is_premium === false ? "Cuenta gratuita" : "LinkedIn"} · {campaigns} {campaigns === 1 ? "campaña" : "campañas"}
           </span>
         </span>
         <Chip tone={h.tone}>{h.label}</Chip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" className="lkd-wf-tb" aria-label="Opciones de la cuenta" style={{ color: "#A1A1AA" }}><Ico d={IC.dots} size={20} sw={3} /></button>
+            <button type="button" className="lkd-wf-tb" aria-label="Opciones de la cuenta" style={{ color: "var(--dk-f-a1a1aa)" }}><Ico d={IC.dots} size={20} sw={3} /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => setOpen(true)}>Topes y horario</DropdownMenuItem>
@@ -158,12 +158,12 @@ export function LinkedInAccountCard({ account, usage, campaigns = 0, onReconnect
       </div>
 
       {account.status !== "ok" && (
-        <button type="button" onClick={onReconnect} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", border: 0, background: "#FDECEC", color: "#B42318", borderRadius: 12, padding: "10px 12px", fontSize: 13.5, textAlign: "left" }}>
+        <button type="button" onClick={onReconnect} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", border: 0, background: "var(--dk-b-fdecec)", color: "var(--dk-f-b42318)", borderRadius: 12, padding: "10px 12px", fontSize: 13.5, textAlign: "left" }}>
           <Ico d={IC.alert} size={15} /> <span style={{ flex: 1 }}>{account.pause_reason || "La cuenta no está activa."}</span> <b>Reconectar</b>
         </button>
       )}
       {account.status === "ok" && paused && (
-        <div style={{ display: "flex", gap: 8, background: "#FFF4E5", color: "#92400E", borderRadius: 12, padding: "10px 12px", fontSize: 13.5 }}>
+        <div style={{ display: "flex", gap: 8, background: "var(--dk-b-fff4e5)", color: "var(--dk-f-92400e)", borderRadius: 12, padding: "10px 12px", fontSize: 13.5 }}>
           <Ico d={IC.clock} size={15} style={{ flex: "none", marginTop: 2 }} /> {account.pause_reason || "En pausa."}
         </div>
       )}
@@ -176,7 +176,7 @@ export function LinkedInAccountCard({ account, usage, campaigns = 0, onReconnect
         <Meter label="Seguidos hoy" used={usage.follow || 0} max={followsPerDay(account)} />
         <Meter label="Seguir, semana" used={usage.followWeek || 0} max={account.weekly_follows ?? 100} />
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#71717A", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--dk-f-71717a)", flexWrap: "wrap" }}>
         <Ico d={IC.clock} size={15} />
         <span style={{ flex: 1 }}>De {account.send_start_hour}:00 a {account.send_end_hour}:00 · {DAYS.filter(([d]) => account.send_days.includes(d)).map(([, l]) => l).join(" ")} · entre 3 y 9 min al azar entre acciones</span>
         <button type="button" className="lkd-add" style={{ padding: "6px 10px", fontSize: 13 }} onClick={() => setOpen(true)}>Topes y horario</button>

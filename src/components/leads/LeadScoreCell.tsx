@@ -3,7 +3,7 @@ import { SCORE_LEVEL, type LeadScore } from "@/lib/lead-score";
 
 const BAR = { high: "bg-emerald-500", medium: "bg-emerald-500", low: "bg-amber-400" } as const;
 const PILL = { high: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300", medium: "bg-muted text-foreground/80", low: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" } as const;
-const NUM = { high: "text-emerald-600", medium: "text-foreground/80", low: "text-amber-600" } as const;
+const NUM = { high: "text-emerald-600 dark:text-[#6FF6CC]", medium: "text-foreground/80", low: "text-amber-600 dark:text-[#F6BB76]" } as const;
 
 function when(iso?: string | null): string {
   if (!iso) return "";
@@ -42,7 +42,7 @@ export function LeadScoreCell({ score, campaigns = [] }: { score: LeadScore | nu
             <li key={i} className="flex items-center gap-2 px-3 py-1.5 text-[13px]">
               <span className="min-w-0 flex-1 truncate">{r.label}</span>
               {r.when && <span className="flex-shrink-0 text-[11px] text-muted-foreground">{when(r.when)}</span>}
-              <span className={`w-9 flex-shrink-0 text-right text-xs font-semibold tabular-nums ${r.points > 0 ? "text-emerald-600" : r.points < 0 ? "text-destructive" : "text-muted-foreground"}`}>
+              <span className={`w-9 flex-shrink-0 text-right text-xs font-semibold tabular-nums ${r.points > 0 ? "text-emerald-600 dark:text-[#6FF6CC]" : r.points < 0 ? "text-destructive" : "text-muted-foreground"}`}>
                 {r.points > 0 ? `+${r.points}` : r.points < 0 ? r.points : "·"}
               </span>
             </li>

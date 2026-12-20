@@ -624,7 +624,7 @@ export default function Leads() {
   const goPage = (p: number) => { setPage(p); setSelectedLeads(new Set()); };
   const pager = totalCount > 0 && !inServerSearch && (
     <div className="flex items-center gap-2.5">
-      <span className="border-b border-dashed border-[#A1A1AA] text-[15px] text-[#52525B]">{fmtNum(pageFrom)}–{fmtNum(pageTo)} de {fmtNum(totalCount)}</span>
+      <span className="border-b border-dashed border-[#A1A1AA] dark:border-[#424E6C] text-[15px] text-[#52525B] dark:text-[#B9C0D2]">{fmtNum(pageFrom)}–{fmtNum(pageTo)} de {fmtNum(totalCount)}</span>
       <button type="button" className="lds-icon-btn" aria-label="Página anterior" disabled={page === 0} onClick={() => goPage(page - 1)}><ChevronLeft className="h-4 w-4" /></button>
       <button type="button" className="lds-icon-btn" aria-label="Página siguiente" disabled={page >= totalPages - 1} onClick={() => goPage(page + 1)}><ChevronRight className="h-4 w-4" /></button>
     </div>
@@ -641,8 +641,8 @@ export default function Leads() {
       {tab !== "buscar" && <LeadsTopTabs active="listas" canFind={canFind} />}
 
       {tab === "buscar" ? <LeadFinderInner embedded header={<LeadsTopTabs active="buscar" canFind={canFind} />} /> : loading ? (
-        <div className="flex items-center justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-[#1D33FD]" /></div>
-      ) : (<div className="pt-5 font-sans text-[#18181B]">
+        <div className="flex items-center justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-[#1D33FD] dark:text-[#7B87F7]" /></div>
+      ) : (<div className="pt-5 font-sans text-[#18181B] dark:text-[#EFF1F5]">
 
       {/* Cabecera: cuántos hay, qué lista y páginas (diseño «Resultados») */}
       <div className="lds-rise flex flex-wrap items-end gap-4">
@@ -654,7 +654,7 @@ export default function Leads() {
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className="inline-flex items-center gap-1 text-[15px] text-[#1D33FD] transition-colors hover:text-[#0B0B1E]">
+                <button type="button" className="inline-flex items-center gap-1 text-[15px] text-[#1D33FD] dark:text-[#7B87F7] transition-colors hover:text-[#0B0B1E] dark:hover:text-[#8F8FD6]">
                   {listObj ? listObj.name : activeList ? "Lista" : "Todas las listas"} <ChevronDown className="h-4 w-4" />
                 </button>
               </DropdownMenuTrigger>
@@ -681,7 +681,7 @@ export default function Leads() {
               </DropdownMenuContent>
             </DropdownMenu>
             {kpis && kpis.total > 0 && !inServerSearch && (
-              <span className="text-[14px] text-[#71717A]">
+              <span className="text-[14px] text-[#71717A] dark:text-[#9FA9C2]">
                 · {fmtNum(kpis.companies)} empresas · {fmtNum(kpis.valid)} emails verificados ({(Math.round((kpis.valid / kpis.total) * 1000) / 10).toLocaleString("es-ES")} %) · {fmtNum(kpis.quality)} de calidad media o alta
               </span>
             )}
@@ -693,12 +693,12 @@ export default function Leads() {
       {/* Buscar y acciones */}
       <div className="lds-rise lds-rise-1 mt-[18px] flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-[240px] flex-1 sm:max-w-[420px]">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A] dark:text-[#9FA9C2]" />
           <input placeholder="Buscar por email, empresa o campaña…" aria-label="Buscar contactos"
-            className="h-10 w-full rounded-[10px] border border-[#E4E4E7] bg-white pl-10 pr-9 text-[15px] outline-none shadow-[0_1px_2px_rgba(0,0,0,.04)] placeholder:text-[#A1A1AA] focus:border-[#C7CCFE] focus:shadow-[0_0_0_4px_rgba(29,51,253,.06)]"
+            className="h-10 w-full rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] pl-10 pr-9 text-[15px] outline-none shadow-[0_1px_2px_rgba(0,0,0,.04)] placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8] focus:border-[#C7CCFE] dark:focus:border-[#323B90] focus:shadow-[0_0_0_4px_rgba(29,51,253,.06)]"
             value={search} onChange={e => { setSearch(e.target.value); setSelectedLeads(new Set()); }} />
-          {searching ? <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#A1A1AA]" />
-            : search && <button type="button" aria-label="Borrar búsqueda" onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#A1A1AA] hover:text-[#18181B]"><X className="h-4 w-4" /></button>}
+          {searching ? <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#A1A1AA] dark:text-[#7786A8]" />
+            : search && <button type="button" aria-label="Borrar búsqueda" onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#A1A1AA] dark:text-[#7786A8] hover:text-[#18181B] dark:hover:text-[#EFF1F5]"><X className="h-4 w-4" /></button>}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <DropdownMenu>
@@ -716,7 +716,7 @@ export default function Leads() {
           </DropdownMenu>
           {importButton}
           <button type="button" className="lds-btn" disabled={totalCount === 0 || verifying} onClick={openVerifyDialog}>
-            {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-[#0C7A4B]" />} Verificar
+            {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-[#0C7A4B] dark:text-[#74F1BC]" />} Verificar
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -934,7 +934,7 @@ export default function Leads() {
           <div className="flex items-center justify-between pt-2">
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <Checkbox checked={verifyAfterImport} onCheckedChange={(v) => setVerifyAfterImport(!!v)} />
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 dark:text-[#77F3CA]" />
               Verificar al importar (1 coin por correo)
             </label>
             <div className="flex gap-2">
@@ -954,7 +954,7 @@ export default function Leads() {
       <Dialog open={showVerify} onOpenChange={setShowVerify}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-500" /> Verificar Leads</DialogTitle>
+            <DialogTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-500 dark:text-[#77F3CA]" /> Verificar Leads</DialogTitle>
             <DialogDescription>
               Selecciona cuántos leads pendientes quieres verificar ahora.
             </DialogDescription>
@@ -1021,10 +1021,10 @@ export default function Leads() {
 
       {/* Verify Progress */}
       {verifying && (
-        <div className="mt-3 space-y-2 rounded-[14px] border border-[#E4E4E7] bg-white px-[18px] py-3">
+        <div className="mt-3 space-y-2 rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-[18px] py-3">
           <div className="flex items-center justify-between text-[14px]">
-            <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[#1D33FD]" /> Verificando emails…</span>
-            <span className="tabular-nums text-[#52525B]">{verifyProgress.current} / {verifyProgress.total}</span>
+            <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-[#1D33FD] dark:text-[#7B87F7]" /> Verificando emails…</span>
+            <span className="tabular-nums text-[#52525B] dark:text-[#B9C0D2]">{verifyProgress.current} / {verifyProgress.total}</span>
           </div>
           <Progress value={verifyProgress.total > 0 ? (verifyProgress.current / verifyProgress.total) * 100 : 0} className="h-1.5" />
         </div>
@@ -1032,10 +1032,10 @@ export default function Leads() {
 
       {/* Selección (diseño: «3 seleccionados · 3 emails verificados») */}
       {selectedLeads.size > 0 && (
-        <div className="lds-rise mt-3 flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] bg-white py-2.5 pl-[18px] pr-3">
+        <div className="lds-rise mt-3 flex flex-wrap items-center gap-3 rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] py-2.5 pl-[18px] pr-3">
           <span className="text-[15px]"><b className="font-semibold">{fmtNum(selectedLeads.size)}</b> seleccionado{selectedLeads.size === 1 ? "" : "s"}</span>
-          <span className="text-[14px] text-[#71717A]">· {fmtNum(selVerified)} email{selVerified === 1 ? "" : "s"} verificado{selVerified === 1 ? "" : "s"}</span>
-          <button type="button" className="text-[14px] text-[#71717A] underline decoration-[#D4D4D8] underline-offset-2 hover:text-[#18181B]" onClick={() => setSelectedLeads(new Set())}>Quitar selección</button>
+          <span className="text-[14px] text-[#71717A] dark:text-[#9FA9C2]">· {fmtNum(selVerified)} email{selVerified === 1 ? "" : "s"} verificado{selVerified === 1 ? "" : "s"}</span>
+          <button type="button" className="text-[14px] text-[#71717A] dark:text-[#9FA9C2] underline decoration-[#D4D4D8] dark:decoration-[#61739E] underline-offset-2 hover:text-[#18181B] dark:hover:text-[#EFF1F5]" onClick={() => setSelectedLeads(new Set())}>Quitar selección</button>
           <div className="ml-auto flex flex-wrap gap-2">
             <button type="button" className="lds-btn text-destructive" onClick={handleBulkDelete} disabled={deleting}>
               {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Eliminar
@@ -1047,18 +1047,18 @@ export default function Leads() {
       )}
 
       {inServerSearch && (
-        <p className="mt-3 text-[13.5px] text-[#71717A]" role="status">
-          <b className="font-semibold text-[#18181B]">{searchTotal.toLocaleString("es-ES")}</b> {searchTotal === 1 ? "coincidencia" : "coincidencias"} en toda tu cuenta, incluidos los leads que están dentro de campañas
+        <p className="mt-3 text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]" role="status">
+          <b className="font-semibold text-[#18181B] dark:text-[#EFF1F5]">{searchTotal.toLocaleString("es-ES")}</b> {searchTotal === 1 ? "coincidencia" : "coincidencias"} en toda tu cuenta, incluidos los leads que están dentro de campañas
           {searchTotal > filtered.length ? ` · se muestran las ${filtered.length} más recientes (al eliminar, aparecen las siguientes)` : ""}.
         </p>
       )}
       {filtered.length === 0 ? (
-        <div className="lds-rise lds-rise-2 mt-3 rounded-[14px] border border-[#E4E4E7] bg-white px-6 py-16 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#EEF0FF] text-[#1D33FD]" aria-hidden>
+        <div className="lds-rise lds-rise-2 mt-3 rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-6 py-16 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#EEF0FF] dark:bg-[#1D234E] text-[#1D33FD] dark:text-[#7B87F7]" aria-hidden>
             {search ? <Search className="h-6 w-6" strokeWidth={1.9} /> : <Users className="h-6 w-6" strokeWidth={1.9} />}
           </span>
           <h3 className="mt-4 text-[18px] font-semibold">{search ? (searching ? "Buscando…" : "Sin resultados") : activeList ? "Esta lista está vacía" : "Aún no tienes contactos"}</h3>
-          <p className="mx-auto mt-1 max-w-[440px] text-[15px] text-[#71717A]">
+          <p className="mx-auto mt-1 max-w-[440px] text-[15px] text-[#71717A] dark:text-[#9FA9C2]">
             {search ? (searching ? "" : "Prueba con un email, una empresa o el nombre de una campaña.") : "Importa un CSV, añádelos a mano o busca decisores nuevos que encajen con tu cliente ideal."}
           </p>
           {!search && (
@@ -1070,7 +1070,7 @@ export default function Leads() {
           )}
         </div>
       ) : (
-        <div className="lds-rise lds-rise-2 mt-3 overflow-x-auto rounded-[14px] border border-[#E4E4E7] bg-white">
+        <div className="lds-rise lds-rise-2 mt-3 overflow-x-auto rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A]">
           <ContactsTable rows={filtered} activity={activity} selected={selectedLeads} visible={visibleCols}
             onToggle={(id, on) => setSelectedLeads(prev => { const next = new Set(prev); on ? next.add(id) : next.delete(id); return next; })}
             onToggleAll={toggleSelectAll}

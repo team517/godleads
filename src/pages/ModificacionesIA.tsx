@@ -37,11 +37,11 @@ async function llamar<T = any>(body: Record<string, unknown>): Promise<T> {
 }
 
 const TONOS: Record<string, string> = {
-  blue: "bg-sky-50 text-sky-600",
-  violet: "bg-violet-50 text-violet-600",
-  amber: "bg-amber-50 text-amber-500",
-  indigo: "bg-indigo-50 text-indigo-600",
-  green: "bg-emerald-50 text-emerald-600",
+  blue: "bg-sky-50 dark:bg-[#1D3A4E] text-sky-600 dark:text-[#74CAF6]",
+  violet: "bg-violet-50 dark:bg-[#251D4E] text-violet-600 dark:text-[#AA80F3]",
+  amber: "bg-amber-50 dark:bg-[#4E441D] text-amber-500 dark:text-[#F6C879]",
+  indigo: "bg-indigo-50 dark:bg-[#1D294E] text-indigo-600 dark:text-[#8C86EE]",
+  green: "bg-emerald-50 dark:bg-[#224937] text-emerald-600 dark:text-[#6FF6CC]",
 };
 const ICONOS_SUGERENCIA: Record<string, typeof BarChart3> = {
   graficos: BarChart3, mensajes: Mail, asuntos: Lightbulb, secuencia: Workflow, respuestas: MessageSquareReply, cuentas: ListChecks,
@@ -51,7 +51,7 @@ function Insignia({ c, size = 32 }: { c: Pick<IaCliente, "company_name" | "full_
   return (
     <span
       className="flex-shrink-0 rounded-lg flex items-center justify-center font-semibold text-white"
-      style={{ background: c.brand_color || "#6E58F1", width: size, height: size, fontSize: Math.round(size * 0.42) }}
+      style={{ background: c.brand_color || "var(--dk-b-6e58f1)", width: size, height: size, fontSize: Math.round(size * 0.42) }}
     >
       {nombreCliente(c as IaCliente)[0]?.toUpperCase()}
     </span>
@@ -260,7 +260,7 @@ export default function ModificacionesIA() {
               <span className="hidden sm:block"><SparkMark size={60} boxed className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
               <div className="min-w-0">
                 <h1 className="font-display text-[22px] sm:text-[26px] font-bold leading-tight tracking-[-0.03em] flex items-center gap-1.5">
-                  PulseBot <Sparkles className="h-5 w-5 text-[#8B5CF6] fill-[#8B5CF6]" />
+                  PulseBot <Sparkles className="h-5 w-5 text-[#8B5CF6] dark:text-[#A581F7] fill-[#8B5CF6] dark:fill-[#A581F7]" />
                 </h1>
                 <p className="text-[14px] sm:text-[15px] text-muted-foreground">Experto en Cold Email & Outreach</p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -319,7 +319,7 @@ export default function ModificacionesIA() {
           <div className="border-t border-[#F0EDF8] px-4 py-3 sm:px-5 dark:border-border">
             {adjunto && (
               <div className="mb-2 flex w-fit max-w-full items-center gap-2.5 rounded-xl border border-primary/25 bg-primary/5 py-2 pl-3 pr-2">
-                <FileSpreadsheet className="h-5 w-5 flex-shrink-0 text-emerald-600" />
+                <FileSpreadsheet className="h-5 w-5 flex-shrink-0 text-emerald-600 dark:text-[#6FF6CC]" />
                 <span className="min-w-0">
                   <span className="block truncate text-[14px] font-medium">{adjunto.nombre}</span>
                   <span className="block text-[12px] text-muted-foreground">
@@ -362,7 +362,7 @@ export default function ModificacionesIA() {
                     {campanas.map((c) => (
                       <button key={c.id} onClick={() => mencionar(c.name)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[14px] hover:bg-muted">
                         <span className="truncate">{c.name}</span>
-                        <span className={`flex-shrink-0 text-[11px] ${c.status === "active" ? "text-emerald-600" : "text-muted-foreground"}`}>{ESTADO_CAMPANA[c.status] || c.status}</span>
+                        <span className={`flex-shrink-0 text-[11px] ${c.status === "active" ? "text-emerald-600 dark:text-[#6FF6CC]" : "text-muted-foreground"}`}>{ESTADO_CAMPANA[c.status] || c.status}</span>
                       </button>
                     ))}
                   </PopoverContent>
@@ -489,7 +489,7 @@ function PantallaClientes({ clientes, recientes, onElegir }: { clientes: IaClien
           <span className="hidden sm:block"><SparkMark size={76} boxed className="drop-shadow-[0_6px_10px_rgba(110,88,241,0.35)]" /></span>
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">
-              PulseBot <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-[#8B5CF6] fill-[#8B5CF6]" />
+              PulseBot <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-[#8B5CF6] dark:text-[#A581F7] fill-[#8B5CF6] dark:fill-[#A581F7]" />
             </h1>
             <p className="text-[15px] sm:text-[17px] text-muted-foreground">¿Con qué cliente quieres trabajar hoy?</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -560,7 +560,7 @@ function PantallaClientes({ clientes, recientes, onElegir }: { clientes: IaClien
                     <span className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
                       <span className="rounded-md bg-muted px-2 py-0.5 text-muted-foreground">{c.campaigns} campaña{c.campaigns === 1 ? "" : "s"}</span>
                       {c.active > 0 ? (
-                        <span className="flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-600">
+                        <span className="flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] px-2 py-0.5 font-medium text-emerald-600 dark:text-[#6FF6CC]">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {c.active} activa{c.active === 1 ? "" : "s"}
                         </span>
                       ) : (
@@ -671,7 +671,7 @@ const MD: Components = {
     if (!esIdea) return <p>{children}</p>;
     return (
       <div className="my-2 flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-[14px] dark:border-amber-500/30 dark:bg-amber-500/10">
-        <Lightbulb className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
+        <Lightbulb className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500 dark:text-[#F6C879]" />
         <span>{hijos.slice(1)}</span>
       </div>
     );
@@ -715,19 +715,19 @@ function TarjetaCambio({ t, estado, onCambio }: {
   const [trabajando, setTrabajando] = useState(false);
   const [abierto, setAbierto] = useState(true);
   const hacer = async (a: "confirm" | "cancel" | "undo") => { setTrabajando(true); await onCambio(t.change_id, a); setTrabajando(false); };
-  const marco = estado === "applied" ? "border-emerald-200 bg-emerald-50/50" : estado === "pending" ? "border-amber-200 bg-amber-50/50" : estado === "failed" ? "border-red-200 bg-red-50/50" : "border-[#ECE8F7] bg-card";
+  const marco = estado === "applied" ? "border-emerald-200 dark:border-[#3C8664] bg-emerald-50/50 dark:bg-[rgba(34,73,55,0.5)]" : estado === "pending" ? "border-amber-200 bg-amber-50/50 dark:bg-[rgba(78,68,29,0.5)]" : estado === "failed" ? "border-red-200 dark:border-[#903232] bg-red-50/50 dark:bg-[rgba(74,33,33,0.5)]" : "border-[#ECE8F7] dark:border-[#564979] bg-card";
   return (
     <div className={`rounded-2xl border ${marco} p-4 space-y-3 dark:border-border dark:bg-card`}>
       <div className="flex items-center justify-between gap-2">
         <button className="flex items-center gap-2 text-left text-[15px] font-semibold min-w-0" onClick={() => setAbierto((v) => !v)}>
-          <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg ${estado === "pending" ? "bg-amber-100 text-amber-600" : estado === "applied" ? "bg-emerald-100 text-emerald-600" : "bg-muted text-muted-foreground"}`}>
+          <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg ${estado === "pending" ? "bg-amber-100 dark:bg-[#4D441E] text-amber-600 dark:text-[#F6BB76]" : estado === "applied" ? "bg-emerald-100 dark:bg-[#224935] text-emerald-600 dark:text-[#6FF6CC]" : "bg-muted text-muted-foreground"}`}>
             {estado === "pending" ? <ListChecks className="h-4 w-4" /> : <Check className="h-4 w-4" />}
           </span>
           <span className="truncate">{t.summary}</span>
           <ChevronDown className={`h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform ${abierto ? "" : "-rotate-90"}`} />
         </button>
         <span className={`flex-shrink-0 rounded-md border px-2 py-0.5 text-[12px] font-medium ${
-          estado === "applied" ? "border-emerald-300 text-emerald-700" : estado === "pending" ? "border-amber-300 text-amber-700" : estado === "failed" ? "border-red-300 text-red-700" : "text-muted-foreground"
+          estado === "applied" ? "border-emerald-300 text-emerald-700 dark:text-[#6FF6D0]" : estado === "pending" ? "border-amber-300 text-amber-700 dark:text-[#F6AB73]" : estado === "failed" ? "border-red-300 dark:border-[#8E3434] text-red-700 dark:text-[#EC7F7F]" : "text-muted-foreground"
         }`}>{estado === "failed" ? "No aplicado" : ESTADO_CAMBIO[estado] || estado}</span>
       </div>
       {abierto && (
@@ -807,8 +807,8 @@ function TarjetaCuentas({ t }: { t: Extract<IaTarjeta, { type: "cuentas" }> }) {
       )}
       {!una && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Cifra k="Cuentas" v={t.totales.total} />
-        <Cifra k="Funcionan bien" v={t.totales.ok} color="text-emerald-600" />
-        <Cifra k="Con problema" v={t.totales.problemas + t.totales.avisos} color={t.totales.problemas ? "text-red-600" : t.totales.avisos ? "text-amber-600" : ""} />
+        <Cifra k="Funcionan bien" v={t.totales.ok} color="text-emerald-600 dark:text-[#6FF6CC]" />
+        <Cifra k="Con problema" v={t.totales.problemas + t.totales.avisos} color={t.totales.problemas ? "text-red-600 dark:text-[#EB8484]" : t.totales.avisos ? "text-amber-600 dark:text-[#F6BB76]" : ""} />
         <Cifra k="Enviados en 24 h" v={t.totales.enviados_24h} />
       </div>}
       {(t.avisos_etiquetas || []).length > 0 && (
@@ -828,7 +828,7 @@ function TarjetaCuentas({ t }: { t: Extract<IaTarjeta, { type: "cuentas" }> }) {
                 {t.etiquetas!.map((e) => (
                   <tr key={e.tag} className="border-t border-[#EEEAF8] dark:border-border">
                     <td className="px-3 py-1.5"><ChipTag t={e.tag} /></td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{fmt(e.cuentas)}{e.problemas ? <span className="text-red-600"> · {e.problemas} con problema</span> : null}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{fmt(e.cuentas)}{e.problemas ? <span className="text-red-600 dark:text-[#EB8484]"> · {e.problemas} con problema</span> : null}</td>
                     <td className="px-3 py-1.5 text-muted-foreground">{e.campanas.join(", ") || "ninguna campaña"}</td>
                   </tr>
                 ))}
@@ -890,7 +890,7 @@ function TarjetaCuentas({ t }: { t: Extract<IaTarjeta, { type: "cuentas" }> }) {
 const CHIP_VEREDICTO: Record<string, string> = {
   "Interesado": "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
   "Pregunta": "border-sky-300 bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-  "Derivado": "border-violet-300 bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
+  "Derivado": "border-violet-300 dark:border-[#46338F] bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
 };
 
 function FilaRespuesta({ r }: { r: RespuestaVista }) {
@@ -920,8 +920,8 @@ function TarjetaRespuestas({ t }: { t: Extract<IaTarjeta, { type: "respuestas" }
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         <Cifra k="Leídas" v={t.totales.leidas} />
-        <Cifra k="Interesados" v={t.totales.interesados} color="text-emerald-600" />
-        <Cifra k="Preguntas" v={t.totales.preguntas} color="text-sky-600" />
+        <Cifra k="Interesados" v={t.totales.interesados} color="text-emerald-600 dark:text-[#6FF6CC]" />
+        <Cifra k="Preguntas" v={t.totales.preguntas} color="text-sky-600 dark:text-[#74CAF6]" />
         <Cifra k="No interesados" v={t.totales.no_interesados + t.totales.no_contactar} />
         <Cifra k="Fuera de oficina" v={t.totales.fuera_oficina} />
       </div>
@@ -972,7 +972,7 @@ function TarjetaCampanas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "campan
                 <p className="truncate text-[15px] font-bold">{c.nombre}</p>
                 <p className="text-[12px] text-muted-foreground">{c.mensajes} mensaje{c.mensajes === 1 ? "" : "s"} · {c.horario}</p>
                 {c.cuentas !== undefined && (
-                  <p className={`mt-0.5 flex flex-wrap items-center gap-1 text-[12px] ${c.cuentas === 0 && c.estado === "active" ? "font-semibold text-red-600" : "text-muted-foreground"}`}>
+                  <p className={`mt-0.5 flex flex-wrap items-center gap-1 text-[12px] ${c.cuentas === 0 && c.estado === "active" ? "font-semibold text-red-600 dark:text-[#EB8484]" : "text-muted-foreground"}`}>
                     {c.cuentas} cuenta{c.cuentas === 1 ? "" : "s"}
                     {(c.etiquetas_que_usa || []).length > 0 && <>· {(c.etiquetas_que_usa || []).map((x) => <ChipTag key={x} t={x} />)}</>}
                     {!!c.cuentas_a_mano && <>· {c.cuentas_a_mano} a mano</>}
@@ -1007,15 +1007,15 @@ function TarjetaCampanas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "campan
 
 function ResumenImportacion({ r }: { r: ImportacionVista }) {
   const cifras = [
-    { k: "Nuevos", v: r.nuevos, c: "text-emerald-600" },
-    { k: "Ya estaban (se actualizan)", v: r.actualizados, c: "text-sky-600" },
+    { k: "Nuevos", v: r.nuevos, c: "text-emerald-600 dark:text-[#6FF6CC]" },
+    { k: "Ya estaban (se actualizan)", v: r.actualizados, c: "text-sky-600 dark:text-[#74CAF6]" },
     { k: "Descartados", v: r.invalidos + r.repetidos, c: "text-muted-foreground" },
   ];
   const cols = Object.keys(r.ejemplo[0] || {}).slice(0, 5);
   return (
     <div className="space-y-2.5 rounded-xl border border-[#ECE8F7] bg-background p-3 dark:border-border">
       <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-        <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> {r.archivo}
+        <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-[#6FF6CC]" /> {r.archivo}
         <span className="ml-auto rounded-md bg-muted px-2 py-0.5 text-[11px]">{r.formato === "todas" ? "Todas las columnas" : "Con plantilla"}</span>
       </p>
       <div className="grid grid-cols-3 gap-2">
@@ -1056,7 +1056,7 @@ function TarjetaMensajes({ t }: { t: Extract<IaTarjeta, { type: "mensajes" }> })
     <div className="rounded-2xl border border-[#ECE8F7] bg-card p-4 space-y-3 dark:border-border">
       <button className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setAbierto((v) => !v)}>
         <span className="flex items-center gap-2 text-[15px] font-semibold min-w-0">
-          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600"><Mail className="h-4 w-4" /></span>
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-violet-50 dark:bg-[#251D4E] text-violet-600 dark:text-[#AA80F3]"><Mail className="h-4 w-4" /></span>
           <span className="truncate">{t.campaign_name}</span>
           <ChevronDown className={`h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform ${abierto ? "" : "-rotate-90"}`} />
         </span>
@@ -1086,10 +1086,10 @@ function TarjetaMetricas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "metric
   const datos = t.serie.map((d) => ({ dia: diaCorto(d.day), Envíos: d.sends, Respuestas: d.replies }));
   const tot = t.totales;
   const tiles = [
-    { k: `Envíos en ${t.dias} días`, v: fmt(tot.enviados_periodo), sub: `${fmt(tot.enviados)} en total`, icono: Mail, color: "text-[#6E58F1]", fondo: "bg-[#F1EEFE]", tinte: "bg-white" },
-    { k: "Contactados", v: fmt(tot.contactados), sub: `${fmt(tot.rebotes)} rebotes`, icono: Send, color: "text-emerald-600", fondo: "bg-emerald-100/70", tinte: "bg-emerald-50/40" },
-    { k: "Respuestas", v: fmt(tot.respuestas), sub: `${pct(tot.tasa_respuesta)} de respuesta`, icono: MessageSquareReply, color: "text-sky-600", fondo: "bg-sky-100/70", tinte: "bg-sky-50/40" },
-    { k: "Interesados", v: fmt(tot.interesados), sub: tot.respuestas ? `${pct((tot.interesados / tot.respuestas) * 100)} de las respuestas` : "—", icono: Star, color: "text-orange-500", fondo: "bg-orange-100/70", tinte: "bg-orange-50/40" },
+    { k: `Envíos en ${t.dias} días`, v: fmt(tot.enviados_periodo), sub: `${fmt(tot.enviados)} en total`, icono: Mail, color: "text-[#6E58F1] dark:text-[#9382F5]", fondo: "bg-[#F1EEFE] dark:bg-[#28204B]", tinte: "bg-white dark:bg-[#161B2A]" },
+    { k: "Contactados", v: fmt(tot.contactados), sub: `${fmt(tot.rebotes)} rebotes`, icono: Send, color: "text-emerald-600 dark:text-[#6FF6CC]", fondo: "bg-emerald-100/70 dark:bg-[rgba(34,73,53,0.7)]", tinte: "bg-emerald-50/40" },
+    { k: "Respuestas", v: fmt(tot.respuestas), sub: `${pct(tot.tasa_respuesta)} de respuesta`, icono: MessageSquareReply, color: "text-sky-600 dark:text-[#74CAF6]", fondo: "bg-sky-100/70 dark:bg-[rgba(31,58,76,0.7)]", tinte: "bg-sky-50/40" },
+    { k: "Interesados", v: fmt(tot.interesados), sub: tot.respuestas ? `${pct((tot.interesados / tot.respuestas) * 100)} de las respuestas` : "—", icono: Star, color: "text-orange-500 dark:text-[#F7AD7A]", fondo: "bg-orange-100/70 dark:bg-[rgba(78,57,29,0.7)]", tinte: "bg-orange-50/40" },
   ];
 
   const imagen = async (): Promise<Blob | null> => {
@@ -1125,34 +1125,34 @@ function TarjetaMetricas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "metric
   return (
     <div className="space-y-2.5">
       {/* Lo que va dentro de ref es la "foto": colores fijos para que salga igual en tema oscuro. */}
-      <div ref={ref} className="max-w-[760px] rounded-2xl border border-[#ECE8F7] bg-white p-5 text-[#1B1535]">
+      <div ref={ref} className="max-w-[760px] rounded-2xl border border-[#ECE8F7] dark:border-[#564979] bg-white dark:bg-[#161B2A] p-5 text-[#1B1535] dark:text-[#9E91D4]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[12px] font-semibold uppercase tracking-wide text-[#6E58F1]">Rendimiento · últimos {t.dias} días</p>
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-[#6E58F1] dark:text-[#9382F5]">Rendimiento · últimos {t.dias} días</p>
             <p className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.02em]">{t.titulo}</p>
-            <p className="text-[13px] text-[#6B6485]">{t.subtitulo}</p>
+            <p className="text-[13px] text-[#6B6485] dark:text-[#B1ACC1]">{t.subtitulo}</p>
           </div>
-          <span className="flex items-center gap-1.5 text-[14px] font-bold text-[#1B1535]"><SparkMark size={26} boxed /> Funnyleads</span>
+          <span className="flex items-center gap-1.5 text-[14px] font-bold text-[#1B1535] dark:text-[#9E91D4]"><SparkMark size={26} boxed /> Funnyleads</span>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {tiles.map((x) => {
             const Icono = x.icono;
             return (
-              <div key={x.k} className={`flex flex-col items-center rounded-xl border border-[#EEEAF8] ${x.tinte} px-3 py-3 text-center`}>
+              <div key={x.k} className={`flex flex-col items-center rounded-xl border border-[#EEEAF8] dark:border-[#574979] ${x.tinte} px-3 py-3 text-center`}>
                 <span className={`flex h-9 w-9 items-center justify-center rounded-full ${x.fondo} ${x.color}`}><Icono className="h-[18px] w-[18px]" /></span>
                 <p className="mt-2 text-[22px] font-bold tabular-nums leading-none">{x.v}</p>
-                <p className="mt-1 text-[12px] text-[#6B6485]">{x.k}</p>
+                <p className="mt-1 text-[12px] text-[#6B6485] dark:text-[#B1ACC1]">{x.k}</p>
                 <p className={`mt-1 text-[12px] font-semibold ${x.color}`}>{x.sub}</p>
               </div>
             );
           })}
         </div>
 
-        <div className="mt-4 rounded-xl border border-[#EEEAF8] p-3">
+        <div className="mt-4 rounded-xl border border-[#EEEAF8] dark:border-[#574979] p-3">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[14px] font-semibold">Tendencia de rendimiento</p>
-            <span className="flex items-center gap-4 text-[12px] text-[#6B6485]">
+            <span className="flex items-center gap-4 text-[12px] text-[#6B6485] dark:text-[#B1ACC1]">
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#7C5CF5]" /> Envíos</span>
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#10B981]" /> Respuestas</span>
             </span>
@@ -1185,7 +1185,7 @@ function TarjetaMetricas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "metric
         {t.campanas.length > 0 && (
           <table className="mt-4 w-full text-[12px]">
             <thead>
-              <tr className="text-left text-[#6B6485]">
+              <tr className="text-left text-[#6B6485] dark:text-[#B1ACC1]">
                 <th className="py-1 font-medium">Campaña</th>
                 <th className="py-1 font-medium text-right">Envíos {t.dias}d</th>
                 <th className="py-1 font-medium text-right">Resp. {t.dias}d</th>
@@ -1195,8 +1195,8 @@ function TarjetaMetricas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "metric
             </thead>
             <tbody>
               {t.campanas.slice(0, 8).map((c) => (
-                <tr key={c.nombre} className="border-t border-[#EEEAF8]">
-                  <td className="py-1.5 pr-2">{c.nombre} <span className="text-[#6B6485]">· {ESTADO_CAMPANA[c.estado] || c.estado}</span></td>
+                <tr key={c.nombre} className="border-t border-[#EEEAF8] dark:border-[#574979]">
+                  <td className="py-1.5 pr-2">{c.nombre} <span className="text-[#6B6485] dark:text-[#B1ACC1]">· {ESTADO_CAMPANA[c.estado] || c.estado}</span></td>
                   <td className="py-1.5 text-right tabular-nums">{fmt(c.enviados_periodo)}</td>
                   <td className="py-1.5 text-right tabular-nums">{fmt(c.respuestas_periodo)}</td>
                   <td className="py-1.5 text-right tabular-nums">{c.contactados ? pct((c.respuestas / c.contactados) * 100) : "—"}</td>
@@ -1209,10 +1209,10 @@ function TarjetaMetricas({ t, onPedir }: { t: Extract<IaTarjeta, { type: "metric
       </div>
 
       <div className="grid max-w-[760px] grid-cols-2 gap-2 sm:grid-cols-4">
-        <AccionMetricas onClick={descargar} disabled={ocupado} icono={ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-[#6E58F1]" />}>Descargar imagen</AccionMetricas>
-        <AccionMetricas onClick={copiar} disabled={ocupado} icono={<Copy className="h-4 w-4 text-sky-600" />}>Copiar imagen</AccionMetricas>
-        <AccionMetricas onClick={csv} icono={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}>Exportar CSV</AccionMetricas>
-        <AccionMetricas onClick={() => onPedir(`Con estas métricas de ${t.titulo}, ¿qué me recomiendas para conseguir más respuestas e interesados?`)} icono={<Lightbulb className="h-4 w-4 text-amber-500" />}>Recomendaciones</AccionMetricas>
+        <AccionMetricas onClick={descargar} disabled={ocupado} icono={ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-[#6E58F1] dark:text-[#9382F5]" />}>Descargar imagen</AccionMetricas>
+        <AccionMetricas onClick={copiar} disabled={ocupado} icono={<Copy className="h-4 w-4 text-sky-600 dark:text-[#74CAF6]" />}>Copiar imagen</AccionMetricas>
+        <AccionMetricas onClick={csv} icono={<FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-[#6FF6CC]" />}>Exportar CSV</AccionMetricas>
+        <AccionMetricas onClick={() => onPedir(`Con estas métricas de ${t.titulo}, ¿qué me recomiendas para conseguir más respuestas e interesados?`)} icono={<Lightbulb className="h-4 w-4 text-amber-500 dark:text-[#F6C879]" />}>Recomendaciones</AccionMetricas>
       </div>
     </div>
   );

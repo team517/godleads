@@ -155,6 +155,23 @@ const App = () => (
                   <Route path="entregabilidad" element={<DeliverabilityTest />} />
                   <Route path="linkedin" element={<LinkedIn />} />
                   <Route path="settings" element={<SettingsPage />} />
+                  {/* 20-12-2026: el resto del panel, para revisar el modo noche pantalla a pantalla. */}
+                  <Route path="clientes" element={<Clientes />} />
+                  <Route path="personalizacion" element={<Personalizacion />} />
+                  <Route path="community" element={<Community />} />
+                  <Route path="onboarding" element={<Onboarding />} />
+                  <Route path="modificaciones-ia" element={<ModificacionesIA />} />
+                  <Route path="copy" element={<CopyClientes />} />
+                  <Route path="automatizacion" element={<AutomationFlow />} />
+                  <Route path="zapmail" element={<Zapmail />} />
+                  <Route path="funny-team" element={<FunnyTeam />} />
+                  <Route path="funny-pro" element={<FunnyPro />} />
+                  <Route path="godtube" element={<GodTube />} />
+                  <Route path="partners" element={<Partners />} />
+                  <Route path="admin" element={<AdminPanel />} />
+                  <Route path="admin/clients" element={<ClientPortal />} />
+                  <Route path="peticiones" element={<Peticiones />} />
+                  <Route path="metrics" element={<Metrics />} />
                 </Route>
               )}
               {ContactosPaginaDiseno && <Route path="/_diseno/contactos-pagina" element={<ContactosPaginaDiseno />} />}

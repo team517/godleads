@@ -52,8 +52,8 @@ function providerOf(account: any): { name: string; mark: JSX.Element } {
   const host = String(account?.smtp_host || account?.imap_host || "").toLowerCase();
   if (host.includes("gmail") || host.includes("google")) return { name: "Gmail", mark: <GmailLogo className="h-4 w-4" /> };
   if (host.includes("office365") || host.includes("outlook") || host.includes("hotmail")) return { name: "Outlook", mark: <OutlookLogo className="h-4 w-4" /> };
-  if (host.includes("ionos") || host.includes("1and1")) return { name: "IONOS", mark: <Server className="h-4 w-4 text-[#003D8F]" /> };
-  if (host.includes("zoho")) return { name: "Zoho", mark: <Server className="h-4 w-4 text-[#E42527]" /> };
+  if (host.includes("ionos") || host.includes("1and1")) return { name: "IONOS", mark: <Server className="h-4 w-4 text-[#003D8F] dark:text-[#6FA9F6]" /> };
+  if (host.includes("zoho")) return { name: "Zoho", mark: <Server className="h-4 w-4 text-[#E42527] dark:text-[#EF8182]" /> };
   return { name: "SMTP", mark: <Server className="h-4 w-4 text-primary" /> };
 }
 

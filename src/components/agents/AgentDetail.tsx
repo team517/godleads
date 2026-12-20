@@ -16,11 +16,11 @@ export type DetailTab = "resumen" | "conversaciones";
 const CONFIG_TABS = [["Configuración", 2], ["Conocimiento", 3], ["Integraciones", 4]] as const;
 
 const FEED_LOOK: Record<FeedKind, { d: string; color: string }> = {
-  sent: { d: P.reply, color: "#1D33FD" },
-  draft: { d: P.pen, color: "#6A1BFD" },
-  failed: { d: P.alert, color: "#DC2626" },
-  discarded: { d: P.x, color: "#71717A" },
-  skipped: { d: P.checkCircle, color: "#A1A1AA" },
+  sent: { d: P.reply, color: "var(--dk-f-1d33fd)" },
+  draft: { d: P.pen, color: "var(--dk-f-6a1bfd)" },
+  failed: { d: P.alert, color: "var(--dk-f-dc2626)" },
+  discarded: { d: P.x, color: "var(--dk-f-71717a)" },
+  skipped: { d: P.checkCircle, color: "var(--dk-f-a1a1aa)" },
 };
 const FEED_FILTERS: Record<"all" | "sent" | "draft" | "failed", string> = { all: "Todo", sent: "Enviadas", draft: "Borradores", failed: "Errores" };
 
@@ -71,7 +71,7 @@ export function AgentDetail({ card, logs, loading, pending, justCreated, tab, on
   return (
     <div className="ag-view ag-pad">
       {justCreated && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#E7F6EE", color: "#0B5D35", borderRadius: 14, padding: "12px 16px", marginBottom: 16, fontSize: 15, fontWeight: 600 }} role="status">
+        <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0b5d35)", borderRadius: 14, padding: "12px 16px", marginBottom: 16, fontSize: 15, fontWeight: 600 }} role="status">
           <Glyph d={P.check} size={18} sw={2.6} />
           {card.status === "active"
             ? "Tu agente está activo. Empezará a responder en tus campañas en unos minutos."
@@ -84,7 +84,7 @@ export function AgentDetail({ card, logs, loading, pending, justCreated, tab, on
         <AgentTile bg={GRAD.reply} />
         <span style={{ minWidth: 0 }}>
           <b style={{ display: "block", fontSize: 21 }}>{card.name}</b>
-          <span style={{ fontSize: 14, color: "#71717A" }}>Agente de respuestas · {auto ? "Envío automático" : "Borradores"}</span>
+          <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Agente de respuestas · {auto ? "Envío automático" : "Borradores"}</span>
         </span>
         <StatusChip status={card.status} />
         <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
@@ -95,7 +95,7 @@ export function AgentDetail({ card, logs, loading, pending, justCreated, tab, on
         </span>
       </div>
 
-      <div role="tablist" style={{ display: "flex", gap: 22, marginTop: 18, boxShadow: "inset 0 -1px 0 #ECECF2", overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none" }}>
+      <div role="tablist" style={{ display: "flex", gap: 22, marginTop: 18, boxShadow: "inset 0 -1px 0 var(--dk-s-ececf2)", overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none" }}>
         <button type="button" role="tab" aria-selected={tab === "resumen"} className={`ag-tab${tab === "resumen" ? " on" : ""}`} onClick={() => onTab("resumen")}>Resumen</button>
         <button type="button" role="tab" aria-selected={tab === "conversaciones"} className={`ag-tab${tab === "conversaciones" ? " on" : ""}`} onClick={() => onTab("conversaciones")}>Conversaciones</button>
         {CONFIG_TABS.map(([label, step]) => (
@@ -113,28 +113,28 @@ export function AgentDetail({ card, logs, loading, pending, justCreated, tab, on
                 <div key={x.k} className="ag-metric">
                   <div className="k"><i style={{ background: x.color }} />{x.k}<InfoTip text={x.tip} /></div>
                   <div className="v">{loading ? "·" : x.v}</div>
-                  {x.sub && <div style={{ fontSize: 13.5, color: "#71717A", marginTop: 2 }}>{x.sub}</div>}
+                  {x.sub && <div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)", marginTop: 2 }}>{x.sub}</div>}
                 </div>
               ))}
             </div>
             <div className="ag-box" style={{ padding: 22, marginTop: 12 }}>
               <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                <span><b style={{ display: "block", fontSize: 19 }}>Rendimiento del agente</b><span style={{ fontSize: 14, color: "#71717A" }}>Actividad diaria en los últimos 30 días</span></span>
-                <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 600, color: "#3F3F46", border: "1px solid #E4E4E7", borderRadius: 12, padding: "7px 12px" }}>Últimos 30 días</span>
+                <span><b style={{ display: "block", fontSize: 19 }}>Rendimiento del agente</b><span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Actividad diaria en los últimos 30 días</span></span>
+                <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 600, color: "var(--dk-f-3f3f46)", border: "1px solid var(--dk-l-e4e4e7)", borderRadius: 12, padding: "7px 12px" }}>Últimos 30 días</span>
               </div>
               <div style={{ display: "flex", gap: 20, marginTop: 16, fontSize: 14 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 6 }}><i style={{ width: 9, height: 9, borderRadius: "50%", background: "#22C55E", display: "block" }} />Enviadas <b>{fmt(m.enviadas)}</b></span>
-                <span style={{ display: "flex", alignItems: "center", gap: 6 }}><i style={{ width: 9, height: 9, borderRadius: "50%", background: "#1D33FD", display: "block" }} />Generadas <b>{fmt(m.total)}</b></span>
+                <span style={{ display: "flex", alignItems: "center", gap: 6 }}><i style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--dk-b-22c55e)", display: "block" }} />Enviadas <b>{fmt(m.enviadas)}</b></span>
+                <span style={{ display: "flex", alignItems: "center", gap: 6 }}><i style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--dk-b-1d33fd)", display: "block" }} />Generadas <b>{fmt(m.total)}</b></span>
               </div>
               <svg viewBox="0 0 640 170" preserveAspectRatio="none" style={{ width: "100%", height: 190, display: "block", marginTop: 10 }} role="img" aria-label={`Actividad diaria: ${m.total} respuestas generadas y ${m.enviadas} enviadas en 30 días`}>
                 <defs><linearGradient id={`agg-${card.id}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#22C55E" stopOpacity=".22" /><stop offset="1" stopColor="#22C55E" stopOpacity="0" /></linearGradient></defs>
-                <path d="M0 40H640M0 80H640M0 120H640" stroke="#EFEFF4" strokeDasharray="3 5" />
-                <path d="M0 150H640" stroke="#E4E4EC" />
+                <path d="M0 40H640M0 80H640M0 120H640" stroke="#EFEFF4" className="dk-grid" strokeDasharray="3 5" />
+                <path d="M0 150H640" stroke="#E4E4EC" className="dk-grid" />
                 <path d={chart.e.area} fill={`url(#agg-${card.id})`} />
                 <path d={chart.e.line} fill="none" stroke="#22C55E" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
                 <path d={chart.g.line} fill="none" stroke="#1D33FD" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
               </svg>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "#71717A", marginTop: 4 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "var(--dk-f-71717a)", marginTop: 4 }}>
                 {chart.ticks.map((t, i) => <span key={i}>{t}</span>)}
               </div>
             </div>
@@ -158,7 +158,7 @@ export function AgentDetail({ card, logs, loading, pending, justCreated, tab, on
               {loading ? (
                 [0, 1, 2, 3].map((i) => <div key={i} className="ag-skel" style={{ height: 22, borderRadius: 8, margin: "14px 4px" }} />)
               ) : feed.length === 0 ? (
-                <div style={{ padding: "26px 6px", fontSize: 14, color: "#71717A", lineHeight: 1.5 }}>
+                <div style={{ padding: "26px 6px", fontSize: 14, color: "var(--dk-f-71717a)", lineHeight: 1.5 }}>
                   {logs.length === 0
                     ? "Aún no hay actividad. Aquí verás cada respuesta que el agente prepare o envíe."
                     : "No hay actividad de este tipo en los últimos 30 días."}
@@ -170,12 +170,12 @@ export function AgentDetail({ card, logs, loading, pending, justCreated, tab, on
                   <div key={l.id} className="ag-feed" title={l.error_message || undefined}>
                     <span style={{ color: look.color, display: "flex" }}><Glyph d={look.d} size={18} /></span>
                     <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.text}</span>
-                    <span style={{ fontSize: 12.5, color: "#71717A", whiteSpace: "nowrap" }}>{haceCuanto(l.created_at, ahora)}</span>
+                    <span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)", whiteSpace: "nowrap" }}>{haceCuanto(l.created_at, ahora)}</span>
                   </div>
                 );
               })}
               {!loading && logs.length > 0 && (
-                <button type="button" onClick={() => onTab("conversaciones")} style={{ marginTop: 10, border: 0, background: "none", padding: 4, font: "inherit", fontSize: 14, fontWeight: 700, color: "#1D33FD", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <button type="button" onClick={() => onTab("conversaciones")} style={{ marginTop: 10, border: 0, background: "none", padding: 4, font: "inherit", fontSize: 14, fontWeight: 700, color: "var(--dk-f-1d33fd)", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
                   Ver todas las conversaciones<Glyph d={P.arrowRight} size={14} sw={2.2} />
                 </button>
               )}

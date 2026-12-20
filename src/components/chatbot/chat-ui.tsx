@@ -19,7 +19,7 @@ export function AiTile({ size = 36, className }: { size?: number; className?: st
 }
 
 /** Las tres fotos del equipo con borde blanco y el punto verde de "conectado" en la primera. */
-export function TeamStack({ size = 36, online = true, border = "border-white" }: { size?: number; online?: boolean; border?: string }) {
+export function TeamStack({ size = 36, online = true, border = "border-white dark:border-[#293042]" }: { size?: number; online?: boolean; border?: string }) {
   const overlap = Math.round(size * 0.12);
   const width = size * TEAM_PHOTOS.length - overlap * (TEAM_PHOTOS.length - 1);
   const dot = Math.max(8, Math.round(size * 0.3));
@@ -31,7 +31,7 @@ export function TeamStack({ size = 36, online = true, border = "border-white" }:
           style={{ width: size, height: size, marginLeft: i === 0 ? 0 : -overlap, zIndex: 3 - i }} />
       ))}
       {online && (
-        <span className="absolute rounded-full border-2 border-white bg-emerald-500"
+        <span className="absolute rounded-full border-2 border-white dark:border-[#293042] bg-emerald-500"
           style={{ width: dot, height: dot, left: size - dot + 1, top: size - dot + 1, zIndex: 4 }} aria-hidden="true" />
       )}
     </div>
@@ -84,7 +84,7 @@ export function OptionRow({ icon, title, sub, onClick, badge = 0 }: { icon: Reac
         <span className="flc-ot">{title}</span>
         <span className="flc-os">{sub}</span>
       </span>
-      <span style={{ color: "#6A1BFD", display: "flex" }}><Ico d={ICO.chevron} size={17} width={2.2} /></span>
+      <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ico d={ICO.chevron} size={17} width={2.2} /></span>
     </button>
   );
 }

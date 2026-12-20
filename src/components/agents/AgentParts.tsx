@@ -92,9 +92,9 @@ export function AgentTile({ bg, size = 42, radius = 13, inner = 24, icon }: { bg
 }
 
 const STATUS_LOOK: Record<AgentStatus, { label: string; bg: string; fg: string; dot: string }> = {
-  active: { label: "Activo", bg: "#E7F6EE", fg: "#0C7A4B", dot: "#16A34A" },
-  paused: { label: "En pausa", bg: "#FFF4E5", fg: "#B45309", dot: "#F59E0B" },
-  draft: { label: "Sin etiquetas", bg: "#F1EEFF", fg: "#6A1BFD", dot: "#6A1BFD" },
+  active: { label: "Activo", bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)", dot: "#16A34A" },
+  paused: { label: "En pausa", bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-b45309)", dot: "#F59E0B" },
+  draft: { label: "Sin etiquetas", bg: "var(--dk-b-f1eeff)", fg: "var(--dk-f-6a1bfd)", dot: "#6A1BFD" },
 };
 
 export function StatusChip({ status, label }: { status: AgentStatus; label?: string }) {
@@ -107,7 +107,7 @@ export function StatusChip({ status, label }: { status: AgentStatus; label?: str
   );
 }
 
-export function Chip({ children, bg = "#F1EEFF", fg = "#6A1BFD", style }: { children: ReactNode; bg?: string; fg?: string; style?: CSSProperties }) {
+export function Chip({ children, bg = "var(--dk-b-f1eeff)", fg = "var(--dk-f-6a1bfd)", style }: { children: ReactNode; bg?: string; fg?: string; style?: CSSProperties }) {
   return <span className="ag-chip" style={{ background: bg, color: fg, ...style }}>{children}</span>;
 }
 
@@ -120,7 +120,7 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
 }
 
 export function InfoTip({ text }: { text: string }) {
-  return <span title={text} aria-label={text} style={{ color: "#A1A1AA", display: "flex", cursor: "help" }}><Glyph d={P.info} size={14} /></span>;
+  return <span title={text} aria-label={text} style={{ color: "var(--dk-f-a1a1aa)", display: "flex", cursor: "help" }}><Glyph d={P.info} size={14} /></span>;
 }
 
 /** El «vídeo» del diseño: un lead pregunta, Funny escribe, responde y queda la reunión agendada.
@@ -128,31 +128,31 @@ export function InfoTip({ text }: { text: string }) {
 export function ReplyDemo({ label = "Agente de respuestas · así trabaja", reply = "Te paso los precios por aquí y, si te encaja, lo vemos el jueves a las 10. ¿Te va bien?" }: { label?: string; reply?: string }) {
   return (
     <div className="ag-vid" aria-label="Animación: así responde el agente a un lead" role="img">
-      <div style={{ position: "absolute", left: 16, top: 14, display: "flex", alignItems: "center", gap: 8, color: "#FFFFFF", fontSize: 12.5, fontWeight: 700, background: "rgba(11,11,30,.35)", borderRadius: 999, padding: "5px 12px 5px 6px", zIndex: 2 }}>
+      <div style={{ position: "absolute", left: 16, top: 14, display: "flex", alignItems: "center", gap: 8, color: "var(--dk-f-ffffff)", fontSize: 12.5, fontWeight: 700, background: "var(--dk-b-0b0b1e59)", borderRadius: 999, padding: "5px 12px 5px 6px", zIndex: 2 }}>
         <img src={FUNNY_ICON} alt="" style={{ width: 20, height: 20, borderRadius: 6 }} />{label}
       </div>
       <div style={{ position: "relative", padding: "52px 18px 30px", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="av av1" style={{ alignSelf: "flex-start", maxWidth: "82%", background: "#FFFFFF", color: "#18181B", borderRadius: "4px 16px 16px 16px", padding: "11px 13px", boxShadow: "0 10px 24px rgba(5,8,40,.25)" }}>
+        <div className="av av1" style={{ alignSelf: "flex-start", maxWidth: "82%", background: "var(--dk-b-ffffff)", color: "var(--dk-f-18181b)", borderRadius: "4px 16px 16px 16px", padding: "11px 13px", boxShadow: "0 10px 24px var(--dk-s-05082840)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
             <img src="/brand/personas/alvaro.webp" alt="" style={{ width: 22, height: 22, borderRadius: "50%", objectFit: "cover" }} />
-            <b>Álvaro M.</b><span style={{ color: "#71717A" }}>· Kubbo</span>
+            <b>Álvaro M.</b><span style={{ color: "var(--dk-f-71717a)" }}>· Kubbo</span>
           </div>
           <div style={{ fontSize: 13.5, marginTop: 6, lineHeight: 1.4 }}>¿Cuánto cuesta y cuándo podríamos verlo?</div>
         </div>
-        <div className="av av2" style={{ display: "flex", alignItems: "center", gap: 8, background: "#FFFFFF", borderRadius: 14, padding: "9px 12px", position: "absolute", right: 18, top: 112 }}>
+        <div className="av av2" style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--dk-b-ffffff)", borderRadius: 14, padding: "9px 12px", position: "absolute", right: 18, top: 112 }}>
           <img src={FUNNY_ICON} alt="" style={{ width: 20, height: 20, borderRadius: 6 }} />
           <span className="av-dots"><i /><i /><i /></span>
-          <span style={{ fontSize: 12, color: "#52525B" }}>Funny está escribiendo…</span>
+          <span style={{ fontSize: 12, color: "var(--dk-f-52525b)" }}>Funny está escribiendo…</span>
         </div>
-        <div className="av av3" style={{ alignSelf: "flex-end", maxWidth: "84%", background: "#1D33FD", color: "#FFFFFF", borderRadius: "16px 16px 4px 16px", padding: "11px 13px", fontSize: 13.5, lineHeight: 1.4, position: "relative" }}>
+        <div className="av av3" style={{ alignSelf: "flex-end", maxWidth: "84%", background: "var(--dk-b-1d33fd)", color: "var(--dk-f-ffffff)", borderRadius: "16px 16px 4px 16px", padding: "11px 13px", fontSize: 13.5, lineHeight: 1.4, position: "relative" }}>
           {reply}
-          <span className="av av4" style={{ position: "absolute", right: -8, bottom: -8, width: 22, height: 22, borderRadius: "50%", background: "#22C55E", border: "2px solid #FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <span className="av av4" style={{ position: "absolute", right: -8, bottom: -8, width: 22, height: 22, borderRadius: "50%", background: "var(--dk-b-22c55e)", border: "2px solid var(--dk-l-ffffff)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Glyph d={P.check} size={12} sw={3} />
           </span>
         </div>
-        <div className="av av5" style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 10, background: "#FFFFFF", color: "#18181B", borderRadius: 14, padding: "9px 12px", boxShadow: "0 10px 24px rgba(5,8,40,.25)" }}>
+        <div className="av av5" style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-ffffff)", color: "var(--dk-f-18181b)", borderRadius: 14, padding: "9px 12px", boxShadow: "0 10px 24px var(--dk-s-05082840)" }}>
           <img src="/brand/calendly.svg" alt="" style={{ width: 24, height: 24 }} />
-          <span><b style={{ display: "block", fontSize: 13 }}>Reunión agendada</b><span style={{ fontSize: 11.5, color: "#71717A" }}>Jueves 10:00 · Google Meet</span></span>
+          <span><b style={{ display: "block", fontSize: 13 }}>Reunión agendada</b><span style={{ fontSize: 11.5, color: "var(--dk-f-71717a)" }}>Jueves 10:00 · Google Meet</span></span>
         </div>
       </div>
       <div className="av-bar" style={{ position: "absolute", left: 16, right: 16, bottom: 12 }}><i /></div>

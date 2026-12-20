@@ -114,13 +114,13 @@ export default function CuentasCorreo({ embedded = false, onShowAccounts, switch
       <div className="mc-pad">
         {switcher && <div className="mc-switch">{switcher}</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <img src="/brand/funny-app-icon.webp" alt="" width={48} height={48} style={{ width: 48, height: 48, borderRadius: 14, boxShadow: "0 10px 22px rgba(29,51,253,.18)", border: "1px solid #ECECF3", flex: "none", display: "block" }} />
+          <img src="/brand/funny-app-icon.webp" alt="" width={48} height={48} style={{ width: 48, height: 48, borderRadius: 14, boxShadow: "0 10px 22px var(--dk-s-1d33fd2e)", border: "1px solid var(--dk-l-ececf3)", flex: "none", display: "block" }} />
           <div style={{ flex: 1, minWidth: 260 }}>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}>
               FunnyMail
-              <span style={{ display: "inline-flex", gap: 6, alignItems: "center", background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 999, padding: "4px 10px" }}><GoogleIcon s={16} /><MsIcon s={14} /></span>
+              <span style={{ display: "inline-flex", gap: 6, alignItems: "center", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 999, padding: "4px 10px" }}><GoogleIcon s={16} /><MsIcon s={14} /></span>
             </h1>
-            <div style={{ fontSize: 14.5, color: "#71717A", marginTop: 2 }}>Compra, conecta y gestiona los buzones desde los que envía Funny. Nosotros nos encargamos del DNS y del calentamiento.</div>
+            <div style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", marginTop: 2 }}>Compra, conecta y gestiona los buzones desde los que envía Funny. Nosotros nos encargamos del DNS y del calentamiento.</div>
           </div>
           <button type="button" className="ag-ghost" style={{ padding: "10px 14px" }} onClick={() => (onShowAccounts ? onShowAccounts() : navigate("/email-accounts"))}><Ico d={D.link} s={16} w={1.9} />Conectar cuenta propia</button>
           <button type="button" className="ag-btn" onClick={() => { setOrderView(null); setTab("buy"); }}><Ico d={D.cart} s={16} w={2.2} />Comprar cuentas</button>
@@ -151,14 +151,14 @@ export default function CuentasCorreo({ embedded = false, onShowAccounts, switch
       {embedded && tab === "buy" && !orderView && (lite.length > 0 || boot?.recommendation) && (
         <div className="mc-pad" style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 0, paddingBottom: 0 }}>
           {lite.map((o) => (
-            <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "12px 18px", background: "#FFFFFF", border: "1px solid #E6E6EF" }}>
+            <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "12px 18px", background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)" }}>
               <span className="mc-spin" style={{ flex: "none" }} />
-              <div style={{ flex: 1, fontSize: 14.5, color: "#27272A" }}><b>Pedido en marcha: {o.mailbox_count} buzones.</b> {orderStatusText(o.status)}.</div>
+              <div style={{ flex: 1, fontSize: 14.5, color: "var(--dk-f-27272a)" }}><b>Pedido en marcha: {o.mailbox_count} buzones.</b> {orderStatusText(o.status)}.</div>
               <button type="button" className="fa-b" onClick={() => { setOrderView(o.id); setTab("buy"); }}>Ver el pedido</button>
             </div>
           ))}
           {boot?.recommendation && (
-            <div style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "14px 18px", background: "linear-gradient(90deg,#F4F2FF,#EEF6FF)", border: "1px solid #E1DCFF", flexWrap: "wrap", fontSize: 14.5, lineHeight: 1.5, color: "#27272A" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "14px 18px", background: "linear-gradient(90deg,var(--dk-b-f4f2ff),var(--dk-b-eef6ff))", border: "1px solid var(--dk-l-e1dcff)", flexWrap: "wrap", fontSize: 14.5, lineHeight: 1.5, color: "var(--dk-f-27272a)" }}>
               <b>Funny te recomienda {boot.recommendation.mailboxes} buzones más.</b>
               <span style={{ flex: 1, minWidth: 220 }}>Con ellos {boot.recommendation.campaign ? `«${boot.recommendation.campaign}» y tus otras campañas llegan` : "tus campañas llegan"} a {boot.recommendation.target.toLocaleString("es-ES")} envíos al día sin pasar el límite seguro de ninguna cuenta.</span>
             </div>

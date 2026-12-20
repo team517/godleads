@@ -143,11 +143,11 @@ function LineChart({ points, prev, color, area, label, compare }: { points: DayP
     <div style={{ position: "relative" }}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: 150, display: "block", marginTop: 10, overflow: "visible" }} role="img" aria-label={label}
         onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-        <path d="M0 20H420M0 55H420M0 90H420M0 125H420" stroke="#ECECEE" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
+        <path d="M0 20H420M0 55H420M0 90H420M0 125H420" stroke="#ECECEE" className="dk-grid" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
         {compare && prevPts.length > 1 && <path d={smooth(prevPts)} fill="none" stroke={color} strokeOpacity=".35" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />}
         {area && pts.length > 1 && <path d={`${line} V${H} H0 Z`} fill={color} fillOpacity=".08" />}
         {pts.length > 1 && <path className="fc-draw" d={line} fill="none" stroke={color} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />}
-        {h && <path d={`M${h[0]} ${top - 8}V${bottom}`} stroke="#D4D4D8" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
+        {h && <path d={`M${h[0]} ${top - 8}V${bottom}`} stroke="#D4D4D8" className="dk-grid" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
       </svg>
       {/* Puntos fuera del SVG estirado para que sean redondos. */}
       {last && pts.length > 0 && hover == null && <span className="fc-dot" style={{ left: `${(last[0] / W) * 100}%`, top: 10 + (last[1] / H) * 150, borderColor: color }} />}
@@ -156,11 +156,11 @@ function LineChart({ points, prev, color, area, label, compare }: { points: DayP
           <span className="fc-dot" style={{ left: `${(h[0] / W) * 100}%`, top: 10 + (h[1] / H) * 150, borderColor: color }} />
           <span className="fc-tip" style={{ left: `${Math.min(86, Math.max(14, (h[0] / W) * 100))}%` }}>
             <b>{fmt(vals[hover])}</b> · {points[hover].full}
-            {compare && prevVals[hover] != null && <span style={{ display: "block", color: "#71717A" }}>Periodo anterior: {fmt(prevVals[hover])}</span>}
+            {compare && prevVals[hover] != null && <span style={{ display: "block", color: "var(--dk-f-71717a)" }}>Periodo anterior: {fmt(prevVals[hover])}</span>}
           </span>
         </>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#52525B", marginTop: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--dk-f-52525b)", marginTop: 6 }}>
         {ticks.map((t, i) => <span key={i}>{t}</span>)}
       </div>
     </div>
@@ -526,13 +526,13 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
   const dash = "—";
   const kpis: Kpi[] = [
     { label: "Secuencias iniciadas", info: "Personas a las que esta campaña ya ha escrito.", value: totalsPending ? dash : fmt(stats.contacted), dot: "#1D33FD", note: progress && progress.total > 0 ? `de ${fmt(progress.total)} leads en la campaña` : "leads en la campaña" },
-    { label: "Enviados", info: "Emails enviados por la campaña (todos los pasos).", value: totalsPending ? dash : fmt(stats.sent), dot: "#2563EB", delta: dSent?.txt, deltaColor: dSent?.up ? "#0C7A4B" : "#B91C1C", note: dSent ? `total · ${fmt(curSent)} en ${periodDays} días vs. los ${periodDays} anteriores` : "total de la campaña" },
+    { label: "Enviados", info: "Emails enviados por la campaña (todos los pasos).", value: totalsPending ? dash : fmt(stats.sent), dot: "#2563EB", delta: dSent?.txt, deltaColor: dSent?.up ? "var(--dk-f-0c7a4b)" : "var(--dk-f-b91c1c)", note: dSent ? `total · ${fmt(curSent)} en ${periodDays} días vs. los ${periodDays} anteriores` : "total de la campaña" },
     opened > 0
       ? { label: "Tasa de apertura", info: "Personas que abrieron el email.", value: pct1(stats.sent > 0 ? (opened / stats.sent) * 100 : 0), dot: "#EAB308", note: `${fmt(opened)} aperturas` }
-      : { label: "Tasa de apertura", info: "Sin píxel de seguimiento: los emails llegan mejor a la bandeja principal.", value: "Desactivada", dot: "#EAB308", size: 24, color: "#71717A", note: "mejor entregabilidad" },
-    { label: "Respuestas únicas", info: "Personas que han respondido (una por persona).", value: totalsPending ? dash : fmt(stats.replied), dot: "#16A34A", delta: dRep?.txt ?? (stats.contacted > 0 ? `${pct1(replyRate)} de los contactados` : undefined), deltaColor: dRep ? (dRep.up ? "#0C7A4B" : "#B91C1C") : "#52525B", note: dRep ? `total · ${fmt(curRep)} en ${periodDays} días vs. los ${periodDays} anteriores` : undefined },
-    { label: "Positivas", info: "Respuestas marcadas como interesadas.", value: hasList ? fmt(positive) : dash, dot: "#22C55E", delta: hasList && stats.replied > 0 ? `${pct1((positive / stats.replied) * 100)} de las respuestas` : undefined, deltaColor: "#52525B" },
-    { label: "Rebotados", info: "Emails que no se pudieron entregar por la dirección del lead.", value: hasList ? fmt(bounced) : dash, dot: "#EF4444", delta: hasList && stats.sent + bounced > 0 ? `${pct1(bounceRatePct(bounced, stats.sent))} de los intentos` : undefined, deltaColor: hasList && bounceRatePct(bounced, stats.sent) > 3 ? "#B91C1C" : "#52525B" },
+      : { label: "Tasa de apertura", info: "Sin píxel de seguimiento: los emails llegan mejor a la bandeja principal.", value: "Desactivada", dot: "#EAB308", size: 24, color: "var(--dk-f-71717a)", note: "mejor entregabilidad" },
+    { label: "Respuestas únicas", info: "Personas que han respondido (una por persona).", value: totalsPending ? dash : fmt(stats.replied), dot: "#16A34A", delta: dRep?.txt ?? (stats.contacted > 0 ? `${pct1(replyRate)} de los contactados` : undefined), deltaColor: dRep ? (dRep.up ? "var(--dk-f-0c7a4b)" : "var(--dk-f-b91c1c)") : "var(--dk-f-52525b)", note: dRep ? `total · ${fmt(curRep)} en ${periodDays} días vs. los ${periodDays} anteriores` : undefined },
+    { label: "Positivas", info: "Respuestas marcadas como interesadas.", value: hasList ? fmt(positive) : dash, dot: "#22C55E", delta: hasList && stats.replied > 0 ? `${pct1((positive / stats.replied) * 100)} de las respuestas` : undefined, deltaColor: "var(--dk-f-52525b)" },
+    { label: "Rebotados", info: "Emails que no se pudieron entregar por la dirección del lead.", value: hasList ? fmt(bounced) : dash, dot: "#EF4444", delta: hasList && stats.sent + bounced > 0 ? `${pct1(bounceRatePct(bounced, stats.sent))} de los intentos` : undefined, deltaColor: hasList && bounceRatePct(bounced, stats.sent) > 3 ? "var(--dk-f-b91c1c)" : "var(--dk-f-52525b)" },
   ];
 
   const periodLabel = ANALYTICS_PERIODS.find((p) => p.days === periodDays)?.label || `Últimos ${periodDays} días`;
@@ -568,14 +568,14 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div style={{ position: "relative" }} ref={periodRef}>
           <button type="button" className="fc-ghost" style={{ borderRadius: 12, padding: "10px 14px", gap: 10 }} aria-expanded={periodOpen} onClick={() => setPeriodOpen((v) => !v)}>
-            {periodLabel} <span style={{ color: "#71717A" }}>▾</span>
+            {periodLabel} <span style={{ color: "var(--dk-f-71717a)" }}>▾</span>
           </button>
           {periodOpen && (
             <div className="fc-dd" role="listbox" aria-label="Periodo" style={{ right: "auto", minWidth: 220 }}>
               {ANALYTICS_PERIODS.map((p) => (
                 <button key={p.days} type="button" role="option" aria-selected={p.days === periodDays} className="fc-opt" onClick={() => { onPeriodChange?.(p.days); setPeriodOpen(false); }}>
                   <span style={{ flex: 1 }}>{p.label}</span>
-                  {p.days === periodDays && <Check className="h-4 w-4" style={{ color: "#1D33FD" }} />}
+                  {p.days === periodDays && <Check className="h-4 w-4" style={{ color: "var(--dk-f-1d33fd)" }} />}
                 </button>
               ))}
             </div>
@@ -584,8 +584,8 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
         {listPct != null && (
           <>
             <span style={{ fontSize: 14, fontWeight: 600 }}>{listPct}%</span>
-            <span className="fc-bar" style={{ width: 120 }}><i style={{ width: `${listPct}%`, background: "#1D33FD" }} /></span>
-            <span style={{ fontSize: 13.5, color: "#71717A" }}>de la lista contactada</span>
+            <span className="fc-bar" style={{ width: 120 }}><i style={{ width: `${listPct}%`, background: "var(--dk-b-1d33fd)" }} /></span>
+            <span style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>de la lista contactada</span>
           </>
         )}
         <span style={{ marginLeft: "auto", display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -659,14 +659,14 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginTop: 18 }}>
           {kpis.map((k, i) => (
             <div key={k.label} className="fc-kpi" style={{ animationDelay: `${i * 40}ms` }}>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 15, color: "#27272A", lineHeight: 1.3 }}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 15, color: "var(--dk-f-27272a)", lineHeight: 1.3 }}>
                 <span style={{ width: 9, height: 9, borderRadius: 2, background: k.dot, display: "block", marginTop: 5, flex: "none" }} />
                 <span style={{ flex: 1 }}>{k.label}</span>
                 <Info text={k.info} />
               </div>
-              <div style={{ marginTop: "auto", fontSize: k.size ?? 40, fontWeight: 600, color: k.color ?? "#18181B", letterSpacing: "-.01em" }}>{k.value}</div>
-              {k.delta && <div style={{ fontSize: 14, color: k.deltaColor ?? "#52525B", marginTop: 4 }}>{k.delta}</div>}
-              {k.note && <div style={{ fontSize: 14, color: "#52525B" }}>{k.note}</div>}
+              <div style={{ marginTop: "auto", fontSize: k.size ?? 40, fontWeight: 600, color: k.color ?? "var(--dk-f-18181b)", letterSpacing: "-.01em" }}>{k.value}</div>
+              {k.delta && <div style={{ fontSize: 14, color: k.deltaColor ?? "var(--dk-f-52525b)", marginTop: 4 }}>{k.delta}</div>}
+              {k.note && <div style={{ fontSize: 14, color: "var(--dk-f-52525b)" }}>{k.note}</div>}
             </div>
           ))}
         </div>
@@ -676,10 +676,10 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
             <div>
               <div style={{ fontSize: 18, fontWeight: 600 }}>Rendimiento</div>
-              <div style={{ fontSize: 15, color: "#52525B", marginTop: 2 }}>Métricas de la campaña en el tiempo · {periodLabel.toLowerCase()}</div>
+              <div style={{ fontSize: 15, color: "var(--dk-f-52525b)", marginTop: 2 }}>Métricas de la campaña en el tiempo · {periodLabel.toLowerCase()}</div>
             </div>
             <button type="button" className={cn("fc-ghost", compare && "on")} aria-pressed={compare} disabled={!prevPoints.length}
-              style={{ marginLeft: "auto", borderRadius: 12, padding: "8px 14px", ...(compare ? { borderColor: "#1D33FD", color: "#1D33FD", background: "#F1F3FF" } : {}) }}
+              style={{ marginLeft: "auto", borderRadius: 12, padding: "8px 14px", ...(compare ? { borderColor: "var(--dk-l-1d33fd)", color: "var(--dk-f-1d33fd)", background: "var(--dk-b-f1f3ff)" } : {}) }}
               title={prevPoints.length ? "Ver el periodo anterior con línea discontinua" : undefined} onClick={() => setCompare((v) => !v)}>
               ⇄ Comparar
             </button>
@@ -688,27 +688,27 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
           {dailyPending ? (
             <div style={{ height: 200, marginTop: 18 }} className="animate-pulse rounded-xl bg-muted/50" />
           ) : dailyFailed ? (
-            <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#71717A" }}>Gráfica no disponible ahora mismo.</div>
+            <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "var(--dk-f-71717a)" }}>Gráfica no disponible ahora mismo.</div>
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 40, marginTop: 18 }}>
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, flexWrap: "wrap" }}>
-                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: "#1D33FD", display: "block" }} />Enviados
+                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--dk-b-1d33fd)", display: "block" }} />Enviados
                   <b style={{ fontSize: 18, fontWeight: 600, marginLeft: 4 }}>{fmt(curSent)}</b>
-                  {dSent && <span style={{ fontSize: 13, color: dSent.up ? "#0C7A4B" : "#B91C1C", fontWeight: 600 }}>{dSent.up ? "↗" : "↘"} {dSent.txt.replace(/^[+−]/, "")}</span>}
+                  {dSent && <span style={{ fontSize: 13, color: dSent.up ? "var(--dk-f-0c7a4b)" : "var(--dk-f-b91c1c)", fontWeight: 600 }}>{dSent.up ? "↗" : "↘"} {dSent.txt.replace(/^[+−]/, "")}</span>}
                 </div>
                 {curSent === 0 && curRep === 0 && !compare
-                  ? <div style={{ height: 150, marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#71717A", border: "1px dashed #E4E4E7", borderRadius: 14 }}>Aún no hay envíos en este periodo.</div>
+                  ? <div style={{ height: 150, marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "var(--dk-f-71717a)", border: "1px dashed var(--dk-l-e4e4e7)", borderRadius: 14 }}>Aún no hay envíos en este periodo.</div>
                   : <LineChart points={curPoints} prev={prevPoints} color="#1D33FD" label="Enviados por día" compare={compare} />}
               </div>
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, flexWrap: "wrap" }}>
-                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: "#16A34A", display: "block" }} />Respuestas
+                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--dk-b-16a34a)", display: "block" }} />Respuestas
                   <b style={{ fontSize: 18, fontWeight: 600, marginLeft: 4 }}>{fmt(curRep)}</b>
-                  {dRep && <span style={{ fontSize: 13, color: dRep.up ? "#0C7A4B" : "#B91C1C", fontWeight: 600 }}>{dRep.up ? "↗" : "↘"} {dRep.txt.replace(/^[+−]/, "")}</span>}
+                  {dRep && <span style={{ fontSize: 13, color: dRep.up ? "var(--dk-f-0c7a4b)" : "var(--dk-f-b91c1c)", fontWeight: 600 }}>{dRep.up ? "↗" : "↘"} {dRep.txt.replace(/^[+−]/, "")}</span>}
                 </div>
                 {curSent === 0 && curRep === 0 && !compare
-                  ? <div style={{ height: 150, marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "#71717A", border: "1px dashed #E4E4E7", borderRadius: 14 }}>Aún no hay respuestas en este periodo.</div>
+                  ? <div style={{ height: 150, marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: "var(--dk-f-71717a)", border: "1px dashed var(--dk-l-e4e4e7)", borderRadius: 14 }}>Aún no hay respuestas en este periodo.</div>
                   : <LineChart points={curPoints} prev={prevPoints} color="#16A34A" area label="Respuestas por día" compare={compare} />}
               </div>
             </div>
@@ -729,11 +729,11 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
                 <thead><tr><th>Paso</th><th>Asunto</th><th>Enviados</th><th>Respuestas</th><th>Tasa de respuesta</th></tr></thead>
                 <tbody>
                   {stepRows.length === 0 ? (
-                    <tr><td colSpan={5} style={{ color: "#71717A", textAlign: "center", padding: "28px 16px" }}>Aún no hay pasos en la secuencia.</td></tr>
+                    <tr><td colSpan={5} style={{ color: "var(--dk-f-71717a)", textAlign: "center", padding: "28px 16px" }}>Aún no hay pasos en la secuencia.</td></tr>
                   ) : stepRows.map((s) => (
-                    <tr key={s.id} style={s._other ? { background: "#FAFAFB" } : undefined}>
+                    <tr key={s.id} style={s._other ? { background: "var(--dk-b-fafafb)" } : undefined}>
                       <td style={{ fontWeight: 600 }}>{s._other ? "Otros" : `Paso ${s.step_order}`}</td>
-                      <td style={{ color: "#52525B", maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis" }} title={s.subject}>{s.subject || <span style={{ color: "#A1A1AA" }}>Mismo hilo (sin asunto)</span>}</td>
+                      <td style={{ color: "var(--dk-f-52525b)", maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis" }} title={s.subject}>{s.subject || <span style={{ color: "var(--dk-f-a1a1aa)" }}>Mismo hilo (sin asunto)</span>}</td>
                       <td>{fmt(s.sent)}</td>
                       <td>{fmt(s.replied)}</td>
                       <td>{s.sent > 0 ? pct1((s.replied / s.sent) * 100) : "—"}</td>
@@ -768,7 +768,7 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
                   { t: "Otros", v: bounceInfo.breakdown?.other ?? null, c: "#71717A", i: "Otros motivos." },
                 ].map((b) => (
                   <div key={b.t} className="fc-panel" style={{ padding: "14px 16px" }} title={b.i}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#3F3F46" }}><span style={{ width: 8, height: 8, borderRadius: 2, background: b.c }} />{b.t}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--dk-f-3f3f46)" }}><span style={{ width: 8, height: 8, borderRadius: 2, background: b.c }} />{b.t}</div>
                     <div style={{ fontSize: 28, fontWeight: 600, marginTop: 6 }}>{b.v == null ? "—" : fmt(b.v)}</div>
                   </div>
                 ))}
@@ -779,12 +779,12 @@ export default function CampaignAnalytics({ campaignId, campaign, metrics, listM
                   <thead><tr><th>Email</th><th>Fecha</th><th>Motivo</th></tr></thead>
                   <tbody>
                     {bounceInfo.rows.length === 0 ? (
-                      <tr><td colSpan={3} style={{ color: "#71717A", textAlign: "center", padding: "28px 16px" }}>Sin rebotes en esta campaña.</td></tr>
+                      <tr><td colSpan={3} style={{ color: "var(--dk-f-71717a)", textAlign: "center", padding: "28px 16px" }}>Sin rebotes en esta campaña.</td></tr>
                     ) : bounceInfo.rows.map((r) => (
                       <tr key={r.id}>
                         <td style={{ fontWeight: 500 }}>{r.to_email}</td>
-                        <td style={{ color: "#52525B" }}>{r.bounced_at ? new Date(r.bounced_at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</td>
-                        <td style={{ color: "#52525B", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis" }} title={r.error_message || undefined}>{r.error_message || "—"}</td>
+                        <td style={{ color: "var(--dk-f-52525b)" }}>{r.bounced_at ? new Date(r.bounced_at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</td>
+                        <td style={{ color: "var(--dk-f-52525b)", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis" }} title={r.error_message || undefined}>{r.error_message || "—"}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -41,7 +41,7 @@ function Metric({ color, label, value, sub }: { color: string; label: string; va
     <div className="lkd-metric">
       <div className="k"><i style={{ background: color }} />{label}</div>
       <div className="v">{value}</div>
-      {sub && <div style={{ fontSize: 13, color: "#71717A" }}>{sub}</div>}
+      {sub && <div style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{sub}</div>}
     </div>
   );
 }
@@ -51,7 +51,7 @@ function Bar({ label, value, max, color }: { label: string; value: number; max: 
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>{label}</span><b>{nf(value)}</b></div>
-      <div style={{ height: 10, borderRadius: 99, background: "#F1F1F5", marginTop: 6, overflow: "hidden" }}><div style={{ height: "100%", width: `${w}%`, borderRadius: 99, background: color, transition: "width .4s" }} /></div>
+      <div style={{ height: 10, borderRadius: 99, background: "var(--dk-b-f1f1f5)", marginTop: 6, overflow: "hidden" }}><div style={{ height: "100%", width: `${w}%`, borderRadius: 99, background: color, transition: "width .4s" }} /></div>
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
   return (
     <div className="lkd-view lkd-pad" style={{ padding: "24px 36px" }}>
       {justLaunched && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#E7F6EE", color: "#0B5D35", borderRadius: 14, padding: "12px 16px", marginBottom: 16, fontSize: 15, fontWeight: 600 }} role="status">
+        <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0b5d35)", borderRadius: 14, padding: "12px 16px", marginBottom: 16, fontSize: 15, fontWeight: 600 }} role="status">
           <Ico d={IC.rocket} size={18} sw={2.2} />
           {campaign.start_at && Date.parse(campaign.start_at) > Date.now()
             ? `¡Campaña lanzada! Empieza el ${new Date(campaign.start_at).toLocaleString("es-ES", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}, dentro de tu horario.`
@@ -157,9 +157,9 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
         <BackBtn label="LinkedIn" onClick={onBack} />
         <span style={{ minWidth: 0 }}>
           <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => void saveName()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-            aria-label="Nombre de la campaña" style={{ display: "block", fontSize: 21, fontWeight: 700, border: "1px solid transparent", borderRadius: 8, padding: "0 4px", margin: "0 -5px", background: "transparent", color: "#18181B", outline: "none", width: `${Math.min(40, Math.max(8, name.length + 1))}ch`, maxWidth: "100%" }}
-            onFocus={(e) => { e.currentTarget.style.borderColor = "#E4E4EF"; }} onBlurCapture={(e) => { e.currentTarget.style.borderColor = "transparent"; }} />
-          <span style={{ fontSize: 14, color: "#71717A" }}>Desde {account?.name || "ninguna cuenta"} · {list.length} {list.length === 1 ? "paso" : "pasos"}</span>
+            aria-label="Nombre de la campaña" style={{ display: "block", fontSize: 21, fontWeight: 700, border: "1px solid transparent", borderRadius: 8, padding: "0 4px", margin: "0 -5px", background: "transparent", color: "var(--dk-f-18181b)", outline: "none", width: `${Math.min(40, Math.max(8, name.length + 1))}ch`, maxWidth: "100%" }}
+            onFocus={(e) => { e.currentTarget.style.borderColor = "var(--dk-l-e4e4ef)"; }} onBlurCapture={(e) => { e.currentTarget.style.borderColor = "transparent"; }} />
+          <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Desde {account?.name || "ninguna cuenta"} · {list.length} {list.length === 1 ? "paso" : "pasos"}</span>
         </span>
         <Chip tone={st.tone}>{st.t}</Chip>
         {campaign.start_at && Date.parse(campaign.start_at) > Date.now() && (
@@ -192,7 +192,7 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
 
       <div style={{ display: "flex", gap: 18, marginTop: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ flex: "1 1 380px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 20, padding: 20 }}>
+          <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 20, padding: 20 }}>
             <b style={{ fontSize: 18 }}>Embudo de la campaña</b>
             <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
               {(hasVisit || (visits || 0) > 0) && <Bar label="Perfiles visitados" value={visits || 0} max={funnelMax} color="#0A66C2" />}
@@ -204,8 +204,8 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
               {(hasEmail || stats.emails_sent > 0) && <Bar label="Emails enviados" value={stats.emails_sent} max={funnelMax} color="#D001FB" />}
             </div>
           </div>
-          <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 20, overflow: "hidden" }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "16px 18px", borderBottom: "1px solid #ECECF2" }}><b style={{ fontSize: 18 }}>Actividad</b><span style={{ marginLeft: "auto", fontSize: 13.5, color: "#71717A" }}>{campaign.status === "active" ? "Se actualiza sola" : ""}</span></div>
+          <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 20, overflow: "hidden" }}>
+            <div style={{ display: "flex", alignItems: "center", padding: "16px 18px", borderBottom: "1px solid var(--dk-l-ececf2)" }}><b style={{ fontSize: 18 }}>Actividad</b><span style={{ marginLeft: "auto", fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{campaign.status === "active" ? "Se actualiza sola" : ""}</span></div>
             <LinkedInActivity campaignId={campaign.id} refreshKey={refreshKey} />
           </div>
         </div>
@@ -217,15 +217,15 @@ export function LinkedInCampaignView({ campaign, accounts, stats, onBack, onChan
       <LeadsImportDialog open={importOpen} onOpenChange={setImportOpen} campaignId={campaign.id} onAdded={() => { onChanged(); setRefreshKey((k) => k + 1); }} />
 
       <Dialog open={resumeOpen} onOpenChange={setResumeOpen}>
-        <DialogContent className="lkd-page max-w-md rounded-[22px] border-[#E6E6EF] p-6">
+        <DialogContent className="lkd-page max-w-md rounded-[22px] border-[#E6E6EF] dark:border-[#323C52] p-6">
           <DialogTitle style={{ fontSize: 20, fontWeight: 700 }}>Reanudar campaña</DialogTitle>
-          <DialogDescription style={{ fontSize: 14, color: "#71717A" }}>Revisa que esté todo antes de que vuelva a escribir en LinkedIn.</DialogDescription>
+          <DialogDescription style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Revisa que esté todo antes de que vuelva a escribir en LinkedIn.</DialogDescription>
           {problems.length ? (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-              {problems.map((p) => <li key={p} style={{ background: "#FFF4E5", color: "#92400E", borderRadius: 12, padding: "10px 12px", fontSize: 14 }}>{p}</li>)}
+              {problems.map((p) => <li key={p} style={{ background: "var(--dk-b-fff4e5)", color: "var(--dk-f-92400e)", borderRadius: 12, padding: "10px 12px", fontSize: 14 }}>{p}</li>)}
             </ul>
           ) : (
-            <div style={{ display: "flex", gap: 10, background: "#E7F6EE", borderRadius: 16, padding: "14px 16px", fontSize: 14.5, color: "#0B5D35" }}>
+            <div style={{ display: "flex", gap: 10, background: "var(--dk-b-e7f6ee)", borderRadius: 16, padding: "14px 16px", fontSize: 14.5, color: "var(--dk-f-0b5d35)" }}>
               <Ico d={IC.check} size={18} sw={2.6} style={{ flex: "none" }} /><span>Todo listo: {nf(stats.queued)} leads en cola, desde {account?.name || "tu cuenta"}.</span>
             </div>
           )}

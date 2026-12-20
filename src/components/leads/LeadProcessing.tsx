@@ -39,10 +39,10 @@ export function processingProblem(url: string, leads: number, fileName: string):
 }
 
 const STATUS: Record<LeadJob["status"], { label: string; fg: string; bg: string; Icon: typeof CheckCircle2 }> = {
-  completed: { label: "Completado", fg: "#0C7A4B", bg: "#E7F6EE", Icon: CheckCircle2 },
-  processing: { label: "Procesando", fg: "#1D33FD", bg: "#EEF0FF", Icon: Loader2 },
-  queued: { label: "Pendiente", fg: "#52525B", bg: "#F4F4F5", Icon: Clock },
-  failed: { label: "No se pudo", fg: "#B91C1C", bg: "#FEE2E2", Icon: XCircle },
+  completed: { label: "Completado", fg: "var(--dk-f-0c7a4b)", bg: "var(--dk-b-e7f6ee)", Icon: CheckCircle2 },
+  processing: { label: "Procesando", fg: "var(--dk-f-1d33fd)", bg: "var(--dk-b-eef0ff)", Icon: Loader2 },
+  queued: { label: "Pendiente", fg: "var(--dk-f-52525b)", bg: "var(--dk-b-f4f4f5)", Icon: Clock },
+  failed: { label: "No se pudo", fg: "var(--dk-f-b91c1c)", bg: "var(--dk-b-fee2e2)", Icon: XCircle },
 };
 
 
@@ -153,30 +153,30 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
   const urlBad = !!url && !esEnlaceApollo(url);
 
   return (
-    <div className="font-sans text-[#18181B]">
+    <div className="font-sans text-[#18181B] dark:text-[#EFF1F5]">
       {/* Portada (diseño «Buscar»): ¿A quién quieres vender? + la caja con el enlace de Apollo */}
       <div className="mx-auto w-full max-w-[864px] pb-4 pt-9">
-        <div className="lds-rise text-[14px] font-bold tracking-[.02em] text-[#1D33FD]">PERSONAS · LEADS B2B VERIFICADOS</div>
+        <div className="lds-rise text-[14px] font-bold tracking-[.02em] text-[#1D33FD] dark:text-[#7B87F7]">PERSONAS · LEADS B2B VERIFICADOS</div>
         <h1 className="lds-rise lds-rise-1 mt-2.5 text-[32px] font-semibold leading-[1.15] tracking-[-.02em] sm:text-[40px]">¿A quién quieres vender?</h1>
 
-        <form className={`lds-rise lds-rise-2 mt-[26px] rounded-[20px] border bg-white px-[18px] pb-3.5 pt-[18px] shadow-[0_1px_2px_rgba(0,0,0,.04)] transition-[border-color,box-shadow] focus-within:shadow-[0_0_0_4px_rgba(29,51,253,.06)] ${urlBad ? "border-amber-400" : "border-[#E4E4E7] focus-within:border-[#C7CCFE]"}`}
+        <form className={`lds-rise lds-rise-2 mt-[26px] rounded-[20px] border bg-white dark:bg-[#161B2A] px-[18px] pb-3.5 pt-[18px] shadow-[0_1px_2px_rgba(0,0,0,.04)] transition-[border-color,box-shadow] focus-within:shadow-[0_0_0_4px_rgba(29,51,253,.06)] ${urlBad ? "border-amber-400 dark:border-[#F5CA5C]" : "border-[#E4E4E7] dark:border-[#323C52] focus-within:border-[#C7CCFE] dark:focus-within:border-[#323B90]"}`}
           onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <label htmlFor="lds-apollo" className="sr-only">Enlace de búsqueda de Apollo</label>
           <textarea id="lds-apollo" rows={2} value={url} onChange={(e) => setUrl(e.target.value.replace(/\s*\n\s*/g, ""))} inputMode="url" spellCheck={false}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(); } }}
             placeholder="Pega aquí el enlace de tu búsqueda de personas de Apollo (https://app.apollo.io/#/people…)"
-            className="block w-full resize-none border-0 bg-transparent text-[17px] leading-[1.5] text-[#18181B] outline-none placeholder:text-[#A1A1AA]" />
+            className="block w-full resize-none border-0 bg-transparent text-[17px] leading-[1.5] text-[#18181B] dark:text-[#EFF1F5] outline-none placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8]" />
           <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
-            <label className="flex h-10 items-center gap-2 rounded-[10px] border border-[#E4E4E7] bg-white pl-3 pr-3 focus-within:border-[#C7CCFE]">
-              <Users className="h-4 w-4 flex-shrink-0 text-[#71717A]" />
+            <label className="flex h-10 items-center gap-2 rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] pl-3 pr-3 focus-within:border-[#C7CCFE] dark:focus-within:border-[#323B90]">
+              <Users className="h-4 w-4 flex-shrink-0 text-[#71717A] dark:text-[#9FA9C2]" />
               <input value={leads} onChange={(e) => setLeads(e.target.value.replace(/[^\d.]/g, ""))} placeholder="1.000" inputMode="numeric" aria-label="Número de leads"
-                className="w-[70px] bg-transparent text-[15px] font-semibold outline-none placeholder:font-normal placeholder:text-[#A1A1AA]" />
-              <span className="text-[13px] text-[#71717A]">leads</span>
+                className="w-[70px] bg-transparent text-[15px] font-semibold outline-none placeholder:font-normal placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8]" />
+              <span className="text-[13px] text-[#71717A] dark:text-[#9FA9C2]">leads</span>
             </label>
-            <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-[10px] border border-[#E4E4E7] bg-white px-3 focus-within:border-[#C7CCFE] sm:max-w-[300px]">
-              <FileText className="h-4 w-4 flex-shrink-0 text-[#71717A]" />
+            <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-3 focus-within:border-[#C7CCFE] dark:focus-within:border-[#323B90] sm:max-w-[300px]">
+              <FileText className="h-4 w-4 flex-shrink-0 text-[#71717A] dark:text-[#9FA9C2]" />
               <input value={fileName} onChange={(e) => setFileName(e.target.value.slice(0, 120))} placeholder="Nombre del archivo" aria-label="Nombre del archivo"
-                className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#A1A1AA]" />
+                className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8]" />
             </label>
             <button type="submit" disabled={busy}
               className="ml-auto flex items-center gap-2 rounded-[12px] bg-[#1D33FD] px-[18px] py-[11px] text-[15px] font-semibold text-white transition-[background-color,box-shadow] hover:bg-[#1527D9] hover:shadow-[0_8px_20px_-10px_rgba(29,51,253,.7)] disabled:opacity-70">
@@ -184,31 +184,31 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
             </button>
           </div>
         </form>
-        <div className="lds-rise lds-rise-2 mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[#71717A]">
+        <div className="lds-rise lds-rise-2 mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">
           <Info className="h-[15px] w-[15px] flex-shrink-0" strokeWidth={2} />
-          {urlBad ? <span className="text-amber-700">Tiene que ser una búsqueda de personas de Apollo (empieza por https://app.apollo.io/#/people).</span>
-            : <span>{n > 0 ? <>Costará <b className="font-semibold text-[#18181B]">{fmtNum(cost)} coins</b></> : "1 coin = 1 lead, de 1.000 a 50.000"}
-              {credits && <> · tienes <b className={`font-semibold ${!credits.free && n > 0 && !enough ? "text-red-600" : "text-[#18181B]"}`}>{credits.free ? "coins ilimitados" : `${fmtNum(credits.credits)} coins`}</b></>}
+          {urlBad ? <span className="text-amber-700 dark:text-[#F6AB73]">Tiene que ser una búsqueda de personas de Apollo (empieza por https://app.apollo.io/#/people).</span>
+            : <span>{n > 0 ? <>Costará <b className="font-semibold text-[#18181B] dark:text-[#EFF1F5]">{fmtNum(cost)} coins</b></> : "1 coin = 1 lead, de 1.000 a 50.000"}
+              {credits && <> · tienes <b className={`font-semibold ${!credits.free && n > 0 && !enough ? "text-red-600 dark:text-[#EB8484]" : "text-[#18181B] dark:text-[#EFF1F5]"}`}>{credits.free ? "coins ilimitados" : `${fmtNum(credits.credits)} coins`}</b></>}
               {APOLLO_PROCESSING_ENABLED ? " · si salen menos leads, te devolvemos los coins." : " · se activa muy pronto, no se cobra nada hasta entonces."}</span>}
-          {credits && !credits.free && <button type="button" onClick={openCreditStore} className="inline-flex items-center gap-1 font-semibold text-[#1D33FD] hover:underline"><Plus className="h-3.5 w-3.5" /> Comprar coins</button>}
+          {credits && !credits.free && <button type="button" onClick={openCreditStore} className="inline-flex items-center gap-1 font-semibold text-[#1D33FD] dark:text-[#7B87F7] hover:underline"><Plus className="h-3.5 w-3.5" /> Comprar coins</button>}
         </div>
       </div>
 
       {/* Tus pedidos */}
       <div className="lds-rise lds-rise-3 mx-auto w-full max-w-[864px] pb-10 pt-8">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="text-[15px] text-[#52525B]">
+          <div className="text-[15px] text-[#52525B] dark:text-[#B9C0D2]">
             <b className="font-bold tracking-[.02em]">TUS PEDIDOS</b>
             {jobs && jobs.length > 0 && <> · {fmtK(stats.processed)} leads procesados{stats.rate !== null ? ` · ${stats.rate}% con éxito` : ""}</>}
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A] dark:text-[#9FA9C2]" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar pedido o estado…" aria-label="Buscar pedidos"
-                className="h-10 w-[230px] rounded-[10px] border border-[#E4E4E7] bg-white pl-9 pr-3 text-[14px] outline-none placeholder:text-[#A1A1AA] focus:border-[#C7CCFE]" />
+                className="h-10 w-[230px] rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] pl-9 pr-3 text-[14px] outline-none placeholder:text-[#A1A1AA] dark:placeholder:text-[#7786A8] focus:border-[#C7CCFE] dark:focus:border-[#323B90]" />
             </div>
             <Select value={range} onValueChange={setRange}>
-              <SelectTrigger className="h-10 w-[180px] rounded-[10px] border-[#E4E4E7] bg-white text-[14px]" aria-label="Fechas"><CalendarDays className="mr-2 h-4 w-4 text-[#71717A]" /><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 w-[180px] rounded-[10px] border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-[14px]" aria-label="Fechas"><CalendarDays className="mr-2 h-4 w-4 text-[#71717A] dark:text-[#9FA9C2]" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas las fechas</SelectItem><SelectItem value="7">Últimos 7 días</SelectItem>
                 <SelectItem value="30">Últimos 30 días</SelectItem><SelectItem value="90">Últimos 90 días</SelectItem>
@@ -218,14 +218,14 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
         </div>
 
         {jobs === null ? (
-          <div className="mt-3.5 flex flex-col gap-2.5">{[0, 1].map((i) => <div key={i} className="lds-ghost h-[64px] rounded-[18px] bg-[#F4F4F5]" />)}</div>
+          <div className="mt-3.5 flex flex-col gap-2.5">{[0, 1].map((i) => <div key={i} className="lds-ghost h-[64px] rounded-[18px] bg-[#F4F4F5] dark:bg-[#232939]" />)}</div>
         ) : shown.length === 0 ? (
-          <div className="mt-3.5 rounded-[18px] bg-[#F4F4F5] px-[22px] py-[18px]">
+          <div className="mt-3.5 rounded-[18px] bg-[#F4F4F5] dark:bg-[#232939] px-[22px] py-[18px]">
             <div className="text-[18px] font-semibold leading-[1.35]">{jobs.length ? "No hay pedidos con ese filtro" : "Aún no has pedido leads"}</div>
-            <div className="mt-0.5 text-[15px] text-[#71717A]">{jobs.length ? "Prueba con otra búsqueda u otras fechas." : "Pega arriba el enlace de una búsqueda de personas de Apollo, elige cuántos leads y pulsa Procesar."}</div>
+            <div className="mt-0.5 text-[15px] text-[#71717A] dark:text-[#9FA9C2]">{jobs.length ? "Prueba con otra búsqueda u otras fechas." : "Pega arriba el enlace de una búsqueda de personas de Apollo, elige cuántos leads y pulsa Procesar."}</div>
           </div>
         ) : (
-          <div className="mt-3.5 overflow-x-auto rounded-[14px] border border-[#E4E4E7] bg-white">
+          <div className="mt-3.5 overflow-x-auto rounded-[14px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A]">
             <table className="lds-table min-w-[960px]">
               <thead>
                 <tr>
@@ -238,16 +238,16 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
                   const net = Math.max(0, j.credits_charged - j.credits_refunded);
                   return (
                     <tr key={j.id}>
-                      <td className="text-[#3F3F46]">{fmtDate(j.created_at)}</td>
+                      <td className="text-[#3F3F46] dark:text-[#C9CFDD]">{fmtDate(j.created_at)}</td>
                       <td className="max-w-[260px]">
                         <span className="block truncate font-medium" title={j.file_name}>{j.file_name}</span>
-                        <span className="block max-w-[260px] truncate text-[12.5px] text-[#71717A]" title={j.apollo_url}>{j.apollo_url}</span>
+                        <span className="block max-w-[260px] truncate text-[12.5px] text-[#71717A] dark:text-[#9FA9C2]" title={j.apollo_url}>{j.apollo_url}</span>
                       </td>
                       <td>
                         <span title={j.error || undefined} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-px text-[11.5px] font-semibold" style={{ color: st.fg, background: st.bg }}>
                           <st.Icon className={`h-3 w-3 ${j.status === "processing" ? "animate-spin" : ""}`} /> {st.label}
                         </span>
-                        {j.credits_refunded > 0 && <span className="mt-1 block text-[12px] text-[#0C7A4B]">+{fmtNum(j.credits_refunded)} coins devueltos</span>}
+                        {j.credits_refunded > 0 && <span className="mt-1 block text-[12px] text-[#0C7A4B] dark:text-[#74F1BC]">+{fmtNum(j.credits_refunded)} coins devueltos</span>}
                       </td>
                       <td className="tabular-nums">{fmtNum(j.requested)}</td>
                       <td className="tabular-nums">{fmtNum(j.enriched)}</td>
@@ -255,11 +255,11 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
                       <td>
                         {j.result_list_id && j.status === "completed"
                           ? <button type="button" onClick={() => void download(j)} disabled={downloading === j.id} title="Descargar los leads en CSV" className="lds-btn px-2.5 py-1 text-[13px]">{downloading === j.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />} Descargar</button>
-                          : <span className="text-[#A1A1AA]">—</span>}
+                          : <span className="text-[#A1A1AA] dark:text-[#7786A8]">—</span>}
                       </td>
                       <td className="!px-2 text-right">
                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild><button type="button" aria-label="Más opciones" className="rounded-lg p-1.5 text-[#52525B] hover:bg-[#F4F4F5]"><MoreHorizontal className="h-[18px] w-[18px]" /></button></DropdownMenuTrigger>
+                          <DropdownMenuTrigger asChild><button type="button" aria-label="Más opciones" className="rounded-lg p-1.5 text-[#52525B] dark:text-[#B9C0D2] hover:bg-[#F4F4F5] dark:hover:bg-[#232939]"><MoreHorizontal className="h-[18px] w-[18px]" /></button></DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="font-sans">
                             <DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(j.apollo_url); toast.success("Enlace copiado"); }}>Copiar enlace de búsqueda</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => { setUrl(j.apollo_url); setLeads(String(j.requested)); setFileName(`${j.file_name} (2)`); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Repetir búsqueda</DropdownMenuItem>

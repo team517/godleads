@@ -39,7 +39,7 @@ function Section({ icon: Icon, title, text, children }: { icon: typeof Clock; ti
   );
 }
 
-const chip = (on: boolean) => `h-9 rounded-xl border px-3.5 text-sm font-medium transition-colors ${on ? "border-violet-500 bg-violet-600 text-white shadow-sm" : "bg-background text-foreground/80 hover:border-violet-300 hover:bg-violet-50 dark:hover:bg-violet-500/10"}`;
+const chip = (on: boolean) => `h-9 rounded-xl border px-3.5 text-sm font-medium transition-colors ${on ? "border-violet-500 bg-violet-600 text-white shadow-sm" : "bg-background text-foreground/80 hover:border-violet-300 dark:hover:border-[#46338F] hover:bg-violet-50 dark:hover:bg-violet-500/10"}`;
 
 export function CampaignOptions({ table, campaign, queued, account, channel, onSaved, onEditAccount }: {
   table: "linkedin_campaigns" | "whatsapp_campaigns";

@@ -21,7 +21,7 @@ export function FlowChooser({ value, onChange, templates, scratch, saved, onRemo
     <button type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
       className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[14px] font-semibold transition-colors ${view === k
         ? "bg-white text-violet-700 shadow-sm ring-1 ring-violet-200 dark:bg-card dark:text-violet-300 dark:ring-border"
-        : "text-slate-600 hover:bg-white/70 hover:text-violet-700 dark:text-muted-foreground dark:hover:bg-card/60"}`}>
+        : "text-slate-600 hover:bg-white/70 hover:text-violet-700 dark:hover:text-[#AD86EA] dark:text-muted-foreground dark:hover:bg-card/60"}`}>
       <Icon className="h-4 w-4" /> {label}
       {n !== undefined && <span className={`rounded-md px-1.5 py-0.5 text-xs tabular-nums ${view === k ? "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300" : "bg-slate-200/70 text-slate-600 dark:bg-muted dark:text-muted-foreground"}`}>{n}</span>}
     </button>
@@ -31,7 +31,7 @@ export function FlowChooser({ value, onChange, templates, scratch, saved, onRemo
     <div className="relative mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#16122e] dark:text-foreground sm:text-[22px]">
-          <Target className="h-6 w-6 text-violet-600" /> {view === "saved" ? "Tus flujos guardados" : "Elige un flujo de campaña"}
+          <Target className="h-6 w-6 text-violet-600 dark:text-[#AA80F3]" /> {view === "saved" ? "Tus flujos guardados" : "Elige un flujo de campaña"}
         </h3>
         <div role="tablist" aria-label="Tipo de flujo" className="flex gap-1 rounded-2xl bg-violet-100/60 p-1 dark:bg-muted/50">
           {tab("templates", "Plantillas", LayoutTemplate)}

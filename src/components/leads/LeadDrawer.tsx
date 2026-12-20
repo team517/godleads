@@ -39,25 +39,25 @@ export function LeadSheet({ open, onOpenChange, avatar, name, subtitle, actions,
         <DialogPrimitive.Overlay className="lds-overlay fixed inset-0 z-50 bg-[rgba(24,24,27,.08)]" />
         <DialogPrimitive.Content aria-describedby={undefined}
           {...(noCopy ? { onCopy: (e: React.ClipboardEvent) => e.preventDefault(), onCut: (e: React.ClipboardEvent) => e.preventDefault(), onContextMenu: (e: React.MouseEvent) => e.preventDefault() } : {})}
-          className={`${noCopy ? "select-none " : ""}lds-drawer fixed bottom-0 right-0 top-0 z-50 w-[min(640px,100%)] overflow-y-auto border-l border-[#E4E4E7] bg-white font-sans text-[#18181B] shadow-[-24px_0_60px_rgba(24,24,27,.12)] outline-none`}>
-          <div className="relative h-16 bg-[#F4F4F5]">
-            <DialogPrimitive.Close className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-[#71717A] transition-colors hover:bg-white hover:text-[#18181B]" aria-label="Cerrar ficha">
+          className={`${noCopy ? "select-none " : ""}lds-drawer fixed bottom-0 right-0 top-0 z-50 w-[min(640px,100%)] overflow-y-auto border-l border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] font-sans text-[#18181B] dark:text-[#EFF1F5] shadow-[-24px_0_60px_rgba(24,24,27,.12)] outline-none`}>
+          <div className="relative h-16 bg-[#F4F4F5] dark:bg-[#232939]">
+            <DialogPrimitive.Close className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-[#71717A] dark:text-[#9FA9C2] transition-colors hover:bg-white dark:hover:bg-[#161B2A] hover:text-[#18181B] dark:hover:text-[#EFF1F5]" aria-label="Cerrar ficha">
               <X className="h-[18px] w-[18px]" />
             </DialogPrimitive.Close>
           </div>
           <div className="px-5 sm:px-7">
             <div className="relative z-[1] -mt-9 flex flex-wrap items-end gap-4">
-              <div className="flex-shrink-0 rounded-full border-4 border-white bg-white">{avatar}</div>
+              <div className="flex-shrink-0 rounded-full border-4 border-white dark:border-[#293042] bg-white dark:bg-[#161B2A]">{avatar}</div>
               <div className="min-w-0 flex-1 pb-1.5">
                 <DialogPrimitive.Title className="truncate text-[21px] font-semibold leading-tight">{name}</DialogPrimitive.Title>
-                {subtitle && <div className="truncate text-[15px] text-[#52525B]">{subtitle}</div>}
+                {subtitle && <div className="truncate text-[15px] text-[#52525B] dark:text-[#B9C0D2]">{subtitle}</div>}
               </div>
               {actions && <div className="flex gap-2 pb-2">{actions}</div>}
             </div>
-            <div className="mt-[18px] flex gap-1.5 border-b border-[#ECECEE]" role="tablist">
+            <div className="mt-[18px] flex gap-1.5 border-b border-[#ECECEE] dark:border-[#323C52]" role="tablist">
               {tabs.map((t) => (
                 <button key={t.id} type="button" role="tab" aria-selected={t.id === current.id} onClick={() => onTab(t.id)}
-                  className={`-mb-px border-b-2 px-2.5 pb-3 text-[15px] transition-colors ${t.id === current.id ? "border-[#18181B] font-semibold text-[#18181B]" : "border-transparent text-[#52525B] hover:text-[#18181B]"}`}>
+                  className={`-mb-px border-b-2 px-2.5 pb-3 text-[15px] transition-colors ${t.id === current.id ? "border-[#18181B] dark:border-[#E0E3EB] font-semibold text-[#18181B] dark:text-[#EFF1F5]" : "border-transparent text-[#52525B] dark:text-[#B9C0D2] hover:text-[#18181B] dark:hover:text-[#EFF1F5]"}`}>
                   {t.label}
                 </button>
               ))}
@@ -72,7 +72,7 @@ export function LeadSheet({ open, onOpenChange, avatar, name, subtitle, actions,
 
 export function SheetSection({ title, icon, children, last }: { title?: ReactNode; icon?: ReactNode; children: ReactNode; last?: boolean }) {
   return (
-    <div className={`py-[18px] ${last ? "" : "border-b border-[#ECECEE]"}`}>
+    <div className={`py-[18px] ${last ? "" : "border-b border-[#ECECEE] dark:border-[#323C52]"}`}>
       {title && <div className="flex items-center gap-2 text-[16px] font-semibold">{icon}{title}</div>}
       <div className={title ? "mt-3" : ""}>{children}</div>
     </div>
@@ -84,8 +84,8 @@ export function DetailGrid({ items }: { items: { label: string; value: ReactNode
     <div className="grid gap-x-[18px] gap-y-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
       {items.map((it) => (
         <div key={it.label} className="min-w-0">
-          <div className="text-[13.5px] text-[#71717A]">{it.label}</div>
-          <div className="mt-[3px] break-words text-[15px] font-medium text-[#18181B]">{it.value}</div>
+          <div className="text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">{it.label}</div>
+          <div className="mt-[3px] break-words text-[15px] font-medium text-[#18181B] dark:text-[#EFF1F5]">{it.value}</div>
         </div>
       ))}
     </div>
@@ -95,7 +95,7 @@ export function DetailGrid({ items }: { items: { label: string; value: ReactNode
 export function LinkedinButton({ url }: { url: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Ver en LinkedIn" title="Ver en LinkedIn"
-      className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[#E4E4E7] bg-white text-[14px] font-bold text-[#0A66C2] transition-colors hover:bg-[#FAFAFA]">in</a>
+      className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-[14px] font-bold text-[#0A66C2] dark:text-[#74B5F6] transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">in</a>
   );
 }
 
@@ -103,7 +103,7 @@ export function LinkedinButton({ url }: { url: string }) {
 export function LevelBars({ bars, color = "#16A34A" }: { bars: number; color?: string }) {
   return (
     <span className="flex items-end gap-0.5" aria-hidden>
-      {[6, 10, 14].map((h, i) => <span key={h} className="block w-[3px]" style={{ height: h, background: i < bars ? color : "#E4E4E7" }} />)}
+      {[6, 10, 14].map((h, i) => <span key={h} className="block w-[3px]" style={{ height: h, background: i < bars ? color : "var(--dk-b-e4e4e7)" }} />)}
     </span>
   );
 }
@@ -141,23 +141,23 @@ export function activityGrid(rows: Pick<SentRow, "sent_at" | "created_at" | "ope
   return { cells, months };
 }
 
-const CELL_BG = (row: number, n: number) => (n === 0 ? "#EFEFF1" : row === 2 ? "#4ADE80" : n > 1 || row === 1 ? "#86EFAC" : "#BBF7D0");
+const CELL_BG = (row: number, n: number) => (n === 0 ? "var(--dk-b-efeff1)" : row === 2 ? "var(--dk-b-4ade80)" : n > 1 || row === 1 ? "var(--dk-b-86efac)" : "var(--dk-b-bbf7d0)");
 
 function Heatmap({ rows }: { rows: SentRow[] }) {
   const { cells, months } = useMemo(() => activityGrid(rows), [rows]);
   const ROW = ["Envíos", "Aperturas", "Respuestas"];
   return (
     <>
-      <div className="mt-3 flex justify-between text-[12.5px] text-[#71717A]">{months.map((m, i) => <span key={`${m}${i}`}>{m}</span>)}</div>
+      <div className="mt-3 flex justify-between text-[12.5px] text-[#71717A] dark:text-[#9FA9C2]">{months.map((m, i) => <span key={`${m}${i}`}>{m}</span>)}</div>
       <div className="mt-2 grid gap-1" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}>
         {cells.flatMap((row, r) => row.map((n, w) => (
           <span key={`${r}-${w}`} className="block aspect-square rounded-[3px]" style={{ background: CELL_BG(r, n) }}
             title={`${ROW[r]}: ${n} · semana ${w + 1} de ${WEEKS}`} />
         )))}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px] text-[#52525B]">
-        <span className="flex items-center gap-1.5"><span className="block h-2.5 w-2.5 rounded-[3px] bg-[#EFEFF1]" />Sin actividad</span>
-        <span className="flex items-center gap-1.5"><span className="block h-2.5 w-2.5 rounded-[3px] bg-[#BBF7D0]" />Envío o apertura</span>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px] text-[#52525B] dark:text-[#B9C0D2]">
+        <span className="flex items-center gap-1.5"><span className="block h-2.5 w-2.5 rounded-[3px] bg-[#EFEFF1] dark:bg-[#232939]" />Sin actividad</span>
+        <span className="flex items-center gap-1.5"><span className="block h-2.5 w-2.5 rounded-[3px] bg-[#BBF7D0] dark:bg-[#234930]" />Envío o apertura</span>
         <span className="flex items-center gap-1.5"><span className="block h-2.5 w-2.5 rounded-[3px] bg-[#4ADE80]" />Respuesta</span>
       </div>
     </>
@@ -170,9 +170,9 @@ export function StatusPill({ status }: { status: string | null | undefined }) {
 }
 
 export function VerifiedPill({ v }: { v: string | null | undefined }) {
-  if (v === "valid") return <span className="rounded-md bg-[#E7F6EE] px-1.5 py-px text-[11.5px] font-semibold text-[#0C7A4B]">Verificado</span>;
-  if (v === "risky") return <span className="rounded-md bg-[#FEF3C7] px-1.5 py-px text-[11.5px] font-semibold text-[#B45309]">Arriesgado</span>;
-  if (v === "invalid") return <span className="rounded-md bg-[#FEE2E2] px-1.5 py-px text-[11.5px] font-semibold text-[#B91C1C]">Inválido</span>;
+  if (v === "valid") return <span className="rounded-md bg-[#E7F6EE] dark:bg-[#284335] px-1.5 py-px text-[11.5px] font-semibold text-[#0C7A4B] dark:text-[#74F1BC]">Verificado</span>;
+  if (v === "risky") return <span className="rounded-md bg-[#FEF3C7] dark:bg-[#4D441E] px-1.5 py-px text-[11.5px] font-semibold text-[#B45309] dark:text-[#F6AB73]">Arriesgado</span>;
+  if (v === "invalid") return <span className="rounded-md bg-[#FEE2E2] dark:bg-[#4C1F1F] px-1.5 py-px text-[11.5px] font-semibold text-[#B91C1C] dark:text-[#EC7F7F]">Inválido</span>;
   return null;
 }
 
@@ -297,7 +297,7 @@ export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCa
   const resumen = (
     <>
       <SheetSection title="Situación" icon={<span className="block h-2 w-2 rounded-full bg-[#1D33FD]" aria-hidden />}>
-        <p className="text-[15px] leading-[1.55] text-[#3F3F46]">{facts.join(" ")}</p>
+        <p className="text-[15px] leading-[1.55] text-[#3F3F46] dark:text-[#C9CFDD]">{facts.join(" ")}</p>
       </SheetSection>
       <SheetSection title="Detalles"><DetailGrid items={details} /></SheetSection>
       {extra.length > 0 && (
@@ -306,7 +306,7 @@ export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCa
         </SheetSection>
       )}
       <SheetSection title="Actividad reciente" last>
-        {sent === null ? <div className="lds-ghost mt-3 h-[92px] rounded-lg bg-[#F4F4F5]" /> : <Heatmap rows={sent} />}
+        {sent === null ? <div className="lds-ghost mt-3 h-[92px] rounded-lg bg-[#F4F4F5] dark:bg-[#232939]" /> : <Heatmap rows={sent} />}
       </SheetSection>
     </>
   );
@@ -314,24 +314,24 @@ export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCa
   const actividad = (
     <div className="pt-2">
       {sent === null ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA]" /></div>
+        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA] dark:text-[#7786A8]" /></div>
       ) : sent.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#71717A]">Aún no le has escrito desde Funnyleads.</p>
+        <p className="py-10 text-center text-[15px] text-[#71717A] dark:text-[#9FA9C2]">Aún no le has escrito desde Funnyleads.</p>
       ) : (
         <ul>
           {sent.map((s) => {
             const tags: { t: string; fg: string; bg: string }[] = [];
-            if (s.replied_at) tags.push({ t: "Respondió", fg: "#0C7A4B", bg: "#E7F6EE" });
-            if (s.opened_at) tags.push({ t: "Abierto", fg: "#1D33FD", bg: "#EEF0FF" });
-            if (s.bounced_at || s.status === "bounced") tags.push({ t: "Rebotó", fg: "#B91C1C", bg: "#FEE2E2" });
-            if (s.status === "failed") tags.push({ t: "No se envió", fg: "#B45309", bg: "#FEF3C7" });
-            if (s.status === "pending" || s.status === "scheduled" || s.status === "queued") tags.push({ t: "Programado", fg: "#52525B", bg: "#F4F4F5" });
+            if (s.replied_at) tags.push({ t: "Respondió", fg: "var(--dk-f-0c7a4b)", bg: "var(--dk-b-e7f6ee)" });
+            if (s.opened_at) tags.push({ t: "Abierto", fg: "var(--dk-f-1d33fd)", bg: "var(--dk-b-eef0ff)" });
+            if (s.bounced_at || s.status === "bounced") tags.push({ t: "Rebotó", fg: "var(--dk-f-b91c1c)", bg: "var(--dk-b-fee2e2)" });
+            if (s.status === "failed") tags.push({ t: "No se envió", fg: "var(--dk-f-b45309)", bg: "var(--dk-b-fef3c7)" });
+            if (s.status === "pending" || s.status === "scheduled" || s.status === "queued") tags.push({ t: "Programado", fg: "var(--dk-f-52525b)", bg: "var(--dk-b-f4f4f5)" });
             return (
-              <li key={s.id} className="flex gap-3 border-b border-[#ECECEE] py-3.5 last:border-0">
-                <span className="w-[74px] flex-shrink-0 pt-0.5 text-[13px] text-[#71717A]">{fmtDay(s.sent_at || s.created_at)}</span>
+              <li key={s.id} className="flex gap-3 border-b border-[#ECECEE] dark:border-[#323C52] py-3.5 last:border-0">
+                <span className="w-[74px] flex-shrink-0 pt-0.5 text-[13px] text-[#71717A] dark:text-[#9FA9C2]">{fmtDay(s.sent_at || s.created_at)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{s.subject || "(sin asunto)"}</span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-[#71717A]">
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-[#71717A] dark:text-[#9FA9C2]">
                     {s.campaign_id && campNames.get(s.campaign_id) && <span className="mr-1">{campNames.get(s.campaign_id)}</span>}
                     {tags.map((t) => <span key={t.t} className="rounded-md px-1.5 py-px text-[11.5px] font-semibold" style={{ color: t.fg, background: t.bg }}>{t.t}</span>)}
                   </span>
@@ -347,22 +347,22 @@ export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCa
   const companeros = (
     <div className="pt-2">
       {company.personal ? (
-        <p className="py-10 text-center text-[15px] text-[#71717A]">Es un correo personal: no hay empresa con la que agruparlo.</p>
+        <p className="py-10 text-center text-[15px] text-[#71717A] dark:text-[#9FA9C2]">Es un correo personal: no hay empresa con la que agruparlo.</p>
       ) : mates === null ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA]" /></div>
+        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA] dark:text-[#7786A8]" /></div>
       ) : mates.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#71717A]">No tienes más contactos de {company.name || company.domain}.</p>
+        <p className="py-10 text-center text-[15px] text-[#71717A] dark:text-[#9FA9C2]">No tienes más contactos de {company.name || company.domain}.</p>
       ) : (
         <ul>
           {mates.map((m) => {
             const mn = contactName(m), mt = titleOf(m);
             return (
               <li key={m.id}>
-                <button type="button" onClick={() => onOpenLead?.(m)} className="flex w-full items-center gap-3 border-b border-[#ECECEE] py-3 text-left transition-colors hover:bg-[#FAFAFA]">
+                <button type="button" onClick={() => onOpenLead?.(m)} className="flex w-full items-center gap-3 border-b border-[#ECECEE] dark:border-[#323C52] py-3 text-left transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]">
                   <ContactAvatar name={mn} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-medium">{mn}</span>
-                    <span className="block truncate text-[13.5px] text-[#71717A]">{mt || m.email}</span>
+                    <span className="block truncate text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">{mt || m.email}</span>
                   </span>
                   <StatusPill status={m.status} />
                 </button>
@@ -384,7 +384,7 @@ export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCa
         <button type="button" className="lds-btn-primary h-[38px] px-3.5" onClick={() => onAddToCampaign([lead.id])}>Añadir a campaña</button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Más opciones" className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[#E4E4E7] bg-white text-[#52525B] transition-colors hover:bg-[#FAFAFA]"><MoreHorizontal className="h-[18px] w-[18px]" /></button>
+            <button type="button" aria-label="Más opciones" className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[#E4E4E7] dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-[#52525B] dark:text-[#B9C0D2] transition-colors hover:bg-[#FAFAFA] dark:hover:bg-[#111625]"><MoreHorizontal className="h-[18px] w-[18px]" /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(lead.email); toast.success("Email copiado"); }}>Copiar email</DropdownMenuItem>
@@ -406,10 +406,10 @@ export function ContactDrawer({ lead, activity: activityProp, onClose, onAddToCa
 // ── Añadir a campaña ─────────────────────────────────────────────────────────
 
 const CAMP_STATUS: Record<string, { label: string; fg: string; bg: string }> = {
-  active: { label: "Activa", fg: "#0C7A4B", bg: "#E7F6EE" },
-  paused: { label: "Pausada", fg: "#B45309", bg: "#FEF3C7" },
-  draft: { label: "Borrador", fg: "#52525B", bg: "#F4F4F5" },
-  completed: { label: "Terminada", fg: "#52525B", bg: "#F4F4F5" },
+  active: { label: "Activa", fg: "var(--dk-f-0c7a4b)", bg: "var(--dk-b-e7f6ee)" },
+  paused: { label: "Pausada", fg: "var(--dk-f-b45309)", bg: "var(--dk-b-fef3c7)" },
+  draft: { label: "Borrador", fg: "var(--dk-f-52525b)", bg: "var(--dk-b-f4f4f5)" },
+  completed: { label: "Terminada", fg: "var(--dk-f-52525b)", bg: "var(--dk-b-f4f4f5)" },
 };
 
 /** Elige una campaña y mete en ella los contactos (campaign_leads; los que ya estaban se saltan). */
@@ -458,17 +458,17 @@ export function AddToCampaignDialog({ leadIds, onOpenChange, onDone }: { leadIds
           <DialogTitle>Añadir {n === 1 ? "1 contacto" : `${fmtNum(n)} contactos`} a una campaña</DialogTitle>
           <DialogDescription>Elige la campaña. Los que ya estén en ella no se duplican.</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-[#E4E4E7]">
+        <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-[#E4E4E7] dark:border-[#323C52]">
           {camps === null ? (
-            <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA]" /></div>
+            <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-[#A1A1AA] dark:text-[#7786A8]" /></div>
           ) : camps.length === 0 ? (
-            <p className="px-4 py-8 text-center text-[14px] text-[#71717A]">Aún no tienes campañas. Crea una en Campañas y vuelve aquí.</p>
+            <p className="px-4 py-8 text-center text-[14px] text-[#71717A] dark:text-[#9FA9C2]">Aún no tienes campañas. Crea una en Campañas y vuelve aquí.</p>
           ) : camps.map((c) => {
-            const st = CAMP_STATUS[c.status] || { label: c.status, fg: "#52525B", bg: "#F4F4F5" };
+            const st = CAMP_STATUS[c.status] || { label: c.status, fg: "var(--dk-f-52525b)", bg: "var(--dk-b-f4f4f5)" };
             return (
               <button key={c.id} type="button" onClick={() => setPick(c.id)} aria-pressed={pick === c.id}
-                className={`flex w-full items-center gap-3 border-b border-[#F1F1F3] px-4 py-3 text-left text-[15px] transition-colors last:border-0 ${pick === c.id ? "bg-[#F7F8FF]" : "hover:bg-[#FAFAFA]"}`}>
-                <span className={`flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full border-[1.5px] ${pick === c.id ? "border-[#1D33FD]" : "border-[#D4D4D8]"}`}>
+                className={`flex w-full items-center gap-3 border-b border-[#F1F1F3] dark:border-[#323C52] px-4 py-3 text-left text-[15px] transition-colors last:border-0 ${pick === c.id ? "bg-[#F7F8FF] dark:bg-[#111625]" : "hover:bg-[#FAFAFA] dark:hover:bg-[#111625]"}`}>
+                <span className={`flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full border-[1.5px] ${pick === c.id ? "border-[#1D33FD] dark:border-[#5C6BF5]" : "border-[#D4D4D8] dark:border-[#323C52]"}`}>
                   {pick === c.id && <span className="block h-2 w-2 rounded-full bg-[#1D33FD]" />}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
@@ -477,7 +477,7 @@ export function AddToCampaignDialog({ leadIds, onOpenChange, onDone }: { leadIds
             );
           })}
         </div>
-        {chosen?.status === "active" && <p className="text-[13.5px] text-[#B45309]">La campaña está activa: empezará a escribirles según su programación.</p>}
+        {chosen?.status === "active" && <p className="text-[13.5px] text-[#B45309] dark:text-[#F6AB73]">La campaña está activa: empezará a escribirles según su programación.</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="lds-btn" onClick={() => onOpenChange(false)}>Cancelar</button>
           <button type="button" className="lds-btn-primary" disabled={!chosen || busy} onClick={() => void add()}>

@@ -40,13 +40,13 @@ describe("PushPrompt", () => {
 
   it("lo ofrece con la app instalada y sin decidir", async () => {
     await renderAndSettle();
-    expect(screen.getByText("Activar avisos")).toBeInTheDocument();
+    expect(screen.getByText("Activar avisos de interesados")).toBeInTheDocument();
   });
 
   it("también lo ofrece en una pestaña normal del navegador (23-09-2026)", async () => {
     setStandalone(false);
     await renderAndSettle();
-    expect(screen.getByText("Activar avisos")).toBeInTheDocument();
+    expect(screen.getByText("Activar avisos de interesados")).toBeInTheDocument();
   });
 
   it("en iPhone sin instalar explica cómo instalar, en vez de callarse", async () => {
@@ -61,26 +61,26 @@ describe("PushPrompt", () => {
   it("no molesta si ya están activados o bloqueados", async () => {
     push.getPushPermission.mockResolvedValue("granted");
     await renderAndSettle();
-    expect(screen.queryByText("Activar avisos")).toBeNull();
+    expect(screen.queryByText("Activar avisos de interesados")).toBeNull();
 
     push.getPushPermission.mockResolvedValue("denied");
     await renderAndSettle();
-    expect(screen.queryByText("Activar avisos")).toBeNull();
+    expect(screen.queryByText("Activar avisos de interesados")).toBeNull();
   });
 
   it("aplazado una semana: vuelve cuando pasa", async () => {
     localStorage.setItem("push-prompt-snoozed-until", String(Date.now() + 86_400_000));
     await renderAndSettle();
-    expect(screen.queryByText("Activar avisos")).toBeNull();
+    expect(screen.queryByText("Activar avisos de interesados")).toBeNull();
 
     localStorage.setItem("push-prompt-snoozed-until", String(Date.now() - 1000));
     await renderAndSettle();
-    expect(screen.getByText("Activar avisos")).toBeInTheDocument();
+    expect(screen.getByText("Activar avisos de interesados")).toBeInTheDocument();
   });
 
   it("no ofrece nada donde el navegador no admite avisos", async () => {
     push.isPushSupported.mockReturnValue(false);
     await renderAndSettle();
-    expect(screen.queryByText("Activar avisos")).toBeNull();
+    expect(screen.queryByText("Activar avisos de interesados")).toBeNull();
   });
 });

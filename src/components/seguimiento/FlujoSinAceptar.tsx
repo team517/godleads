@@ -84,13 +84,13 @@ export function FlujoSinAceptar({ status, onSaved, mode = "pending", defaultOpen
   const [first, ...more] = M.title.split(" · ");
   return (
     <div className="seg-card" style={{ overflow: "hidden" }}>
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", border: 0, background: "transparent", font: "inherit", color: "#18181B", textAlign: "left", padding: "16px 18px", cursor: "pointer" }}>
-        <span style={{ width: 42, height: 42, borderRadius: 13, background: "#FFF4E5", color: "#D97706", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic d={D.flow} size={20} /></span>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", border: 0, background: "transparent", font: "inherit", color: "var(--dk-f-18181b)", textAlign: "left", padding: "16px 18px", cursor: "pointer" }}>
+        <span style={{ width: 42, height: 42, borderRadius: 13, background: "var(--dk-b-fff4e5)", color: "var(--dk-f-d97706)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic d={D.flow} size={20} /></span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: "block", fontSize: 16.5 }}>{first}{more.length ? ` · ${more.join(" · ")}` : ""}</b>
-          <span style={{ fontSize: 14, color: "#71717A" }}>{active} correo{active === 1 ? "" : "s"} como máximo · {M.stop}{custom ? " · personalizado" : ""}</span>
+          <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>{active} correo{active === 1 ? "" : "s"} como máximo · {M.stop}{custom ? " · personalizado" : ""}</span>
         </span>
-        <span style={{ color: "#71717A", display: "flex", transform: `rotate(${open ? 180 : 0}deg)`, transition: "transform .2s" }}><Ic d={D.down} size={20} /></span>
+        <span style={{ color: "var(--dk-f-71717a)", display: "flex", transform: `rotate(${open ? 180 : 0}deg)`, transition: "transform .2s" }}><Ic d={D.down} size={20} /></span>
       </button>
       {open && (
         <div className="seg-view" style={{ padding: "0 18px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -103,17 +103,17 @@ export function FlujoSinAceptar({ status, onSaved, mode = "pending", defaultOpen
                 <li key={s.id} className={`seg-mt-fs${edit === s.id ? " on" : ""}${off ? " off" : ""}`}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span className="seg-num" style={off ? { background: "#D4D4DC" } : undefined}>{i + 1}</span>
-                    <button type="button" onClick={() => setEdit(edit === s.id ? null : s.id)} title="Editar el paso" style={{ flex: 1, minWidth: 0, border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 14.5, fontWeight: 700, color: "#18181B", textAlign: "left", cursor: "pointer" }}>{s.name}</button>
+                    <button type="button" onClick={() => setEdit(edit === s.id ? null : s.id)} title="Editar el paso" style={{ flex: 1, minWidth: 0, border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 14.5, fontWeight: 700, color: "var(--dk-f-18181b)", textAlign: "left", cursor: "pointer" }}>{s.name}</button>
                     <button type="button" role="switch" aria-checked={!off} aria-label={`Activar «${s.name}»`} className={`seg-sw ${off ? "off" : "on"}`} onClick={() => patch(s.id, { enabled: off })}><i /></button>
                   </div>
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "#6A1BFD" }}>{whenText(s, M.anchors)}</span>
-                  <span style={{ fontSize: 13, color: "#52525B", lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>«{excerpt}»</span>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--dk-f-6a1bfd)" }}>{whenText(s, M.anchors)}</span>
+                  <span style={{ fontSize: 13, color: "var(--dk-f-52525b)", lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>«{excerpt}»</span>
                   <span style={{ display: "flex", alignItems: "center", gap: 2, marginTop: "auto", paddingTop: 4 }}>
-                    <span style={{ flex: 1, fontSize: 11.5, color: "#A1A1AA" }}>{off ? "Desactivado" : at ? <>Ejemplo: {fmt(at)}</> : "En el ejemplo no saldría"}</span>
-                    <button type="button" className="seg-x" style={{ padding: 4, color: "#71717A" }} aria-label={`Editar «${s.name}»`} onClick={() => setEdit(edit === s.id ? null : s.id)}><Ic d={D.edit} size={14} /></button>
-                    <button type="button" className="seg-x" style={{ padding: 4, color: "#71717A" }} aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}><Ic d={D.up} size={14} /></button>
-                    <button type="button" className="seg-x" style={{ padding: 4, color: "#71717A" }} aria-label="Bajar" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><Ic d={D.down} size={14} /></button>
-                    <button type="button" className="seg-x" style={{ padding: 4, color: "#DC2626" }} aria-label={`Quitar «${s.name}»`} onClick={() => setSteps((xs) => xs.filter((x) => x.id !== s.id))}><Ic d={D.trash} size={14} /></button>
+                    <span style={{ flex: 1, fontSize: 11.5, color: "var(--dk-f-a1a1aa)" }}>{off ? "Desactivado" : at ? <>Ejemplo: {fmt(at)}</> : "En el ejemplo no saldría"}</span>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "var(--dk-f-71717a)" }} aria-label={`Editar «${s.name}»`} onClick={() => setEdit(edit === s.id ? null : s.id)}><Ic d={D.edit} size={14} /></button>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "var(--dk-f-71717a)" }} aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)}><Ic d={D.up} size={14} /></button>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "var(--dk-f-71717a)" }} aria-label="Bajar" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><Ic d={D.down} size={14} /></button>
+                    <button type="button" className="seg-x" style={{ padding: 4, color: "var(--dk-f-dc2626)" }} aria-label={`Quitar «${s.name}»`} onClick={() => setSteps((xs) => xs.filter((x) => x.id !== s.id))}><Ic d={D.trash} size={14} /></button>
                   </span>
                 </li>
               );
@@ -121,7 +121,7 @@ export function FlujoSinAceptar({ status, onSaved, mode = "pending", defaultOpen
           </ol>
 
           {steps.filter((s) => s.id === edit).map((s) => (
-            <div key={s.id} className="seg-view" style={{ border: "1px solid #E6E6EF", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 12, background: "#FCFCFE" }}>
+            <div key={s.id} className="seg-view" style={{ border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 12, background: "var(--dk-b-fcfcfe)" }}>
               <div>
                 <label htmlFor={`fl-n-${s.id}`} style={{ display: "block", fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>Nombre del paso</label>
                 <input id={`fl-n-${s.id}`} className="seg-field" value={s.name} maxLength={60} onChange={(e) => patch(s.id, { name: e.target.value })} />
@@ -145,11 +145,11 @@ export function FlujoSinAceptar({ status, onSaved, mode = "pending", defaultOpen
                 <input id={`fl-s-${s.id}`} className="seg-field" value={s.subject} maxLength={200} onChange={(e) => patch(s.id, { subject: e.target.value })} />
               </div>
               <textarea className="seg-ta" aria-label={`${s.name} · texto`} rows={7} value={s.body} onChange={(e) => patch(s.id, { body: e.target.value })} />
-              <p style={{ margin: 0, fontSize: 12.5, color: "#71717A" }}>Variables: {M.vars.map((v) => <code key={v} style={{ marginRight: 6, background: "#F1EEFF", color: "#6A1BFD", borderRadius: 6, padding: "1px 5px" }}>{`{{${v}}}`}</code>)}</p>
+              <p style={{ margin: 0, fontSize: 12.5, color: "var(--dk-f-71717a)" }}>Variables: {M.vars.map((v) => <code key={v} style={{ marginRight: 6, background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", borderRadius: 6, padding: "1px 5px" }}>{`{{${v}}}`}</code>)}</p>
             </div>
           ))}
 
-          <p style={{ margin: 0, fontSize: 13, color: "#71717A", lineHeight: 1.5 }}>
+          <p style={{ margin: 0, fontSize: 13, color: "var(--dk-f-71717a)", lineHeight: 1.5 }}>
             {mode === "noshow"
               ? <>Se para solo en cuanto vuelve a agendar. Cada paso sale una vez, nunca dos correos en menos de 2 horas ni de 21:00 a 8:00. Ejemplo: un no-show marcado el {fmt(plan.created)} que no vuelve a agendar.</>
               : <>Se para solo en cuanto el invitado acepta o rechaza. Los correos salen desde tu cuenta con tu firma, nunca dos en menos de 2 horas (salvo los de 1 hora o menos antes de la reunión), nada de 21:00 a 8:00 ni después de la reunión. Ejemplo: agendada el {fmt(plan.created)} para el {fmt(plan.start)}, sin aceptar todo el rato.</>}

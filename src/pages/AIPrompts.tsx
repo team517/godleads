@@ -60,11 +60,11 @@ function AssistantDialog({ open, onOpenChange, editing, availableTags, onSaved }
       <DialogContent className="fl-agentes max-h-[90vh] max-w-lg overflow-y-auto rounded-[22px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.02em]">
-            <span className="ag-ic" style={{ width: 36, height: 36, borderRadius: 11, background: "linear-gradient(135deg,#6A1BFD,#D001FB)" }}><Glyph d={P.inbox} size={18} sw={2} /></span>
+            <span className="ag-ic" style={{ width: 36, height: 36, borderRadius: 11, background: "linear-gradient(135deg,var(--dk-b-6a1bfd),var(--dk-b-d001fb))" }}><Glyph d={P.inbox} size={18} sw={2} /></span>
             {editing ? "Configurar asistente del Unibox" : "Nuevo asistente del Unibox"}
           </DialogTitle>
         </DialogHeader>
-        <p style={{ fontSize: 14, color: "#71717A", margin: 0 }}>Te sugiere respuestas en el Unibox para los mensajes que llegan a los buzones con estas etiquetas.</p>
+        <p style={{ fontSize: 14, color: "var(--dk-f-71717a)", margin: 0 }}>Te sugiere respuestas en el Unibox para los mensajes que llegan a los buzones con estas etiquetas.</p>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <label><span className="ag-label">Nombre</span><input className="ag-input" placeholder="Ej: Ventas Funnyleads" value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label><span className="ag-label">Información de la empresa</span><textarea className="ag-input" rows={4} placeholder="Describe tu empresa, servicios…" value={companyInfo} onChange={(e) => setCompanyInfo(e.target.value)} /></label>
@@ -72,7 +72,7 @@ function AssistantDialog({ open, onOpenChange, editing, availableTags, onSaved }
           <div>
             <span className="ag-label">Etiquetas de buzón</span>
             {availableTags.length === 0 ? (
-              <p style={{ fontSize: 14, color: "#71717A", margin: 0 }}>No hay etiquetas en tus cuentas de email.</p>
+              <p style={{ fontSize: 14, color: "var(--dk-f-71717a)", margin: 0 }}>No hay etiquetas en tus cuentas de email.</p>
             ) : (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {availableTags.map((t) => (

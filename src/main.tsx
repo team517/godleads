@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+// Colores escritos en los componentes, con su versión de noche (generado: scripts/dark-colors.mjs).
+import "./styles/dark-inline.css";
 import { registerServiceWorker } from "./lib/push-notifications";
 import { prefetchCurrentRoute } from "./lib/route-prefetch";
 

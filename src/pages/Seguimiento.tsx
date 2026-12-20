@@ -408,7 +408,7 @@ export default function Seguimiento() {
       <div className="seg-root">
         <div className="seg-pad" style={{ textAlign: "center", padding: "70px 20px" }}>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Conecta un buzón de correo</h1>
-          <p style={{ margin: "8px auto 0", maxWidth: 460, color: "#52525B", fontSize: 15, lineHeight: 1.5 }}>Seguimiento busca tus conversaciones y envía los follow-ups desde tu propio buzón. Conecta uno (con IMAP y SMTP) en Cuentas email.</p>
+          <p style={{ margin: "8px auto 0", maxWidth: 460, color: "var(--dk-f-52525b)", fontSize: 15, lineHeight: 1.5 }}>Seguimiento busca tus conversaciones y envía los follow-ups desde tu propio buzón. Conecta uno (con IMAP y SMTP) en Cuentas email.</p>
           <Link to="/email-accounts" className="seg-btn" style={{ display: "inline-flex", marginTop: 18, padding: "10px 18px", fontSize: 14 }}>Ir a Cuentas email</Link>
         </div>
       </div>
@@ -449,7 +449,7 @@ export default function Seguimiento() {
       <Dialog open={!!convPreview} onOpenChange={(o) => !o && setConvPreview(null)}>
         <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto rounded-[22px] font-sans">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base"><Ic d={D.mail} size={16} style={{ color: "#6A1BFD" }} /> Conversación con {convPreview?.fu?.contact_name || convPreview?.fu?.contact_email}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-base"><Ic d={D.mail} size={16} style={{ color: "var(--dk-f-6a1bfd)" }} /> Conversación con {convPreview?.fu?.contact_name || convPreview?.fu?.contact_email}</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 py-1">
             {convLoading ? (
@@ -459,15 +459,15 @@ export default function Seguimiento() {
                 {(convPreview?.messages || []).map((m, i) => (
                   <div key={i} className={`flex ${m.direction === "outbound" ? "justify-end" : "justify-start"}`}>
                     <div className={m.direction === "outbound" ? "seg-bubble-out" : "seg-bubble-in"} style={{ maxWidth: "82%", padding: "8px 12px", fontSize: 13.5, lineHeight: 1.5 }}>
-                      <p style={{ fontSize: 11.5, fontWeight: 600, color: "#71717A", margin: "0 0 2px" }}>{m.direction === "outbound" ? "Tú" : (m.from || convPreview?.fu?.contact_email)} · {fmt(m.date || undefined)}</p>
+                      <p style={{ fontSize: 11.5, fontWeight: 600, color: "var(--dk-f-71717a)", margin: "0 0 2px" }}>{m.direction === "outbound" ? "Tú" : (m.from || convPreview?.fu?.contact_email)} · {fmt(m.date || undefined)}</p>
                       <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: 0 }}>{(m.body_text || cleanBody(m.body_html)) || "(sin texto)"}</p>
                     </div>
                   </div>
                 ))}
                 {convPreview?.fu && (
                   <div className="flex justify-end">
-                    <div style={{ maxWidth: "82%", padding: "8px 12px", fontSize: 13.5, lineHeight: 1.5, border: "1px dashed #A9A3E6", background: "#F5F3FF", borderRadius: "16px 16px 6px 16px" }}>
-                      <p style={{ fontSize: 11.5, fontWeight: 700, color: "#6A1BFD", margin: "0 0 2px" }}>Tu follow-up · programado para {fmt(convPreview.fu.scheduled_at)}</p>
+                    <div style={{ maxWidth: "82%", padding: "8px 12px", fontSize: 13.5, lineHeight: 1.5, border: "1px dashed var(--dk-l-a9a3e6)", background: "var(--dk-b-f5f3ff)", borderRadius: "16px 16px 6px 16px" }}>
+                      <p style={{ fontSize: 11.5, fontWeight: 700, color: "var(--dk-f-6a1bfd)", margin: "0 0 2px" }}>Tu follow-up · programado para {fmt(convPreview.fu.scheduled_at)}</p>
                       <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", margin: 0 }}>{cleanBody(convPreview.fu.body) || "(vacío)"}</p>
                     </div>
                   </div>

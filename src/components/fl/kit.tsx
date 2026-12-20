@@ -58,7 +58,7 @@ export function FlTabs<T extends string>({ value, onChange, items }: { value: T;
             className={cn("inline-flex items-center gap-2 rounded-[10px] px-3.5 py-2 text-[14.5px] transition-colors",
               on ? "bg-card font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,.06),0_0_0_1px_#ECECEE] dark:shadow-none" : "font-medium text-[#3F3F46] hover:text-foreground dark:text-muted-foreground")}>
             {it.label}
-            {it.count != null && <span className={cn("text-[12px] font-bold", on ? "text-[#1D33FD]" : "text-[#71717A]")}>{it.count}</span>}
+            {it.count != null && <span className={cn("text-[12px] font-bold", on ? "text-[#1D33FD] dark:text-[#7B87F7]" : "text-[#71717A] dark:text-[#9FA9C2]")}>{it.count}</span>}
           </button>
         );
       })}
@@ -70,9 +70,9 @@ export function FlTabs<T extends string>({ value, onChange, items }: { value: T;
 export function FlStat({ label, value, hint, accent }: { label: string; value: ReactNode; hint?: ReactNode; accent?: string }) {
   return (
     <FlCard className="px-4 py-3.5">
-      <div className="text-[13px] text-[#71717A]">{label}</div>
+      <div className="text-[13px] text-[#71717A] dark:text-[#9FA9C2]">{label}</div>
       <div className="mt-0.5 text-[28px] font-bold leading-tight tracking-[-0.02em] tabular-nums" style={accent ? { color: accent } : undefined}>{value}</div>
-      {hint && <div className="mt-0.5 text-[12.5px] text-[#71717A]">{hint}</div>}
+      {hint && <div className="mt-0.5 text-[12.5px] text-[#71717A] dark:text-[#9FA9C2]">{hint}</div>}
     </FlCard>
   );
 }
@@ -82,7 +82,7 @@ export const FL_BTN_PRIMARY = "inline-flex items-center justify-center gap-2 rou
 /** Botón secundario: blanco con borde. */
 export const FL_BTN_SECONDARY = "inline-flex items-center justify-center gap-2 rounded-xl border border-[#E4E4E7] bg-card px-3.5 py-2 text-[14.5px] font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,.04)] transition hover:bg-secondary dark:border-border";
 /** Botón oscuro (el «Ver cómo funciona» / «Recomendar»). */
-export const FL_BTN_DARK = "inline-flex items-center justify-center gap-2 rounded-full bg-[#0B0B1E] px-5 py-3 text-[15px] font-semibold text-white transition hover:bg-black";
+export const FL_BTN_DARK = "inline-flex items-center justify-center gap-2 rounded-full bg-[#0B0B1E] px-5 py-3 text-[15px] font-semibold text-white transition hover:bg-black dark:hover:bg-[#E9ECF1]";
 
 /** Tarjeta de cifra de Analítica: cuadradito de color, etiqueta de 15 px, cifra de 40 px abajo. */
 export function FlKpi({ label, value, dot, delta, deltaColor = "#0C7A4B", note, money, title, busy, muted }: {
@@ -93,9 +93,9 @@ export function FlKpi({ label, value, dot, delta, deltaColor = "#0C7A4B", note, 
       <div className="flex items-start gap-2 text-[15px] leading-[1.3] text-[#27272A] dark:text-foreground">
         <span className="mt-[5px] block h-[9px] w-[9px] shrink-0 rounded-[2px]" style={{ background: dot }} />
         <span className="flex-1">{label}</span>
-        {title && <span title={title} className="flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border-[1.5px] border-[#A1A1AA] text-[10px] text-[#71717A]">i</span>}
+        {title && <span title={title} className="flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border-[1.5px] border-[#A1A1AA] dark:border-[#424E6C] text-[10px] text-[#71717A] dark:text-[#9FA9C2]">i</span>}
       </div>
-      <div className={cn("mt-auto pt-3 font-semibold tracking-[-0.01em]", muted ? "text-[24px] text-[#71717A]" : "text-[40px] leading-[1.1] text-[#18181B] dark:text-foreground", busy && "animate-pulse rounded bg-muted text-transparent")}>
+      <div className={cn("mt-auto pt-3 font-semibold tracking-[-0.01em]", muted ? "text-[24px] text-[#71717A] dark:text-[#9FA9C2]" : "text-[40px] leading-[1.1] text-[#18181B] dark:text-foreground", busy && "animate-pulse rounded bg-muted text-transparent")}>
         {value}
         {money && <span className="mt-0.5 block text-[17px] font-medium text-[#3F3F46] dark:text-muted-foreground">{money}</span>}
       </div>

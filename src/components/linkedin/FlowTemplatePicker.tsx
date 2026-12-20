@@ -11,9 +11,9 @@ const flowDays = (t: FlowTemplate) => t.steps.reduce((s, x) => s + (Number(x.del
 const TILE = "flex h-14 w-14 flex-shrink-0 self-start items-center justify-center rounded-2xl bg-violet-100/80 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300";
 const MINI = "flex h-11 w-11 items-center justify-center rounded-xl";
 const LI_MINI = <span className={`${MINI} bg-sky-50 dark:bg-sky-500/10`}><LinkedInLogo size={28} className="rounded-md" /></span>;
-const MAIL_MINI = <span className={`${MINI} bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90`}><MailMark size={26} /></span>;
+const MAIL_MINI = <span className={`${MINI} bg-white shadow-sm ring-1 ring-slate-200/70 dark:ring-[rgba(73,93,121,0.7)] dark:bg-white/90`}><MailMark size={26} /></span>;
 const WA_MINI = <span className={`${MINI} bg-green-50 dark:bg-green-500/10`}><WhatsAppLogo size={28} className="rounded-md" /></span>;
-const PLUS = <span className="text-sm font-semibold text-slate-500">+</span>;
+const PLUS = <span className="text-sm font-semibold text-slate-500 dark:text-[#ABB5C3]">+</span>;
 
 /** Icono grande de cada flujo (a la izquierda de la tarjeta). */
 function FlowIcon({ id }: { id: string }) {
@@ -28,7 +28,7 @@ function FlowIcon({ id }: { id: string }) {
   if (id === "correo-wa") return combo(MAIL_MINI, WA_MINI);
   if (id.startsWith("saved:")) return <span className={TILE}><Bookmark className="h-7 w-7" strokeWidth={1.8} /></span>;
   if (id === "desde-cero") return <span className={TILE}><PencilRuler className="h-7 w-7" strokeWidth={1.8} /></span>;
-  if (id === "solo-correo") return <span className={`${TILE} bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-white/90`}><MailMark size={34} /></span>;
+  if (id === "solo-correo") return <span className={`${TILE} bg-white shadow-sm ring-1 ring-slate-200/70 dark:ring-[rgba(73,93,121,0.7)] dark:bg-white/90`}><MailMark size={34} /></span>;
   if (id === "wa-presentacion" || id === "wa-uno") return <span className={`${TILE} bg-green-50 dark:bg-green-500/10`}><WhatsAppLogo size={34} className="rounded-lg" /></span>;
   if (id === "seguidores") return <span className={`${TILE} bg-rose-50 text-rose-500 dark:bg-rose-500/15 dark:text-rose-300`}><Rss className="h-7 w-7" strokeWidth={1.8} /></span>;
   const Icon = id === "sin-nota" ? UserPlus : id === "solo-conectar" ? Link2 : id === "contactos" ? Users : id === "wa-reactivar" ? RefreshCw : Zap;
@@ -48,7 +48,7 @@ function StepDot({ step, followUp }: { step: LiStep; followUp: boolean }) {
       case "follow": return <span className={`${base} bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300`}><Rss className="h-[18px] w-[18px]" /></span>;
       case "email": return followUp
         ? <span className={`${base} bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300`}><Mail className="h-[18px] w-[18px]" /></span>
-        : <span className={`${base} bg-white shadow-sm ring-1 ring-slate-200 dark:bg-white/90`}><MailMark size={20} /></span>;
+        : <span className={`${base} bg-white shadow-sm ring-1 ring-slate-200 dark:ring-[#495D79] dark:bg-white/90`}><MailMark size={20} /></span>;
     }
   })();
   return <span title={label} className="flex">{inner}<span className="sr-only">{label}</span></span>;
@@ -96,14 +96,14 @@ export function FlowTemplatePicker({ value, onChange, templates = FLOW_TEMPLATES
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange(t.id); } }}
             className={`group relative flex cursor-pointer flex-col gap-3 rounded-2xl border-2 p-4 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300/50 sm:flex-row sm:gap-4 sm:p-5 ${wide.includes(t.id) ? "md:col-span-2" : ""} ${on
               ? "border-violet-500 bg-white shadow-[0_12px_36px_-14px_rgba(124,58,237,0.55)] dark:bg-card"
-              : "border-violet-100/90 bg-white/75 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-white hover:shadow-md dark:border-border dark:bg-card/70"}`}>
-            <span className={`absolute right-4 top-4 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${on ? "border-violet-600 bg-violet-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-transparent"}`}>
+              : "border-violet-100/90 bg-white/75 hover:-translate-y-0.5 hover:border-violet-300 dark:hover:border-[#46338F] hover:bg-white dark:hover:bg-[#161B2A] hover:shadow-md dark:border-border dark:bg-card/70"}`}>
+            <span className={`absolute right-4 top-4 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${on ? "border-violet-600 dark:border-[#9560F0] bg-violet-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-transparent"}`}>
               {on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}
             </span>
             {onRemove && (
               <button type="button" aria-label={`Borrar el flujo ${t.name}`} title="Borrar flujo guardado"
                 onClick={(e) => { e.stopPropagation(); onRemove(t.id); }}
-                className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100">
+                className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 dark:text-[#AEB9C9] opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100">
                 <Trash2 className="h-4 w-4" />
               </button>
             )}
@@ -118,10 +118,10 @@ export function FlowTemplatePicker({ value, onChange, templates = FLOW_TEMPLATES
               </div>
               {t.steps.length > 0 && <FlowLine t={t} />}
               {t.steps.length === 0 ? (
-                <p className="flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-muted-foreground"><ChartNoAxesColumn className="h-4 w-4 text-slate-500" /> Tú eliges los pasos dentro de la campaña</p>
+                <p className="flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-muted-foreground"><ChartNoAxesColumn className="h-4 w-4 text-slate-500 dark:text-[#ABB5C3]" /> Tú eliges los pasos dentro de la campaña</p>
               ) : (
               <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-slate-600 dark:text-muted-foreground">
-                <ChartNoAxesColumn className="h-4 w-4 text-slate-500" />
+                <ChartNoAxesColumn className="h-4 w-4 text-slate-500 dark:text-[#ABB5C3]" />
                 <span>{t.steps.length} {t.steps.length === 1 ? "paso" : "pasos"}</span>
                 <span aria-hidden>·</span><span>{days} días de espera</span>
                 {follows > 0 && <><span aria-hidden>·</span><span>seguir a cada contacto</span></>}

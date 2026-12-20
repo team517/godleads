@@ -1,3 +1,4 @@
+/* @auto-dark ignore=\.(ev-|cs-(app|cam|cur|fly|frame|main|num|r|rail|row|rows|search|tag|toast|top|type|wal)\b) — modo noche generado al compilar (postcss-auto-dark.js); el vídeo (ev-, y su marco cs-) es una ilustración y se queda en claro. */
 /* Entregabilidad (19-12-2026): estilos calcados del diseño «Funnyleads-entregabilidad-portal».
    Todo va dentro de .en-page (clases en- de la página, ev- del vídeo y cs- del bloque de cabecera
    compartido con Funny Coins). Los colores van en variables para el modo oscuro; el vídeo del hero

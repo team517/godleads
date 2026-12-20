@@ -60,7 +60,7 @@ export function ScheduledBubbles({ items, onCancel, onSendNow, tone }: {
     <div className="mt-3 space-y-2">
       {items.map((m) => (
         <div key={m.id} className="flex justify-end">
-          <div className={`max-w-[82%] rounded-2xl border-2 border-dashed px-3.5 py-2 text-sm shadow-sm sm:max-w-[70%] ${m.status === "failed" ? "border-destructive/40 bg-destructive/5" : tone === "whatsapp" ? "border-[#25D366]/50 bg-[#d9fdd3]/60 dark:bg-[#005c4b]/30" : "border-[#0280BA]/40 bg-[#0280BA]/5"}`}>
+          <div className={`max-w-[82%] rounded-2xl border-2 border-dashed px-3.5 py-2 text-sm shadow-sm sm:max-w-[70%] ${m.status === "failed" ? "border-destructive/40 bg-destructive/5" : tone === "whatsapp" ? "border-[#25D366]/50 dark:border-[rgba(107,229,153,0.5)] bg-[#d9fdd3]/60 dark:bg-[rgba(38,76,32,0.6)]/30" : "border-[#0280BA]/40 bg-[#0280BA]/5 dark:bg-[rgba(2,128,186,0.075)]"}`}>
             <p className="whitespace-pre-wrap break-words text-foreground/90">{m.text}</p>
             <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 text-[11px]">
               {m.status === "failed"

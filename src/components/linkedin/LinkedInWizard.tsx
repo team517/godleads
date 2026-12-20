@@ -43,32 +43,32 @@ function PreviewCard({ account, steps, leads, inv }: { account: LiAccount | null
   const text = first ? renderText(first.body, SAMPLE_LEAD) : "";
   const who = account?.name || "Tu cuenta de LinkedIn";
   return (
-    <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 22, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 16px", borderBottom: "1px solid #ECECF2" }}>
-        <LiImg size={20} radius={4} /><b style={{ fontSize: 15 }}>Vista previa</b><span style={{ marginLeft: "auto", fontSize: 13, color: "#71717A" }}>primer mensaje</span>
+    <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 22, overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 16px", borderBottom: "1px solid var(--dk-l-ececf2)" }}>
+        <LiImg size={20} radius={4} /><b style={{ fontSize: 15 }}>Vista previa</b><span style={{ marginLeft: "auto", fontSize: 13, color: "var(--dk-f-71717a)" }}>primer mensaje</span>
       </div>
-      <div style={{ padding: 16, background: "#F4F2EE" }}>
-        <div style={{ background: "#FFFFFF", borderRadius: 14, padding: 14, boxShadow: "0 1px 3px rgba(0,0,0,.08)" }}>
+      <div style={{ padding: 16, background: "var(--dk-b-f4f2ee)" }}>
+        <div style={{ background: "var(--dk-b-ffffff)", borderRadius: 14, padding: 14, boxShadow: "0 1px 3px var(--dk-s-00000014)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {account ? <AccountAvatar account={account} size={40} /> : <Avatar name="Tú" size={40} />}
-            <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{who}</b><span style={{ fontSize: 12.5, color: "#71717A" }}>{!first ? "Sin mensajes todavía" : isInvite ? "Te ha enviado una invitación" : first.kind === "email" ? "Email" : "Mensaje"}</span></span>
+            <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{who}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{!first ? "Sin mensajes todavía" : isInvite ? "Te ha enviado una invitación" : first.kind === "email" ? "Email" : "Mensaje"}</span></span>
           </div>
-          <div style={{ fontSize: 14.5, lineHeight: 1.55, marginTop: 12, whiteSpace: "pre-line", color: "#27272A" }}>
-            {!first ? <span style={{ color: "#A1A1AA" }}>Añade una invitación o un mensaje en el workflow.</span> : text || <span style={{ color: "#A1A1AA" }}>{isInvite ? "Invitación sin nota." : "Mensaje vacío."}</span>}
+          <div style={{ fontSize: 14.5, lineHeight: 1.55, marginTop: 12, whiteSpace: "pre-line", color: "var(--dk-f-27272a)" }}>
+            {!first ? <span style={{ color: "var(--dk-f-a1a1aa)" }}>Añade una invitación o un mensaje en el workflow.</span> : text || <span style={{ color: "var(--dk-f-a1a1aa)" }}>{isInvite ? "Invitación sin nota." : "Mensaje vacío."}</span>}
           </div>
           {isInvite && (
             <div style={{ display: "flex", gap: 8, marginTop: 14 }} aria-hidden>
-              <span style={{ flex: 1, textAlign: "center", border: "1px solid #A1A1AA", borderRadius: 999, padding: 7, fontSize: 14, fontWeight: 700, color: "#52525B" }}>Ignorar</span>
-              <span style={{ flex: 1, textAlign: "center", border: "1.5px solid #0A66C2", borderRadius: 999, padding: 7, fontSize: 14, fontWeight: 700, color: "#0A66C2" }}>Aceptar</span>
+              <span style={{ flex: 1, textAlign: "center", border: "1px solid var(--dk-l-a1a1aa)", borderRadius: 999, padding: 7, fontSize: 14, fontWeight: 700, color: "var(--dk-f-52525b)" }}>Ignorar</span>
+              <span style={{ flex: 1, textAlign: "center", border: "1.5px solid var(--dk-l-0a66c2)", borderRadius: 999, padding: 7, fontSize: 14, fontWeight: 700, color: "var(--dk-f-0a66c2)" }}>Aceptar</span>
             </div>
           )}
         </div>
       </div>
       <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8, fontSize: 14 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#71717A" }}>Cuenta</span><b style={{ textAlign: "right" }}>{account?.name || "Sin elegir"}</b></div>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#71717A" }}>Leads</span><b>{leads === null ? "—" : `${nf(leads)} leads`}</b></div>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#71717A" }}>Workflow</span><b>{steps.length} {steps.length === 1 ? "paso" : "pasos"}</b></div>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#71717A" }}>Límite</span><b>{inv === null ? "—" : `${inv} invitaciones/día`}</b></div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "var(--dk-f-71717a)" }}>Cuenta</span><b style={{ textAlign: "right" }}>{account?.name || "Sin elegir"}</b></div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "var(--dk-f-71717a)" }}>Leads</span><b>{leads === null ? "—" : `${nf(leads)} leads`}</b></div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "var(--dk-f-71717a)" }}>Workflow</span><b>{steps.length} {steps.length === 1 ? "paso" : "pasos"}</b></div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "var(--dk-f-71717a)" }}>Límite</span><b>{inv === null ? "—" : `${inv} invitaciones/día`}</b></div>
       </div>
     </div>
   );
@@ -317,7 +317,7 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
         <BackBtn label={backLabel} onClick={() => void back()} />
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-.02em" }}>{title}</h1>
       </div>
-      <nav aria-label="Pasos" style={{ display: "flex", gap: 6, marginTop: 18, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid #ECECF2", paddingBottom: 12 }}>
+      <nav aria-label="Pasos" style={{ display: "flex", gap: 6, marginTop: 18, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid var(--dk-l-ececf2)", paddingBottom: 12 }}>
         {STEPS.map((t, i) => {
           const n = i + 1;
           const cls = n === step ? "lkd-step on" : n < step ? "lkd-step done" : "lkd-step";
@@ -326,7 +326,7 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
               <button type="button" className={cls} aria-current={n === step ? "step" : undefined} disabled={busy || (isNew && n > 2)} onClick={() => void go(n)}>
                 <b>{n < step ? <Ico d={IC.check} size={13} sw={3} /> : n}</b>{t}
               </button>
-              <span style={{ color: "#D4D4DC", margin: "0 4px" }} aria-hidden>›</span>
+              <span style={{ color: "var(--dk-f-d4d4dc)", margin: "0 4px" }} aria-hidden>›</span>
             </span>
           );
         })}
@@ -344,9 +344,9 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
               )} />
           )}
           {!sample && campaign && (stepsDirty || withdraw !== campaign.withdraw_after_days) && (
-            <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "12px 0 0", padding: "10px 14px", borderRadius: 12, background: "#F5F6FF", border: "1px solid #DDE0FF", fontSize: 14 }}>
-              <span style={{ fontWeight: 600, color: "#1D33FD" }}>Cambios sin guardar en el workflow</span>
-              <span style={{ color: "#52525B" }}>Se guardan al pasar de paso o con este botón.</span>
+            <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "12px 0 0", padding: "10px 14px", borderRadius: 12, background: "var(--dk-b-f5f6ff)", border: "1px solid var(--dk-l-dde0ff)", fontSize: 14 }}>
+              <span style={{ fontWeight: 600, color: "var(--dk-f-1d33fd)" }}>Cambios sin guardar en el workflow</span>
+              <span style={{ color: "var(--dk-f-52525b)" }}>Se guardan al pasar de paso o con este botón.</span>
               <button type="button" className="lkd-btn" style={{ marginLeft: "auto", padding: "7px 14px", fontSize: 14 }} disabled={busy}
                 onClick={async () => { setBusy(true); await saveCurrent(); setBusy(false); }}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}Guardar
@@ -354,7 +354,7 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
             </div>
           )}
           {steps && hasEmail && !mb && !mailbox && (
-            <p style={{ margin: "10px 0 0", fontSize: 13.5, color: "#B45309" }}>El workflow tiene emails: elige el buzón desde el que salen en el paso «Cuenta».</p>
+            <p style={{ margin: "10px 0 0", fontSize: 13.5, color: "var(--dk-f-b45309)" }}>El workflow tiene emails: elige el buzón desde el que salen en el paso «Cuenta».</p>
           )}
           {nav}
         </>
@@ -371,7 +371,7 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                 <div style={{ fontSize: 16, fontWeight: 700, marginTop: 22 }}>¿Desde qué cuenta de LinkedIn?</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }} role="radiogroup" aria-label="Cuenta de LinkedIn">
                   {accounts.length === 0 && (
-                    <div style={{ border: "1.5px dashed #E4E4EF", borderRadius: 16, padding: "14px 16px", fontSize: 14, color: "#71717A", background: "#FFFFFF" }}>
+                    <div style={{ border: "1.5px dashed var(--dk-l-e4e4ef)", borderRadius: 16, padding: "14px 16px", fontSize: 14, color: "var(--dk-f-71717a)", background: "var(--dk-b-ffffff)" }}>
                       Sin cuenta por ahora: puedes preparar la campaña y elegir la cuenta antes de lanzarla.
                     </div>
                   )}
@@ -382,7 +382,7 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                         <AccountAvatar account={a} size={44} />
                         <span style={{ minWidth: 0 }}>
                           <b style={{ display: "block", fontSize: 15.5 }}>{a.name || "Cuenta de LinkedIn"}</b>
-                          <span style={{ fontSize: 13.5, color: "#71717A" }}>
+                          <span style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>
                             {a.status !== "ok" ? "Hay que reconectarla" : [a.is_premium === true ? "Premium" : a.is_premium === false ? "Cuenta gratuita" : "", a.username ? `linkedin.com/in/${a.username}` : "", `${a.daily_invites} invitaciones/día`].filter(Boolean).join(" · ")}
                           </span>
                         </span>
@@ -390,7 +390,7 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                       </button>
                     );
                   })}
-                  {campaign?.status === "active" && <span style={{ fontSize: 13, color: "#71717A" }}>Para cambiar la cuenta, pausa antes la campaña.</span>}
+                  {campaign?.status === "active" && <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>Para cambiar la cuenta, pausa antes la campaña.</span>}
                   <button type="button" className="lkd-add" style={{ alignSelf: "flex-start" }} onClick={onConnect} disabled={connecting}>
                     {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ico d={IC.plus} />}{accounts.length ? "Conectar otra cuenta" : "Conectar LinkedIn"}
                   </button>
@@ -398,8 +398,8 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                 {(hasEmail || (isNew && !(steps || []).length)) && (
                   <>
                     <div style={{ fontSize: 16, fontWeight: 700, marginTop: 22 }}>¿Desde qué buzón salen los emails?</div>
-                    <div style={{ fontSize: 14, color: "#71717A", marginTop: 4 }}>Con tu firma, solo a quien no haya respondido. A los leads sin email se les salta ese paso.</div>
-                    <MailboxSelect value={mailbox} onChange={setMailbox} boxes={mailboxes} className="mt-2.5 h-12 w-full rounded-xl border-[#E4E4EF] bg-white text-[15px]" />
+                    <div style={{ fontSize: 14, color: "var(--dk-f-71717a)", marginTop: 4 }}>Con tu firma, solo a quien no haya respondido. A los leads sin email se les salta ese paso.</div>
+                    <MailboxSelect value={mailbox} onChange={setMailbox} boxes={mailboxes} className="mt-2.5 h-12 w-full rounded-xl border-[#E4E4EF] dark:border-[#323C52] bg-white dark:bg-[#161B2A] text-[15px]" />
                   </>
                 )}
               </>
@@ -409,15 +409,15 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
               <>
                 <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 10 }}>¿A quién quieres contactar?</div>
                 <LeadsSourcePanel campaignId={campaign.id} onAdded={() => { setLeadsKey((k) => k + 1); void onChanged(); }} />
-                <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16, background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 18, padding: "14px 16px", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16, background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 18, padding: "14px 16px", flexWrap: "wrap" }}>
                   {leadFaces.length > 0 && (
-                    <span style={{ display: "flex" }}>{leadFaces.map((f, i) => <Avatar key={i} name={f.name} src={f.pic} size={32} style={{ border: "2px solid #FFFFFF", marginLeft: i ? -10 : 0 }} />)}</span>
+                    <span style={{ display: "flex" }}>{leadFaces.map((f, i) => <Avatar key={i} name={f.name} src={f.pic} size={32} style={{ border: "2px solid var(--dk-l-ffffff)", marginLeft: i ? -10 : 0 }} />)}</span>
                   )}
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <b style={{ display: "block" }}>{leadCount === null ? "…" : leadCount ? `${nf(leadCount)} leads en la campaña` : "Aún no hay leads"}</b>
-                    <span style={{ fontSize: 13.5, color: "#71717A" }}>Quitamos duplicados y a quien ya está en otra campaña tuya</span>
+                    <span style={{ fontSize: 13.5, color: "var(--dk-f-71717a)" }}>Quitamos duplicados y a quien ya está en otra campaña tuya</span>
                   </span>
-                  {!!leadCount && <span className="lkd-chip" style={{ background: "#E7F6EE", color: "#0C7A4B" }}>✓ Listo</span>}
+                  {!!leadCount && <span className="lkd-chip" style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)" }}>✓ Listo</span>}
                 </div>
               </>
             )}
@@ -425,19 +425,19 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
             {step === 4 && (
               <>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>Horario y límites</div>
-                <div style={{ fontSize: 15, color: "#71717A", marginTop: 4 }}>Funny reparte las acciones para que parezca un uso humano.</div>
+                <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 4 }}>Funny reparte las acciones para que parezca un uso humano.</div>
                 {account && lim ? (
                   <>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12, marginTop: 16 }}>
                       <div className="lkd-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
                         <span style={{ fontWeight: 600 }}>Invitaciones al día</span>
                         <Stepper value={lim.inv} min={1} max={50} step={lim.inv < 5 ? 1 : 5} label="invitaciones al día" onChange={(v) => setLim({ ...lim, inv: v })} />
-                        <span style={{ fontSize: 13, color: lim.inv > 30 ? "#DC2626" : "#0C7A4B", fontWeight: 600 }}>{lim.inv > 30 ? "Por encima de 30 aumenta el riesgo de bloqueo" : "Límite seguro"}</span>
+                        <span style={{ fontSize: 13, color: lim.inv > 30 ? "var(--dk-f-dc2626)" : "var(--dk-f-0c7a4b)", fontWeight: 600 }}>{lim.inv > 30 ? "Por encima de 30 aumenta el riesgo de bloqueo" : "Límite seguro"}</span>
                       </div>
                       <div className="lkd-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
                         <span style={{ fontWeight: 600 }}>Mensajes al día</span>
                         <Stepper value={lim.msgs} min={1} max={100} step={lim.msgs < 10 ? 1 : 10} label="mensajes al día" onChange={(v) => setLim({ ...lim, msgs: v })} />
-                        <span style={{ fontSize: 13, color: lim.msgs > 60 ? "#DC2626" : "#0C7A4B", fontWeight: 600 }}>{lim.msgs > 60 ? "Por encima de 60 aumenta el riesgo de bloqueo" : "Recomendado: hasta 60"}</span>
+                        <span style={{ fontSize: 13, color: lim.msgs > 60 ? "var(--dk-f-dc2626)" : "var(--dk-f-0c7a4b)", fontWeight: 600 }}>{lim.msgs > 60 ? "Por encima de 60 aumenta el riesgo de bloqueo" : "Recomendado: hasta 60"}</span>
                       </div>
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 600, marginTop: 18 }}>Días de envío</div>
@@ -454,37 +454,37 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                           De <select aria-label="Hora de inicio" value={lim.from} onChange={(e) => setLim({ ...lim, from: Number(e.target.value) })} style={SEL}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}</select>
                           a <select aria-label="Hora de fin" value={lim.to} onChange={(e) => setLim({ ...lim, to: Number(e.target.value) })} style={SEL}>{Array.from({ length: 24 }, (_, h) => <option key={h + 1} value={h + 1}>{h + 1}:00</option>)}</select>
                         </span>
-                        <span style={{ color: "#71717A", fontSize: 13.5 }}>{account.timezone}</span>
+                        <span style={{ color: "var(--dk-f-71717a)", fontSize: 13.5 }}>{account.timezone}</span>
                       </div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13.5, color: "#71717A", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13.5, color: "var(--dk-f-71717a)", flexWrap: "wrap" }}>
                       <span>Son los de la cuenta {account.name || ""}: valen para todas sus campañas.</span>
-                      <button type="button" className="lkd-wf-tb" style={{ color: "#1D33FD", padding: "2px 4px" }} onClick={() => setLimitsOpen(true)}>Más topes (visitas, seguir, por semana)</button>
+                      <button type="button" className="lkd-wf-tb" style={{ color: "var(--dk-f-1d33fd)", padding: "2px 4px" }} onClick={() => setLimitsOpen(true)}>Más topes (visitas, seguir, por semana)</button>
                     </div>
                     <AccountLimitsDialog account={account} open={limitsOpen} onOpenChange={setLimitsOpen} onSaved={() => void onChanged()} />
                   </>
                 ) : (
-                  <div style={{ marginTop: 16, border: "1.5px dashed #E4E4EF", borderRadius: 16, padding: "14px 16px", fontSize: 14, color: "#71717A", background: "#FFFFFF" }}>
+                  <div style={{ marginTop: 16, border: "1.5px dashed var(--dk-l-e4e4ef)", borderRadius: 16, padding: "14px 16px", fontSize: 14, color: "var(--dk-f-71717a)", background: "var(--dk-b-ffffff)" }}>
                     Elige una cuenta en el paso «Cuenta» para ajustar su horario y sus límites.
                   </div>
                 )}
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
-                  <div className="lkd-row"><span style={{ flex: 1 }}>Parar la secuencia cuando el lead responda</span><span className="lkd-chip" style={{ background: "#E7F6EE", color: "#0C7A4B" }}>Siempre</span></div>
+                  <div className="lkd-row"><span style={{ flex: 1 }}>Parar la secuencia cuando el lead responda</span><span className="lkd-chip" style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)" }}>Siempre</span></div>
                   <div className="lkd-row" style={{ flexWrap: "wrap" }}>
                     <span style={{ flex: 1 }}>Programar el inicio</span>
-                    <span style={{ fontSize: 14, color: "#71717A", width: 26, textAlign: "right" }}>{startAt ? "Sí" : "No"}</span>
+                    <span style={{ fontSize: 14, color: "var(--dk-f-71717a)", width: 26, textAlign: "right" }}>{startAt ? "Sí" : "No"}</span>
                     <Switch on={!!startAt} label="Programar el inicio" onClick={() => setStartAt(startAt ? null : nextMorning())} />
                     {startAt && (
                       <span style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                         <input type="datetime-local" aria-label="Fecha y hora de inicio" value={toLocalInput(startAt)} onChange={(e) => setStartAt(e.target.value ? new Date(e.target.value).toISOString() : null)} style={{ ...SEL, padding: "8px 10px" }} />
-                        <span style={{ fontSize: 13, color: Date.parse(startAt) <= Date.now() ? "#B45309" : "#71717A" }}>{Date.parse(startAt) <= Date.now() ? "Esa fecha ya ha pasado: empezará en cuanto la lances." : "No escribirá a nadie antes de esa fecha."}</span>
+                        <span style={{ fontSize: 13, color: Date.parse(startAt) <= Date.now() ? "var(--dk-f-b45309)" : "var(--dk-f-71717a)" }}>{Date.parse(startAt) <= Date.now() ? "Esa fecha ya ha pasado: empezará en cuanto la lances." : "No escribirá a nadie antes de esa fecha."}</span>
                       </span>
                     )}
                   </div>
                   <div className="lkd-row" style={{ flexWrap: "wrap" }}>
                     <span style={{ flex: 1 }}>Limitar los leads nuevos al día</span>
                     {dailyNew !== null && <Stepper value={dailyNew} min={1} max={200} label="leads nuevos al día" onChange={setDailyNew} />}
-                    <span style={{ fontSize: 14, color: "#71717A", width: 26, textAlign: "right" }}>{dailyNew !== null ? "Sí" : "No"}</span>
+                    <span style={{ fontSize: 14, color: "var(--dk-f-71717a)", width: 26, textAlign: "right" }}>{dailyNew !== null ? "Sí" : "No"}</span>
                     <Switch on={dailyNew !== null} label="Limitar los leads nuevos al día" onClick={() => setDailyNew(dailyNew === null ? 10 : null)} />
                   </div>
                 </div>
@@ -502,20 +502,20 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
                     { k: "Límites", v: account ? `${lim?.inv ?? account.daily_invites} invitaciones/día · ${daysCount} días/semana` : "Según la cuenta", s: 4 },
                   ].map((r) => (
                     <button key={r.k} type="button" className="lkd-card" onClick={() => void go(r.s)} style={{ padding: 16 }}>
-                      <span style={{ fontSize: 13, color: "#71717A", fontWeight: 600 }}>{r.k}</span>
+                      <span style={{ fontSize: 13, color: "var(--dk-f-71717a)", fontWeight: 600 }}>{r.k}</span>
                       <b style={{ fontSize: 17, marginTop: 4 }}>{r.v}</b>
-                      <span style={{ fontSize: 13, color: "#1D33FD", fontWeight: 700, marginTop: 8 }}>Editar</span>
+                      <span style={{ fontSize: 13, color: "var(--dk-f-1d33fd)", fontWeight: 700, marginTop: 8 }}>Editar</span>
                     </button>
                   ))}
                 </div>
                 {problems.length ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
                     {problems.map((p) => (
-                      <div key={p} style={{ display: "flex", gap: 10, background: "#FFF4E5", borderRadius: 16, padding: "12px 16px", fontSize: 14.5, color: "#92400E" }}><Ico d={IC.alert} size={18} style={{ flex: "none" }} /><span>{p}</span></div>
+                      <div key={p} style={{ display: "flex", gap: 10, background: "var(--dk-b-fff4e5)", borderRadius: 16, padding: "12px 16px", fontSize: 14.5, color: "var(--dk-f-92400e)" }}><Ico d={IC.alert} size={18} style={{ flex: "none" }} /><span>{p}</span></div>
                     ))}
                   </div>
                 ) : (
-                  <div style={{ display: "flex", gap: 10, background: "#E7F6EE", borderRadius: 16, padding: "14px 16px", marginTop: 14, fontSize: 14.5, color: "#0B5D35" }}>
+                  <div style={{ display: "flex", gap: 10, background: "var(--dk-b-e7f6ee)", borderRadius: 16, padding: "14px 16px", marginTop: 14, fontSize: 14.5, color: "var(--dk-f-0b5d35)" }}>
                     <Ico d={IC.check} size={18} sw={2.6} style={{ flex: "none" }} />
                     <span>Todo listo. Estimamos <b>{nf(estDays)} {estDays === 1 ? "día" : "días"}</b> para completar la secuencia con tus límites actuales.</span>
                   </div>
@@ -532,9 +532,9 @@ export function LinkedInWizard({ campaign, template, accounts, step, onStep, onB
       )}
 
       <Dialog open={saveFlowOpen} onOpenChange={setSaveFlowOpen}>
-        <DialogContent className="lkd-page max-w-md rounded-[22px] border-[#E6E6EF] p-6">
+        <DialogContent className="lkd-page max-w-md rounded-[22px] border-[#E6E6EF] dark:border-[#323C52] p-6">
           <DialogTitle style={{ fontSize: 20, fontWeight: 700 }}>Guardar como plantilla</DialogTitle>
-          <DialogDescription style={{ fontSize: 14, color: "#71717A" }}>Se guardan los {(steps || []).length} pasos con sus textos y esperas. Te saldrá en «Guardadas» al crear una campaña.</DialogDescription>
+          <DialogDescription style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>Se guardan los {(steps || []).length} pasos con sus textos y esperas. Te saldrá en «Guardadas» al crear una campaña.</DialogDescription>
           <input className="lkd-in" value={flowNameInput} onChange={(e) => setFlowNameInput(e.target.value)} maxLength={80} autoFocus placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" onKeyDown={(e) => { if (e.key === "Enter") void doSaveFlow(); }} />
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
             <button type="button" className="lkd-ghost" onClick={() => setSaveFlowOpen(false)}>Cancelar</button>

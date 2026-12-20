@@ -889,9 +889,9 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
         <div className="flc-thumbs">
           {pendingImages.map((img, i) => (
             <div key={i} className="group relative">
-              <img src={img} alt="" className="h-14 w-14 rounded-xl border border-[#ECECF4] object-cover" />
+              <img src={img} alt="" className="h-14 w-14 rounded-xl border border-[#ECECF4] dark:border-[#323C52] object-cover" />
               <button type="button" onClick={() => removePendingImage(i)} aria-label="Quitar imagen"
-                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#18181B] text-xs text-white">
+                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#18181B] dark:bg-[#E9ECF1] text-xs text-white dark:text-[#161B2A]">
                 ×
               </button>
             </div>
@@ -929,10 +929,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
         <div className="flc-hs">Te lo enseñamos en un minuto.</div>
         <div className="flc-note">
           <div style={{ display: "flex", gap: 10 }}>
-            <span style={{ color: "#6A1BFD", display: "flex", paddingTop: 1 }}><Ico d={ICO.coins} size={20} /></span>
+            <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex", paddingTop: 1 }}><Ico d={ICO.coins} size={20} /></span>
             <span>
               <b style={{ display: "block", fontSize: 15, fontWeight: 600 }}>Preguntar a Funny es gratis</b>
-              <span style={{ display: "block", fontSize: 13.5, color: "#52525B", marginTop: 2, lineHeight: 1.4 }}>Conseguir leads, verificar y personalizar con IA usa Funny Coins.</span>
+              <span style={{ display: "block", fontSize: 13.5, color: "var(--dk-f-52525b)", marginTop: 2, lineHeight: 1.4 }}>Conseguir leads, verificar y personalizar con IA usa Funny Coins.</span>
             </span>
           </div>
           <button type="button" className="flc-note-btn" onClick={verPlanes}>Ver planes</button>
@@ -994,10 +994,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
               <div key={i} className="flc-row-ai">
                 <BotAvatar team={false} />
                 <div className={cn("flc-b-ai", isFullscreen ? "!max-w-[85%] min-w-[500px]" : "!max-w-[88%]")}>
-                  <p className="mb-3 text-[10.5px] font-extrabold uppercase tracking-[.06em] text-[#6A1BFD]">Analíticas de campañas</p>
+                  <p className="mb-3 text-[10.5px] font-extrabold uppercase tracking-[.06em] text-[#6A1BFD] dark:text-[#A67BF7]">Analíticas de campañas</p>
                   <div className="space-y-3">
                     {msg.charts.map((chart, j) => (
-                      <div key={j} className="rounded-xl border border-[#ECECF4] bg-white p-3">
+                      <div key={j} className="rounded-xl border border-[#ECECF4] dark:border-[#323C52] bg-white dark:bg-[#161B2A] p-3">
                         <p className="mb-2 text-xs font-semibold">{chart.title}</p>
                         {renderChart(chart, isFullscreen)}
                       </div>
@@ -1030,7 +1030,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
             <div key={i} className="flc-row-ai">
               <BotAvatar team={teamBubble} />
               <div className={cn("flc-b-ai", isFullscreen && "!max-w-[75%]")}>
-                <div className="prose max-w-none text-[14.5px] leading-[1.5] text-inherit prose-p:my-2 first:prose-p:mt-0 prose-strong:text-inherit prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-headings:text-inherit prose-a:text-[#1D33FD] [&>h1]:text-base [&>h2]:text-[15px] [&>h3]:text-[15px] [&>blockquote]:rounded-lg [&>blockquote]:border-[#1D33FD]/30 [&>blockquote]:bg-[#EEF0FF] [&>blockquote]:py-1 [&>pre]:rounded-lg [&>pre]:bg-white [&>pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                <div className="prose max-w-none text-[14.5px] leading-[1.5] text-inherit prose-p:my-2 first:prose-p:mt-0 prose-strong:text-inherit prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-headings:text-inherit prose-a:text-[#1D33FD] dark:prose-a:text-[#7B87F7] [&>h1]:text-base [&>h2]:text-[15px] [&>h3]:text-[15px] [&>blockquote]:rounded-lg [&>blockquote]:border-[#1D33FD]/30 [&>blockquote]:bg-[#EEF0FF] [&>blockquote]:py-1 [&>pre]:rounded-lg [&>pre]:bg-white [&>pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                   {msg.via === "pulsebot" && <span className="flc-who not-prose">Funny IA · tus campañas</span>}
                   {teamBubble && <span className="flc-who not-prose">{msg.author && msg.author !== "Equipo de Funnyleads" ? `${msg.author} · Equipo de Funnyleads` : "Equipo de Funnyleads"}</span>}
                   {/* Mientras baja react-markdown (sólo la primera vez) el texto se lee en plano. */}
@@ -1042,7 +1042,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
                       ? <TarjetaCambioMini key={card.change_id || j} t={card as TarjetaCambioT} estado={estadosCambio[card.change_id] || (card.type === "pendiente" ? "pending" : "applied")} onAccion={accionCambio} />
                       : card.type === "adjunto" ? null
                       : (card as { summary?: string }).summary
-                        ? <p key={j} className="mt-2 rounded-lg border border-[#ECECF4] bg-white px-3 py-2 text-[12.5px] text-[#52525B]">{(card as { summary?: string }).summary}</p>
+                        ? <p key={j} className="mt-2 rounded-lg border border-[#ECECF4] dark:border-[#323C52] bg-white dark:bg-[#161B2A] px-3 py-2 text-[12.5px] text-[#52525B] dark:text-[#B9C0D2]">{(card as { summary?: string }).summary}</p>
                         : null
                   ))}
                   {msg.action?.kind === "modo_edicion" && (
@@ -1129,7 +1129,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 
       {/* Ampliado */}
       <Dialog open={open && expanded} onOpenChange={(o) => { if (!o) setExpanded(false); }}>
-        <DialogContent className="h-[85vh] max-w-4xl gap-0 overflow-hidden rounded-[22px] border-[#ECECF4] p-0 sm:rounded-[22px] [&>button]:hidden">
+        <DialogContent className="h-[85vh] max-w-4xl gap-0 overflow-hidden rounded-[22px] border-[#ECECF4] dark:border-[#323C52] p-0 sm:rounded-[22px] [&>button]:hidden">
           <DialogTitle className="sr-only">Chat con Funny</DialogTitle>
           {chatContent(true)}
         </DialogContent>

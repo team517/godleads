@@ -835,7 +835,7 @@ export default function Clientes() {
                       aria-checked={on}
                       aria-label={`Color ${c}`}
                       onClick={() => setForm({ ...form, brand_color: c })}
-                      className={`h-6 w-6 rounded-full border border-black/10 transition-transform hover:scale-110 ${on ? "ring-2 ring-offset-2 ring-offset-background" : ""}`}
+                      className={`h-6 w-6 rounded-full border border-black/10 dark:border-[rgba(255,255,255,0.13)] transition-transform hover:scale-110 ${on ? "ring-2 ring-offset-2 ring-offset-background" : ""}`}
                       style={{ background: c, ...(on ? { boxShadow: `0 0 0 2px ${c}` } : {}) }}
                     />
                   );
@@ -862,12 +862,12 @@ export default function Clientes() {
                 {form.logo_url ? (
                   <img src={form.logo_url} alt="" className="h-6 max-w-[80px] object-contain" />
                 ) : (
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md" style={{ background: `${HEX_RE.test(form.brand_color) ? form.brand_color : "#6E58F1"}1f`, color: HEX_RE.test(form.brand_color) ? form.brand_color : "#6E58F1" }}>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md" style={{ background: `${HEX_RE.test(form.brand_color) ? form.brand_color : "var(--dk-b-6e58f1)"}1f`, color: HEX_RE.test(form.brand_color) ? form.brand_color : "var(--dk-f-6e58f1)" }}>
                     <Building2 className="h-3.5 w-3.5" />
                   </span>
                 )}
                 <span className="truncate text-[13px] font-semibold text-foreground">{form.company_name.trim() || form.name.trim() || "Tu cliente"}</span>
-                <span className="ml-auto h-2 w-10 rounded-full" style={{ background: HEX_RE.test(form.brand_color) ? form.brand_color : "#6E58F1" }} aria-hidden="true" />
+                <span className="ml-auto h-2 w-10 rounded-full" style={{ background: HEX_RE.test(form.brand_color) ? form.brand_color : "var(--dk-b-6e58f1)" }} aria-hidden="true" />
               </div>
             </div>
             <div className="space-y-1">
@@ -928,8 +928,8 @@ const STEP_META: Record<StepKey, { icon: typeof User; label: string; hint: strin
 /** Un aviso corto, siempre visible, dentro de una fase. */
 function PhaseNote({ children }: { children: React.ReactNode }) {
   return (
-    <p className="flex items-start gap-2 rounded-xl border border-[#E8E4F7] bg-[#F8F6FF] px-3 py-2.5 text-[13px] leading-relaxed text-[#4B5576]">
-      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6E58F1]" aria-hidden="true" />
+    <p className="flex items-start gap-2 rounded-xl border border-[#E8E4F7] dark:border-[#52477B] bg-[#F8F6FF] dark:bg-[#111625] px-3 py-2.5 text-[13px] leading-relaxed text-[#4B5576] dark:text-[#A4ACC5]">
+      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6E58F1] dark:text-[#9382F5]" aria-hidden="true" />
       <span>{children}</span>
     </p>
   );
@@ -939,11 +939,11 @@ function PhaseNote({ children }: { children: React.ReactNode }) {
 function PhaseArt({ icon: Icon }: { icon: typeof User }) {
   return (
     <div aria-hidden="true" className="relative hidden h-[92px] w-[120px] shrink-0 sm:block">
-      <span className="absolute right-3 top-1 h-16 w-16 rounded-full bg-[#B9A8FF]/40 blur-2xl" />
+      <span className="absolute right-3 top-1 h-16 w-16 rounded-full bg-[#B9A8FF]/40 dark:bg-[rgba(185,168,255,0.6)] blur-2xl" />
       <span className="absolute left-3 top-6 h-2 w-2 rounded-full bg-[#8B6BFF]/60" />
       <span className="absolute left-8 top-1 h-1.5 w-1.5 rounded-full bg-[#4FC3F7]/70" />
-      <span className="absolute bottom-3 left-1 h-1.5 w-1.5 rounded-full bg-[#C084FC]/70" />
-      <span className="absolute right-2 top-2 flex h-[76px] w-[76px] rotate-[-8deg] items-center justify-center rounded-[22px] bg-gradient-to-br from-[#8B7BFF] via-[#6E58F1] to-[#4B33D9] shadow-[0_18px_30px_-10px_rgba(91,64,251,.65),inset_0_2px_0_rgba(255,255,255,.35)]">
+      <span className="absolute bottom-3 left-1 h-1.5 w-1.5 rounded-full bg-[#C084FC]/70 dark:bg-[rgba(82,35,128,0.7)]" />
+      <span className="absolute right-2 top-2 flex h-[76px] w-[76px] rotate-[-8deg] items-center justify-center rounded-[22px] bg-gradient-to-br from-[#8B7BFF] dark:from-[#2D2183] via-[#6E58F1] to-[#4B33D9] shadow-[0_18px_30px_-10px_rgba(91,64,251,.65),inset_0_2px_0_rgba(255,255,255,.35)]">
         <span className="absolute inset-[6px] rounded-[16px] border border-white/25" />
         <Icon className="h-9 w-9 text-white drop-shadow-[0_4px_8px_rgba(30,10,120,.45)]" strokeWidth={1.8} />
       </span>
@@ -956,14 +956,14 @@ function SetupCard({ icon: Icon, title, help, art, children }: {
   icon: typeof User; title: string; help?: string; art?: boolean; children?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-[20px] border border-[#ECE9F6] bg-white p-4 shadow-[0_10px_30px_-22px_rgba(46,30,140,.35)] sm:p-5">
+    <section className="rounded-[20px] border border-[#ECE9F6] dark:border-[#544979] bg-white dark:bg-[#161B2A] p-4 shadow-[0_10px_30px_-22px_rgba(46,30,140,.35)] sm:p-5">
       <div className="flex items-start gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F1EDFF] to-[#E6EEFF] text-[#6E58F1]">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F1EDFF] dark:from-[#281D4E] to-[#E6EEFF] dark:to-[#1D2D4E] text-[#6E58F1] dark:text-[#9382F5]">
           <Icon className="h-5 w-5" strokeWidth={1.9} />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="font-display text-[16px] font-semibold tracking-[-0.02em] text-[#0F172B]">{title}</h3>
-          {help && <p className="mt-0.5 text-[13px] leading-relaxed text-[#65768D]">{help}</p>}
+          <h3 className="font-display text-[16px] font-semibold tracking-[-0.02em] text-[#0F172B] dark:text-[#8EA3D7]">{title}</h3>
+          {help && <p className="mt-0.5 text-[13px] leading-relaxed text-[#65768D] dark:text-[#ABB5C3]">{help}</p>}
         </div>
         {art && <PhaseArt icon={Icon} />}
       </div>
@@ -984,8 +984,8 @@ function PrimaryAction({ onClick, disabled, busy, children, icon: Icon = Check }
   );
 }
 
-const fieldClass = "h-11 rounded-xl border-[#E2DEEF] bg-white text-[14.5px] text-[#0F172B] focus-visible:ring-[#6E58F1]/30";
-const softBtn = "inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E2DEEF] bg-white px-3 text-[13px] font-semibold text-[#334063] transition-colors hover:bg-[#F6F4FD] disabled:opacity-50";
+const fieldClass = "h-11 rounded-xl border-[#E2DEEF] dark:border-[#544979] bg-white dark:bg-[#161B2A] text-[14.5px] text-[#0F172B] dark:text-[#8EA3D7] focus-visible:ring-[#6E58F1]/30";
+const softBtn = "inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E2DEEF] dark:border-[#544979] bg-white dark:bg-[#161B2A] px-3 text-[13px] font-semibold text-[#334063] dark:text-[#9AA7CB] transition-colors hover:bg-[#F6F4FD] dark:hover:bg-[#232939] disabled:opacity-50";
 
 /**
  * Configuración por fases de un cliente.
@@ -1208,13 +1208,13 @@ function ClientSetupDialog({
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent className="force-light flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-[1000px] flex-col gap-0 overflow-hidden rounded-[26px] border border-white bg-[#F6F5FB] p-0 shadow-[0_40px_90px_-30px_rgba(30,20,90,.5)] sm:w-[calc(100vw-2rem)]">
+      <DialogContent className="force-light flex max-h-[94dvh] w-[calc(100vw-1rem)] max-w-[1000px] flex-col gap-0 overflow-hidden rounded-[26px] border border-white dark:border-[#293042] bg-[#F6F5FB] dark:bg-[#232939] p-0 shadow-[0_40px_90px_-30px_rgba(30,20,90,.5)] sm:w-[calc(100vw-2rem)]">
         {/* Cabecera */}
-        <div className="relative shrink-0 overflow-hidden border-b border-[#ECE9F6] bg-white px-5 pb-4 pt-5 sm:px-7">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-28 h-60 w-[420px] rotate-[-12deg] rounded-full bg-gradient-to-r from-transparent via-[#C9B8FF]/50 to-[#7C5CFF]/40 blur-2xl" />
+        <div className="relative shrink-0 overflow-hidden border-b border-[#ECE9F6] dark:border-[#544979] bg-white dark:bg-[#161B2A] px-5 pb-4 pt-5 sm:px-7">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-28 h-60 w-[420px] rotate-[-12deg] rounded-full bg-gradient-to-r from-transparent via-[#C9B8FF]/50 dark:via-[rgba(41,29,78,0.5)] to-[#7C5CFF]/40 dark:to-[rgba(124,92,255,0.6)] blur-2xl" />
           <div className="relative flex items-center gap-3.5 pr-8">
             {client.logo_url ? (
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#ECE9F6] bg-white p-1.5 shadow-sm">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#ECE9F6] dark:border-[#544979] bg-white dark:bg-[#161B2A] p-1.5 shadow-sm">
                 <img src={client.logo_url} alt="" className="max-h-full max-w-full object-contain" />
               </span>
             ) : (
@@ -1223,16 +1223,16 @@ function ClientSetupDialog({
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <DialogTitle className="truncate font-display text-[20px] font-semibold tracking-[-0.03em] text-[#0F172B] sm:text-[22px]">
+              <DialogTitle className="truncate font-display text-[20px] font-semibold tracking-[-0.03em] text-[#0F172B] dark:text-[#8EA3D7] sm:text-[22px]">
                 Configurar «{client.name}»
               </DialogTitle>
-              <DialogDescription className="text-[13px] text-[#65768D]">
+              <DialogDescription className="text-[13px] text-[#65768D] dark:text-[#ABB5C3]">
                 Cinco fases en el orden que quieras. Lo que guardas se queda guardado.
               </DialogDescription>
             </div>
             <div className="hidden w-44 shrink-0 sm:block">
-              <p className="text-right text-[12px] font-semibold text-[#4B5576]">{doneCount} de {PHASES.length} fases</p>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EEEBF7]">
+              <p className="text-right text-[12px] font-semibold text-[#4B5576] dark:text-[#A4ACC5]">{doneCount} de {PHASES.length} fases</p>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EEEBF7] dark:bg-[#2F2843]">
                 <span className="block h-full rounded-full bg-gradient-to-r from-[#6E58F1] to-[#A855F7] transition-all duration-500" style={{ width: `${(doneCount / PHASES.length) * 100}%` }} />
               </div>
             </div>
@@ -1241,7 +1241,7 @@ function ClientSetupDialog({
 
         <div className="grid min-h-0 flex-1 grid-rows-[auto_1fr] md:grid-cols-[230px_minmax(0,1fr)] md:grid-rows-1">
           {/* Menú de fases: lateral en ordenador, fila deslizable en móvil */}
-          <nav aria-label="Fases de configuración" className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-[#ECE9F6] bg-white/60 px-3 py-2.5 md:flex-col md:gap-1 md:overflow-visible md:border-b-0 md:border-r md:px-3 md:py-4">
+          <nav aria-label="Fases de configuración" className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-[#ECE9F6] dark:border-[#544979] bg-white/60 dark:bg-[rgba(22,27,42,0.6)] px-3 py-2.5 md:flex-col md:gap-1 md:overflow-visible md:border-b-0 md:border-r md:px-3 md:py-4">
             {STEP_ORDER.map((key) => {
               const meta = STEP_META[key];
               const Icon = meta.icon;
@@ -1257,29 +1257,29 @@ function ClientSetupDialog({
                     "group relative flex shrink-0 items-center gap-2.5 rounded-2xl px-3 py-2 text-left transition-all md:w-full md:py-2.5",
                     active
                       ? "bg-gradient-to-r from-[#6E58F1] to-[#8B3CF5] text-white shadow-[0_12px_24px_-12px_rgba(106,76,255,.85)]"
-                      : "text-[#334063] hover:bg-white hover:shadow-[0_6px_16px_-12px_rgba(46,30,140,.4)]",
+                      : "text-[#334063] dark:text-[#9AA7CB] hover:bg-white dark:hover:bg-[#161B2A] hover:shadow-[0_6px_16px_-12px_rgba(46,30,140,.4)]",
                   )}
                 >
                   <span className={cn(
                     "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors",
-                    active ? "bg-white/20 text-white" : "bg-[#F1EEFB] text-[#6E58F1]",
+                    active ? "bg-white/20 text-white" : "bg-[#F1EEFB] dark:bg-[#2E2744] text-[#6E58F1] dark:text-[#9382F5]",
                   )}>
                     <Icon className="h-4 w-4" strokeWidth={2} />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[13.5px] font-semibold leading-tight">{meta.label}</span>
-                    <span className={cn("hidden text-[11.5px] leading-tight md:block", active ? "text-white/75" : "text-[#8A93AD]")}>{meta.hint}</span>
+                    <span className={cn("hidden text-[11.5px] leading-tight md:block", active ? "text-white/75" : "text-[#8A93AD] dark:text-[#AEB5C6]")}>{meta.hint}</span>
                   </span>
                   {key !== "final" && (
                     <span className={cn(
                       "ml-auto hidden h-5 w-5 shrink-0 items-center justify-center rounded-full md:flex",
-                      done ? (active ? "bg-white text-[#6E58F1]" : "bg-[#16A34A] text-white") : (active ? "border-2 border-white/60" : "border-2 border-[#DCD6F2]"),
+                      done ? (active ? "bg-white dark:bg-[#161B2A] text-[#6E58F1] dark:text-[#9382F5]" : "bg-[#16A34A] text-white") : (active ? "border-2 border-white/60 dark:border-[rgba(41,48,66,0.6)]" : "border-2 border-[#DCD6F2] dark:border-[#53487A]"),
                     )}>
                       {done && <Check className="h-3 w-3" strokeWidth={3} />}
                     </span>
                   )}
                   {key !== "final" && done && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#16A34A] text-white ring-2 ring-white md:hidden">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#16A34A] text-white ring-2 ring-white dark:ring-[#293042] md:hidden">
                       <Check className="h-2.5 w-2.5" strokeWidth={3} />
                     </span>
                   )}
@@ -1295,7 +1295,7 @@ function ClientSetupDialog({
                 <SetupCard icon={User} title="Datos del cliente" help="Quién es el cliente. Solo el nombre es obligatorio." art>
                   <div className="grid gap-3.5 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label htmlFor="fase1-nombre" className="text-[13px] text-[#334063]">Nombre</Label>
+                      <Label htmlFor="fase1-nombre" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">Nombre</Label>
                       <Input
                         id="fase1-nombre"
                         className={fieldClass}
@@ -1305,7 +1305,7 @@ function ClientSetupDialog({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="fase1-empresa" className="text-[13px] text-[#334063]">Empresa</Label>
+                      <Label htmlFor="fase1-empresa" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">Empresa</Label>
                       <Input
                         id="fase1-empresa"
                         className={fieldClass}
@@ -1315,7 +1315,7 @@ function ClientSetupDialog({
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="fase1-email" className="text-[13px] text-[#334063]">Email de contacto</Label>
+                    <Label htmlFor="fase1-email" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">Email de contacto</Label>
                     <Input
                       id="fase1-email"
                       type="email"
@@ -1325,11 +1325,11 @@ function ClientSetupDialog({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="fase1-notas" className="text-[13px] text-[#334063]">Notas</Label>
+                    <Label htmlFor="fase1-notas" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">Notas</Label>
                     <Textarea
                       id="fase1-notas"
                       rows={3}
-                      className="rounded-xl border-[#E2DEEF] bg-white text-[14.5px]"
+                      className="rounded-xl border-[#E2DEEF] dark:border-[#544979] bg-white dark:bg-[#161B2A] text-[14.5px]"
                       value={datos.notes}
                       onChange={(e) => setDatos({ ...datos, notes: e.target.value })}
                     />
@@ -1350,21 +1350,21 @@ function ClientSetupDialog({
                 >
                   {client.login_email ? (
                     <>
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9F2E3] bg-[#F2FBF5] p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D9F2E3] dark:border-[#49795C] bg-[#F2FBF5] dark:bg-[#232939] p-3.5">
                         <div className="min-w-0">
-                          <p className="text-[12.5px] font-medium text-[#3F7A57]">Ya puede entrar con</p>
-                          <p className="mt-0.5 break-all font-mono text-[15px] font-semibold text-[#0F172B]">{client.login_email}</p>
+                          <p className="text-[12.5px] font-medium text-[#3F7A57] dark:text-[#9CCCB0]">Ya puede entrar con</p>
+                          <p className="mt-0.5 break-all font-mono text-[15px] font-semibold text-[#0F172B] dark:text-[#8EA3D7]">{client.login_email}</p>
                         </div>
                         <button type="button" className={softBtn} onClick={() => copyToClipboard(client.login_email || "", "Email")}>
                           <Copy className="h-3.5 w-3.5" /> Copiar email
                         </button>
                       </div>
                       {lastPassword && (
-                        <div className="rounded-2xl border border-[#D9D2FB] bg-[#F5F2FF] p-3.5">
-                          <p className="text-[13px] font-semibold text-[#2E2560]">
+                        <div className="rounded-2xl border border-[#D9D2FB] dark:border-[#463889] bg-[#F5F2FF] dark:bg-[#291D4E] p-3.5">
+                          <p className="text-[13px] font-semibold text-[#2E2560] dark:text-[#9B91D4]">
                             Esta es la contraseña que acabas de poner. Cópiala ahora: no la guardamos.
                           </p>
-                          <p className="mt-1.5 flex flex-wrap items-center gap-2 break-all font-mono text-[15px] text-[#0F172B]">
+                          <p className="mt-1.5 flex flex-wrap items-center gap-2 break-all font-mono text-[15px] text-[#0F172B] dark:text-[#8EA3D7]">
                             {lastPassword}
                             <button type="button" className={softBtn} onClick={() => copyToClipboard(lastPassword, "Contraseña")}>
                               <Copy className="h-3.5 w-3.5" /> Copiar
@@ -1375,7 +1375,7 @@ function ClientSetupDialog({
                     </>
                   ) : (
                     <div className="space-y-1.5">
-                      <Label htmlFor="fase2-email" className="text-[13px] text-[#334063]">Email de acceso</Label>
+                      <Label htmlFor="fase2-email" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">Email de acceso</Label>
                       <Input
                         id="fase2-email"
                         type="email"
@@ -1432,12 +1432,12 @@ function ClientSetupDialog({
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     disabled={uploading}
-                    className="group flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-[#DCD6F2] bg-[#FBFAFF] transition-colors hover:border-[#6E58F1]"
+                    className="group flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-[#DCD6F2] dark:border-[#53487A] bg-[#FBFAFF] dark:bg-[#111625] transition-colors hover:border-[#6E58F1]"
                     aria-label={logoUrl ? "Cambiar el logo" : "Subir el logo"}
                   >
-                    {uploading ? <Loader2 className="h-6 w-6 animate-spin text-[#6E58F1]" />
+                    {uploading ? <Loader2 className="h-6 w-6 animate-spin text-[#6E58F1] dark:text-[#9382F5]" />
                       : logoUrl ? <img src={logoUrl} alt="Logo del cliente" className="h-full w-full object-contain p-2" />
-                      : <ImageIcon className="h-7 w-7 text-[#9A93BD] group-hover:text-[#6E58F1]" />}
+                      : <ImageIcon className="h-7 w-7 text-[#9A93BD] dark:text-[#B1ABCC] group-hover:text-[#6E58F1] dark:group-hover:text-[#9382F5]" />}
                   </button>
                   <input
                     ref={fileRef}
@@ -1452,7 +1452,7 @@ function ClientSetupDialog({
                       {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Subir archivo
                     </button>
                     <div className="space-y-1.5">
-                      <Label htmlFor="fase3-url" className="text-[13px] text-[#334063]">…o pega la dirección de una imagen</Label>
+                      <Label htmlFor="fase3-url" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">…o pega la dirección de una imagen</Label>
                       <Input id="fase3-url" className={fieldClass} value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://…/logo.png" />
                     </div>
                   </div>
@@ -1474,21 +1474,21 @@ function ClientSetupDialog({
                       const on = color.toUpperCase() === c;
                       return (
                         <button key={c} type="button" role="radio" aria-checked={on} aria-label={`Color ${c}`} onClick={() => setColor(c)}
-                          className={cn("h-8 w-8 rounded-full border border-black/10 transition-transform hover:scale-110", on && "ring-2 ring-white")}
+                          className={cn("h-8 w-8 rounded-full border border-black/10 dark:border-[rgba(255,255,255,0.13)] transition-transform hover:scale-110", on && "ring-2 ring-white dark:ring-[#293042]")}
                           style={{ background: c, ...(on ? { boxShadow: `0 0 0 4px ${c}55` } : {}) }} />
                       );
                     })}
                   </div>
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="fase4-color" className="text-[13px] text-[#334063]">Color de marca</Label>
+                      <Label htmlFor="fase4-color" className="text-[13px] text-[#334063] dark:text-[#9AA7CB]">Color de marca</Label>
                       <div className="flex items-center gap-2">
                         <input
                           id="fase4-color"
                           type="color"
                           value={hex}
                           onChange={(e) => setColor(e.target.value.toUpperCase())}
-                          className="h-11 w-14 cursor-pointer rounded-xl border border-[#E2DEEF] bg-white"
+                          className="h-11 w-14 cursor-pointer rounded-xl border border-[#E2DEEF] dark:border-[#544979] bg-white dark:bg-[#161B2A]"
                         />
                         <Input value={color} onChange={(e) => setColor(e.target.value)} className={cn(fieldClass, "w-32 font-mono")} aria-label="Código del color de marca" />
                       </div>
@@ -1502,7 +1502,7 @@ function ClientSetupDialog({
 
                 {/* Vista previa de su panel, con su color */}
                 <SetupCard icon={Eye} title="Vista previa" help="Así se verá su panel: tu logo y el suyo arriba, y todo con su color.">
-                  <div className="overflow-hidden rounded-2xl border border-[#ECE9F6] shadow-[0_10px_24px_-18px_rgba(30,20,90,.5)]">
+                  <div className="overflow-hidden rounded-2xl border border-[#ECE9F6] dark:border-[#544979] shadow-[0_10px_24px_-18px_rgba(30,20,90,.5)]">
                     <div className="flex items-center gap-2 px-3 py-2.5" style={{ background: barOf(hex) }}>
                       <CoBrand
                         size="mini"
@@ -1511,9 +1511,9 @@ function ClientSetupDialog({
                       />
                       <span className="ml-1 truncate text-[13px] font-semibold text-white">{client.company_name || client.name}</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 bg-[#FBFAFE] p-3">
-                      <span className="rounded-lg border border-[#ECE9F6] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#65768D]">
-                        Enviados <span className="tabular-nums text-[#0F172B]">1.240</span>
+                    <div className="flex flex-wrap items-center gap-2 bg-[#FBFAFE] dark:bg-[#111625] p-3">
+                      <span className="rounded-lg border border-[#ECE9F6] dark:border-[#544979] bg-white dark:bg-[#161B2A] px-2.5 py-1 text-[12px] font-semibold text-[#65768D] dark:text-[#ABB5C3]">
+                        Enviados <span className="tabular-nums text-[#0F172B] dark:text-[#8EA3D7]">1.240</span>
                       </span>
                       <span className="rounded-lg border px-2.5 py-1 text-[12px] font-semibold" style={{ borderColor: `${hex}55`, background: `${hex}14`, color: hex }}>
                         Respuestas <span className="tabular-nums">37</span>
@@ -1527,7 +1527,7 @@ function ClientSetupDialog({
 
                 {/* La bienvenida que verá la primera vez que entre */}
                 <SetupCard icon={Sparkles} title="Su bienvenida" help="La primera vez que entre verá esto, con el logo y los colores de tu agencia, y un mini tutorial de su panel.">
-                  <div className="overflow-hidden rounded-2xl border border-[#ECE9F6] bg-white shadow-[0_10px_24px_-18px_rgba(30,20,90,.5)]">
+                  <div className="overflow-hidden rounded-2xl border border-[#ECE9F6] dark:border-[#544979] bg-white dark:bg-[#161B2A] shadow-[0_10px_24px_-18px_rgba(30,20,90,.5)]">
                     <div className="relative overflow-hidden px-4 pb-4 pt-5 text-center text-white" style={{ background: `linear-gradient(140deg, ${barOf(welcomeHex)} 0%, ${welcomeHex} 100%)` }}>
                       <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-white/10 blur-xl" />
                       <div className="relative flex justify-center">
@@ -1538,13 +1538,13 @@ function ClientSetupDialog({
                     </div>
                     <div className="flex items-center justify-between gap-2 px-4 py-2.5">
                       <span className="flex items-center gap-1">
-                        {[0, 1, 2].map((i) => <span key={i} className="h-1.5 rounded-full" style={{ width: i === 0 ? 16 : 6, background: i === 0 ? welcomeHex : "#E4E2F0" }} />)}
+                        {[0, 1, 2].map((i) => <span key={i} className="h-1.5 rounded-full" style={{ width: i === 0 ? 16 : 6, background: i === 0 ? welcomeHex : "var(--dk-b-e4e2f0)" }} />)}
                       </span>
                       <span className="rounded-lg px-3 py-1 text-[12px] font-semibold text-white" style={{ background: welcomeHex }}>Ver mi panel →</span>
                     </div>
                   </div>
                   {!agency?.agency_name && (
-                    <p className="mt-2 text-[12.5px] text-[#65768D]">Pon el nombre y el logo de tu agencia en «Tu marca de agencia» (arriba en Clientes) para que salgan aquí.</p>
+                    <p className="mt-2 text-[12.5px] text-[#65768D] dark:text-[#ABB5C3]">Pon el nombre y el logo de tu agencia en «Tu marca de agencia» (arriba en Clientes) para que salgan aquí.</p>
                   )}
                 </SetupCard>
               </>
@@ -1565,19 +1565,19 @@ function ClientSetupDialog({
                         key={s.key}
                         htmlFor={`fase5-${s.key}`}
                         className={cn(
-                          "relative flex cursor-pointer items-start gap-3 rounded-2xl border bg-white p-3.5 pr-10 transition-all",
-                          on ? "border-[#7C5CFF] shadow-[0_0_0_3px_rgba(124,92,255,.14),0_12px_24px_-16px_rgba(106,76,255,.7)]" : "border-[#ECE9F6] hover:border-[#D9D2FB]",
+                          "relative flex cursor-pointer items-start gap-3 rounded-2xl border bg-white dark:bg-[#161B2A] p-3.5 pr-10 transition-all",
+                          on ? "border-[#7C5CFF] shadow-[0_0_0_3px_rgba(124,92,255,.14),0_12px_24px_-16px_rgba(106,76,255,.7)]" : "border-[#ECE9F6] dark:border-[#544979] hover:border-[#D9D2FB] dark:hover:border-[#463889]",
                         )}
                       >
                         <Checkbox id={`fase5-${s.key}`} className="sr-only" checked={on} onCheckedChange={() => toggleSection(s.key)} />
-                        <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", on ? "bg-gradient-to-br from-[#7C5CFF] to-[#5B40FB] text-white" : "bg-[#F1EEFB] text-[#6E58F1]")}>
+                        <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", on ? "bg-gradient-to-br from-[#7C5CFF] to-[#5B40FB] text-white" : "bg-[#F1EEFB] dark:bg-[#2E2744] text-[#6E58F1] dark:text-[#9382F5]")}>
                           <s.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-[14.5px] font-semibold text-[#0F172B]">{s.label}</span>
-                          <span className="block text-[12.5px] leading-snug text-[#65768D]">{s.help}</span>
+                          <span className="block text-[14.5px] font-semibold text-[#0F172B] dark:text-[#8EA3D7]">{s.label}</span>
+                          <span className="block text-[12.5px] leading-snug text-[#65768D] dark:text-[#ABB5C3]">{s.help}</span>
                         </span>
-                        <span aria-hidden="true" className={cn("absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full", on ? "bg-[#6E58F1] text-white" : "border-2 border-[#DCD6F2]")}>
+                        <span aria-hidden="true" className={cn("absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full", on ? "bg-[#6E58F1] text-white" : "border-2 border-[#DCD6F2] dark:border-[#53487A]")}>
                           {on && <Check className="h-3 w-3" strokeWidth={3} />}
                         </span>
                       </label>
@@ -1611,10 +1611,10 @@ function ClientSetupDialog({
                       return (
                         <li key={p.key}>
                           <button type="button" onClick={() => setStep(p.key)}
-                            className="flex w-full items-center gap-2.5 rounded-xl border border-[#ECE9F6] bg-[#FBFAFE] px-3 py-2 text-left transition-colors hover:bg-white">
-                            <Icon className="h-4 w-4 text-[#6E58F1]" />
-                            <span className="text-[13.5px] font-semibold text-[#0F172B]">Fase {p.n} · {p.label}</span>
-                            <span className={cn("ml-auto flex h-5 w-5 items-center justify-center rounded-full", done ? "bg-[#16A34A] text-white" : "border-2 border-[#DCD6F2]")}>
+                            className="flex w-full items-center gap-2.5 rounded-xl border border-[#ECE9F6] dark:border-[#544979] bg-[#FBFAFE] dark:bg-[#111625] px-3 py-2 text-left transition-colors hover:bg-white dark:hover:bg-[#161B2A]">
+                            <Icon className="h-4 w-4 text-[#6E58F1] dark:text-[#9382F5]" />
+                            <span className="text-[13.5px] font-semibold text-[#0F172B] dark:text-[#8EA3D7]">Fase {p.n} · {p.label}</span>
+                            <span className={cn("ml-auto flex h-5 w-5 items-center justify-center rounded-full", done ? "bg-[#16A34A] text-white" : "border-2 border-[#DCD6F2] dark:border-[#53487A]")}>
                               {done && <Check className="h-3 w-3" strokeWidth={3} />}
                             </span>
                           </button>
@@ -1652,8 +1652,8 @@ function ClientSetupDialog({
         </div>
 
         {/* Pie */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#ECE9F6] bg-white px-5 py-3 sm:px-7">
-          <p className="hidden text-[12.5px] text-[#8A93AD] sm:block">Los cambios se guardan con el botón de cada fase.</p>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#ECE9F6] dark:border-[#544979] bg-white dark:bg-[#161B2A] px-5 py-3 sm:px-7">
+          <p className="hidden text-[12.5px] text-[#8A93AD] dark:text-[#AEB5C6] sm:block">Los cambios se guardan con el botón de cada fase.</p>
           <div className="ml-auto flex items-center gap-2">
             {step !== "final" && (
               <button type="button" className={softBtn} onClick={goNext}>Siguiente fase</button>

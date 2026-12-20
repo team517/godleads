@@ -120,7 +120,7 @@ export function CalendlyBookPanel({ messageId, onDraft }: {
 
   if (booking?.status === "booked" && booking.start_time) {
     return (
-      <div className="mb-2.5 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+      <div className="mb-2.5 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 dark:bg-[rgba(16,185,129,0.075)] px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
         <CalendarCheck2 className="h-4 w-4 flex-shrink-0" />
         <span>Reunión agendada en Calendly: <b>{fmtSlot(booking.start_time, Intl.DateTimeFormat().resolvedOptions().timeZone)}</b>{booking.source === "auto" ? " (automática)" : ""}</span>
       </div>
@@ -160,7 +160,7 @@ export function CalendlyBookPanel({ messageId, onDraft }: {
         <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => setPlan(null)} aria-label="Cerrar"><X className="h-3 w-3" /></Button>
       </div>
       {!plan.wants_meeting && (
-        <p className="rounded bg-amber-500/10 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-300">La IA no ve claro que pida una reunión. Agéndala solo si lo tienes claro.</p>
+        <p className="rounded bg-amber-500/10 dark:bg-[rgba(245,158,11,0.15)] px-2 py-1 text-[11px] text-amber-800 dark:text-amber-300">La IA no ve claro que pida una reunión. Agéndala solo si lo tienes claro.</p>
       )}
 
       <div className="space-y-1">

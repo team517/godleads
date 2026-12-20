@@ -13,10 +13,10 @@ export type DayUsage = { invite: number; message: number; visit: number; inviteW
 type Tab = "all" | LiCampaign["status"] | "follow";
 
 export const STATUS_VIEW: Record<LiCampaign["status"], { label: string; fg: string }> = {
-  active: { label: "Activa", fg: "#16A34A" },
-  paused: { label: "En pausa", fg: "#D97706" },
-  completed: { label: "Completada", fg: "#1D33FD" },
-  draft: { label: "Borrador", fg: "#71717A" },
+  active: { label: "Activa", fg: "var(--dk-f-16a34a)" },
+  paused: { label: "En pausa", fg: "var(--dk-f-d97706)" },
+  completed: { label: "Completada", fg: "var(--dk-f-1d33fd)" },
+  draft: { label: "Borrador", fg: "var(--dk-f-71717a)" },
 };
 
 export function LinkedInList({ accounts, usage, campaigns, stats, flows, followIds, connecting, onCreate, onOpen, onConnect, onAccounts, onFollowers, onPause, onDelete, liveEvents, notice }: {
@@ -51,7 +51,7 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}><LiImg size={28} />Campañas de LinkedIn</h1>
-          <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Todas tus campañas, cuentas y resultados en un sitio</div>
+          <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 2 }}>Todas tus campañas, cuentas y resultados en un sitio</div>
         </div>
         <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           {onFollowers && <button type="button" className="lkd-ghost" onClick={onFollowers}><Ico d={IC.follow} size={16} />Seguidores</button>}
@@ -63,7 +63,7 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
       {notice}
 
       <div style={{ display: "flex", gap: 18, marginTop: 20, flexWrap: "wrap", alignItems: "stretch" }}>
-        <div style={{ flex: "1 1 420px", minWidth: 0, background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 22, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ flex: "1 1 420px", minWidth: 0, background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 22, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center" }}>
             <b style={{ fontSize: 16 }}>Cuentas conectadas</b>
             <button type="button" className="lkd-add" style={{ marginLeft: "auto", padding: "6px 10px", fontSize: 13 }} onClick={onConnect} disabled={connecting}>
@@ -71,11 +71,11 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
             </button>
           </div>
           {accounts.length === 0 ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 12, border: "1.5px dashed #E4E4EF", borderRadius: 16, padding: "14px 14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, border: "1.5px dashed var(--dk-l-e4e4ef)", borderRadius: 16, padding: "14px 14px" }}>
               <LiImg size={36} radius={8} />
               <span style={{ flex: 1, minWidth: 0 }}>
                 <b style={{ display: "block", fontSize: 15 }}>Todavía no has conectado tu cuenta</b>
-                <span style={{ fontSize: 13, color: "#71717A" }}>Puedes preparar campañas ya; para lanzarlas, conéctala. Tu contraseña no se guarda.</span>
+                <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>Puedes preparar campañas ya; para lanzarlas, conéctala. Tu contraseña no se guarda.</span>
               </span>
               <button type="button" className="lkd-btn" style={{ padding: "9px 14px", fontSize: 14 }} onClick={onConnect} disabled={connecting}>Conectar LinkedIn</button>
             </div>
@@ -88,23 +88,23 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
                 <AccountAvatar account={a} size={42} badge />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name || "Cuenta de LinkedIn"}</b>
-                  <span style={{ fontSize: 13, color: "#71717A" }}>{a.is_premium === true ? "Premium" : a.is_premium === false ? "Cuenta gratuita" : "LinkedIn"} · {nC} {nC === 1 ? "campaña" : "campañas"}</span>
+                  <span style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{a.is_premium === true ? "Premium" : a.is_premium === false ? "Cuenta gratuita" : "LinkedIn"} · {nC} {nC === 1 ? "campaña" : "campañas"}</span>
                 </span>
-                <span style={{ textAlign: "right", fontSize: 13, color: "#71717A" }}><b style={{ display: "block", fontSize: 15, color: "#18181B" }}>{u?.invite || 0} / {a.daily_invites}</b>invitaciones hoy</span>
+                <span style={{ textAlign: "right", fontSize: 13, color: "var(--dk-f-71717a)" }}><b style={{ display: "block", fontSize: 15, color: "var(--dk-f-18181b)" }}>{u?.invite || 0} / {a.daily_invites}</b>invitaciones hoy</span>
                 <Chip tone={h.tone}>{h.label}</Chip>
               </button>
             );
           })}
-          <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, color: "#52525B" }}>
-            <span style={{ color: "#6A1BFD", display: "flex" }}><Ico d={IC.shield} /></span>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, color: "var(--dk-f-52525b)" }}>
+            <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ico d={IC.shield} /></span>
             {accounts.length ? "Modo seguro activo en todas las cuentas" : "Modo seguro: ritmo humano y topes diarios en cada cuenta"}
           </div>
         </div>
         <div style={{ flex: "1 1 420px", minWidth: 0 }}><LinkedInLive events={liveEvents} /></div>
       </div>
 
-      <div style={{ background: "#FFFFFF", border: "1px solid #E6E6EF", borderRadius: 22, marginTop: 18, overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "4px 18px 0", borderBottom: "1px solid #ECECF2", flexWrap: "wrap" }} role="tablist" aria-label="Estado de las campañas">
+      <div style={{ background: "var(--dk-b-ffffff)", border: "1px solid var(--dk-l-e6e6ef)", borderRadius: 22, marginTop: 18, overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "4px 18px 0", borderBottom: "1px solid var(--dk-l-ececf2)", flexWrap: "wrap" }} role="tablist" aria-label="Estado de las campañas">
           {tabs.map(([k, t]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={`lkd-tab${tab === k ? " on" : ""}`} onClick={() => setTab(k)}>
               {t}<span>{byAcc.filter((c) => inTab(c, k)).length}</span>
@@ -118,7 +118,7 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
             </span>
           )}
         </div>
-        <div className="lkd-hide-m" style={{ display: "flex", gap: 14, padding: "10px 16px", fontSize: 12, fontWeight: 700, letterSpacing: ".05em", color: "#71717A", background: "#FBFBFD" }}>
+        <div className="lkd-hide-m" style={{ display: "flex", gap: 14, padding: "10px 16px", fontSize: 12, fontWeight: 700, letterSpacing: ".05em", color: "var(--dk-f-71717a)", background: "var(--dk-b-fbfbfd)" }}>
           <span style={{ flex: 2.2 }}>CAMPAÑA</span><span style={{ flex: 1.4 }}>PROGRESO</span><span style={{ flex: 0.9 }}>INVITACIONES</span><span style={{ flex: 0.9 }}>ACEPTACIÓN</span><span style={{ flex: 0.9 }}>RESPUESTAS</span><span style={{ width: 34 }} />
         </div>
         {list.length === 0 ? (
@@ -126,11 +126,11 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8, padding: "44px 20px" }}>
               <LiImg size={44} radius={10} />
               <b style={{ fontSize: 18, marginTop: 6 }}>Crea tu primera campaña de LinkedIn</b>
-              <span style={{ fontSize: 14.5, color: "#71717A", maxWidth: 460 }}>Elige un workflow ya probado (visita, invitación con nota y mensajes si acepta), añade tus leads y lánzala.</span>
+              <span style={{ fontSize: 14.5, color: "var(--dk-f-71717a)", maxWidth: 460 }}>Elige un workflow ya probado (visita, invitación con nota y mensajes si acepta), añade tus leads y lánzala.</span>
               <button type="button" className="lkd-btn" style={{ marginTop: 8 }} onClick={onCreate}><Ico d={IC.plus} size={17} sw={2.4} />Crear campaña</button>
             </div>
           ) : (
-            <div style={{ padding: "30px 20px", textAlign: "center", fontSize: 14.5, color: "#71717A" }}>No hay campañas con este filtro.</div>
+            <div style={{ padding: "30px 20px", textAlign: "center", fontSize: 14.5, color: "var(--dk-f-71717a)" }}>No hay campañas con este filtro.</div>
           )
         ) : list.map((c) => {
           const s = stats.get(c.id) || emptyStats(c.id);
@@ -152,13 +152,13 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
                   <b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.name}</b>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: sv.fg, fontWeight: 700, maxWidth: "100%" }}>
                     <span style={{ width: 7, height: 7, borderRadius: "50%", background: sv.fg, flex: "none" }} />{sv.label}
-                    <span style={{ color: "#71717A", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>· {f?.name || "Desde cero"}{!acc ? " · sin cuenta" : ""}</span>
+                    <span style={{ color: "var(--dk-f-71717a)", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>· {f?.name || "Desde cero"}{!acc ? " · sin cuenta" : ""}</span>
                   </span>
                 </span>
               </span>
               <span style={{ flex: 1.4, minWidth: 0 }} className="lkd-hide-m">
-                <span style={{ display: "block", height: 7, borderRadius: 99, background: "#EEEEF5", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${prog}%`, borderRadius: 99, background: "linear-gradient(90deg, #0A66C2, #1D33FD)" }} /></span>
-                <span style={{ fontSize: 12.5, color: "#71717A" }}>{progTxt}</span>
+                <span style={{ display: "block", height: 7, borderRadius: 99, background: "var(--dk-b-eeeef5)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${prog}%`, borderRadius: 99, background: "linear-gradient(90deg, var(--dk-b-0a66c2), var(--dk-b-1d33fd))" }} /></span>
+                <span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{progTxt}</span>
               </span>
               <span style={{ flex: 0.9, fontWeight: 700 }} className="lkd-hide-m">{inv}</span>
               <span style={{ flex: 0.9, fontWeight: 700 }} className="lkd-hide-m">{acc_}</span>
@@ -166,7 +166,7 @@ export function LinkedInList({ accounts, usage, campaigns, stats, flows, followI
               <span style={{ width: 34, display: "flex", justifyContent: "center" }} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button type="button" aria-label={`Opciones de ${c.name}`} style={{ border: 0, background: "transparent", color: "#A1A1AA", display: "flex", padding: 4, borderRadius: 8 }}><Ico d={IC.dots} size={20} sw={3} /></button>
+                    <button type="button" aria-label={`Opciones de ${c.name}`} style={{ border: 0, background: "transparent", color: "var(--dk-f-a1a1aa)", display: "flex", padding: 4, borderRadius: 8 }}><Ico d={IC.dots} size={20} sw={3} /></button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => onOpen(c)}>{launched ? "Ver campaña" : "Seguir editando"}</DropdownMenuItem>

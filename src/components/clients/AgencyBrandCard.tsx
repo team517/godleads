@@ -88,7 +88,7 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
       <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-4">
           <div className="flex items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#EFEBFF] to-[#E3F2FF] text-[#6E58F1] dark:from-primary/20 dark:to-primary/5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#EFEBFF] to-[#E3F2FF] text-[#6E58F1] dark:text-[#9382F5] dark:from-primary/20 dark:to-primary/5">
               <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0">
@@ -100,9 +100,9 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
           <div className="flex flex-wrap items-center gap-4">
             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label={form.logo_url ? "Cambiar el logo de la agencia" : "Subir el logo de la agencia"}
               className="group relative flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-[#DCD6F2] bg-[#FBFAFF] transition-colors hover:border-[#6E58F1] dark:border-border dark:bg-background">
-              {uploading ? <Loader2 className="h-5 w-5 animate-spin text-[#6E58F1]" />
+              {uploading ? <Loader2 className="h-5 w-5 animate-spin text-[#6E58F1] dark:text-[#9382F5]" />
                 : form.logo_url ? <img src={form.logo_url} alt="Logo de la agencia" className="h-full w-full object-contain p-2" />
-                : <ImagePlus className="h-6 w-6 text-[#9A93BD] group-hover:text-[#6E58F1]" />}
+                : <ImagePlus className="h-6 w-6 text-[#9A93BD] dark:text-[#B1ABCC] group-hover:text-[#6E58F1] dark:group-hover:text-[#9382F5]" />}
             </button>
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" aria-label="Archivo del logo de la agencia" onChange={(e) => void pickLogo(e.target.files?.[0])} />
             <div className="min-w-[200px] flex-1 space-y-1.5">
@@ -117,7 +117,7 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
               const on = form.brand_color.toUpperCase() === c;
               return (
                 <button key={c} type="button" role="radio" aria-checked={on} aria-label={`Color ${c}`} onClick={() => setForm({ ...form, brand_color: c })}
-                  className={cn("h-6 w-6 rounded-full border border-black/10 transition-transform hover:scale-110", on && "ring-2 ring-offset-2 ring-offset-background")}
+                  className={cn("h-6 w-6 rounded-full border border-black/10 dark:border-[rgba(255,255,255,0.13)] transition-transform hover:scale-110", on && "ring-2 ring-offset-2 ring-offset-background")}
                   style={{ background: c, ...(on ? { boxShadow: `0 0 0 2px ${c}` } : {}) }} />
               );
             })}
@@ -141,7 +141,7 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
                   className="h-full min-w-0 flex-1 bg-transparent font-mono text-[13px] text-foreground outline-none" aria-invalid={!slugOk} />
               </div>
               <button type="button" onClick={copy} disabled={dirty} title={dirty ? "Guarda primero los cambios" : undefined}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#E2DEEF] bg-white px-3 text-[13px] font-semibold text-foreground hover:bg-[#F6F4FD] disabled:opacity-50 dark:border-border dark:bg-card">
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#E2DEEF] bg-white px-3 text-[13px] font-semibold text-foreground hover:bg-[#F6F4FD] dark:hover:bg-[#232939] disabled:opacity-50 dark:border-border dark:bg-card">
                 <Copy className="h-3.5 w-3.5" /> Copiar
               </button>
               <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] font-semibold text-[#6E58F1] hover:underline dark:text-primary">
@@ -158,18 +158,18 @@ export function AgencyBrandCard({ onLoaded }: { onLoaded?: (a: AgencyBranding | 
         </div>
 
         {/* Vista previa de la entrada de tus clientes */}
-        <div aria-hidden="true" className="hidden rounded-2xl border border-[#ECE9F6] p-4 lg:block" style={{ background: `radial-gradient(70% 60% at 20% 10%, ${color}22, transparent 70%), #F8F7FC` }}>
-          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8A84AE]">Así lo verán tus clientes</p>
-          <div className="overflow-hidden rounded-xl bg-white shadow-[0_14px_30px_-18px_rgba(30,20,90,.45)]">
+        <div aria-hidden="true" className="hidden rounded-2xl border border-[#ECE9F6] dark:border-[#544979] p-4 lg:block" style={{ background: `radial-gradient(70% 60% at 20% 10%, ${color}22, transparent 70%), var(--dk-b-f8f7fc)` }}>
+          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8A84AE] dark:text-[#B0ACC8]">Así lo verán tus clientes</p>
+          <div className="overflow-hidden rounded-xl bg-white dark:bg-[#161B2A] shadow-[0_14px_30px_-18px_rgba(30,20,90,.45)]">
             <div className="h-1" style={{ background: color }} />
             <div className="flex flex-col items-center px-4 pb-4 pt-5 text-center">
               {form.logo_url
-                ? <span className="flex h-10 items-center justify-center rounded-lg border border-[#EEEBF7] bg-white px-2"><img src={form.logo_url} alt="" className="max-h-7 max-w-[130px] object-contain" /></span>
+                ? <span className="flex h-10 items-center justify-center rounded-lg border border-[#EEEBF7] dark:border-[#554979] bg-white dark:bg-[#161B2A] px-2"><img src={form.logo_url} alt="" className="max-h-7 max-w-[130px] object-contain" /></span>
                 : <span className="flex h-10 w-10 items-center justify-center rounded-lg text-[16px] font-bold text-white" style={{ background: color }}>{(form.agency_name.trim() || "A").charAt(0).toUpperCase()}</span>}
               <p className="mt-2 text-[9.5px] font-semibold uppercase tracking-[0.12em]" style={{ color }}>Acceso de clientes</p>
-              <p className="mt-0.5 font-display text-[13px] font-semibold text-[#0F172B]">Entra en tu panel de {form.agency_name.trim() || "tu agencia"}</p>
-              <span className="mt-3 block h-6 w-full rounded-md border border-[#ECE9F6]" />
-              <span className="mt-1.5 block h-6 w-full rounded-md border border-[#ECE9F6]" />
+              <p className="mt-0.5 font-display text-[13px] font-semibold text-[#0F172B] dark:text-[#8EA3D7]">Entra en tu panel de {form.agency_name.trim() || "tu agencia"}</p>
+              <span className="mt-3 block h-6 w-full rounded-md border border-[#ECE9F6] dark:border-[#544979]" />
+              <span className="mt-1.5 block h-6 w-full rounded-md border border-[#ECE9F6] dark:border-[#544979]" />
               <span className="mt-2.5 block h-7 w-full rounded-md" style={{ background: color }} />
             </div>
           </div>

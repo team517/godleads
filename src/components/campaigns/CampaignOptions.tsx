@@ -105,7 +105,7 @@ function Section({ id, open, onToggle, icon, grad, title, sub, chip, children }:
         <span className="fc-sec-ic" style={{ background: grad }}><Svg d={icon} /></span>
         <span style={{ minWidth: 0 }}>
           <b style={{ display: "block", fontSize: 17, fontWeight: 600 }}>{title}</b>
-          <span style={{ fontSize: 14, color: "#71717A" }}>{sub}</span>
+          <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>{sub}</span>
         </span>
         {chip}
         <span className="fc-sec-cv"><Svg d="M6 9l6 6 6-6" /></span>
@@ -169,7 +169,7 @@ function MailLogo({ email }: { email: string }) {
   const ms = /outlook|hotmail|live\.|office365|onmicrosoft/i.test(dom);
   if (google) return <img src="/brand/gmail.png" alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} style={{ width: 14, height: 14, objectFit: "contain" }} />;
   return (
-    <span style={{ width: 14, height: 14, borderRadius: 4, background: ms ? "#0A64D8" : "#1D33FD", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+    <span style={{ width: 14, height: 14, borderRadius: 4, background: ms ? "var(--dk-b-0a64d8)" : "var(--dk-b-1d33fd)", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
       <Svg d="M6 8h12v9H6zM6 8.5l6 4.5 6-4.5" size={10} sw={2.4} color="#FFFFFF" />
     </span>
   );
@@ -710,18 +710,18 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
   if (!stopOnReply) score -= 6;
   if (perAccount > 45) score -= 8;
   score = Math.max(30, score);
-  const scoreColor = score >= 85 ? "#16A34A" : score >= 70 ? "#D97706" : "#DC2626";
+  const scoreColor = score >= 85 ? "var(--dk-f-16a34a)" : score >= 70 ? "var(--dk-f-d97706)" : "var(--dk-f-dc2626)";
   const scoreTxt = score >= 85 ? "Excelente" : score >= 70 ? "Mejorable" : "En riesgo";
   const tips: { t: string; c: string }[] = [];
-  if (usedAccounts.length === 0) tips.push({ t: "Elige al menos una cuenta de envío.", c: "#DC2626" });
-  if (downUsedAccounts.length) tips.push({ t: `${downUsedAccounts.length === 1 ? downUsedAccounts[0].email + " no funciona" : downUsedAccounts.length + " cuentas no funcionan"} ahora: revísalas en Cuentas de email.`, c: "#D97706" });
-  if (warmingUsed.length) tips.push({ t: `${warmingUsed.length === 1 ? warmingUsed[0].email + " aún se está calentando" : warmingUsed.length + " cuentas aún se están calentando"}: envían menos cada día hasta su límite.`, c: "#D97706" });
-  if (perAccount > 45) tips.push({ t: `Unos ${Math.round(perAccount)} emails por cuenta al día: mejor no pasar de 40.`, c: "#D97706" });
-  if (!includeUnsubscribe) tips.push({ t: "Activa el enlace de baja: lo piden en España y la UE.", c: "#DC2626" });
-  if (includeUnsubscribe) tips.push({ t: "Enlace de baja incluido.", c: "#16A34A" });
-  if (textOnlyEmails) tips.push({ t: "Texto plano: parece escrito a mano.", c: "#16A34A" });
-  else if (firstEmailTextOnly) tips.push({ t: "Primer email en texto plano: entra mejor en la bandeja.", c: "#16A34A" });
-  if (stopOnReply) tips.push({ t: "La secuencia para cuando el lead responde.", c: "#16A34A" });
+  if (usedAccounts.length === 0) tips.push({ t: "Elige al menos una cuenta de envío.", c: "var(--dk-f-dc2626)" });
+  if (downUsedAccounts.length) tips.push({ t: `${downUsedAccounts.length === 1 ? downUsedAccounts[0].email + " no funciona" : downUsedAccounts.length + " cuentas no funcionan"} ahora: revísalas en Cuentas de email.`, c: "var(--dk-f-d97706)" });
+  if (warmingUsed.length) tips.push({ t: `${warmingUsed.length === 1 ? warmingUsed[0].email + " aún se está calentando" : warmingUsed.length + " cuentas aún se están calentando"}: envían menos cada día hasta su límite.`, c: "var(--dk-f-d97706)" });
+  if (perAccount > 45) tips.push({ t: `Unos ${Math.round(perAccount)} emails por cuenta al día: mejor no pasar de 40.`, c: "var(--dk-f-d97706)" });
+  if (!includeUnsubscribe) tips.push({ t: "Activa el enlace de baja: lo piden en España y la UE.", c: "var(--dk-f-dc2626)" });
+  if (includeUnsubscribe) tips.push({ t: "Enlace de baja incluido.", c: "var(--dk-f-16a34a)" });
+  if (textOnlyEmails) tips.push({ t: "Texto plano: parece escrito a mano.", c: "var(--dk-f-16a34a)" });
+  else if (firstEmailTextOnly) tips.push({ t: "Primer email en texto plano: entra mejor en la bandeja.", c: "var(--dk-f-16a34a)" });
+  if (stopOnReply) tips.push({ t: "La secuencia para cuando el lead responde.", c: "var(--dk-f-16a34a)" });
   const tipsShown = tips.slice(0, 4);
   const nLive = liveUsedAccounts.length;
   const advice = nLive === 0
@@ -739,7 +739,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
       <div style={{ flex: "1 1 560px", minWidth: 0, maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>Opciones de la campaña</h1>
-          <div style={{ fontSize: 15, color: "#71717A", marginTop: 2 }}>Configura cómo, cuándo y desde dónde se envía antes de lanzar</div>
+          <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 2 }}>Configura cómo, cuándo y desde dónde se envía antes de lanzar</div>
         </div>
 
         {/* ── CUENTAS DE ENVÍO ── */}
@@ -754,7 +754,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                 const viaTag = tagAccountIds.has(a.id) && !selectedAccounts.includes(a.id);
                 return (
                   <span key={a.id} className="fc-tag" title={viaTag ? "Incluida por su etiqueta" : a.status !== "connected" ? "Ahora no puede enviar: envía en cuanto se reconecte" : undefined}
-                    style={a.status !== "connected" ? { background: "#FFF4E5", borderColor: "#FDE2B8", color: "#92400E" } : undefined}>
+                    style={a.status !== "connected" ? { background: "var(--dk-b-fff4e5)", borderColor: "var(--dk-l-fde2b8)", color: "var(--dk-f-92400e)" } : undefined}>
                     <MailLogo email={a.email} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.email}</span>
                     {viaTag ? <span style={{ fontSize: 11, fontWeight: 600, opacity: .7 }}>etiqueta</span> : (
@@ -765,24 +765,24 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                   </span>
                 );
               })}
-              {usedAccounts.length === 0 && <span style={{ color: "#A1A1AA" }}>{accounts.length ? "Elige una o varias cuentas para enviar" : "Aún no tienes cuentas de email conectadas"}</span>}
-              <span style={{ marginLeft: "auto", color: "#71717A", display: "flex" }}><Svg d="M6 9l6 6 6-6" /></span>
+              {usedAccounts.length === 0 && <span style={{ color: "var(--dk-f-a1a1aa)" }}>{accounts.length ? "Elige una o varias cuentas para enviar" : "Aún no tienes cuentas de email conectadas"}</span>}
+              <span style={{ marginLeft: "auto", color: "var(--dk-f-71717a)", display: "flex" }}><Svg d="M6 9l6 6 6-6" /></span>
             </div>
             {accOpen && (
               <div className="fc-dd">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #E4E4EF", borderRadius: 10, padding: "8px 10px", margin: "4px 4px 6px", color: "#71717A" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--dk-l-e4e4ef)", borderRadius: 10, padding: "8px 10px", margin: "4px 4px 6px", color: "var(--dk-f-71717a)" }}>
                   <Search className="h-4 w-4 shrink-0" />
                   <input autoFocus value={accQuery} onChange={(e) => setAccQuery(e.target.value)} placeholder="Buscar cuenta" aria-label="Buscar cuenta"
-                    style={{ flex: 1, minWidth: 0, border: 0, outline: "none", font: "inherit", fontSize: 14, background: "transparent", color: "#18181B" }} />
-                  <button type="button" onClick={() => void selectAllAccounts()} style={{ marginLeft: "auto", border: 0, background: "transparent", font: "inherit", fontSize: 13, fontWeight: 700, color: "#1D33FD", cursor: "pointer" }}>Todas</button>
+                    style={{ flex: 1, minWidth: 0, border: 0, outline: "none", font: "inherit", fontSize: 14, background: "transparent", color: "var(--dk-f-18181b)" }} />
+                  <button type="button" onClick={() => void selectAllAccounts()} style={{ marginLeft: "auto", border: 0, background: "transparent", font: "inherit", fontSize: 13, fontWeight: 700, color: "var(--dk-f-1d33fd)", cursor: "pointer" }}>Todas</button>
                 </div>
-                {accountsShown.length === 0 && <p style={{ padding: "10px 12px", fontSize: 13.5, color: "#71717A" }}>{accounts.length ? "Ninguna cuenta coincide." : "No hay cuentas. Conéctalas en Cuentas de email."}</p>}
+                {accountsShown.length === 0 && <p style={{ padding: "10px 12px", fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{accounts.length ? "Ninguna cuenta coincide." : "No hay cuentas. Conéctalas en Cuentas de email."}</p>}
                 {accountsShown.map((acc: any) => {
                   const fromTag = tagAccountIds.has(acc.id);
                   const checked = selectedAccounts.includes(acc.id) || fromTag;
                   const { limit, warming } = effLimitFor(acc);
                   const ok = acc.status === "connected";
-                  const hc = !ok ? "#DC2626" : warming ? "#D97706" : "#16A34A";
+                  const hc = !ok ? "var(--dk-f-dc2626)" : warming ? "var(--dk-f-d97706)" : "var(--dk-f-16a34a)";
                   const others = usedElsewhere[acc.id] || [];
                   return (
                     <button key={acc.id} type="button" className="fc-opt" disabled={fromTag} onClick={() => void toggleAccount(acc.id)}
@@ -791,7 +791,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                       <MailLogo email={acc.email} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <b style={{ display: "block", fontSize: 14.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.email}</b>
-                        <span style={{ fontSize: 12.5, color: "#71717A" }}>
+                        <span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>
                           {limit} emails/día{fromTag ? " · por etiqueta" : ""}{others.length ? ` · también en ${others.join(", ")}` : ""}{(acc.tags || []).length ? ` · ${(acc.tags || []).join(", ")}` : ""}
                         </span>
                       </span>
@@ -817,13 +817,13 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                   return (
                     <button key={tag} type="button" className={cn("fc-add", on && "on")} style={{ padding: "6px 11px", fontSize: 13 }} onClick={() => toggleTag(tag)}
                       title={live < inTag.length ? `${inTag.length} cuentas · ${live} funcionando ahora` : undefined}>
-                      {on && <Check className="h-3.5 w-3.5" />}{tag} <span style={{ color: "#71717A", fontWeight: 500 }}>({inTag.length}{live < inTag.length ? ` · ${live} activas` : ""})</span>
+                      {on && <Check className="h-3.5 w-3.5" />}{tag} <span style={{ color: "var(--dk-f-71717a)", fontWeight: 500 }}>({inTag.length}{live < inTag.length ? ` · ${live} activas` : ""})</span>
                     </button>
                   );
                 })}
               </div>
               {selectedTags.some((t) => accounts.filter((a) => (a.tags || []).includes(t)).length === 0) && (
-                <span className="fc-note" style={{ color: "#92400E" }}>Esa etiqueta no está en ninguna cuenta todavía. Asígnala en Cuentas de email para que se incluyan aquí.</span>
+                <span className="fc-note" style={{ color: "var(--dk-f-92400e)" }}>Esa etiqueta no está en ninguna cuenta todavía. Asígnala en Cuentas de email para que se incluyan aquí.</span>
               )}
             </div>
           )}
@@ -835,7 +835,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
             <button type="button" className="fc-add" onClick={() => navigate("/email-accounts")}>
               <Svg d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" size={16} />Conectar cuenta propia
             </button>
-            <span style={{ marginLeft: "auto", fontSize: 13.5, color: "#71717A" }}>Capacidad: {capacityToday} emails/día entre {liveUsedAccounts.length} {liveUsedAccounts.length === 1 ? "cuenta" : "cuentas"}</span>
+            <span style={{ marginLeft: "auto", fontSize: 13.5, color: "var(--dk-f-71717a)" }}>Capacidad: {capacityToday} emails/día entre {liveUsedAccounts.length} {liveUsedAccounts.length === 1 ? "cuenta" : "cuentas"}</span>
           </div>
 
           <Toggle title="Rotar las cuentas automáticamente" desc="Funny reparte los envíos entre dominios y cuentas según su salud para mantener alta la reputación de todas."
@@ -869,14 +869,14 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
               <button type="button" className="fc-sel" aria-expanded={tzOpen} onClick={() => { setTzOpen((v) => !v); setAccOpen(false); }}>
                 <Svg d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" />
                 <span>{tzLabel(timezone)}</span>
-                <span style={{ marginLeft: "auto", color: "#71717A", display: "flex" }}><Svg d="M6 9l6 6 6-6" /></span>
+                <span style={{ marginLeft: "auto", color: "var(--dk-f-71717a)", display: "flex" }}><Svg d="M6 9l6 6 6-6" /></span>
               </button>
               {tzOpen && (
                 <div className="fc-dd" role="listbox" aria-label="Zona horaria">
                   {(TIMEZONES.some((t) => t.tz === timezone) ? TIMEZONES : [{ tz: timezone, city: timezone }, ...TIMEZONES]).map((z) => (
                     <button key={z.tz} type="button" role="option" aria-selected={z.tz === timezone} className="fc-opt" onClick={() => { setTimezone(z.tz); setTzOpen(false); markDirty(); }}>
                       <span style={{ flex: 1 }}>{tzLabel(z.tz)}</span>
-                      {z.tz === timezone && <span style={{ color: "#1D33FD", display: "flex" }}><Svg d="M5 12l5 5L20 7" /></span>}
+                      {z.tz === timezone && <span style={{ color: "var(--dk-f-1d33fd)", display: "flex" }}><Svg d="M5 12l5 5L20 7" /></span>}
                     </button>
                   ))}
                 </div>
@@ -893,7 +893,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                   );
                 })}
               </div>
-              {sendDays.length === 0 && <span className="fc-note" style={{ color: "#B91C1C" }}>Elige al menos un día: sin días no se envía nada.</span>}
+              {sendDays.length === 0 && <span className="fc-note" style={{ color: "var(--dk-f-b91c1c)" }}>Elige al menos un día: sin días no se envía nada.</span>}
             </div>
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 180px" }}>
@@ -915,9 +915,9 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                 {autoLimit
                   ? <span className="fc-stp"><b style={{ minWidth: 92, padding: "0 12px", lineHeight: "40px" }}>{capacityToday}</b></span>
                   : <Stepper label="Límite diario de la campaña" value={dailyLimit} min={10} step={10} onChange={(v) => { setDailyLimit(v); markDirty(); }} />}
-                <span style={{ fontSize: 14, color: "#71717A" }}>emails</span>
+                <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>emails</span>
               </span>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: "#52525B" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: "var(--dk-f-52525b)" }}>
                 <button type="button" role="switch" aria-checked={autoLimit} aria-label="Límite automático" className={cn("fc-sw fc-sw-sm", autoLimit && "on")}
                   onClick={() => { setDailyLimit(autoLimit ? (capacityToday || 30) : 0); markDirty(); }}><i /></button>
                 Automático
@@ -928,9 +928,9 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
               <span className="fc-lbl">Máximo por empresa al día</span>
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <Stepper label="Máximo de emails por empresa al día" value={domainDailyLimit} min={1} onChange={(v) => { setDomainDailyLimit(v); markDirty(); }} />
-                <span style={{ fontSize: 14, color: "#71717A" }}>emails</span>
+                <span style={{ fontSize: 14, color: "var(--dk-f-71717a)" }}>emails</span>
               </span>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: "#52525B" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: "var(--dk-f-52525b)" }}>
                 <button type="button" role="switch" aria-checked={domainLimitEnabled} aria-label="Limitar emails por empresa" className={cn("fc-sw fc-sw-sm", domainLimitEnabled && "on")}
                   onClick={() => { setDomainLimitEnabled(!domainLimitEnabled); markDirty(); }}><i /></button>
                 Limitar por dominio
@@ -960,7 +960,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                 </div>
                 {rampInfo && (
                   <span className="fc-note" style={{ marginTop: 0 }}>
-                    <TrendingUp className="mr-1 inline h-3 w-3" /> Día {rampInfo.days + 1} de campaña → límite efectivo hoy: <b style={{ color: "#18181B" }}>{rampInfo.eff} emails/cuenta</b>{dailyLimit > 0 && <> (máx. global: {dailyLimit})</>}
+                    <TrendingUp className="mr-1 inline h-3 w-3" /> Día {rampInfo.days + 1} de campaña → límite efectivo hoy: <b style={{ color: "var(--dk-f-18181b)" }}>{rampInfo.eff} emails/cuenta</b>{dailyLimit > 0 && <> (máx. global: {dailyLimit})</>}
                   </span>
                 )}
               </div>
@@ -971,14 +971,14 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
           <div className="fc-card" style={{ gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <b style={{ fontSize: 15 }}>Hoy</b>
-              <span style={{ fontSize: 14, color: "#52525B" }}><b style={{ color: "#18181B" }}>{sentTodayTotal}</b> enviados de {capacityToday} de capacidad</span>
+              <span style={{ fontSize: 14, color: "var(--dk-f-52525b)" }}><b style={{ color: "var(--dk-f-18181b)" }}>{sentTodayTotal}</b> enviados de {capacityToday} de capacidad</span>
             </div>
             {usedAccounts.length === 0 ? (
               <span className="fc-note" style={{ marginTop: 0 }}>Elige cuentas para ver el ritmo de esta campaña.</span>
             ) : (
               <>
                 <span className="fc-note" style={{ marginTop: 0 }}>
-                  Aprox. <b style={{ color: "#18181B" }}>1 correo por cuenta cada {fmtInterval(intervalPerAccountMin)}</b> (~{Math.round(quotaPerAccount)}/cuenta/día) entre las {fmtH(sendStartHour)} y las {fmtH(sendEndHour)}.
+                  Aprox. <b style={{ color: "var(--dk-f-18181b)" }}>1 correo por cuenta cada {fmtInterval(intervalPerAccountMin)}</b> (~{Math.round(quotaPerAccount)}/cuenta/día) entre las {fmtH(sendStartHour)} y las {fmtH(sendEndHour)}.
                   {slowRampEnabled && rampInfo ? ` Aumento gradual: día ${rampInfo.days + 1}, hoy ${rampInfo.eff} emails/cuenta.` : ""}
                 </span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto" }}>
@@ -989,9 +989,9 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                       <div key={acc.id} style={{ fontSize: 13 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.email}</span>
-                          <span style={{ display: "flex", gap: 6, alignItems: "center", flex: "none", color: "#52525B" }}>
+                          <span style={{ display: "flex", gap: 6, alignItems: "center", flex: "none", color: "var(--dk-f-52525b)" }}>
                             {acc.warmup_enabled && accRampDay && <span className="fc-chip" style={{ padding: "1px 8px", fontSize: 11 }}>Día {accRampDay}</span>}
-                            <b style={{ color: "#18181B" }}>{acc.sent_today || 0}/{limit}</b>
+                            <b style={{ color: "var(--dk-f-18181b)" }}>{acc.sent_today || 0}/{limit}</b>
                           </span>
                         </div>
                         <span className="fc-bar" style={{ marginTop: 5 }}><i style={{ width: `${pct}%` }} /></span>
@@ -1028,7 +1028,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                         })}
                       </div>
                     )}
-                    <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #EEEEF4", borderRadius: 12, padding: 4 }}>
+                    <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--dk-l-eeeef4)", borderRadius: 12, padding: 4 }}>
                       {accounts.length === 0 ? <p className="fc-note" style={{ padding: 8 }}>No hay cuentas.</p> : accounts.map((acc) => {
                         const viaTag = (acc.tags || []).some((t: string) => unsubTags.includes(t));
                         const checked = unsubAccountIds.includes(acc.id) || viaTag;
@@ -1104,11 +1104,11 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                     const isBest = v.replyRate === maxRate && v.sent >= 3;
                     const isWorst = v.replyRate === Math.min(...abStats.map((s: any) => s.replyRate)) && abStats.length > 1 && v.sent >= 3;
                     return (
-                      <div key={v.index} className="fc-tog" style={{ display: "block", borderColor: isBest ? "#86EFAC" : isWorst ? "#FECACA" : undefined, background: isBest ? "#F0FDF4" : isWorst ? "#FEF2F2" : undefined }}>
+                      <div key={v.index} className="fc-tog" style={{ display: "block", borderColor: isBest ? "var(--dk-l-86efac)" : isWorst ? "var(--dk-l-fecaca)" : undefined, background: isBest ? "var(--dk-b-f0fdf4)" : isWorst ? "var(--dk-b-fef2f2)" : undefined }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <b style={{ display: "inline" }}>Versión {v.label}</b>
-                          {isBest && <span className="fc-chip" style={{ background: "#DCFCE7", color: "#15803D" }}>Mejor</span>}
-                          {isWorst && <span className="fc-chip" style={{ background: "#FEE2E2", color: "#B91C1C" }}>Peor</span>}
+                          {isBest && <span className="fc-chip" style={{ background: "var(--dk-b-dcfce7)", color: "var(--dk-f-15803d)" }}>Mejor</span>}
+                          {isWorst && <span className="fc-chip" style={{ background: "var(--dk-b-fee2e2)", color: "var(--dk-f-b91c1c)" }}>Peor</span>}
                           <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 700 }}>{v.replyRate}% respuestas</span>
                         </div>
                         <span className="d" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.subject || "Sin asunto"} · {v.sent} enviados · {v.replied} respuestas</span>
@@ -1127,7 +1127,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
                     {abOptimizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                     {abOptimizing ? "Creando versiones con IA…" : "Crear versiones mejores con IA"}
                   </button>
-                  <button type="button" className="fc-add" onClick={handleRemoveWorst} disabled={abRemoving || abStats.length < 2} style={{ color: "#B91C1C" }}>
+                  <button type="button" className="fc-add" onClick={handleRemoveWorst} disabled={abRemoving || abStats.length < 2} style={{ color: "var(--dk-f-b91c1c)" }}>
                     {abRemoving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                     {abRemoving ? "Quitando…" : "Quitar la peor versión"}
                   </button>
@@ -1170,12 +1170,12 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
               {managers.map((m) => (
                 <span key={m.id} className="group relative inline-flex">
                   <button type="button" className="fc-add" onClick={() => { setManagerId(managerId === m.id ? null : m.id); markDirty(); }}
-                    style={{ padding: "5px 11px 5px 5px", fontSize: 13, ...(managerId === m.id ? { background: m.color, borderColor: m.color, color: "#FFFFFF" } : { color: m.color }) }}>
-                    <span style={{ width: 20, height: 20, borderRadius: 99, background: managerId === m.id ? "rgba(255,255,255,.25)" : m.color, color: "#FFFFFF", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{m.name.charAt(0).toUpperCase()}</span>
+                    style={{ padding: "5px 11px 5px 5px", fontSize: 13, ...(managerId === m.id ? { background: m.color, borderColor: m.color, color: "var(--dk-f-ffffff)" } : { color: m.color }) }}>
+                    <span style={{ width: 20, height: 20, borderRadius: 99, background: managerId === m.id ? "var(--dk-b-ffffff40)" : m.color, color: "var(--dk-f-ffffff)", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{m.name.charAt(0).toUpperCase()}</span>
                     {m.name}{managerId === m.id && <Check className="h-3.5 w-3.5" />}
                   </button>
                   <button type="button" title={"Eliminar " + m.name} aria-label={"Eliminar " + m.name} onClick={(e) => { e.stopPropagation(); void deleteManager(m.id); }}
-                    className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border group-hover:flex hover:text-red-500">
+                    className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border group-hover:flex hover:text-red-500 dark:hover:text-[#F48080]">
                     <Minus className="h-2.5 w-2.5" />
                   </button>
                 </span>
@@ -1200,7 +1200,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
             {showSignaturePreview && signatureHtml.trim() && (
               /* La firma es HTML del usuario pensado para un cliente de correo blanco: se previsualiza
                  sobre papel blanco en los dos temas. */
-              <div className="mt-3 rounded-lg border border-zinc-200 bg-white p-3 text-zinc-900 [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline">
+              <div className="mt-3 rounded-lg border border-zinc-200 dark:border-[#323C52] bg-white dark:bg-[#161B2A] p-3 text-zinc-900 dark:text-[#EFF1F5] [color-scheme:light] [&_a]:text-blue-700 [&_a]:underline">
                 <div className="prose prose-sm max-w-none text-sm" dangerouslySetInnerHTML={{ __html: signatureHtml }} />
               </div>
             )}
@@ -1220,9 +1220,9 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
         {onTermsChange && (
           <div className="fc-launch-box">
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ color: "#6A1BFD", display: "flex" }}><Svg d="M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4" /></span>
+              <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Svg d="M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4" /></span>
               <b style={{ fontSize: 17, fontWeight: 600 }}>Antes de lanzar</b>
-              <span style={{ marginLeft: "auto", fontSize: 13.5, color: "#71717A" }}>{termsAccepted} de {LAUNCH_TERMS.length} aceptadas</span>
+              <span style={{ marginLeft: "auto", fontSize: 13.5, color: "var(--dk-f-71717a)" }}>{termsAccepted} de {LAUNCH_TERMS.length} aceptadas</span>
             </div>
             {!launchHint && <span className="fc-note">Esta campaña ya se lanzó; puedes revisarlas igualmente.</span>}
             <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
@@ -1239,7 +1239,7 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
 
         {/* Cambios sin guardar */}
         {!saved && (
-          <div className="fc-banner fc-banner-warn" style={{ position: "sticky", bottom: 12, zIndex: 20, justifyContent: "space-between", boxShadow: "0 12px 30px rgba(20,20,60,.12)" }}>
+          <div className="fc-banner fc-banner-warn" style={{ position: "sticky", bottom: 12, zIndex: 20, justifyContent: "space-between", boxShadow: "0 12px 30px var(--dk-s-14143c1f)" }}>
             <span>Tienes cambios sin guardar.</span>
             <button type="button" className="fc-btn-solid" onClick={() => void save()}>Guardar cambios</button>
           </div>
@@ -1259,22 +1259,22 @@ export default function CampaignOptions({ campaignId, saveSignal, terms, onTerms
             <div className="fc-summary-tile"><div style={{ fontSize: 12, opacity: .8 }}>Horario</div><b style={{ fontSize: 18 }}>{fmtH(sendStartHour)}–{fmtH(sendEndHour)}</b></div>
           </div>
         </div>
-        <div className="fc-panel" style={{ borderRadius: 22, padding: "18px 20px", borderColor: "#E6E6EF" }}>
+        <div className="fc-panel" style={{ borderRadius: 22, padding: "18px 20px", borderColor: "var(--dk-l-e6e6ef)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ position: "relative", width: 58, height: 58, borderRadius: "50%", background: `conic-gradient(${scoreColor} ${Math.round(score * 3.6)}deg, #EEEEF4 0)`, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-              <span style={{ width: 46, height: 46, borderRadius: "50%", background: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 700, color: "#18181B" }}>{score}</span>
+            <span style={{ position: "relative", width: 58, height: 58, borderRadius: "50%", background: `conic-gradient(${scoreColor} ${Math.round(score * 3.6)}deg, var(--dk-b-eeeef4) 0)`, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+              <span style={{ width: 46, height: 46, borderRadius: "50%", background: "var(--dk-b-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 700, color: "var(--dk-f-18181b)" }}>{score}</span>
             </span>
             <span><b style={{ display: "block", fontSize: 16, fontWeight: 600 }}>Salud de entrega</b><span style={{ fontSize: 13.5, color: scoreColor, fontWeight: 700 }}>{scoreTxt}</span></span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
             {tipsShown.map((t, i) => (
-              <div key={i} style={{ display: "flex", gap: 8, fontSize: 13.5, lineHeight: 1.4, color: "#3F3F46" }}>
-                <span style={{ color: t.c, display: "flex", marginTop: 1, flex: "none" }}><Svg d={t.c === "#16A34A" ? "M5 12l5 5L20 7" : "M12 4l9 16H3zM12 10v4M12 17h.01"} size={15} /></span>{t.t}
+              <div key={i} style={{ display: "flex", gap: 8, fontSize: 13.5, lineHeight: 1.4, color: "var(--dk-f-3f3f46)" }}>
+                <span style={{ color: t.c, display: "flex", marginTop: 1, flex: "none" }}><Svg d={t.c === "var(--dk-f-16a34a)" ? "M5 12l5 5L20 7" : "M12 4l9 16H3zM12 10v4M12 17h.01"} size={15} /></span>{t.t}
               </div>
             ))}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 10, background: "#F3F1FF", borderRadius: 18, padding: "14px 16px", fontSize: 14, lineHeight: 1.45, color: "#18181B" }}>
+        <div style={{ display: "flex", gap: 10, background: "var(--dk-b-f3f1ff)", borderRadius: 18, padding: "14px 16px", fontSize: 14, lineHeight: 1.45, color: "var(--dk-f-18181b)" }}>
           <img src="/brand/funny-icono-app.webp" alt="" style={{ width: 26, height: 26, borderRadius: 8, flex: "none" }} />
           <span><b>Consejo de Funny:</b> {advice}</span>
         </div>

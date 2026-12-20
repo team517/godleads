@@ -54,7 +54,7 @@ export function VideoCard({
               preload="metadata"
             />
           )}
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/0 dark:bg-[rgba(255,255,255,0)] group-hover:bg-black/30 transition-colors flex items-center justify-center">
             <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-primary rounded-full p-3 shadow-lg">
               <Play className="h-5 w-5 text-primary-foreground fill-current" />
             </div>

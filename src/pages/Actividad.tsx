@@ -94,18 +94,18 @@ export default function Actividad() {
         <FlCard className="space-y-3 p-5">{[0, 1, 2, 3].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-muted/60" />)}</FlCard>
       ) : groups.length === 0 ? (
         <FlCard className="flex flex-col items-center px-6 py-14 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF0FF] text-[#1D33FD]">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF0FF] dark:bg-[#1D234E] text-[#1D33FD] dark:text-[#7B87F7]">
             <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" /></svg>
           </span>
           <h2 className="mt-4 text-[20px] font-bold">Aún no hay actividad</h2>
-          <p className="mt-1 max-w-[420px] text-[15px] text-[#71717A]">Cuando tus leads respondan o agenden una reunión, lo verás aquí al momento.</p>
+          <p className="mt-1 max-w-[420px] text-[15px] text-[#71717A] dark:text-[#9FA9C2]">Cuando tus leads respondan o agenden una reunión, lo verás aquí al momento.</p>
           <Link to="/campaigns" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#1D33FD] px-4 py-2.5 text-[15px] font-semibold text-white shadow-[0_10px_22px_rgba(29,51,253,.28)] hover:brightness-110">Ir a Campañas</Link>
         </FlCard>
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (
             <section key={g.label}>
-              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.06em] text-[#71717A]">{g.label}</h2>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.06em] text-[#71717A] dark:text-[#9FA9C2]">{g.label}</h2>
               <FlCard className="divide-y divide-[#F0F0F4] dark:divide-border">
                 {g.items.map((it) => <Row key={it.id} it={it} />)}
               </FlCard>
@@ -125,7 +125,7 @@ function Row({ it }: { it: ActItem }) {
       {it.email ? (
         <CompanyLogo name={it.title} domain={dom} personal={personal} size={36} />
       ) : (
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#EEF0FF] text-[#1D33FD]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#EEF0FF] dark:bg-[#1D234E] text-[#1D33FD] dark:text-[#7B87F7]">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON[it.kind]} /></svg>
         </span>
       )}
@@ -134,10 +134,10 @@ function Row({ it }: { it: ActItem }) {
           <span className="truncate text-[15px] font-semibold text-foreground">{it.title}</span>
           {it.tag && <FlTag tone={it.tone}>{it.tag}</FlTag>}
         </span>
-        <span className="mt-0.5 block truncate text-[13.5px] text-[#71717A]">{it.detail}</span>
+        <span className="mt-0.5 block truncate text-[13.5px] text-[#71717A] dark:text-[#9FA9C2]">{it.detail}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-2 text-[13px] text-[#71717A]">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-[#A1A1AA]"><path d={ICON[it.kind]} /></svg>
+      <span className="flex shrink-0 items-center gap-2 text-[13px] text-[#71717A] dark:text-[#9FA9C2]">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-[#A1A1AA] dark:text-[#7786A8]"><path d={ICON[it.kind]} /></svg>
         {horaCorta(it.at)}
       </span>
     </Link>

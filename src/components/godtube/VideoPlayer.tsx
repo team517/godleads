@@ -32,7 +32,7 @@ export function VideoPlayer({ video, channel, onBack, onChannelClick }: VideoPla
       </Button>
 
       {/* Video */}
-      <div className="rounded-xl overflow-hidden bg-black">
+      <div className="rounded-xl overflow-hidden bg-black dark:bg-[#E9ECF1]">
         <video
           src={video.video_url}
           controls

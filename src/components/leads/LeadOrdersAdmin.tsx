@@ -60,8 +60,8 @@ function BomleadsConnect({ conf, onChange }: { conf: ProviderConf | null; onChan
   if (!conf) return null;
   if (conf.configured && !edit) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
-        <Zap className="h-4 w-4 text-emerald-600" />
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 dark:bg-[rgba(16,185,129,0.075)] px-4 py-3">
+        <Zap className="h-4 w-4 text-emerald-600 dark:text-[#6FF6CC]" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">Conectado a Bomleads <span className="font-normal text-muted-foreground">· clave {conf.key_hint}</span></p>
           <p className="text-xs text-muted-foreground">{conf.enabled ? "Cada pedido nuevo se manda solo; al acabar, los leads entran en la carpeta del cliente y el pedido se cierra solo." : "En pausa: los pedidos nuevos se quedan aquí para hacerlos a mano."}</p>
@@ -260,7 +260,7 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
 
                 {o.provider && (() => {
                   const l = providerLabel(o.provider);
-                  const cls = l.tone === "ok" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : l.tone === "bad" ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-violet-500/10 text-violet-700 dark:text-violet-300";
+                  const cls = l.tone === "ok" ? "bg-emerald-500/10 dark:bg-[rgba(16,185,129,0.15)] text-emerald-700 dark:text-emerald-300" : l.tone === "bad" ? "bg-red-500/10 dark:bg-[rgba(239,68,68,0.15)] text-red-700 dark:text-red-300" : "bg-violet-500/10 dark:bg-[rgba(139,92,246,0.15)] text-violet-700 dark:text-violet-300";
                   return (
                     <div className={`mt-3 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${cls}`}>
                       {l.tone === "bad" ? <AlertTriangle className="h-4 w-4" /> : l.tone === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
@@ -276,7 +276,7 @@ export function LeadOrdersAdmin({ onPending }: { onPending?: (n: number) => void
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {o.enriched > 0 && <span className="text-sm"><b className="tabular-nums">{fmtNum(o.enriched)}</b> leads subidos</span>}
                   {progress?.id === o.id && <span className="text-sm text-muted-foreground">Subiendo {fmtNum(progress.done)} / {fmtNum(progress.total)}…</span>}
-                  {o.error && <span className="text-sm text-red-600">{o.error}</span>}
+                  {o.error && <span className="text-sm text-red-600 dark:text-[#EB8484]">{o.error}</span>}
                   {o.handled_by && <span className="text-xs text-muted-foreground">· {o.handled_by}</span>}
                   <span className="flex-1" />
                   {open && conf?.configured && !o.provider && <Button size="sm" variant="outline" className="gap-1.5" disabled={working} onClick={() => void provider(o, "admin_provider_retry")}><Send className="h-3.5 w-3.5" /> Mandar a Bomleads</Button>}

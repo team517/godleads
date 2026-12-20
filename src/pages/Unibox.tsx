@@ -514,7 +514,7 @@ function AttachmentChips({ bodyText, bodyHtml, stored, messageId }: { bodyText?:
  * cuando los tokens cambian a oscuro. */
 const MAIL_PAPER =
   "mx-auto w-full max-w-[46rem] overflow-x-auto rounded-xl border px-4 py-4 shadow-sm sm:px-6 sm:py-5 " +
-  "[color-scheme:light] border-black/10 bg-white text-[#141319] " +
+  "[color-scheme:light] border-black/10 dark:border-[rgba(255,255,255,0.13)] bg-white dark:bg-[#161B2A] text-[#141319] dark:text-[#EFF1F5] " +
   "dark:bg-[#f5f3ef] dark:text-[#14131a] dark:shadow-none dark:ring-1 dark:ring-white/10";
 
 /** Tipografia del cuerpo DENTRO de la hoja. Todos los colores son fijos y
@@ -3125,7 +3125,7 @@ export default function Unibox() {
                       }
                     }}
                     className={`group relative w-full cursor-pointer border-b border-border/30 dark:border-border/70 px-4 py-3.5 text-left transition-all
-                      ${isChecked ? "bg-primary/10 border-l-2 border-l-primary" : due ? "bg-amber-100/70 dark:bg-amber-900/20 border-l-2 border-l-amber-500" : isActive ? "bg-primary/8 dark:bg-primary/15 border-l-2 border-l-primary" : "hover:bg-muted/50 border-l-2 border-l-transparent"}
+                      ${isChecked ? "bg-primary/10 border-l-2 border-l-primary" : due ? "bg-amber-100/70 dark:bg-amber-900/20 border-l-2 border-l-amber-500 dark:border-l-[#F5BC5C]" : isActive ? "bg-primary/8 dark:bg-primary/15 border-l-2 border-l-primary" : "hover:bg-muted/50 border-l-2 border-l-transparent"}
                     `}
                   >
                     <div className="flex items-center gap-3">
@@ -3145,7 +3145,7 @@ export default function Unibox() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           {isUnread && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-primary" title="Nueva respuesta" />}
-                          {isImportant(msg) && <Star className="h-3.5 w-3.5 flex-shrink-0 fill-amber-500 text-amber-500" aria-label="Importante" />}
+                          {isImportant(msg) && <Star className="h-3.5 w-3.5 flex-shrink-0 fill-amber-500 dark:fill-[#F6C879] text-amber-500 dark:text-[#F6C879]" aria-label="Importante" />}
                           <span className="flex-shrink-0 whitespace-nowrap rounded-md bg-accent px-2 py-[3px] text-[10.5px] font-semibold text-accent-foreground">
                             {shortTimeAgo(msg.received_at)}
                           </span>
@@ -3219,7 +3219,7 @@ export default function Unibox() {
                       </div>
                       <div className="flex flex-col items-center gap-1 flex-shrink-0">
                         {hasReminder && (
-                          <Bell className={`h-3.5 w-3.5 ${due ? "text-amber-500" : "text-muted-foreground/40 dark:text-muted-foreground/60"}`} />
+                          <Bell className={`h-3.5 w-3.5 ${due ? "text-amber-500 dark:text-[#F6C879]" : "text-muted-foreground/40 dark:text-muted-foreground/60"}`} />
                         )}
                         {scheduledAt && (
                           <span title={`Respuesta programada: se enviará ${whenLabel(new Date(scheduledAt))}`} aria-label="Respuesta programada">
@@ -3364,7 +3364,7 @@ export default function Unibox() {
                       </Popover>
                       <Popover>
                         <PopoverTrigger asChild>
-                          <Button variant="ghost" size="icon" className={`h-8 w-8 ${reminders[selected.id] ? "text-amber-500" : "text-muted-foreground hover:text-foreground"}`} title="Recordatorio">
+                          <Button variant="ghost" size="icon" className={`h-8 w-8 ${reminders[selected.id] ? "text-amber-500 dark:text-[#F6C879]" : "text-muted-foreground hover:text-foreground"}`} title="Recordatorio">
                             <Bell className="h-4 w-4" />
                           </Button>
                         </PopoverTrigger>
@@ -3404,7 +3404,7 @@ export default function Unibox() {
                         onClick={() => toggleImportant(selected)}
                         title={isImportant(selected) ? "Quitar de Importantes" : "Marcar como importante"}
                       >
-                        <Star className={`h-4 w-4 ${isImportant(selected) ? "fill-amber-500" : ""}`} />
+                        <Star className={`h-4 w-4 ${isImportant(selected) ? "fill-amber-500 dark:fill-[#F6C879]" : ""}`} />
                       </Button>
                       <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary" onClick={() => { setForwardTo(""); setForwardNote(""); setForwardOpen(true); }} title="Reenviar">
                         <Forward className="h-4 w-4" />

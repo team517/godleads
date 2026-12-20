@@ -16,8 +16,8 @@ type Overview = { settings: Settings; zapmail: { ok: boolean; wallet?: number; a
 type Ev = { at: string; kind: string; message: string; spend_usd: number | null; actor: string | null };
 
 const STATUS_COLOR: Record<string, [string, string]> = {
-  review: ["#FFF4E5", "#B45309"], needs_attention: ["#FDECEC", "#B42318"], done: ["#E7F6EE", "#0C7A4B"], cancelled: ["#F4F4F7", "#52525B"],
-  awaiting_payment: ["#F4F4F7", "#52525B"],
+  review: ["var(--dk-b-fff4e5)", "var(--dk-f-b45309)"], needs_attention: ["var(--dk-b-fdecec)", "var(--dk-f-b42318)"], done: ["var(--dk-b-e7f6ee)", "var(--dk-f-0c7a4b)"], cancelled: ["var(--dk-b-f4f4f7)", "var(--dk-f-52525b)"],
+  awaiting_payment: ["var(--dk-b-f4f4f7)", "var(--dk-f-52525b)"],
 };
 
 const usd = (v: number) => (Number(v) || 0).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -78,8 +78,8 @@ export default function PedidosEquipo() {
   if (!data) return <div className="mc-body"><div className="mc-card mc-shim" style={{ height: 240 }} /></div>;
   const s = data.settings, z = data.zapmail;
   const sw = (k: keyof Settings, label: string, sub: string) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid #ECECF2", borderRadius: 14, padding: "12px 14px" }}>
-      <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{label}</b><span style={{ fontSize: 12.5, color: "#71717A" }}>{sub}</span></span>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--dk-l-ececf2)", borderRadius: 14, padding: "12px 14px" }}>
+      <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{label}</b><span style={{ fontSize: 12.5, color: "var(--dk-f-71717a)" }}>{sub}</span></span>
       <button type="button" className={s[k] ? "ag-sw on" : "ag-sw off"} onClick={() => setSetting({ [k]: !s[k] } as Partial<Settings>)} aria-label={label}><i /></button>
     </div>
   );
@@ -88,26 +88,26 @@ export default function PedidosEquipo() {
     <div className="mc-body">
       <div className="mc-stats">
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: z.ok ? "#E7F6EE" : "#FDECEC", color: z.ok ? "#16A34A" : "#B42318" }}><Ico d={D.wallet} s={15} /></span>Saldo en Zapmail</span>
+          <span className="l"><span className="mc-ico" style={{ background: z.ok ? "var(--dk-b-e7f6ee)" : "var(--dk-b-fdecec)", color: z.ok ? "var(--dk-f-16a34a)" : "var(--dk-f-b42318)" }}><Ico d={D.wallet} s={15} /></span>Saldo en Zapmail</span>
           <b>{z.ok ? `${usd(z.wallet ?? 0)} $` : "—"}</b>
-          <span style={{ fontSize: 13, color: z.ok && (z.wallet ?? 0) < 50 ? "#B42318" : "#52525B" }}>
+          <span style={{ fontSize: 13, color: z.ok && (z.wallet ?? 0) < 50 ? "var(--dk-f-b42318)" : "var(--dk-f-52525b)" }}>
             {z.ok ? `${z.workspace || ""} · recarga automática ${z.autoRecharge ? "sí" : "no"}${(z.wallet ?? 0) < 50 ? " · recárgalo en Zapmail" : ""}` : `API: ${z.error}`}
           </span>
         </div>
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#F1EEFF", color: "#6A1BFD" }}><Ico d={D.card} s={15} /></span>Gastado hoy</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)" }}><Ico d={D.card} s={15} /></span>Gastado hoy</span>
           <b>{usd(data.spent24h)} $</b>
-          <span style={{ fontSize: 13, color: "#52525B" }}>tope: {s.max_daily_spend_usd} $ cada 24 h</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>tope: {s.max_daily_spend_usd} $ cada 24 h</span>
         </div>
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#FFF4E5", color: "#F97316" }}><Ico d={D.box} s={15} /></span>Por revisar</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-fff4e5)", color: "var(--dk-f-f97316)" }}><Ico d={D.box} s={15} /></span>Por revisar</span>
           <b>{data.orders.filter((o) => o.status === "review" || o.status === "needs_attention").length}</b>
-          <span style={{ fontSize: 13, color: "#52525B" }}>pagados o con aviso</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>pagados o con aviso</span>
         </div>
         <div className="mc-stat">
-          <span className="l"><span className="mc-ico" style={{ background: "#E7F6EE", color: "#16A34A" }}><Ico d={D.check} s={15} /></span>Ingresos al mes</span>
+          <span className="l"><span className="mc-ico" style={{ background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-16a34a)" }}><Ico d={D.check} s={15} /></span>Ingresos al mes</span>
           <b>{eur(data.orders.filter((o) => ["active", "trialing", "past_due"].includes(o.subscription_status || "") && o.status !== "cancelled").reduce((t, o) => t + o.monthly_cents, 0))}</b>
-          <span style={{ fontSize: 13, color: "#52525B" }}>de pedidos activos</span>
+          <span style={{ fontSize: 13, color: "var(--dk-f-52525b)" }}>de pedidos activos</span>
         </div>
       </div>
 
@@ -126,22 +126,22 @@ export default function PedidosEquipo() {
           <b style={{ fontSize: 17 }}>Pedidos de buzones</b>
           <button type="button" className="fa-b" style={{ marginLeft: "auto" }} onClick={() => void load()}><Ico d={D.refresh} s={14} />Actualizar</button>
         </div>
-        {data.orders.length === 0 && <div style={{ padding: "20px 18px", color: "#71717A", borderTop: "1px solid #F1F1F6" }}>Aún no hay pedidos.</div>}
+        {data.orders.length === 0 && <div style={{ padding: "20px 18px", color: "var(--dk-f-71717a)", borderTop: "1px solid var(--dk-l-f1f1f6)" }}>Aún no hay pedidos.</div>}
         {data.orders.map((o) => {
-          const c = STATUS_COLOR[o.status] || ["#EEF0FF", "#1D33FD"];
+          const c = STATUS_COLOR[o.status] || ["var(--dk-b-eef0ff)", "var(--dk-f-1d33fd)"];
           const margin = o.monthly_cents / 100 - o.cost_monthly_usd * 0.93;
           return (
             <div key={o.id}>
               <div className="mc-admin-row">
                 <span style={{ minWidth: 0 }}>
                   <b style={{ display: "block" }}>{o.client}</b>
-                  <span style={{ fontSize: 12.5, color: "#8A8A96" }}>{o.mailbox_count} buzones · {o.provider}{o.prewarmed ? " · pre-calentadas" : ""} · {new Date(o.created_at).toLocaleDateString("es-ES")}</span>
+                  <span style={{ fontSize: 12.5, color: "var(--dk-f-8a8a96)" }}>{o.mailbox_count} buzones · {o.provider}{o.prewarmed ? " · pre-calentadas" : ""} · {new Date(o.created_at).toLocaleDateString("es-ES")}</span>
                 </span>
-                <span className="mc-hide-sm" style={{ fontSize: 13 }}>{eur(o.monthly_cents)}/mes<br /><span style={{ color: margin >= 0 ? "#0C7A4B" : "#B42318" }}>margen ≈ {margin.toFixed(0)} €</span></span>
-                <span className="mc-hide-sm" style={{ fontSize: 12.5, color: "#52525B", overflow: "hidden", textOverflow: "ellipsis" }} title={o.domains.join(", ")}>{o.domains.slice(0, 2).join(", ")}{o.domains.length > 2 ? ` +${o.domains.length - 2}` : ""}</span>
+                <span className="mc-hide-sm" style={{ fontSize: 13 }}>{eur(o.monthly_cents)}/mes<br /><span style={{ color: margin >= 0 ? "var(--dk-f-0c7a4b)" : "var(--dk-f-b42318)" }}>margen ≈ {margin.toFixed(0)} €</span></span>
+                <span className="mc-hide-sm" style={{ fontSize: 12.5, color: "var(--dk-f-52525b)", overflow: "hidden", textOverflow: "ellipsis" }} title={o.domains.join(", ")}>{o.domains.slice(0, 2).join(", ")}{o.domains.length > 2 ? ` +${o.domains.length - 2}` : ""}</span>
                 <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <span className="mc-chip" style={{ background: c[0], color: c[1], alignSelf: "flex-start" }}>{o.status === "review" ? "Por aprobar" : orderStatusText(o.status)}</span>
-                  {o.subscription_status && o.subscription_status !== "active" && <span style={{ fontSize: 12, color: "#B42318" }}>Stripe: {o.subscription_status}</span>}
+                  {o.subscription_status && o.subscription_status !== "active" && <span style={{ fontSize: 12, color: "var(--dk-f-b42318)" }}>Stripe: {o.subscription_status}</span>}
                 </span>
                 <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   {o.status === "review" && <button type="button" className="fa-b p" disabled={busy === o.id} onClick={() => act(o, "approve")}>Aprobar</button>}
@@ -153,16 +153,16 @@ export default function PedidosEquipo() {
               </div>
               {o.last_error && o.status === "needs_attention" && <div className="mc-note err" style={{ margin: "0 18px 10px" }}>{o.last_error}</div>}
               {open === o.id && (
-                <div style={{ margin: "0 18px 14px", border: "1px solid #ECECF2", borderRadius: 12, padding: "8px 12px", maxHeight: 280, overflow: "auto", fontSize: 13 }}>
+                <div style={{ margin: "0 18px 14px", border: "1px solid var(--dk-l-ececf2)", borderRadius: 12, padding: "8px 12px", maxHeight: 280, overflow: "auto", fontSize: 13 }}>
                   {!events && <span className="mc-spin" />}
                   {events?.map((e, i) => (
-                    <div key={i} style={{ display: "flex", gap: 10, padding: "5px 0", borderBottom: "1px solid #F4F4F8" }}>
-                      <span style={{ color: "#8A8A96", whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+                    <div key={i} style={{ display: "flex", gap: 10, padding: "5px 0", borderBottom: "1px solid var(--dk-l-f4f4f8)" }}>
+                      <span style={{ color: "var(--dk-f-8a8a96)", whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
                       <span style={{ flex: 1 }}>{e.message}{e.spend_usd ? <b> · {usd(Number(e.spend_usd))} $</b> : null}</span>
-                      <span style={{ color: "#A1A1AA" }}>{e.actor}</span>
+                      <span style={{ color: "var(--dk-f-a1a1aa)" }}>{e.actor}</span>
                     </div>
                   ))}
-                  {events && !events.length && <span style={{ color: "#71717A" }}>Sin registro.</span>}
+                  {events && !events.length && <span style={{ color: "var(--dk-f-71717a)" }}>Sin registro.</span>}
                 </div>
               )}
             </div>

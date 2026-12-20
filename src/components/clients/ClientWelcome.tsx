@@ -149,7 +149,7 @@ export function WelcomeView({
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) cerrar(); }}>
       <DialogContent
-        className="force-light max-h-[94dvh] w-[calc(100vw-24px)] max-w-[620px] gap-0 overflow-y-auto overflow-x-hidden rounded-[28px] border-0 bg-white p-0 shadow-[0_40px_90px_-30px_rgba(15,10,60,.55)] sm:rounded-[28px] [&>button]:right-4 [&>button]:top-4 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-white/20 [&>button]:p-1.5 [&>button]:text-white [&>button]:opacity-100 [&>button]:hover:bg-white/30"
+        className="force-light max-h-[94dvh] w-[calc(100vw-24px)] max-w-[620px] gap-0 overflow-y-auto overflow-x-hidden rounded-[28px] border-0 bg-white dark:bg-[#161B2A] p-0 shadow-[0_40px_90px_-30px_rgba(15,10,60,.55)] sm:rounded-[28px] [&>button]:right-4 [&>button]:top-4 [&>button]:z-20 [&>button]:rounded-full [&>button]:bg-white/20 [&>button]:p-1.5 [&>button]:text-white [&>button]:opacity-100 [&>button]:hover:bg-white/30"
         data-client-welcome=""
       >
         {/* Cabecera con los colores de la agencia */}
@@ -214,12 +214,12 @@ export function WelcomeView({
                   { icon: Sparkles, t: "Con tu marca", d: `Tu logo y tus colores, ${client.name}.` },
                   { icon: Lock, t: "Tus datos, solo tuyos", d: "Nadie más ve tu información." },
                 ].map(({ icon: Icon, t, d }) => (
-                  <li key={t} className="rounded-2xl border border-[#ECEAF6] bg-[#FBFAFF] p-3.5">
+                  <li key={t} className="rounded-2xl border border-[#ECEAF6] dark:border-[#514979] bg-[#FBFAFF] dark:bg-[#111625] p-3.5">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: `${c.hex}1a`, color: c.dark }}>
                       <Icon className="h-[18px] w-[18px]" />
                     </span>
-                    <p className="mt-2.5 text-[14px] font-semibold text-[#0b1040]">{t}</p>
-                    <p className="mt-0.5 text-[12.5px] leading-snug text-[#6470a8]">{d}</p>
+                    <p className="mt-2.5 text-[14px] font-semibold text-[#0b1040] dark:text-[#7C87E9]">{t}</p>
+                    <p className="mt-0.5 text-[12.5px] leading-snug text-[#6470a8] dark:text-[#A4ABCC]">{d}</p>
                   </li>
                 ))}
               </ul>
@@ -232,18 +232,18 @@ export function WelcomeView({
                     <button
                       type="button"
                       onClick={() => cerrar(route)}
-                      className="group flex h-full w-full items-start gap-3 rounded-2xl border border-[#ECEAF6] bg-white p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-16px_rgba(16,24,64,.45)]"
+                      className="group flex h-full w-full items-start gap-3 rounded-2xl border border-[#ECEAF6] dark:border-[#514979] bg-white dark:bg-[#161B2A] p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-16px_rgba(16,24,64,.45)]"
                       style={{ ["--cw" as string]: c.hex }}
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${c.hex}, ${c.dark})` }}>
                         <Icon className="h-[18px] w-[18px]" />
                       </span>
                       <span className="min-w-0">
-                        <span className="flex items-center gap-1 text-[14px] font-semibold text-[#0b1040]">
+                        <span className="flex items-center gap-1 text-[14px] font-semibold text-[#0b1040] dark:text-[#7C87E9]">
                           {label}
                           <ArrowRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" style={{ color: c.dark }} />
                         </span>
-                        <span className="mt-0.5 block text-[12.5px] leading-snug text-[#6470a8]">{text}</span>
+                        <span className="mt-0.5 block text-[12.5px] leading-snug text-[#6470a8] dark:text-[#A4ABCC]">{text}</span>
                       </span>
                     </button>
                   </li>
@@ -258,17 +258,17 @@ export function WelcomeView({
                   { icon: Inbox, t: "No se te escapa ninguna respuesta", d: "Cada lead que contesta aparece en tu Unibox al momento." },
                   { icon: BarChart3, t: "Resultados claros", d: "Siempre sabrás qué funciona y cuántas reuniones salen." },
                 ].map(({ icon: Icon, t, d }) => (
-                  <div key={t} className="flex items-start gap-3 rounded-2xl border border-[#ECEAF6] bg-[#FBFAFF] p-3.5">
+                  <div key={t} className="flex items-start gap-3 rounded-2xl border border-[#ECEAF6] dark:border-[#514979] bg-[#FBFAFF] dark:bg-[#111625] p-3.5">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white" style={{ background: c.dark }}>
                       <Icon className="h-[17px] w-[17px]" />
                     </span>
                     <div>
-                      <p className="text-[14px] font-semibold text-[#0b1040]">{t}</p>
-                      <p className="mt-0.5 text-[12.5px] leading-snug text-[#6470a8]">{d}</p>
+                      <p className="text-[14px] font-semibold text-[#0b1040] dark:text-[#7C87E9]">{t}</p>
+                      <p className="mt-0.5 text-[12.5px] leading-snug text-[#6470a8] dark:text-[#A4ABCC]">{d}</p>
                     </div>
                   </div>
                 ))}
-                <p className="pt-1 text-center text-[13px] text-[#6470a8]">
+                <p className="pt-1 text-center text-[13px] text-[#6470a8] dark:text-[#A4ABCC]">
                   Gracias por confiar en <b className="font-semibold" style={{ color: c.dark }}>{agencyName}</b>.
                 </p>
               </div>
@@ -279,16 +279,16 @@ export function WelcomeView({
           <div className="mt-5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-1.5" aria-label={`Paso ${step + 1} de ${STEPS}`}>
               {Array.from({ length: STEPS }).map((_, i) => (
-                <span key={i} className="h-2 rounded-full transition-all duration-300" style={{ width: i === step ? 22 : 8, background: i <= step ? c.hex : "#E4E2F0" }} />
+                <span key={i} className="h-2 rounded-full transition-all duration-300" style={{ width: i === step ? 22 : 8, background: i <= step ? c.hex : "var(--dk-b-e4e2f0)" }} />
               ))}
             </div>
             <div className="flex items-center gap-2">
               {step > 0 ? (
-                <button type="button" onClick={() => setStep((s) => s - 1)} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3.5 text-[14px] font-medium text-[#3b3f6b] hover:bg-[#F4F3FA]">
+                <button type="button" onClick={() => setStep((s) => s - 1)} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3.5 text-[14px] font-medium text-[#3b3f6b] dark:text-[#9DA1C9] hover:bg-[#F4F3FA] dark:hover:bg-[#232939]">
                   <ArrowLeft className="h-4 w-4" /> Atrás
                 </button>
               ) : (
-                <button type="button" onClick={() => cerrar()} className="inline-flex h-11 items-center rounded-xl px-3.5 text-[14px] font-medium text-[#6470a8] hover:bg-[#F4F3FA]">
+                <button type="button" onClick={() => cerrar()} className="inline-flex h-11 items-center rounded-xl px-3.5 text-[14px] font-medium text-[#6470a8] dark:text-[#A4ABCC] hover:bg-[#F4F3FA] dark:hover:bg-[#232939]">
                   Saltar
                 </button>
               )}

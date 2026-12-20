@@ -42,10 +42,10 @@ export function upcomingMeetings(list: GcalMeeting[], now = Date.now()) {
 }
 
 const STATE: Record<string, { label: string; bg: string; fg: string; d: string }> = {
-  ACCEPTED: { label: "Aceptada", bg: "#E7F6EE", fg: "#0C7A4B", d: D.checkCircle },
-  "NEEDS-ACTION": { label: "Sin aceptar", bg: "#FFF4E5", fg: "#B45309", d: D.clock },
-  TENTATIVE: { label: "Quizás", bg: "#EEF0FF", fg: "#1D33FD", d: D.help },
-  DECLINED: { label: "Rechazada", bg: "#FDECEC", fg: "#B42318", d: D.calX },
+  ACCEPTED: { label: "Aceptada", bg: "var(--dk-b-e7f6ee)", fg: "var(--dk-f-0c7a4b)", d: D.checkCircle },
+  "NEEDS-ACTION": { label: "Sin aceptar", bg: "var(--dk-b-fff4e5)", fg: "var(--dk-f-b45309)", d: D.clock },
+  TENTATIVE: { label: "Quizás", bg: "var(--dk-b-eef0ff)", fg: "var(--dk-f-1d33fd)", d: D.help },
+  DECLINED: { label: "Rechazada", bg: "var(--dk-b-fdecec)", fg: "var(--dk-f-b42318)", d: D.calX },
 };
 const dayKey = (iso: string, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 const dayLabel = (iso: string, tz: string) => {
@@ -149,7 +149,7 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
   const selected = allEvents.find((ms) => evKey(ms) === selKey) || allEvents.find((ms) => ms.some(isPending) && ms[0].event_status !== "cancelled") || allEvents[0] || null;
 
   const hero = <SegHero kind="mt" />;
-  if (!conn) return <div className="seg-body seg-view">{hero}<p style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#71717A" }}><Loader2 className="h-4 w-4 animate-spin" /> Cargando reuniones…</p></div>;
+  if (!conn) return <div className="seg-body seg-view">{hero}<p style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--dk-f-71717a)" }}><Loader2 className="h-4 w-4 animate-spin" /> Cargando reuniones…</p></div>;
   if (!conn.connected) {
     return (
       <div className="seg-body seg-view">
@@ -157,8 +157,8 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
         <div className="seg-card" style={{ padding: "40px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
           <GoogleCalendarMark size={52} />
           <b style={{ fontSize: 19 }}>Conecta tu Google Calendar</b>
-          <p style={{ maxWidth: 460, fontSize: 15, color: "#52525B", lineHeight: 1.5, margin: 0 }}>Verás aquí tus próximas reuniones, quién ha aceptado la invitación y quién no, y les escribiremos para que acepten (o para darles las gracias y recordarles el día).</p>
-          <Link to="/settings?tab=conexiones" className="seg-btn" style={{ marginTop: 6, color: "#FFFFFF" }}>Ir a Configuración › Conexiones</Link>
+          <p style={{ maxWidth: 460, fontSize: 15, color: "var(--dk-f-52525b)", lineHeight: 1.5, margin: 0 }}>Verás aquí tus próximas reuniones, quién ha aceptado la invitación y quién no, y les escribiremos para que acepten (o para darles las gracias y recordarles el día).</p>
+          <Link to="/settings?tab=conexiones" className="seg-btn" style={{ marginTop: 6, color: "var(--dk-f-ffffff)" }}>Ir a Configuración › Conexiones</Link>
         </div>
       </div>
     );
@@ -166,7 +166,7 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
 
   const pct = total ? Math.round((counts.accepted / total) * 100) : 0;
   const v = total ? [counts.accepted, counts.pending + counts.maybe, counts.declined].map((x) => (x / total) * 360) : [0, 0, 0];
-  const donut = total ? `conic-gradient(#16A34A 0 ${v[0]}deg, #F59E0B ${v[0]}deg ${v[0] + v[1]}deg, #EF4444 ${v[0] + v[1]}deg 360deg)` : "#F1F1F5";
+  const donut = total ? `conic-gradient(#16A34A 0 ${v[0]}deg, #F59E0B ${v[0]}deg ${v[0] + v[1]}deg, #EF4444 ${v[0] + v[1]}deg 360deg)` : "var(--dk-b-f1f1f5)";
 
   return (
     <div className="seg-body seg-view" style={{ gap: 16 }}>
@@ -179,7 +179,7 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
           { t: "Rechazadas", v: counts.declined, c: "#DC2626", s: "en las próximas reuniones" },
           { t: "Correos enviados", v: counts.mails, c: "#6A1BFD", s: "a los invitados de las próximas" },
         ].map((k) => (
-          <div key={k.t} className="seg-metric"><div className="k"><i style={{ background: k.c }} />{k.t}</div><div className="v">{k.v}</div><div style={{ fontSize: 13, color: "#71717A" }}>{k.s}</div></div>
+          <div key={k.t} className="seg-metric"><div className="k"><i style={{ background: k.c }} />{k.t}</div><div className="v">{k.v}</div><div style={{ fontSize: 13, color: "var(--dk-f-71717a)" }}>{k.s}</div></div>
         ))}
       </div>
 
@@ -193,29 +193,29 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
             <GoogleCalendarMark size={24} />
             <b style={{ fontSize: 17 }}>Reuniones de {conn.calendar || "tu calendario"}</b>
             <span style={{ marginLeft: "auto", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <span className="seg-chip" style={data?.auto_send ? { background: "#E7F6EE", color: "#0C7A4B", padding: "6px 12px", fontSize: 13.5 } : { background: "#F1F1F5", color: "#52525B", padding: "6px 12px", fontSize: 13.5 }}>
+              <span className="seg-chip" style={data?.auto_send ? { background: "var(--dk-b-e7f6ee)", color: "var(--dk-f-0c7a4b)", padding: "6px 12px", fontSize: 13.5 } : { background: "var(--dk-b-f1f1f5)", color: "var(--dk-f-52525b)", padding: "6px 12px", fontSize: 13.5 }}>
                 {data?.auto_send ? "Los correos salen solos" : "Envío manual"}
               </span>
-              <button type="button" onClick={() => setShowPast((x) => !x)} style={{ border: 0, background: "transparent", font: "inherit", fontSize: 14, fontWeight: 600, color: "#6A1BFD", cursor: "pointer" }}>{showPast ? "Ocultar pasadas y canceladas" : "Ver pasadas y canceladas"}</button>
+              <button type="button" onClick={() => setShowPast((x) => !x)} style={{ border: 0, background: "transparent", font: "inherit", fontSize: 14, fontWeight: 600, color: "var(--dk-f-6a1bfd)", cursor: "pointer" }}>{showPast ? "Ocultar pasadas y canceladas" : "Ver pasadas y canceladas"}</button>
               <button type="button" className="seg-ghost" onClick={onSync} disabled={busy === "sync"} style={{ padding: "8px 14px", fontSize: 14 }}>
                 {busy === "sync" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ic d={D.sync} size={15} />}Revisar ahora
               </button>
             </span>
           </div>
-          <div style={{ fontSize: 13.5, color: "#71717A", marginTop: 8 }}>
+          <div style={{ fontSize: 13.5, color: "var(--dk-f-71717a)", marginTop: 8 }}>
             Última lectura: {data?.last_sync_at ? short(data.last_sync_at) : "todavía no"} · se revisa cada 5 minutos. Solo las reuniones que organizas tú con gente de fuera.{" "}
-            <Link to="/settings?tab=conexiones" style={{ color: "#6A1BFD", fontWeight: 600 }}>Ajustes y textos</Link>
+            <Link to="/settings?tab=conexiones" style={{ color: "var(--dk-f-6a1bfd)", fontWeight: 600 }}>Ajustes y textos</Link>
           </div>
-          {data?.last_error && <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, background: "#FFF8E6", color: "#92400E", borderRadius: 12, padding: "9px 14px", fontSize: 14 }}><Ic d={D.alert} size={16} style={{ marginTop: 2 }} /> {data.last_error}</div>}
+          {data?.last_error && <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, background: "var(--dk-b-fff8e6)", color: "var(--dk-f-92400e)", borderRadius: 12, padding: "9px 14px", fontSize: 14 }}><Ic d={D.alert} size={16} style={{ marginTop: 2 }} /> {data.last_error}</div>}
 
           {!groups.length ? (
             <div className="seg-empty" style={{ marginTop: 16, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-              <Ic d={D.cal} size={28} style={{ color: "#A1A1AA" }} />
+              <Ic d={D.cal} size={28} style={{ color: "var(--dk-f-a1a1aa)" }} />
               No hay reuniones próximas con invitados de fuera.
             </div>
           ) : groups.map((g) => (
             <div key={g.key}>
-              <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".06em", color: "#71717A", margin: "18px 0 8px", textTransform: "uppercase" }}>{g.label}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".06em", color: "var(--dk-f-71717a)", margin: "18px 0 8px", textTransform: "uppercase" }}>{g.label}</div>
               {g.events.map((ms) => {
                 const head = ms[0];
                 const cancelled = head.event_status === "cancelled";
@@ -226,8 +226,8 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
                       <b style={{ fontSize: 15.5, width: 46, flex: "none" }}>{hourOf(head.start_at, tz)}</b>
                       <Av name={head.attendee_name} email={head.attendee_email} size={26} />
                       <span style={{ fontSize: 15.5, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{head.summary || "Reunión"}</span>
-                      {cancelled && <span className="seg-chip" style={{ background: "#F1F1F5", color: "#52525B" }}>Cancelada</span>}
-                      <span style={{ fontSize: 13, color: "#71717A", whiteSpace: "nowrap" }}>{accSum(ms)}</span>
+                      {cancelled && <span className="seg-chip" style={{ background: "var(--dk-b-f1f1f5)", color: "var(--dk-f-52525b)" }}>Cancelada</span>}
+                      <span style={{ fontSize: 13, color: "var(--dk-f-71717a)", whiteSpace: "nowrap" }}>{accSum(ms)}</span>
                     </button>
                     {ms.map((m) => {
                       const st = STATE[m.partstat] || STATE["NEEDS-ACTION"];
@@ -235,22 +235,22 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
                       return (
                         <div key={m.id} className={`seg-mt-row${m.skip ? " skip" : ""}`}>
                           <span style={{ flex: "1 1 300px", minWidth: 0 }}>
-                            <button type="button" onClick={() => setHist(m.id)} title="Ver los correos que se le han enviado" style={{ display: "block", maxWidth: "100%", border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 15, color: "#18181B", cursor: "pointer", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {m.attendee_name || m.attendee_email}{m.attendee_name && <span style={{ color: "#71717A" }}> · {m.attendee_email}</span>}
+                            <button type="button" onClick={() => setHist(m.id)} title="Ver los correos que se le han enviado" style={{ display: "block", maxWidth: "100%", border: 0, background: "transparent", padding: 0, font: "inherit", fontSize: 15, color: "var(--dk-f-18181b)", cursor: "pointer", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {m.attendee_name || m.attendee_email}{m.attendee_name && <span style={{ color: "var(--dk-f-71717a)" }}> · {m.attendee_email}</span>}
                             </button>
                             <span style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 3 }}>
                               {sentList(m).map((x) => <span key={x.kind} className="seg-mt-log"><Ic d={D.mail} size={13} />{SENT_LABEL[x.kind]} {short(x.at)}</span>)}
                               {m.flow?.done.map((x) => (
                                 <span key={x.id} className="seg-mt-log" style={x.skipped ? { textDecoration: "line-through", opacity: .7 } : undefined} title={x.skipped ? "Saltado: se juntó con un paso posterior" : undefined}><Ic d={D.mail} size={13} />{x.name} {short(x.at)}</span>
                               ))}
-                              {m.meeting_url && <a href={m.meeting_url} target="_blank" rel="noreferrer" className="seg-mt-log" style={{ color: "#6A1BFD" }}><Ic d={D.video} size={13} />Enlace</a>}
+                              {m.meeting_url && <a href={m.meeting_url} target="_blank" rel="noreferrer" className="seg-mt-log" style={{ color: "var(--dk-f-6a1bfd)" }}><Ic d={D.video} size={13} />Enlace</a>}
                               {m.skip && <span className="seg-mt-log">Sin correos para esta persona</span>}
                             </span>
-                            {!m.skip && m.next && data?.auto_send && !m.last_error && <span className="seg-mt-log" style={{ color: "#6A1BFD", marginTop: 3, display: "flex" }}><Ic d={D.send} size={13} />Ahora sale: {KIND_LABEL[m.next]}</span>}
+                            {!m.skip && m.next && data?.auto_send && !m.last_error && <span className="seg-mt-log" style={{ color: "var(--dk-f-6a1bfd)", marginTop: 3, display: "flex" }}><Ic d={D.send} size={13} />Ahora sale: {KIND_LABEL[m.next]}</span>}
                             {!m.skip && data?.auto_send && !m.last_error && (m.next_step
-                              ? <span className="seg-mt-log" style={{ color: "#6A1BFD", marginTop: 3, display: "flex" }}><Ic d={D.send} size={13} />Ahora sale: {m.next_step.name}</span>
-                              : m.flow?.next && <span className="seg-mt-log" style={{ color: "#D97706", marginTop: 3, display: "flex" }}><Ic d={D.clock} size={13} />Próximo: {m.flow.next.name} · {short(m.flow.next.at)}</span>)}
-                            {m.last_error && <span style={{ display: "block", marginTop: 3, fontSize: 12.5, color: "#DC2626" }}>{m.last_error}</span>}
+                              ? <span className="seg-mt-log" style={{ color: "var(--dk-f-6a1bfd)", marginTop: 3, display: "flex" }}><Ic d={D.send} size={13} />Ahora sale: {m.next_step.name}</span>
+                              : m.flow?.next && <span className="seg-mt-log" style={{ color: "var(--dk-f-d97706)", marginTop: 3, display: "flex" }}><Ic d={D.clock} size={13} />Próximo: {m.flow.next.name} · {short(m.flow.next.at)}</span>)}
+                            {m.last_error && <span style={{ display: "block", marginTop: 3, fontSize: 12.5, color: "var(--dk-f-dc2626)" }}>{m.last_error}</span>}
                           </span>
                           <span className="seg-mt-st" style={{ background: st.bg, color: st.fg }}><Ic d={st.d} size={14} sw={2.2} />{st.label}</span>
                           {canSend && (
@@ -261,22 +261,22 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
                                 </button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="seg-mt-dd font-sans">
-                                <DropdownMenuLabel style={{ fontSize: 12.5, fontWeight: 500, color: "#71717A", padding: "6px 10px" }}>Mandar ahora a {m.attendee_name || m.attendee_email}</DropdownMenuLabel>
+                                <DropdownMenuLabel style={{ fontSize: 12.5, fontWeight: 500, color: "var(--dk-f-71717a)", padding: "6px 10px" }}>Mandar ahora a {m.attendee_name || m.attendee_email}</DropdownMenuLabel>
                                 {m.manual_steps?.map((x) => {
                                   const d = m.flow?.done.find((y) => y.id === x.id);
                                   return (
                                     <DropdownMenuItem key={x.id} onSelect={() => void onSend(m, undefined, x.id)} className="seg-mt-di">
-                                      <span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.mail} size={15} /></span>
+                                      <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ic d={D.mail} size={15} /></span>
                                       <span style={{ flex: 1 }}>{x.name}</span>
-                                      {d && !d.skipped ? <span style={{ fontSize: 11.5, color: "#71717A" }}>ya enviado</span> : m.next_step?.id === x.id ? <span style={{ fontSize: 11.5, color: "#6A1BFD" }}>toca ahora</span> : null}
+                                      {d && !d.skipped ? <span style={{ fontSize: 11.5, color: "var(--dk-f-71717a)" }}>ya enviado</span> : m.next_step?.id === x.id ? <span style={{ fontSize: 11.5, color: "var(--dk-f-6a1bfd)" }}>toca ahora</span> : null}
                                     </DropdownMenuItem>
                                   );
                                 })}
                                 {(m.manual || []).map((k) => (
                                   <DropdownMenuItem key={k} onSelect={() => void onSend(m, k)} className="seg-mt-di">
-                                    <span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.mail} size={15} /></span>
+                                    <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ic d={D.mail} size={15} /></span>
                                     <span style={{ flex: 1 }}>{KIND_LABEL[k]}</span>
-                                    {m[SENT_KEY[k]] ? <span style={{ fontSize: 11.5, color: "#71717A" }}>ya enviado</span> : m.next === k ? <span style={{ fontSize: 11.5, color: "#6A1BFD" }}>toca ahora</span> : null}
+                                    {m[SENT_KEY[k]] ? <span style={{ fontSize: 11.5, color: "var(--dk-f-71717a)" }}>ya enviado</span> : m.next === k ? <span style={{ fontSize: 11.5, color: "var(--dk-f-6a1bfd)" }}>toca ahora</span> : null}
                                   </DropdownMenuItem>
                                 ))}
                               </DropdownMenuContent>
@@ -302,8 +302,8 @@ export function ReunionesView({ conn, data, busy, now: now0, onSync, onSend, onS
             <b style={{ fontSize: 16 }}>Estado de las invitaciones</b>
             <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 14 }}>
               <span style={{ width: 110, height: 110, borderRadius: "50%", background: donut, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }} role="img" aria-label={`${pct} % aceptadas`}>
-                <span style={{ width: 78, height: 78, borderRadius: "50%", background: "#FFFFFF", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                  <b style={{ fontSize: 22 }}>{total ? `${pct}%` : "—"}</b><span style={{ fontSize: 11, color: "#71717A" }}>aceptadas</span>
+                <span style={{ width: 78, height: 78, borderRadius: "50%", background: "var(--dk-b-ffffff)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+                  <b style={{ fontSize: 22 }}>{total ? `${pct}%` : "—"}</b><span style={{ fontSize: 11, color: "var(--dk-f-71717a)" }}>aceptadas</span>
                 </span>
               </span>
               <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 14, flex: 1, minWidth: 0 }}>
@@ -335,17 +335,17 @@ function SelectedMeeting({ ms, tz, auto, onFollowup }: { ms: GcalMeeting[]; tz: 
     : ["Todos los que quedan han aceptado.", auto ? "Funny les enviará los recordatorios antes de la reunión." : "El envío automático está apagado: los recordatorios los mandas tú."];
   return (
     <div className="seg-card seg-view" style={{ overflow: "hidden" }} key={head.event_uid + head.start_at}>
-      <div style={{ padding: "16px 18px", color: "#FFFFFF", background: "radial-gradient(60% 80% at 100% 0%, rgba(208,1,251,.5), rgba(208,1,251,0) 70%), linear-gradient(135deg, #0E1460, #1D33FD)" }}>
+      <div style={{ padding: "16px 18px", color: "var(--dk-f-ffffff)", background: "radial-gradient(60% 80% at 100% 0%, var(--dk-b-d001fb80), var(--dk-b-d001fb00) 70%), linear-gradient(135deg, var(--dk-b-0e1460), var(--dk-b-1d33fd))" }}>
         <div style={{ fontSize: 12, fontWeight: 700, opacity: .8 }}>{dayShort(head.start_at, tz)} · {hourOf(head.start_at, tz)}</div>
         <b style={{ display: "block", fontSize: 18, marginTop: 2 }}>{head.summary || head.attendee_name || head.attendee_email}</b>
         <span style={{ fontSize: 13, opacity: .85 }}>{accSum(ms)}</span>
       </div>
       <div style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ color: "#6A1BFD", display: "flex" }}><Ic d={D.spark} /></span><b style={{ fontSize: 15 }}>Qué hace Funny ahora</b></div>
-        {tips.map((t) => <div key={t} style={{ display: "flex", gap: 8, fontSize: 14, lineHeight: 1.45 }}><span style={{ color: "#1D33FD", fontWeight: 800 }}>•</span>{t}</div>)}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ color: "var(--dk-f-6a1bfd)", display: "flex" }}><Ic d={D.spark} /></span><b style={{ fontSize: 15 }}>Qué hace Funny ahora</b></div>
+        {tips.map((t) => <div key={t} style={{ display: "flex", gap: 8, fontSize: 14, lineHeight: 1.45 }}><span style={{ color: "var(--dk-f-1d33fd)", fontWeight: 800 }}>•</span>{t}</div>)}
         {(url || onFollowup) && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-            {url && <a href={url} target="_blank" rel="noreferrer" className="seg-btn" style={{ padding: "9px 14px", fontSize: 14, color: "#FFFFFF" }}><Ic d={D.video} size={15} />{/meet\.google\./.test(url) ? "Unirse a Meet" : "Unirse a la reunión"}</a>}
+            {url && <a href={url} target="_blank" rel="noreferrer" className="seg-btn" style={{ padding: "9px 14px", fontSize: 14, color: "var(--dk-f-ffffff)" }}><Ic d={D.video} size={15} />{/meet\.google\./.test(url) ? "Unirse a Meet" : "Unirse a la reunión"}</a>}
             {onFollowup && <button type="button" className="seg-ghost" onClick={() => onFollowup(head.attendee_email)} style={{ padding: "9px 12px", fontSize: 14 }}><Ic d={D.cal} size={15} />Follow-up</button>}
           </div>
         )}
