@@ -4,7 +4,7 @@
     {
       "path": "agentes-ia.html",
       "size": 135124,
-      "sha256": "99c87f3ef85cf1e0d0a22edbc426f35a54fb4c83974dd2bd59c98a6749d986ef"
+      "sha256": "b1ddb8fee1d7983d490b3107bdd9cae729493a8c0e3de72575ce910c780a2b30"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -165,7 +165,7 @@
     {
       "path": "buscar-leads.html",
       "size": 65515,
-      "sha256": "7bf21fde3b63575a2dd0fdf129b73c79abcd4085284577d35f8d2e0c10d98187"
+      "sha256": "a8af610511b8e1d143ac32e6adb2b18bdec5b486445815683525d800a1ff359e"
     },
     {
       "path": "campanas.html",
@@ -175,12 +175,12 @@
     {
       "path": "cuentas-de-correo.html",
       "size": 96179,
-      "sha256": "38b9e9340409cc5dd87dd7e24b7b6654450db6a49c4943343bf8ea01c02595d9"
+      "sha256": "a2d4300e26266cbbfdd45a717867d18d9cdd2d115f94ae0f1bbcdb8b05c8a8cd"
     },
     {
       "path": "formacion.html",
-      "size": 111633,
-      "sha256": "ae7dc4926a0b839a4f48282501a2149b768c071a5dbee7bebbee3b30b677f7d9"
+      "size": 111312,
+      "sha256": "523cc3f96407896b72c650054934ed9b40b73ec17b7c026a8d3ffd03b054d944"
     },
     {
       "path": "funny-ia.html",
@@ -195,12 +195,12 @@
     {
       "path": "index.html",
       "size": 88031,
-      "sha256": "879dd504212f7637577ff299647c77f869b964f6ca2defc7314ab06fbcf08a08"
+      "sha256": "40b2be30c1e5d72b687a16bd3446004a39523fd70b3ed533875f7e3b0671db12"
     },
     {
       "path": "partners.html",
       "size": 80082,
-      "sha256": "1f0dbdbad4a22a576df2b023f82682292dd53c21bcad6ce66ce25eeb307238fe"
+      "sha256": "9fd01270fcf24849e446b2a19249306504dba5bf4eb4a6cad2a9d32baf749db4"
     },
     {
       "path": "precios.html",
