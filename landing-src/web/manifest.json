@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 134043,
-      "sha256": "b990fd1eb190ae2bfefcae41519c9ae91cc5f02d9dcc255aff46384d16d8607d"
+      "size": 134101,
+      "sha256": "e837a20a61cb0dab7b0c9bed2ecaf5836c6935076be2f709543dd610ebc3ba8b"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -169,13 +169,13 @@
     },
     {
       "path": "buscar-leads.html",
-      "size": 66407,
-      "sha256": "efe289fdf59668fd83d0e3cb42347cd5f729d89f0b21f95503716a5ef087ea6c"
+      "size": 66465,
+      "sha256": "7858078e4de62fe11c3bb81e14c947fdce7ce0639befd6ba4c9b984aa01062c1"
     },
     {
       "path": "campanas.html",
-      "size": 94366,
-      "sha256": "84ad6b9188822bd041c785f19a635e1996752c7ada0c1cbefed899930ee12282"
+      "size": 94424,
+      "sha256": "f2fe43791e0842dc89e6d599d870231b53433ce2799c3a4fb1df1034d2cd0a85"
     },
     {
       "path": "crm-video.css",
@@ -189,23 +189,23 @@
     },
     {
       "path": "crm.html",
-      "size": 70341,
-      "sha256": "d4699770940c0a49439722dffbd54b0a9a047ecea92b56bcc918eeb41d496827"
+      "size": 70399,
+      "sha256": "fd59bfc4ef0bdfa9997b3d9691905ba5f490dd20f9a83821ccf125a3d5fabf64"
     },
     {
       "path": "cuentas-de-correo.html",
-      "size": 96285,
-      "sha256": "0fed1c3b62354489efdf8cd58c52f54cfec23f4035e68cf76ac6fedd3b2d2a25"
+      "size": 96343,
+      "sha256": "298509122d8a89d47035de2ca09405e0e796acd3788d7f314aa42b40899b2adb"
     },
     {
       "path": "formacion.html",
-      "size": 112904,
-      "sha256": "5f8cc6521893429f09a7aa08c2d46f3634b352144f1814a2eb8bcce9c21daca6"
+      "size": 116137,
+      "sha256": "a11685d309cd295806123b2253ee335fa3a8d11eff4c4ac252dd5e73dc961939"
     },
     {
       "path": "funny-ia.html",
-      "size": 119268,
-      "sha256": "9f426245f470e3bbc7a721c21da1c235a5f7fd2e9a948e113c2fd9d5e4b8a006"
+      "size": 119326,
+      "sha256": "19dbaab474b588c8e1dea3d208c1e7b54c0543dbd7ccde17213c9cc0334c0b76"
     },
     {
       "path": "funny-runtime.js",
@@ -213,24 +213,39 @@
       "sha256": "090d0fc5ea87c139406652ca5a74a931a00805e115a0feb6e88ad04e19752d49"
     },
     {
+      "path": "guia-maquina.html",
+      "size": 70028,
+      "sha256": "01fc7bde7236a76eb7278f593a7fc6e2b33f327e4a4c005e7507b4ec1ec82eda"
+    },
+    {
+      "path": "guia-propuestas.html",
+      "size": 74579,
+      "sha256": "90112e97a05563c6e0edc21edb5ae02b2947950f56d4263af16579e6cb39f139"
+    },
+    {
+      "path": "guia-vida.html",
+      "size": 70000,
+      "sha256": "1227df6996e2ef1328b3a2af6701b878c690676dfdbf8e23faf8d305847e2092"
+    },
+    {
       "path": "index.html",
-      "size": 88137,
-      "sha256": "5c7555736a653482cce3dd042c128ebc0e7f623f963cabd0de486a628680c6d8"
+      "size": 88195,
+      "sha256": "c4c4cb47c40ff894223d4fe6d973eea25bbfee3de88cbaeab1fae7fd43bdcd7b"
     },
     {
       "path": "partners.html",
-      "size": 80188,
-      "sha256": "cb87270d7d26688e759e75c84615309f53b82121b9959121bd022fa6c3197546"
+      "size": 80246,
+      "sha256": "3dd06cebcdb370b77ee46d02e529ea91fd5f488410d0556491909e5d6b81dc16"
     },
     {
       "path": "precios.html",
-      "size": 56520,
-      "sha256": "be610841dd0c7571a68f5e49cdead717ce4d98c8d94e10120d1e07176c925df5"
+      "size": 56578,
+      "sha256": "a3ac4f2d4f3534e231fe7349734bf85b8a9fc9d53e62b4f5dd032ec6905dbd23"
     },
     {
       "path": "web.js",
-      "size": 35687,
-      "sha256": "9d7578c189688f34b2f2f911126d7f9acced6f504a8b22946b6f707091858be3"
+      "size": 52806,
+      "sha256": "3fffd94888614cc3168af82d84dad4b8b3b4ba38f5cb206ed73712fdf773b145"
     }
   ]
 }

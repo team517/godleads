@@ -31,6 +31,21 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.funnyleads.com/formacion/propuestas-5m</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/formacion/maquina-de-ventas</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/formacion/mejora-tu-vida</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.funnyleads.com/programa-partners</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>

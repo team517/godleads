@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { DEMO_URL } from "@/lib/landing-links";
 import { cuerpoSolicitudWeb, isWebPath, mensajeWeb, webPageFor, webPageSrc, WEB_PAGES } from "@/lib/web-site";
 
 const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
-const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia", "crm"];
+const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia", "crm", "guia-propuestas", "guia-maquina", "guia-vida"];
 const read = (p: string) => readFileSync(`landing-src/web/${p}`, "utf-8");
 
 describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", () => {
@@ -74,6 +74,46 @@ describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", ()
     expect(html).toMatch(/href="#calc"[^>]*>Pide presupuesto</);
     expect(read("funny-ia.html")).not.toContain("Crear cuenta");
     expect(read("agentes-ia.html")).toMatch(/href="\/funny-ia"/);
+  });
+});
+
+describe("Formación (21-12-2026): menú desplegable y las tres guías", () => {
+  it("«Formación ⌄» abre su menú en todas las páginas, con las portadas y los enlaces reales", () => {
+    for (const p of PAGES) {
+      const header = read(`${p}.html`).match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
+      expect(header, p).toMatch(/<a href="\/formacion"[^>]*data-fl-menu="formacion"[^>]*>Formación ⌄<\/a>/);
+      expect(header.match(/href="\/formacion"/g)?.length, p).toBe(1);
+    }
+    const js = read("web.js");
+    expect(js).toContain('"formacion": ');
+    for (const path of ["/formacion/propuestas-5m", "/formacion/maquina-de-ventas", "/formacion/mejora-tu-vida"]) expect(js).toContain(`href=\\"${path}\\"`);
+    expect(js).toContain(".fl-menu .bk-cv{");
+    expect(js).not.toMatch(/Libro\w+\.dc|MenuFormacion/);
+  });
+  it("la página de Formación lleva a cada guía; la de 5M€ es gratis y las otras, solo para clientes", () => {
+    const html = read("formacion.html");
+    expect(html).toMatch(/href="\/formacion\/propuestas-5m"[^>]*>Descargar gratis/);
+    expect(html).toMatch(/href="\/formacion\/maquina-de-ventas"[^>]*>Ver la guía/);
+    expect(html).toMatch(/href="\/formacion\/mejora-tu-vida"[^>]*>Ver la guía/);
+    expect(html.match(/Solo clientes/g)?.length).toBe(2);
+  });
+  it("la guía de 5M€ se descarga en PDF (y el PDF y sus páginas de muestra están en public/guias)", () => {
+    const html = read("guia-propuestas.html");
+    expect(html).toMatch(/<a href="\/guias\/Propuestas-de-5M-Xavi\.pdf" download="Propuestas-de-5M-Xavi\.pdf"[^>]*>[\s\S]*?Descargar PDF<\/a>/);
+    expect(read("web.js")).toContain("if (a.hasAttribute('download')) { closeMenu(); return; }");
+    for (const m of html.matchAll(/(?:src|href)="\/(guias\/[^"]+)"/g)) expect(existsSync(`public/${m[1]}`), m[1]).toBe(true);
+    expect(readFileSync("public/guias/Propuestas-de-5M-Xavi.pdf").subarray(0, 5).toString()).toBe("%PDF-");
+    for (const p of ["guia-maquina", "guia-vida"]) {
+      const g = read(`${p}.html`);
+      expect(g, p).toContain("Solo clientes");
+      expect(g, p).toMatch(/<a href="\/auth"[^>]*class="bp-cta[^"]*"[^>]*>[\s\S]*?Entrar para leerla<\/a>/);
+      expect(g, p).not.toContain("/guias/");
+    }
+  });
+  it("cada guía tiene su dirección", () => {
+    expect(webPageFor("/formacion/propuestas-5m")?.file).toBe("guia-propuestas.html");
+    expect(webPageFor("/formacion/maquina-de-ventas/")?.file).toBe("guia-maquina.html");
+    expect(webPageFor("/formacion/mejora-tu-vida")?.file).toBe("guia-vida.html");
   });
 });
 
