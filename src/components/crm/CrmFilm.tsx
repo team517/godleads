@@ -4,7 +4,7 @@
    No es un mp4: es la propia interfaz animada (nítida a cualquier tamaño y ligera). Todo se calcula
    a partir del instante `t`, así que cada apartado de la web puede reproducir solo su trozo (`clip`)
    en bucle. Las medidas van en cqw: 100 = ancho del vídeo; el escenario mide 100 × 56,25. */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./crm-film.css";
 
 export const FILM_TOTAL = 43000;
@@ -151,7 +151,7 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at, phot
   const img = { ...DEF_ASSETS, ...(assets || {}) } as A;
   const still = photo != null ? photo : at != null ? at : reduced() ? STILL[clip] : null;
   const [t, setT] = useState(() => still ?? a);
-  const [playing, setPlaying] = useState(() => still == null);
+  const [playing] = useState(() => still == null);
   const [visible, setVisible] = useState(true);
   const el = useRef<HTMLDivElement>(null);
 
@@ -173,7 +173,6 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at, phot
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [playing, visible, a, b]);
-  const toggle = useCallback(() => setPlaying((p) => !p), []);
 
   /* ---- cámara ---- */
   const boost = clip === "full" ? 1 : 1.06;
@@ -245,7 +244,7 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at, phot
   const marta: Person = { name: "Marta Ruiz", co: "Clínica Sonrisa", val: "1.500 €", img: "marta", chip: "✉ Clínicas Madrid", chipTone: "camp", next: heroNext.text, when: heroNext.when, tone: heroNext.tone };
 
   return (
-    <div ref={el} className={`cf ${photo != null ? "cf-photo" : ""} ${className}`} onClick={photo != null ? undefined : toggle}
+    <div ref={el} className={`cf ${photo != null ? "cf-photo" : ""} ${className}`} 
       {...(photo != null ? { role: "img" } : { role: "region", "aria-roledescription": "vídeo" })} aria-label={label || "Así funciona el CRM de Funnyleads"}>
       <div className="cf-stage" aria-hidden="true" style={{ transform: `translate(${tx}cqw, ${ty}cqw) scale(${z})`, filter: blur > 0.2 ? `blur(${blur.toFixed(2)}px)` : undefined }}>
         {/* barra lateral */}
@@ -449,11 +448,6 @@ export function CrmFilm({ clip = "full", label, assets, className = "", at, phot
           <span className="cf-num">{scene + 1}</span>{FILM_SCENES[scene].title}
         </div>
       )}
-      {photo == null && <button type="button" className={`cf-play ${playing ? "" : "paused"}`} onClick={(e) => { e.stopPropagation(); toggle(); }} aria-label={playing ? "Pausar el vídeo" : "Reproducir el vídeo"}>
-        {playing
-          ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" /></svg>
-          : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor" /></svg>}
-      </button>}
       {photo == null && <div className="cf-prog" aria-hidden="true"><i style={{ width: `${((t - a) / (b - a)) * 100}%` }} /></div>}
     </div>
   );

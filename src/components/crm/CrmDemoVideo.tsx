@@ -2,8 +2,7 @@
    Funny que enseña el recorrido entero — llega un interesado desde Unibox, el ticket hace las cuentas,
    se agenda con Google Calendar, se apuntan llamadas y follow-ups y se cierra como cliente.
    Hecho con la propia interfaz (no es un mp4): nítido a cualquier tamaño, ligero, con pausa y escenas. */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { FunnyMark } from "@/components/brand/FunnyMark";
 import "./crm-demo.css";
 
@@ -106,7 +105,6 @@ export function CrmDemoVideo({ className = "", at, label }: { className?: string
     return () => cancelAnimationFrame(raf);
   }, [playing, visible]);
 
-  const toggle = useCallback(() => setPlaying((p) => !p), []);
   const jump = (i: number) => { setT(SCENES[i].start + 1); setPlaying(true); };
 
   const scene = sceneAt(t);
@@ -132,7 +130,7 @@ export function CrmDemoVideo({ className = "", at, label }: { className?: string
   };
 
   return (
-    <div ref={box} className={`cdv ${still ? "cdv-still" : ""} ${className}`} onClick={still ? undefined : toggle}
+    <div ref={box} className={`cdv ${still ? "cdv-still" : ""} ${className}`} 
       {...(still ? { role: "img", "aria-label": label || `Captura del CRM de Funnyleads: ${SCENES[sceneAt(t)].title}` } : { role: "region", "aria-roledescription": "vídeo", "aria-label": label || "Así funciona el CRM de Funnyleads" })}>
       <div className="cdv-win" aria-hidden="true">
         <div className="cdv-bar">
@@ -250,9 +248,6 @@ export function CrmDemoVideo({ className = "", at, label }: { className?: string
               </button>
             ))}
           </div>
-          <button type="button" className="cdv-play" onClick={toggle} aria-label={playing ? "Pausar" : "Reproducir"}>
-            {playing ? <Pause style={{ width: "1.3cqw", height: "1.3cqw" }} fill="currentColor" /> : <Play style={{ width: "1.3cqw", height: "1.3cqw", marginLeft: ".15cqw" }} fill="currentColor" />}
-          </button>
         </div>
       </div>}
     </div>

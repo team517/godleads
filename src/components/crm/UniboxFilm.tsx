@@ -2,7 +2,7 @@
    suave, fundidos con difuminado, rótulo, cursor), pero cuenta otra historia: llega una respuesta a
    Unibox, Funny IA la marca como «Interesado» y entra sola en el CRM con su conversación.
    Todo se calcula a partir del instante `t`; las medidas van en cqw (100 = ancho del vídeo). */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   CARD_H, CARD_W, COL0, COL1, COL2, COL3, COL4, DEF_ASSETS, Ico, SPEED, STAGES,
   box, clamp, colX, pop, ramp, reduced, track, win,
@@ -60,7 +60,7 @@ export function UniboxFilm({ label, assets, className = "", at, photo }: { label
   const img = { ...DEF_ASSETS, ...(assets || {}) } as FilmAssetMap;
   const still = photo != null ? photo : at != null ? at : reduced() ? STILL : null;
   const [t, setT] = useState(() => still ?? 0);
-  const [playing, setPlaying] = useState(() => still == null);
+  const [playing] = useState(() => still == null);
   const [visible, setVisible] = useState(true);
   const el = useRef<HTMLDivElement>(null);
 
@@ -82,7 +82,6 @@ export function UniboxFilm({ label, assets, className = "", at, photo }: { label
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [playing, visible]);
-  const toggle = useCallback(() => setPlaying((p) => !p), []);
   const isPhoto = photo != null;
 
   /* cámara */
@@ -139,7 +138,7 @@ export function UniboxFilm({ label, assets, className = "", at, photo }: { label
   );
 
   return (
-    <div ref={el} className={`cf ${isPhoto ? "cf-photo" : ""} ${className}`} onClick={isPhoto ? undefined : toggle}
+    <div ref={el} className={`cf ${isPhoto ? "cf-photo" : ""} ${className}`} 
       {...(isPhoto ? { role: "img" } : { role: "region", "aria-roledescription": "vídeo" })} aria-label={label || "Una respuesta llega a Unibox y entra sola en el CRM de Funnyleads"}>
       <div className="cf-stage" aria-hidden="true" style={{ transform: `translate(${tx}cqw, ${ty}cqw) scale(${z})`, filter: blur > 0.2 ? `blur(${blur.toFixed(2)}px)` : undefined }}>
         <div className="cf-side">
@@ -245,11 +244,6 @@ export function UniboxFilm({ label, assets, className = "", at, photo }: { label
           <span className="cf-num">{scene + 1}</span>{UNIBOX_SCENES[scene].title}
         </div>
       )}
-      {!isPhoto && <button type="button" className={`cf-play ${playing ? "" : "paused"}`} onClick={(e) => { e.stopPropagation(); toggle(); }} aria-label={playing ? "Pausar el vídeo" : "Reproducir el vídeo"}>
-        {playing
-          ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" /></svg>
-          : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor" /></svg>}
-      </button>}
       {!isPhoto && <div className="cf-prog" aria-hidden="true"><i style={{ width: `${(t / UNIBOX_TOTAL) * 100}%` }} /></div>}
     </div>
   );

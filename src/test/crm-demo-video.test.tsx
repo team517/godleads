@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { CrmDemoVideo, SCENES, TOTAL, heroCol, sceneAt } from "@/components/crm/CrmDemoVideo";
 
-/* Vídeo del CRM vacío (20-12-2026): la historia va en orden y se puede pausar y saltar de escena. */
+/* Vídeo del CRM vacío (20-12-2026): la historia va en orden y se puede saltar de escena (sin pausa). */
 describe("vídeo del CRM", () => {
   it("las escenas van seguidas y cubren el vídeo entero", () => {
     expect(SCENES[0].start).toBe(0);
@@ -20,14 +20,12 @@ describe("vídeo del CRM", () => {
     expect(heroCol(TOTAL - 1)).toBe(4);
   });
 
-  it("se pausa, se reanuda y salta a una escena", () => {
+  it("no tiene botón de pausa y salta a una escena", () => {
     render(<CrmDemoVideo />);
     expect(screen.getByRole("region", { name: "Así funciona el CRM de Funnyleads" })).toBeInTheDocument();
     expect(screen.getByText("Llega un interesado")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Pausar" }));
-    expect(screen.getByRole("button", { name: "Reproducir" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pausar|Reproducir/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Escena 3/ }));
     expect(screen.getByText("Agendas con Google Calendar")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pausar" })).toBeInTheDocument();
   });
 });

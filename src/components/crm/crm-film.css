@@ -1,6 +1,6 @@
 /* Vídeo del CRM de la web (20-12-2026). Medidas en cqw: 100 = ancho del vídeo. */
 .cf { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; background: #F7F7FB;
-  font-family: Figtree, Inter, system-ui, sans-serif; color: #18181B; cursor: pointer; user-select: none; -webkit-user-select: none; border-radius: inherit; line-height: 1.25; }
+  font-family: Figtree, Inter, system-ui, sans-serif; color: #18181B; cursor: default; user-select: none; -webkit-user-select: none; border-radius: inherit; line-height: 1.25; }
 .cf *, .cf *::before, .cf *::after { box-sizing: border-box; }
 .cf img { display: block; }
 .cf-stage { position: absolute; left: 0; top: 0; width: 100cqw; height: 56.25cqw; transform-origin: 0 0; background: #F7F7FB; }

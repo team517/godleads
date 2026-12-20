@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 135230,
-      "sha256": "b32af3be0e3606146f77d22a2225285a031d26fafa47c8c982183269dfad739b"
+      "size": 134043,
+      "sha256": "b990fd1eb190ae2bfefcae41519c9ae91cc5f02d9dcc255aff46384d16d8607d"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -180,12 +180,12 @@
     {
       "path": "crm-video.css",
       "size": 18194,
-      "sha256": "b614e90e7a820baf92cf1f167cb311c13ed63a11281da03306bbadee0f27d135"
+      "sha256": "7a14bc62297e829f843110813619b6663d0a8532aac702c2368a4751c01567e6"
     },
     {
       "path": "crm-video.js",
-      "size": 182134,
-      "sha256": "8bfd883fb654c738095daffb0031952e60ce98fba527da99ff8731e9c881360d"
+      "size": 181068,
+      "sha256": "153be77948a12f07ebd47e9e8994aa5a01c6fb8fe47de9b4b81e8e0a5a4fbb9b"
     },
     {
       "path": "crm.html",

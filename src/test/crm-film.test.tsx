@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { CLIPS, CrmFilm, FILM_SCENES, FILM_TOTAL, SPEED, sceneAt } from "@/components/crm/CrmFilm";
 
-/* Vídeo del CRM de la web (20-12-2026): escenas seguidas, trozos por apartado y se puede pausar. */
+/* Vídeo del CRM de la web (20-12-2026): escenas seguidas, trozos por apartado y sin botón de pausa. */
 describe("vídeo del CRM de la web", () => {
   it("las escenas van seguidas y dejan sitio a la tarjeta final", () => {
     expect(FILM_SCENES[0].start).toBe(0);
@@ -20,12 +20,11 @@ describe("vídeo del CRM de la web", () => {
     }
   });
 
-  it("enseña el rótulo de la escena y se pausa", () => {
+  it("enseña el rótulo de la escena y no tiene botón de pausa", () => {
     render(<CrmFilm clip="campana" at={30000} />);
     expect(screen.getByRole("region", { name: "Así funciona el CRM de Funnyleads" })).toBeInTheDocument();
     expect(screen.getByText("Crea una campaña con tus interesados")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reproducir el vídeo" }));
-    expect(screen.getByRole("button", { name: "Pausar el vídeo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("en modo foto es una captura: sin rótulo, cursor ni botones", () => {
