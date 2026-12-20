@@ -116,12 +116,20 @@ describe("la landing anterior de OnePulso (landing-src/*.part-NN) sigue montánd
   it("página del CRM (20-12-2026): en el menú de todas, con su vídeo empaquetado y sin {{…}} que el motor se coma", () => {
     for (const p of PAGES) expect(read(`${p}.html`), p).toMatch(/<a href="\/crm-ventas"[^>]*>CRM<\/a>/);
     expect(read("web.js")).toContain("['/crm-ventas', 'CRM']");
+    // «Entrar» y «Pide tu propuesta» en la misma fila que el menú en ordenador.
+    expect(read("web.js")).toMatch(/@media \(min-width:820px\)\{'\s*\+\s*'header\{flex-wrap:nowrap!important\}'/);
     const html = read("crm.html");
     expect(html).toMatch(/<a href="\/crm-ventas" style="background: #EEF0FF[^"]*" target="_top">CRM<\/a>/);
     expect(html.indexOf('<script src="funny-runtime.js"></script>')).toBeLessThan(html.indexOf('<script src="crm-video.js"></script>'));
     expect(html).toContain('<link rel="stylesheet" href="crm-video.css">');
-    expect(html).toMatch(/data-crm-video="hero"/);
-    expect(html.match(/data-crm-video="foto-[a-z]+" data-at="\d+"/g)?.length).toBeGreaterThanOrEqual(4);
+    // CRM una sola vez en el menú, y marcado (antes salía dos veces).
+    expect(html.match(/<header[\s\S]*?<\/header>/)?.[0].match(/href="\/crm-ventas"/g)?.length).toBe(1);
+    // Vídeos completos, como el de la portada: el grande y uno por apartado, en el marco de cristal.
+    expect(html).toMatch(/data-crm-video="hero" data-clip="full"/);
+    const clips = [...html.matchAll(/data-crm-video="([a-z]+)" data-clip="([a-z]+)"/g)].map((m) => m[2]);
+    expect(clips).toEqual(["full", "subelos", "organizalos", "seguimiento", "campana", "cierra"]);
+    expect(html.match(/class="fdemo-frame"/g)?.length).toBe(6);
+    expect(html).not.toMatch(/data-crm-video="foto-/);
     // Lo único entre {{ }} son los valores del motor (chatOpen / chatClosed / toggleChat).
     for (const m of html.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)) expect(["chatOpen", "chatClosed", "toggleChat", "false", "true"], m[0]).toContain(m[1]);
     expect(webPageFor("/crm-ventas")?.file).toBe("crm.html");

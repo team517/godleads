@@ -1,4 +1,4 @@
-// Empaqueta el vídeo del CRM (src/components/crm/CrmDemoVideo.tsx) para la web pública.
+// Empaqueta el vídeo del CRM de la web (src/components/crm/CrmFilm.tsx) para la web pública.
 // Salida: landing-src/web/crm-video.js y crm-video.css. Después: node scripts/build-landing.mjs --web-manifest
 import { build } from "esbuild";
 import { dirname, join } from "node:path";

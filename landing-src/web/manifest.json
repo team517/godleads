@@ -179,18 +179,18 @@
     },
     {
       "path": "crm-video.css",
-      "size": 12076,
-      "sha256": "a9aac69fd9a35e1c84cb799ad7d09d991f6d4277d5b1aacce9ff68428d5cdd75"
+      "size": 13802,
+      "sha256": "0d45660b3748b79a1851dc576f54a11916ab6f5eab8b0dea7a098e0f0c15110b"
     },
     {
       "path": "crm-video.js",
-      "size": 166547,
-      "sha256": "f4f8b10c274eacb3627f88ba83ea7d38206d99b86e4b886bdbaa48efe2b9ada5"
+      "size": 168474,
+      "sha256": "7e384b58cc2a324b08dcac4795d399412db7d47a4c76466ef975e43bd739fe63"
     },
     {
       "path": "crm.html",
-      "size": 95850,
-      "sha256": "8b1ea68b6db4e230ce0503b11bd6dbcb819056922169c24b16126f2a3f35040d"
+      "size": 70041,
+      "sha256": "b003eb57980d49523611141e229845031332e8ef83612dc2c18c4a82320dac2e"
     },
     {
       "path": "cuentas-de-correo.html",
@@ -229,8 +229,8 @@
     },
     {
       "path": "web.js",
-      "size": 34164,
-      "sha256": "8e850541066f9004f29b82749f16938a9f37a08356c10b2034ddbdcf1b50a316"
+      "size": 35687,
+      "sha256": "9d7578c189688f34b2f2f911126d7f9acced6f504a8b22946b6f707091858be3"
     }
   ]
 }

@@ -1,15 +1,15 @@
-/* Vídeo y «capturas» del CRM para la web pública (20-12-2026).
-   Es el MISMO componente que ve el cliente en su CRM vacío (src/components/crm/CrmDemoVideo.tsx),
-   empaquetado aparte para las páginas de landing-src/web/. Se construye con:
+/* Vídeos del CRM para la web pública (20-12-2026).
+   El vídeo es src/components/crm/CrmFilm.tsx (la interfaz del CRM animada, con cámara que sigue cada
+   acción, fundidos y rótulo, como el vídeo de la portada), empaquetado aparte para landing-src/web/:
      node scripts/build-crm-video.mjs   →  landing-src/web/crm-video.js + crm-video.css
-   Uso en una página:  <div data-crm-video="hero"></div>  (vídeo)
-                       <div data-crm-video="foto-ticket" data-at="7000" data-label="…"></div>  (foto fija)
+   Uso en una página:  <div data-crm-video="hero" data-clip="full"></div>
+   `data-clip` elige el trozo (full, subelos, organizalos, seguimiento, campana, cierra) y `data-assets`
+   (JSON, opcional) cambia las rutas de las fotos. `data-at` (ms) lo deja quieto en ese instante.
    El motor de la web (funny-runtime.js) vuelve a pintar la página entera en cada cambio de estado
    (p. ej. al abrir el chat). Cada vídeo vive en un contenedor propio que se recoloca en su hueco
    nuevo, así no se reinicia. */
 import { createRoot } from "react-dom/client";
-import { CrmDemoVideo } from "@/components/crm/CrmDemoVideo";
-import "./chips.css";
+import { CrmFilm, CLIPS, type CrmClip, type FilmAssets } from "@/components/crm/CrmFilm";
 
 const hosts = new Map<string, HTMLDivElement>();
 
@@ -20,8 +20,11 @@ function mountAll() {
     if (!host) {
       host = document.createElement("div");
       host.className = "crmv-host";
-      const at = slot.dataset.at ? Number(slot.dataset.at) : undefined;
-      createRoot(host).render(<CrmDemoVideo at={Number.isFinite(at) ? at : undefined} label={slot.dataset.label || undefined} className={slot.dataset.class || ""} />);
+      const clip = (slot.dataset.clip && slot.dataset.clip in CLIPS ? slot.dataset.clip : "full") as CrmClip;
+      let assets: FilmAssets | undefined;
+      try { assets = slot.dataset.assets ? JSON.parse(slot.dataset.assets) : undefined; } catch { assets = undefined; }
+      const at = slot.dataset.at != null && slot.dataset.at !== "" ? Number(slot.dataset.at) : undefined;
+      createRoot(host).render(<CrmFilm clip={clip} label={slot.dataset.label || undefined} assets={assets} at={Number.isFinite(at) ? at : undefined} />);
       hosts.set(key, host);
     }
     if (host.parentNode !== slot) slot.appendChild(host);

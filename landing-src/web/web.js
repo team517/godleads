@@ -47,7 +47,7 @@
   }
   function closeLater() { clearTimeout(closeTimer); closeTimer = setTimeout(closeMenu, 220); }
 
-  /* ── Menú del móvil (el diseño esconde la barra por debajo de 760 px) ────────────────── */
+  /* ── Menú del móvil (la barra se esconde por debajo de 820 px) ────────────────── */
   var MOBILE_LINKS = [
     ['/', 'Inicio'], ['/buscar-leads', 'Buscar leads'], ['/agentes-ia', 'Agentes IA'], ['/funny-ia', 'Funny IA'],
     ['/campanas', 'Campañas'], ['/crm-ventas', 'CRM'], ['/cuentas-de-correo', 'Cuentas de correo'],
@@ -312,8 +312,34 @@
     + 'html.fl-chat-open .fchat{display:none!important}'
     + '.fl-menu a:hover{color:#1D33FD}'
     + '.fl-burger{display:none}'
-    + '@media (max-width:760px){'
-    +   'header{flex-wrap:nowrap!important;gap:10px!important;padding:16px 18px!important}'
+    /* Menú en una sola fila: «Entrar» y «Pide tu propuesta» a la altura de los enlaces, algo más separados.
+       Por debajo de 820 px se usa el menú de móvil. */
+    + '@media (min-width:820px){'
+    +   'header{flex-wrap:nowrap!important}'
+    +   'header>nav{flex-wrap:nowrap!important;white-space:nowrap;min-width:0}'
+    +   'header>nav~div{flex:none;gap:14px!important;padding-left:28px}'
+    +   'header>nav~div a{white-space:nowrap}'
+    + '}'
+    + '@media (min-width:1360px){header{max-width:1320px!important}}'
+    + '@media (min-width:820px) and (max-width:1359px){'
+    +   'header{gap:14px!important;padding-left:24px!important;padding-right:24px!important}'
+    +   'header>nav{margin-left:0!important;gap:0!important}'
+    +   'header>nav>a{padding:8px 8px!important;font-size:15px}'
+    +   'header>nav~div{gap:10px!important;padding-left:12px}'
+    + '}'
+    + '@media (min-width:820px) and (max-width:1169px){'
+    +   'header>a:first-child{font-size:0!important;gap:0!important}'
+    +   'header>nav>a{padding:7px 6px!important;font-size:14px}'
+    + '}'
+    + '@media (min-width:820px) and (max-width:1019px){header>nav~div a[href="/auth"]{display:none!important}}'
+    + '@media (min-width:820px) and (max-width:959px){'
+    +   'header>nav>a{padding:6px 4px!important;font-size:13px}'
+    +   'header>nav~div a.fbtn{padding:9px 14px!important;font-size:14px!important}'
+    + '}'
+    + '@media (max-width:819px){'
+    +   'header{flex-wrap:nowrap!important;gap:10px!important;padding:16px 18px!important;justify-content:space-between}'
+    +   'header>nav{display:none!important}'
+    +   'header>nav~div{margin-left:auto}'
     +   'header>div a[href="/auth"]{display:none!important}'
     +   'header>div a.fbtn{padding:10px 16px!important;font-size:15px!important;white-space:nowrap}'
     +   '.fl-burger{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:none;border:1px solid #E4E4E7;background:#fff;border-radius:12px;color:#18181B;cursor:pointer}'
