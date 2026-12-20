@@ -198,6 +198,22 @@ details.pq p{margin:0 0 20px;font-size:16px;color:#52525B;line-height:1.55}
 @keyframes acPlay{0%{width:0}100%{width:100%}}
 @keyframes acSpin{to{transform:rotate(360deg)}}
 @media (max-width: 760px){.ac-screen{min-height:300px}.ac-roadline{display:none}[style*="grid-column: span 2"]{grid-column:auto!important}}
+/* ── Guías (libros 3D, estáticos) ── */
+.bk{width:244px;height:340px;perspective:1700px;margin-left:34px;filter:drop-shadow(18px 22px 20px rgba(11,11,30,.24))}
+.bk-3d{position:relative;width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(calc(-8deg - var(--py, 0) * 12deg)) rotateY(calc(30deg + var(--px, 0) * 22deg));transition:transform .6s cubic-bezier(.2,.8,.2,1),translate .6s cubic-bezier(.2,.8,.2,1)}
+.fon .bk-3d{translate:0 -8px}
+.bk{transition:filter .6s ease}
+.fon .bk{filter:drop-shadow(22px 32px 26px rgba(11,11,30,.30))}
+@media (prefers-reduced-motion: reduce){.bk-3d{transform:rotateX(-8deg) rotateY(30deg)!important;translate:none!important}}
+.bk-cv{position:absolute;inset:0;box-sizing:border-box;padding:20px 20px 16px 28px;border-radius:2px 6px 6px 2px;color:#FFFFFF;display:flex;flex-direction:column;overflow:hidden;transform:translateZ(40px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),inset -2px 0 4px rgba(0,0,0,.10)}
+.bk-cv:before{content:"";position:absolute;left:7px;top:0;bottom:0;width:8px;background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(255,255,255,.24) 45%,rgba(0,0,0,.12));pointer-events:none}
+.bk-cv:after{content:"";position:absolute;inset:0;background:linear-gradient(118deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 34%,rgba(0,0,0,0) 70%,rgba(0,0,0,.16) 100%),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,rgba(0,0,0,0) 1px 3px);pointer-events:none}
+.bk-cv>*{position:relative}
+.bk-sp{position:absolute;left:0;top:0;width:40px;height:100%;box-sizing:border-box;transform-origin:left center;transform:rotateY(-90deg);border-radius:3px 0 0 3px;color:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 0 12px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),inset 0 0 14px rgba(0,0,0,.28)}
+.bk-sp-t{writing-mode:vertical-rl;font-size:12px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+.bk-top{position:absolute;left:0;top:0;width:calc(100% - 4px);height:40px;transform-origin:top center;transform:rotateX(90deg);background:linear-gradient(180deg,var(--spine) 0 2px,rgba(0,0,0,0) 2px calc(100% - 2px),var(--spine) calc(100% - 2px)),linear-gradient(90deg,rgba(0,0,0,.10),rgba(0,0,0,0) 30%),repeating-linear-gradient(180deg,#FFFDF8 0 1px,#E6DFD0 1px 2px)}
+.bk-shine{background:linear-gradient(180deg,#FFFFFF 30%,#FFD1FB 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+@media (max-width: 760px){.bk-stage{height:410px!important}.bk{margin-left:20px}}
 @keyframes fShift{to{background-position:100% 0}}
 @keyframes fDraw{to{stroke-dashoffset:0}}
 @keyframes fBlink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
@@ -320,6 +336,103 @@ details.pq p{margin:0 0 20px;font-size:16px;color:#52525B;line-height:1.55}
    <div class="ac-step"><div class="ac-badge ffloat d1" style="background: linear-gradient(135deg,#0F6E8C,#03C8F0)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">NIVEL 2</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Llega a bandeja de entrada</div></div>
    <div class="ac-step"><div class="ac-badge ffloat d2" style="background: linear-gradient(135deg,#1D33FD,#03E4FF)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">NIVEL 3</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Encuentra y escribe mejor</div></div>
    <div class="ac-step"><div class="ac-badge ffloat d0" style="background: linear-gradient(135deg,#F59E0B,#D001FB)"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></div><div style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em; margin-top: 22px">CERTIFICADO</div><div style="font-size: 18px; font-weight: 700; margin-top: 6px">Partner-ready en Funnyleads</div></div>
+  </div>
+ </section>
+  <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
+  <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px">
+   <div style="max-width: 680px"><div class="fl-eb" style="font-size: 14px; font-weight: 800; letter-spacing: .08em; color: #1D33FD"><span class="fl-eyes" aria-hidden="true"><i></i><i></i></span>Guías</div><h2 style="margin: 10px 0 0; font-size: 46px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08">Fórmate con <span class="fgrad">nuestra guía</span></h2><p style="margin: 14px 0 0; font-size: 19px; color: #52525B; line-height: 1.5">Tres libros para vender más con Funnyleads: de la oferta al sistema, y del sistema a tu día a día.</p></div>
+   <div style="display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #3F3F46"><span style="display: flex"><span style="width: 14px; height: 14px; border-radius: 4px; background: #8B16F5; display: block"></span><span style="width: 14px; height: 14px; border-radius: 4px; background: #2563EB; display: block; margin-left: 4px"></span><span style="width: 14px; height: 14px; border-radius: 4px; background: #FB8B24; display: block; margin-left: 4px"></span></span>Colección Funnyleads 2026</div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; margin-top: 40px">
+   <article class="flift" style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 28px; padding: 14px; display: flex; flex-direction: column">
+    <div class="bk-stage fhost" style="background: #F3EEFF; border-radius: 20px; height: 430px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center">
+     <div aria-hidden="true" style="position: absolute; left: 50%; bottom: 30px; width: 250px; height: 30px; margin-left: -118px; border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(11,11,30,.22), rgba(11,11,30,0) 70%)"></div>
+     <div class="bk" role="img" aria-label="Libro 01: Crea ofertas ganadoras, 5M en ofertas en 2026">
+      <div class="bk-3d">
+       <div class="bk-top" style="--spine: #4A0FC0" aria-hidden="true"></div>
+       <div class="bk-sp" style="background: linear-gradient(90deg, #4A0FC0 0%, #7A2BF0 38%, #7A2BF0 62%, #4A0FC0 100%)" aria-hidden="true"><img src="assets/funnyleads-icono-app.png" loading="lazy" decoding="async" alt="" style="width: 20px; height: 20px; border-radius: 5px; display: block"><span class="bk-sp-t">Crea ofertas ganadoras</span><span style="font-size: 11px; font-weight: 800">01</span></div>
+       <div class="bk-cv" style="background: radial-gradient(80% 60% at 100% 0%, rgba(255,120,240,.55) 0%, rgba(255,120,240,0) 70%), linear-gradient(155deg, #6A1BFD 0%, #8B16F5 45%, #D001FB 100%)">
+     <div style="display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; opacity: .92; white-space: nowrap"><img src="assets/funnyleads-icono-app.png" loading="lazy" decoding="async" alt="" style="width: 22px; height: 22px; border-radius: 6px; display: block; box-shadow: 0 4px 10px rgba(0,0,0,.18)">GUÍA FUNNYLEADS · 01</div>
+     <div style="font-size: 24px; font-weight: 800; line-height: 1.08; letter-spacing: -.02em; margin-top: 18px">Crea ofertas<br>ganadoras</div>
+     <div style="position: relative; margin-top: 14px">
+      <svg aria-hidden="true" viewBox="0 0 120 120" width="78" height="78" style="position: absolute; right: -10px; top: -34px; opacity: .85"><path d="M60 10 L70 46 L108 50 L78 72 L88 108 L60 88 L32 108 L42 72 L12 50 L50 46 Z" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.55)" stroke-width="2" stroke-linejoin="round"/></svg>
+      <div class="bk-shine" style="font-size: 104px; font-weight: 800; line-height: .9; letter-spacing: -.06em">5M</div>
+      <div style="font-size: 17px; font-weight: 700; line-height: 1.2; margin-top: 6px">en ofertas<br>en 2026</div>
+     </div>
+     <div style="display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap"><span style="background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 9px; font-size: 10.5px; font-weight: 700">Precio</span><span style="background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 9px; font-size: 10.5px; font-weight: 700">Garantía</span><span style="background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 9px; font-size: 10.5px; font-weight: 700">Urgencia</span></div>
+     <div style="margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.28); font-size: 11px; font-weight: 700; letter-spacing: .08em"><span style="font-size: 14px; font-weight: 800; letter-spacing: -.01em">Funnyleads</span><span style="opacity: .85">EDICIÓN 2026</span></div>
+       </div>
+      </div>
+     </div>
+    </div>
+    <div style="padding: 20px 10px 10px; display: flex; flex-direction: column; flex: 1">
+     <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 13px; font-weight: 800; color: #6A1BFD; letter-spacing: .06em">GUÍA 01</span><span style="background: #F3EEFF; color: #6A1BFD; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700">Ofertas</span></div>
+     <h3 style="margin: 10px 0 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15">Crea ofertas ganadoras</h3>
+     <p style="margin: 8px 0 0; font-size: 16px; color: #52525B; line-height: 1.5">Cómo convertir lo que vendes en una oferta que tu cliente ideal no pueda ignorar.</p>
+     <div style="display: flex; flex-direction: column; gap: 9px; margin-top: 16px"><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #F3EEFF; color: #6A1BFD; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">1</span>Encuentra el problema que más duele</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #F3EEFF; color: #6A1BFD; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">2</span>Precio, garantía y urgencia</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #F3EEFF; color: #6A1BFD; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">3</span>Plantillas de oferta para tus emails</span></div>
+     <div style="margin-top: auto; padding-top: 22px"><a href="#" data-fl-go="chat" style="display: inline-flex; align-items: center; gap: 8px; background: #6A1BFD; color: #FFFFFF; border-radius: 999px; padding: 12px 20px; font-size: 15.5px; font-weight: 700">Quiero esta guía<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+   </article>
+   <article class="flift" style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 28px; padding: 14px; display: flex; flex-direction: column">
+    <div class="bk-stage fhost" style="background: #EEF0FF; border-radius: 20px; height: 430px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center">
+     <div aria-hidden="true" style="position: absolute; left: 50%; bottom: 30px; width: 250px; height: 30px; margin-left: -118px; border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(11,11,30,.22), rgba(11,11,30,0) 70%)"></div>
+     <div class="bk" role="img" aria-label="Libro 02: Crea una máquina de ventas">
+      <div class="bk-3d">
+       <div class="bk-top" style="--spine: #0A1699" aria-hidden="true"></div>
+       <div class="bk-sp" style="background: linear-gradient(90deg, #0A1699 0%, #2C46FF 38%, #2C46FF 62%, #0A1699 100%)" aria-hidden="true"><img src="assets/funnyleads-icono-app.png" loading="lazy" decoding="async" alt="" style="width: 20px; height: 20px; border-radius: 5px; display: block"><span class="bk-sp-t">Crea una máquina de ventas</span><span style="font-size: 11px; font-weight: 800">02</span></div>
+       <div class="bk-cv" style="background: radial-gradient(90% 55% at 100% 100%, rgba(3,228,255,.45) 0%, rgba(3,228,255,0) 70%), linear-gradient(160deg, #2A45FF 0%, #1D33FD 45%, #0B1CC2 100%)">
+     <div style="display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; opacity: .92; white-space: nowrap"><img src="assets/funnyleads-icono-app.png" loading="lazy" decoding="async" alt="" style="width: 22px; height: 22px; border-radius: 6px; display: block; box-shadow: 0 4px 10px rgba(0,0,0,.18)">GUÍA FUNNYLEADS · 02</div>
+     <div style="font-size: 29px; font-weight: 800; line-height: 1.04; letter-spacing: -.025em; margin-top: 18px">Crea una máquina de ventas</div>
+     <svg aria-hidden="true" viewBox="0 0 190 112" style="display: block; width: 100%; height: auto; margin-top: 16px">
+      <defs><linearGradient id="bk2hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FF6FF"/><stop offset="1" stop-color="#03C8F0"/></linearGradient></defs>
+      <rect x="2" y="78" width="34" height="34" rx="9" fill="#FFFFFF" fill-opacity=".22"/>
+      <rect x="48" y="58" width="34" height="54" rx="9" fill="#FFFFFF" fill-opacity=".38"/>
+      <rect x="94" y="34" width="34" height="78" rx="9" fill="#FFFFFF" fill-opacity=".62"/>
+      <rect x="140" y="6" width="40" height="106" rx="10" fill="url(#bk2hi)"/>
+      <path d="M14 62 L62 40 L108 18 L150 -2" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 7"/>
+     </svg>
+     <div style="font-size: 12.5px; font-weight: 600; line-height: 1.4; opacity: .9; margin-top: 12px">De lead a reunión, cada semana</div>
+     <div style="margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.28); font-size: 11px; font-weight: 700; letter-spacing: .08em"><span style="font-size: 14px; font-weight: 800; letter-spacing: -.01em">Funnyleads</span><span style="opacity: .85">EDICIÓN 2026</span></div>
+       </div>
+      </div>
+     </div>
+    </div>
+    <div style="padding: 20px 10px 10px; display: flex; flex-direction: column; flex: 1">
+     <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 13px; font-weight: 800; color: #1D33FD; letter-spacing: .06em">GUÍA 02</span><span style="background: #EEF0FF; color: #1D33FD; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700">Sistema</span></div>
+     <h3 style="margin: 10px 0 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15">Crea una máquina de ventas</h3>
+     <p style="margin: 8px 0 0; font-size: 16px; color: #52525B; line-height: 1.5">Monta un sistema que busque leads, escriba, responda y agende reuniones cada semana.</p>
+     <div style="display: flex; flex-direction: column; gap: 9px; margin-top: 16px"><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #EEF0FF; color: #1D33FD; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">1</span>Tu cliente ideal en una frase</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #EEF0FF; color: #1D33FD; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">2</span>Secuencias que consiguen respuestas</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #EEF0FF; color: #1D33FD; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">3</span>Agentes IA que trabajan por ti</span></div>
+     <div style="margin-top: auto; padding-top: 22px"><a href="#" data-fl-go="chat" style="display: inline-flex; align-items: center; gap: 8px; background: #1D33FD; color: #FFFFFF; border-radius: 999px; padding: 12px 20px; font-size: 15.5px; font-weight: 700">Quiero esta guía<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+   </article>
+   <article class="flift" style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 28px; padding: 14px; display: flex; flex-direction: column">
+    <div class="bk-stage fhost" style="background: #FFF1E6; border-radius: 20px; height: 430px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center">
+     <div aria-hidden="true" style="position: absolute; left: 50%; bottom: 30px; width: 250px; height: 30px; margin-left: -118px; border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(11,11,30,.22), rgba(11,11,30,0) 70%)"></div>
+     <div class="bk" role="img" aria-label="Libro 03: Mejora tu vida con Funnyleads">
+      <div class="bk-3d">
+       <div class="bk-top" style="--spine: #B5340C" aria-hidden="true"></div>
+       <div class="bk-sp" style="background: linear-gradient(90deg, #B5340C 0%, #FF7A2A 38%, #FF7A2A 62%, #B5340C 100%)" aria-hidden="true"><img src="assets/funnyleads-icono-app.png" loading="lazy" decoding="async" alt="" style="width: 20px; height: 20px; border-radius: 5px; display: block"><span class="bk-sp-t">Mejora tu vida con Funnyleads</span><span style="font-size: 11px; font-weight: 800">03</span></div>
+       <div class="bk-cv" style="background: radial-gradient(70% 45% at 50% 70%, rgba(255,210,120,.45) 0%, rgba(255,210,120,0) 70%), linear-gradient(170deg, #FF8F2E 0%, #FF6A1A 50%, #F04A1C 100%)">
+     <div style="display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; opacity: .92; white-space: nowrap"><img src="assets/funnyleads-icono-app.png" loading="lazy" decoding="async" alt="" style="width: 22px; height: 22px; border-radius: 6px; display: block; box-shadow: 0 4px 10px rgba(0,0,0,.18)">GUÍA FUNNYLEADS · 03</div>
+     <div style="font-size: 27px; font-weight: 800; line-height: 1.05; letter-spacing: -.025em; margin-top: 18px">Mejora tu vida con Funnyleads</div>
+     <div style="font-size: 12.5px; font-weight: 600; line-height: 1.4; opacity: .92; margin-top: 8px">Delega lo repetitivo y recupera tus tardes</div>
+     <svg aria-hidden="true" viewBox="0 0 200 120" style="display: block; width: calc(100% + 48px); margin: auto -20px 0 -28px; height: auto">
+      <defs><mask id="bk3cut"><rect width="200" height="120" fill="#FFFFFF"/><rect x="0" y="80" width="200" height="4" fill="#000000"/><rect x="0" y="93" width="200" height="5" fill="#000000"/><rect x="0" y="107" width="200" height="6" fill="#000000"/></mask><linearGradient id="bk3sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C9"/><stop offset="1" stop-color="#FFC970"/></linearGradient></defs>
+      <circle cx="100" cy="120" r="74" fill="url(#bk3sun)" mask="url(#bk3cut)"/>
+     </svg>
+     <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.28); font-size: 11px; font-weight: 700; letter-spacing: .08em"><span style="font-size: 14px; font-weight: 800; letter-spacing: -.01em">Funnyleads</span><span style="opacity: .85">EDICIÓN 2026</span></div>
+       </div>
+      </div>
+     </div>
+    </div>
+    <div style="padding: 20px 10px 10px; display: flex; flex-direction: column; flex: 1">
+     <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 13px; font-weight: 800; color: #C2410C; letter-spacing: .06em">GUÍA 03</span><span style="background: #FFF1E6; color: #C2410C; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700">Tu día a día</span></div>
+     <h3 style="margin: 10px 0 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15">Mejora tu vida con Funnyleads</h3>
+     <p style="margin: 8px 0 0; font-size: 16px; color: #52525B; line-height: 1.5">Delega lo repetitivo y recupera tiempo para lo que de verdad importa.</p>
+     <div style="display: flex; flex-direction: column; gap: 9px; margin-top: 16px"><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #FFF1E6; color: #C2410C; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">1</span>Automatiza tu prospección</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #FFF1E6; color: #C2410C; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">2</span>Rutinas de 15 minutos al día</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #3F3F46"><span style="width: 24px; height: 24px; border-radius: 8px; background: #FFF1E6; color: #C2410C; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">3</span>Mide, ajusta y desconecta</span></div>
+     <div style="margin-top: auto; padding-top: 22px"><a href="#" data-fl-go="chat" style="display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #EA580C, #C2410C); color: #FFFFFF; border-radius: 999px; padding: 12px 20px; font-size: 15.5px; font-weight: 700">Quiero esta guía<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+   </article>
   </div>
  </section>
  <section style="max-width: 1240px; margin: 0 auto; padding: 110px 24px 0">
