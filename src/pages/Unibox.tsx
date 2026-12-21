@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import RichReplyEditor, { type RichReplyHandle } from "@/components/unibox/RichReplyEditor";
 import { buildForwardHtml, forwardSubject, plainToForwardHtml } from "@/lib/forward";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star, CalendarClock, MoreHorizontal } from "lucide-react";
+import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star, CalendarClock, MoreHorizontal, CalendarDays, Reply } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -32,8 +32,11 @@ import { toast } from "sonner";
 import EmptyShowcase from "@/components/EmptyShowcase";
 import { useNavigate } from "react-router-dom";
 import { UniboxCrmButton } from "@/components/crm/UniboxCrmButton";
-import { ContactCard, ContactMark, companyLabel, type UniboxContact } from "@/components/unibox/ContactIdentity";
-import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMonday } from "date-fns";
+import { ContactCard, ContactMark, companyLabel, identityOf, type UniboxContact } from "@/components/unibox/ContactIdentity";
+import { UniboxSidePanel, type SideActivity } from "@/components/unibox/UniboxSidePanel";
+import { loadBusy } from "@/lib/crm-api";
+import { fetchCampaignTotals } from "@/lib/campaign-totals";
+import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMonday, startOfWeek, isToday } from "date-fns";
 import { es } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { ReplyDraftPanel } from "@/components/reply-agent/ReplyDraftPanel";
@@ -129,6 +132,27 @@ const CHIP_PILL =
   "inline-flex h-[26px] flex-shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-semibold leading-none transition-all whitespace-nowrap";
 const CHIP_MINI =
   "inline-flex items-center gap-1 rounded-md px-2 py-[3px] text-[10.5px] font-semibold leading-none whitespace-nowrap";
+
+// Unibox del diseño «Unibox · respuestas» (21-12-2026): columnas en tarjetas blancas de radio 20,
+// filtros segmentados y etiquetas de color por intención. Cadenas literales (purga de Tailwind).
+const UB_COL = "rounded-[20px] border border-[#E6E6EF] bg-card dark:border-border";
+const UB_FL =
+  "inline-flex h-8 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2.5 text-[13.5px] font-semibold transition-colors";
+const UB_FL_ON = "bg-[#F1F1F6] text-[#18181B] dark:bg-muted dark:text-foreground";
+const UB_FL_OFF = "text-[#52525B] hover:bg-muted/60 hover:text-foreground dark:text-muted-foreground";
+const UB_TAG = "inline-flex items-center gap-1 rounded-[7px] px-[7px] py-[2px] text-[11.5px] font-bold leading-[1.45] whitespace-nowrap";
+const UB_GRAD_BTN =
+  "bg-[linear-gradient(90deg,#1D33FD,#6A1BFD)] text-white shadow-[0_8px_18px_rgba(29,51,253,.25)] hover:brightness-110 disabled:opacity-60 disabled:shadow-none";
+const designTag: Record<MessageCategory, string> = {
+  interested:     "bg-[#E7F6EE] text-[#0C7A4B] dark:bg-emerald-500/20 dark:text-emerald-300",
+  question:       "bg-[#EEF0FF] text-[#1D33FD] dark:bg-blue-500/20 dark:text-blue-300",
+  derivado:       "bg-[#FFF4E5] text-[#B45309] dark:bg-amber-500/20 dark:text-amber-300",
+  not_interested: "bg-[#F4F4F7] text-[#52525B] dark:bg-white/10 dark:text-zinc-300",
+  no_contactar:   "bg-[#FDECEC] text-[#B42318] dark:bg-red-500/20 dark:text-red-300",
+  out_of_office:  "bg-[#F1EEFF] text-[#6A1BFD] dark:bg-violet-500/20 dark:text-violet-300",
+  neutral:        "bg-[#F4F4F7] text-[#52525B] dark:bg-white/10 dark:text-zinc-300",
+};
+const AI_TAG = "bg-[#F1EEFF] text-[#6A1BFD] dark:bg-violet-500/20 dark:text-violet-300";
 
 // Category label = ETIQUETA MINI: fondo tintado del tono + texto del mismo tono.
 const categoryConfig: Record<MessageCategory, { label: string; bg: string; text: string; border: string; dot: string }> = {
@@ -610,9 +634,9 @@ export default function Unibox() {
   // Reading pane: on desktop the reader is portalled INTO this box so it fills
   // the "Tu bandeja unificada" area exactly (inline, no popup/overlay).
   const readingPaneRef = useRef<HTMLDivElement>(null);
-  // "Wide" = ≥1280px (xl): only then is there room for the 2-column inline reader
-  // inside the pane. Below that (laptops), a message opens as a comfortable wide
-  // modal so it's actually readable instead of a cramped ~480px column.
+  // Escritorio (≥1024px, cuando existe el panel de lectura): la conversación se abre DENTRO de la
+  // columna central, al lado de la lista, como en el diseño de 3 columnas (21-12-2026). En el
+  // móvil sigue siendo una ventana a pantalla completa.
   const [isDesktop, setIsDesktop] = useState(false);
   // Reader can be expanded to a big centered fullscreen modal (with backdrop).
   const [readerExpanded, setReaderExpanded] = useState(false);
@@ -629,7 +653,7 @@ export default function Unibox() {
   const [ccInput, setCcInput] = useState("");
   const [ccOpen, setCcOpen] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1536px)");
+    const mq = window.matchMedia("(min-width: 1024px)");
     const apply = () => setIsDesktop(mq.matches);
     apply();
     mq.addEventListener("change", apply);
@@ -640,6 +664,9 @@ export default function Unibox() {
   const [draftReload, setDraftReload] = useState(0);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiPromptName, setAiPromptName] = useState("");
+  // La tarjeta «Respuesta sugerida por Funny» va al final de la conversación: se baja hasta ella
+  // en cuanto Funny empieza a escribir y cuando llega la respuesta.
+  const aiCardRef = useRef<HTMLDivElement>(null);
   const [aiPrompts, setAiPrompts] = useState<any[]>([]);
   const [accountsMap, setAccountsMap] = useState<Record<string, string[]>>({});
   const [accountEmailMap, setAccountEmailMap] = useState<Record<string, string>>({});
@@ -1973,6 +2000,32 @@ export default function Unibox() {
     return counts;
   }, [preCategory]);
 
+  // Cifras de la cabecera (diseño 21-12-2026), todas reales: interesados de la vista y cuántos han
+  // llegado hoy, reuniones de Google Calendar de esta semana y la tasa de respuesta media de las
+  // campañas (la misma que Estadísticas). Lo que no se puede saber se enseña como «—».
+  const interestedToday = useMemo(
+    () => preCategory.filter((m) => categoryOf(m) === "interested" && m.received_at && isToday(new Date(m.received_at))).length,
+    [preCategory],
+  );
+  useEffect(() => {
+    if (!aiLoading && !aiSuggestion) return;
+    const t = window.setTimeout(() => aiCardRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 30);
+    return () => window.clearTimeout(t);
+  }, [aiLoading, aiSuggestion]);
+  const [kpi, setKpi] = useState<{ meetings: number | null; rate: number | null }>({ meetings: null, rate: null });
+  useEffect(() => {
+    if (!user?.id) return;
+    let off = false;
+    const from = startOfWeek(new Date(), { weekStartsOn: 1 });
+    loadBusy(from, addWeeks(from, 1))
+      .then((list) => { if (!off) setKpi((k) => ({ ...k, meetings: list.length })); })
+      .catch(() => {});
+    fetchCampaignTotals(supabase as never, user.id)
+      .then((r) => { if (!off && r.data && r.data.ratedCampaigns > 0) setKpi((k) => ({ ...k, rate: r.data!.avgRate })); })
+      .catch(() => {});
+    return () => { off = true; };
+  }, [user?.id]);
+
   // Recordatorios que la pestaña puede enseñar de verdad (en la ventana cargada y no ocultos):
   // el globo decía 3 y la pestaña enseñaba 1.
   const remindersVisible = useMemo(
@@ -2800,54 +2853,96 @@ export default function Unibox() {
 
   const selectedCategory = selected ? categoryOf(selected) : null;
   const selectedCatConfig = selectedCategory ? categoryConfig[selectedCategory] : null;
+  const selContact = selected?.from_email ? contactOf(selected.from_email) : null;
+  const selIdentity = selected?.from_email ? identityOf(selected.from_email, selected.from_name, selContact) : null;
+  // La conversación va dentro de la página (columnas 2 y 3) en escritorio, salvo «Pantalla completa».
+  const readerInline = isDesktop && !readerExpanded;
+  // ACTIVIDAD de la ficha lateral: lo que ha pasado en esta conversación, lo último arriba.
+  const sideActivity: SideActivity[] = (() => {
+    if (!selected) return [];
+    const items: any[] = threadMessages.length ? threadMessages : [{ ...selected, _type: selected.is_sent ? "sent" : "received", _date: selected.received_at }];
+    const out: SideActivity[] = scheduledThread
+      .filter((x) => x.status === "pending" || x.status === "sending")
+      .map((x) => ({ color: "#6A1BFD", text: "Respuesta programada", when: whenLabel(new Date(x.send_at)) }));
+    for (const tm of [...items].sort((x, y) => +new Date(y._date) - +new Date(x._date)).slice(0, 6)) {
+      const sent = tm._type === "sent";
+      const failed = sent && tm.bounced_at && !isAutoResent(tm.error_message);
+      out.push({
+        color: failed ? "#DC2626" : sent ? "#1D33FD" : "#16A34A",
+        text: failed ? "No se entregó tu correo" : sent ? (tm.forwarded_from ? `Reenviado a ${tm.to_email}` : "Le escribiste") : "Te respondió",
+        when: shortTimeAgo(tm._date),
+      });
+    }
+    if (selContact?.first_sent_at && !items.some((t) => t._type === "sent")) {
+      out.push({ color: "#A1A1AA", text: "Primer correo de campaña", when: shortTimeAgo(selContact.first_sent_at) });
+    }
+    return out;
+  })();
 
   return (
     <div className="flex h-[calc(100dvh-var(--topbar-h)-env(safe-area-inset-top)-env(safe-area-inset-bottom)-90px)] min-h-[420px] flex-col gap-2.5 md:h-[calc(100dvh-var(--topbar-h)-24px)] md:min-h-[520px] lg:gap-3">
-      {/* Cabecera limpia (21-12-2026): título, búsqueda y acciones en una franja; pestañas y
-          filtros debajo, en la misma tarjeta. Lo que se usa poco va al menú «Más». */}
-      <div className="rounded-xl border border-border/60 bg-card shadow-rest">
-        <div className="flex flex-col gap-3 px-3 pt-3 md:flex-row md:items-center md:gap-4 md:px-5 md:pt-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Unibox</h1>
-            {unreadCount > 0 && (
-              <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-[12.5px] font-semibold text-primary">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {unreadCount} sin leer
-              </span>
-            )}
-          </div>
-          {viewTab !== "linkedin" && (
-            <div className="relative w-full md:max-w-[460px] md:flex-1">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Buscar en las respuestas…"
-                className="h-10 rounded-lg border-border/70 bg-card pl-9 pr-8 text-sm shadow-none focus-visible:ring-1"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-              {searching ? (
-                <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
-              ) : search ? (
-                <button type="button" onClick={() => setSearch("")} title="Limpiar búsqueda"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              ) : null}
+      {/* Cabecera del diseño «Unibox · respuestas» (21-12-2026): icono, título, la frase y tres
+          cifras reales; Actualizar y «Más» a la derecha. Debajo, las pestañas. La búsqueda y los
+          filtros van dentro de la columna de la lista, como en el diseño. */}
+      <div className="flex flex-shrink-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3 px-1 pt-0.5 md:gap-3.5 md:px-2">
+          <span className="hidden h-[46px] w-[46px] flex-shrink-0 items-center justify-center rounded-[14px] bg-[linear-gradient(135deg,#1D33FD,#6A1BFD)] text-white shadow-[0_10px_22px_rgba(29,51,253,.28)] sm:flex">
+            <InboxIcon className="h-[22px] w-[22px]" />
+          </span>
+          <div className="min-w-0 flex-1 sm:min-w-[220px]">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#18181B] dark:text-foreground">Unibox</h1>
+              {unreadCount > 0 && (
+                <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 text-[12.5px] font-semibold text-primary">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {unreadCount} sin leer
+                </span>
+              )}
             </div>
-          )}
-          <div className="flex items-center gap-1.5 md:ml-auto">
+            <p className="mt-0.5 hidden truncate text-[14.5px] leading-snug text-[#71717A] dark:text-muted-foreground md:block">
+              Todas las respuestas de email y LinkedIn en un solo sitio. Funny las lee y te dice quién está interesado.
+            </p>
+          </div>
+          <div className="hidden gap-2.5 min-[1400px]:flex">
+            <div className="flex items-center gap-2.5 rounded-[14px] border border-[#E6E6EF] bg-card px-3.5 py-[9px] dark:border-border">
+              <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[9px] bg-[#E7F6EE] text-[#16A34A] dark:bg-emerald-500/20 dark:text-emerald-300"><Star className="h-4 w-4" /></span>
+              <div>
+                <b className="block text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-foreground">{categoryCounts.interested || 0}</b>
+                <span className="block text-[12.5px] leading-[1.2] text-[#71717A] dark:text-muted-foreground">
+                  Interesados{interestedToday > 0 && <em className="ml-1 font-bold not-italic text-[#16A34A] dark:text-emerald-300">+{interestedToday} hoy</em>}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-[14px] border border-[#E6E6EF] bg-card px-3.5 py-[9px] dark:border-border">
+              <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[9px] bg-[#EEF0FF] text-[#1D33FD] dark:bg-blue-500/20 dark:text-blue-300"><CalendarDays className="h-4 w-4" /></span>
+              <div>
+                <b className="block text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-foreground">{kpi.meetings ?? "—"}</b>
+                <span className="block text-[12.5px] leading-[1.2] text-[#71717A] dark:text-muted-foreground">Reuniones esta semana</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-[14px] border border-[#E6E6EF] bg-card px-3.5 py-[9px] dark:border-border">
+              <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[9px] bg-[#F1EEFF] text-[#6A1BFD] dark:bg-violet-500/20 dark:text-violet-300"><Reply className="h-4 w-4" /></span>
+              <div>
+                <b className="block text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-foreground">
+                  {kpi.rate == null ? "—" : `${kpi.rate.toLocaleString("es-ES", { maximumFractionDigits: 1 })} %`}
+                </b>
+                <span className="block text-[12.5px] leading-[1.2] text-[#71717A] dark:text-muted-foreground">Tasa de respuesta</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
             {!isMobile && lastSyncAt && (
-              <span className="hidden whitespace-nowrap text-xs text-muted-foreground/70 xl:inline">
+              <span className="hidden whitespace-nowrap text-xs text-muted-foreground/70 2xl:inline">
                 Sync {formatDistanceToNow(lastSyncAt, { addSuffix: true, locale: es })}
               </span>
             )}
-            <Button variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-3 text-sm" onClick={handleSync} disabled={syncing}
+            <Button variant="outline" size="sm" className="h-10 gap-1.5 rounded-xl border-[#E6E6EF] bg-card px-3 text-sm dark:border-border" onClick={handleSync} disabled={syncing}
               title="Reconecta todas las cuentas IMAP y trae los mensajes nuevos">
               <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
               <span className={syncing ? "" : "hidden sm:inline"}>{syncing ? "Actualizando…" : "Actualizar"}</span>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-3 text-sm" title="Más opciones">
+                <Button variant="outline" size="sm" className="h-10 gap-1.5 rounded-xl border-[#E6E6EF] bg-card px-3 text-sm dark:border-border" title="Más opciones">
                   <MoreHorizontal className="h-4 w-4" /> <span className="hidden sm:inline">Más</span>
                 </Button>
               </DropdownMenuTrigger>
@@ -2875,7 +2970,7 @@ export default function Unibox() {
           </div>
         </div>
         {syncing && (
-          <div className="mt-3 px-3 md:px-5">
+          <div className="px-1 md:px-2">
             <div className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin text-primary" /> Conectando cada cuenta y trayendo mensajes en español…
             </div>
@@ -2885,7 +2980,7 @@ export default function Unibox() {
           </div>
         )}
         {/* Pestañas: subrayadas, sin cajas */}
-        <div className="mt-2 flex flex-col gap-2 border-b border-border/60 px-1.5 md:flex-row md:items-end md:justify-between md:px-3">
+        <div className="flex flex-col gap-2 border-b border-[#E6E6EF] px-0.5 dark:border-border/60 md:flex-row md:items-end md:justify-between md:px-1">
         <Tabs value={viewTab} onValueChange={(v) => {
           const nextTab = v as "global" | "all_mailboxes" | "important" | "campaigns" | "reminders" | "sent" | "linkedin";
           setViewTab(nextTab);
@@ -2951,100 +3046,11 @@ export default function Unibox() {
           </Select>
         )}
         {viewTab === "all_mailboxes" && (
-          <Badge variant="secondary" className="mb-2 h-8 rounded-full border-border bg-card px-3 text-[12.5px] font-semibold text-muted-foreground">
+          <Badge variant="secondary" className="mb-2 hidden h-8 whitespace-nowrap rounded-full min-[1400px]:inline-flex border-border bg-card px-3 text-[12.5px] font-semibold text-muted-foreground">
             <Globe className="mr-1.5 h-3.5 w-3.5" /> Todas las bandejas completas
           </Badge>
         )}
-      </div>
-
-      {viewTab !== "linkedin" && (<>
-      {/* Filtros y carpetas */}
-      <div data-tour="unibox-filters" className="flex items-center gap-1.5 overflow-x-auto px-3 py-3 no-scrollbar md:px-5">
-        <button
-          onClick={() => setShowTodayOnly(!showTodayOnly)}
-          className={`${CHIP_PILL} ${
-            showTodayOnly
-              ? "border-transparent bg-primary text-primary-foreground shadow-btn"
-              : "border-border bg-card text-muted-foreground shadow-rest hover:bg-muted/60"
-          }`}
-        >
-          <Clock className="h-3 w-3" />
-          Hoy
-        </button>
-        <span className="w-px h-4 bg-border mx-0.5 flex-shrink-0" />
-        {filterButtons.map(fb => (
-          <button
-            key={fb.key}
-            onClick={() => setCategoryFilter(fb.key)}
-            className={`${CHIP_PILL} ${
-              categoryFilter === fb.key
-                ? filterChipStyles[fb.key].active
-                : filterChipStyles[fb.key].idle
-            }`}
-          >
-            {fb.label}
-            {categoryCounts[fb.key] !== undefined && (
-              <span className="opacity-60 ml-0.5">{categoryCounts[fb.key] || 0}</span>
-            )}
-          </button>
-        ))}
-        {/* Carpetas, en la misma fila que los filtros */}
-        <span className="mx-1 h-4 w-px flex-shrink-0 bg-border" />
-        <button
-          onClick={() => setFolderFilter(null)}
-          className={`${CHIP_PILL} ${
-            folderFilter === null
-              ? "border-transparent bg-primary text-primary-foreground shadow-btn"
-              : "border-border bg-card text-muted-foreground shadow-rest hover:bg-muted/60"
-          }`}
-        >
-          Todas
-        </button>
-        {folders.map((f) => (
-          <button
-            key={f.id}
-            onClick={() => setFolderFilter(folderFilter === f.id ? null : f.id)}
-            className={`${CHIP_PILL} shadow-rest ${
-              folderFilter === f.id ? "" : "dark:!border-white/15 dark:!bg-white/10 dark:!text-foreground"
-            }`}
-            style={folderFilter === f.id
-              ? { backgroundColor: f.color, color: "#fff", borderColor: f.color }
-              : { backgroundColor: `${f.color}22`, color: f.color, borderColor: `${f.color}55` }}
-          >
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: f.color }} />
-            {f.name}
-          </button>
-        ))}
-        <Popover open={folderPopoverOpen} onOpenChange={setFolderPopoverOpen}>
-          <PopoverTrigger asChild>
-            <button className={`${CHIP_PILL} border-border bg-card text-muted-foreground shadow-rest hover:bg-muted/60`}>
-              + Carpeta
-            </button>
-          </PopoverTrigger>
-          <PopoverContent className="w-60 p-3" align="start">
-            <p className="text-xs font-medium mb-2">Nueva carpeta</p>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={newFolderColor}
-                onChange={(e) => setNewFolderColor(e.target.value)}
-                className="h-8 w-9 rounded border border-border bg-transparent p-0.5"
-              />
-              <Input
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                placeholder="Nombre"
-                className="h-8 text-sm"
-                onKeyDown={(e) => { if (e.key === "Enter") createFolder(newFolderName, newFolderColor); }}
-              />
-            </div>
-            <Button size="sm" className="mt-2 h-8 w-full text-xs" disabled={!newFolderName.trim()} onClick={() => createFolder(newFolderName, newFolderColor)}>
-              Crear carpeta
-            </Button>
-          </PopoverContent>
-        </Popover>
-      </div>
-      </>)}
+        </div>
       </div>
 
       {viewTab === "linkedin" ? (
@@ -3064,20 +3070,85 @@ export default function Unibox() {
         />
       ) : (
         <>
-        <div className="flex min-h-0 flex-1 gap-0 overflow-hidden rounded-xl border border-border/60 bg-card shadow-rest">
-          {/* ── Message list — fixed width on desktop, full width on mobile ── */}
-          <div className="flex min-h-0 w-full min-w-0 flex-col bg-card lg:w-[360px] lg:flex-shrink-0 lg:border-r lg:border-border/60 xl:w-[400px] 2xl:w-[440px] min-[1800px]:w-[480px]">
-            {/* Cabecera de la lista, como en el diseño limpio */}
-            <div className="border-b border-border/60 bg-card px-4 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[14px] font-semibold text-foreground">
-                  {viewTab === "sent" ? "Enviados" : viewTab === "reminders" ? "Recordatorios" : "Respuestas"}
-                  <span className="font-normal text-muted-foreground"> · {filtered.length}</span>
-                </span>
-                {unreadCount > 0 && <span className="text-[12.5px] font-semibold text-primary">{unreadCount} sin leer</span>}
+        <div className="flex min-h-0 flex-1 gap-3.5">
+          {/* ── Lista (columna 1 del diseño): búsqueda, filtros segmentados y las respuestas ── */}
+          <div className={`${UB_COL} flex min-h-0 w-full min-w-0 flex-col overflow-hidden lg:w-[340px] lg:flex-shrink-0 2xl:w-[360px] min-[1800px]:w-[400px]`}>
+            <div className="flex-shrink-0 border-b border-[#F1F1F6] dark:border-border/60">
+              <div className="relative px-3 pt-3">
+                <Search className="absolute left-6 top-[calc(50%+6px)] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar en las respuestas…"
+                  className="h-10 rounded-xl border-[#E6E6EF] bg-[#FAFAFD] pl-9 pr-8 text-sm shadow-none focus-visible:ring-1 dark:border-border dark:bg-muted/30"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                />
+                {searching ? (
+                  <Loader2 className="absolute right-[22px] top-[calc(50%+6px)] h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
+                ) : search ? (
+                  <button type="button" onClick={() => setSearch("")} title="Limpiar búsqueda"
+                    className="absolute right-5 top-[calc(50%+6px)] -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+              <div data-tour="unibox-filters" className="flex items-center gap-0.5 overflow-x-auto px-2 pb-2 pt-2.5 no-scrollbar">
+                <button onClick={() => setShowTodayOnly(!showTodayOnly)} className={`${UB_FL} ${showTodayOnly ? UB_FL_ON : UB_FL_OFF}`}>
+                  <Clock className="h-3.5 w-3.5" /> Hoy
+                </button>
+                <span className="mx-1 h-4 w-px flex-shrink-0 bg-[#E6E6EF] dark:bg-border" />
+                {filterButtons.map(fb => (
+                  <button key={fb.key} onClick={() => setCategoryFilter(fb.key)} className={`${UB_FL} ${categoryFilter === fb.key ? UB_FL_ON : UB_FL_OFF}`}>
+                    {fb.label}
+                    {categoryCounts[fb.key] !== undefined && (
+                      <span className="text-[11.5px] font-semibold text-[#8A8A96]">{categoryCounts[fb.key] || 0}</span>
+                    )}
+                  </button>
+                ))}
+                {/* Carpetas, en la misma fila que los filtros */}
+                <span className="mx-1 h-4 w-px flex-shrink-0 bg-[#E6E6EF] dark:bg-border" />
+                {folders.length > 0 && (
+                  <button onClick={() => setFolderFilter(null)} className={`${UB_FL} ${folderFilter === null ? UB_FL_ON : UB_FL_OFF}`}>
+                    Todas las carpetas
+                  </button>
+                )}
+                {folders.map((f) => (
+                  <button key={f.id} onClick={() => setFolderFilter(folderFilter === f.id ? null : f.id)} className={`${UB_FL} ${folderFilter === f.id ? UB_FL_ON : UB_FL_OFF}`}>
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: f.color }} />
+                    {f.name}
+                  </button>
+                ))}
+                <Popover open={folderPopoverOpen} onOpenChange={setFolderPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <button className={`${UB_FL} ${UB_FL_OFF}`}>
+                      + Carpeta
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-60 p-3" align="start">
+                    <p className="text-xs font-medium mb-2">Nueva carpeta</p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={newFolderColor}
+                        onChange={(e) => setNewFolderColor(e.target.value)}
+                        className="h-8 w-9 rounded border border-border bg-transparent p-0.5"
+                      />
+                      <Input
+                        value={newFolderName}
+                        onChange={(e) => setNewFolderName(e.target.value)}
+                        placeholder="Nombre"
+                        className="h-8 text-sm"
+                        onKeyDown={(e) => { if (e.key === "Enter") createFolder(newFolderName, newFolderColor); }}
+                      />
+                    </div>
+                    <Button size="sm" className="mt-2 h-8 w-full text-xs" disabled={!newFolderName.trim()} onClick={() => createFolder(newFolderName, newFolderColor)}>
+                      Crear carpeta
+                    </Button>
+                  </PopoverContent>
+                </Popover>
+
               </div>
               {search.trim().length >= 2 && !searching && (
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="px-4 pb-2 text-[11px] text-muted-foreground">
                   {filtered.length === 0
                     ? "Sin resultados en toda la bandeja."
                     : `${filtered.length} conversación(es) — se busca en toda la bandeja.`}
@@ -3134,17 +3205,20 @@ export default function Unibox() {
                         if (isUnread) handleMarkRead(msg.id);
                       }
                     }}
-                    className={`group relative mx-2 my-1 cursor-pointer rounded-lg px-3 py-3 text-left transition-colors
-                      ${isChecked ? "bg-primary/10 ring-1 ring-primary/30" : due ? "bg-amber-100/70 ring-1 ring-amber-300 dark:bg-amber-900/20 dark:ring-[#F5BC5C]/40" : isActive ? "bg-primary/[0.07] ring-1 ring-primary/25 dark:bg-primary/15" : "hover:bg-muted/50"}
+                    className={`group relative cursor-pointer border-b border-[#F3F3F7] px-3.5 py-3 text-left transition-colors dark:border-border/50
+                      ${isChecked ? "bg-primary/10" : due ? "bg-amber-100/70 dark:bg-amber-900/20" : isActive ? "bg-[#F4F2FF] dark:bg-primary/15" : "hover:bg-[#FAFAFD] dark:hover:bg-muted/40"}
                     `}
                   >
-                    <div className="flex items-start gap-3">
-                      {/* Select checkbox (bulk delete) */}
+                    {/* Fila del diseño: barra degradada a la izquierda en la abierta */}
+                    {isActive && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-[linear-gradient(#1D33FD,#6A1BFD)]" />}
+                    <div className="flex items-start gap-[11px]">
+                      {/* Seleccionar (borrado en bloque): en el móvil va delante; en escritorio aparece
+                          sobre la esquina del logo al pasar el ratón */}
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); toggleBulk(msg.id); }}
                         title="Seleccionar"
-                        className={`mt-3 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-[3px] border transition-all sm:h-4 sm:w-4 ${
+                        className={`mt-2.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-[4px] border transition-all sm:absolute sm:left-2.5 sm:top-2.5 sm:z-10 sm:mt-0 sm:h-4 sm:w-4 ${
                           isChecked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/60 sm:opacity-0 sm:group-hover:opacity-100"
                         }`}
                       >
@@ -3153,40 +3227,44 @@ export default function Unibox() {
                       {/* Foto de perfil: logo de la empresa del remitente (iniciales si es correo personal);
                           el punto azul de «sin leer» va en su esquina */}
                       <span className="relative flex-shrink-0">
-                        <ContactMark email={msg.from_email} fromName={msg.from_name} contact={contactOf(msg.from_email)} size={40} />
-                        {isUnread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-primary" title="Nueva respuesta" />}
+                        <ContactMark email={msg.from_email} fromName={msg.from_name} contact={contactOf(msg.from_email)} size={38} />
+                        {isUnread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-[#1D33FD]" title="Nueva respuesta" />}
                       </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className={`min-w-0 truncate text-[15px] ${isUnread ? "font-semibold text-foreground" : "font-medium text-foreground/85"}`}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <b className={`min-w-0 truncate text-[14.5px] ${isUnread ? "font-bold text-[#18181B] dark:text-foreground" : "font-semibold text-foreground/85"}`}>
                             {msg.from_name || msg.from_email?.split("@")[0]}
-                          </span>
+                          </b>
                           {(() => { const co = companyLabel(msg.from_email, contactOf(msg.from_email)); return co && co !== (msg.from_name || "") ? (
-                            <span className="hidden min-w-0 truncate text-[12.5px] text-muted-foreground sm:inline">· {co}</span>
+                            <span className="min-w-0 truncate text-[12.5px] text-[#8A8A96]">{co}</span>
                           ) : null; })()}
-                          <span className="ml-auto flex flex-shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-muted-foreground">
+                          <span className="ml-auto flex flex-shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-[#A1A1AA]">
+                            {hasReminder && (
+                              <Bell className={`h-3.5 w-3.5 ${due ? "text-amber-500 dark:text-[#F6C879]" : "text-muted-foreground/50"}`} aria-label="Recordatorio" />
+                            )}
+                            {scheduledAt && (
+                              <span title={`Respuesta programada: se enviará ${whenLabel(new Date(scheduledAt))}`} aria-label="Respuesta programada">
+                                <CalendarClock className="h-3.5 w-3.5 text-primary" />
+                              </span>
+                            )}
                             {isImportant(msg) && <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500 dark:fill-[#F6C879] dark:text-[#F6C879]" aria-label="Importante" />}
                             {shortTimeAgo(msg.received_at)}
                           </span>
                         </div>
-                        <p className={`text-[13.5px] truncate mt-0.5 ${isUnread ? "text-foreground font-semibold" : "text-foreground/80"}`}>
-                          {decodeSubject(msg.subject)}
+                        <p className={`mt-0.5 truncate text-[13px] ${isUnread ? "text-[#3F3F46] dark:text-foreground/85" : "text-[#71717A] dark:text-muted-foreground"}`} title={decodeSubject(msg.subject)}>
+                          {cleanBodyText(msg.body_text, true).slice(0, 140) || decodeSubject(msg.subject)}
                         </p>
-                        <p className="line-clamp-1 text-[13px] leading-[1.5] text-muted-foreground mt-0.5">
-                          {cleanBodyText(msg.body_text, true).slice(0, 120)}
-                        </p>
-                        {/* Bottom row: AI-replied tag REPLACES the intent tag for messages the AI
-                            answered (so a contradictory "Fuera / Auto" never shows on an AI reply);
-                            otherwise the normal classification mini-tag + campaign tag + folder. */}
+                        {/* Etiqueta de la intención (la de «Respondido con IA» la sustituye si la IA ya
+                            contestó) + campaña, responsable, carpeta y archivada */}
                         {(catCfg.label || aiReplied(msg.from_email) || campaignName || msgFolder || msg.is_archived) && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             {aiReplied(msg.from_email) ? (
-                              <span className={`${CHIP_MINI} bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300`} title="La IA respondió automáticamente a este contacto">
+                              <span className={`${UB_TAG} ${AI_TAG}`} title="La IA respondió automáticamente a este contacto">
                                 <Sparkles className="h-3 w-3" /> Respondido con IA
                               </span>
                             ) : catCfg.label && (
-                              <span className={`${CHIP_MINI} ${catCfg.bg} ${catCfg.text}`}>
-                                {catCfg.label}
+                              <span className={`${UB_TAG} ${designTag[category]}`}>
+                                {category === "interested" && <Sparkles className="h-3 w-3" />}{catCfg.label}
                               </span>
                             )}
                             {campaignName && (
@@ -3230,16 +3308,6 @@ export default function Unibox() {
                           </div>
                         )}
                       </div>
-                      <div className="flex flex-col items-center gap-1 flex-shrink-0">
-                        {hasReminder && (
-                          <Bell className={`h-3.5 w-3.5 ${due ? "text-amber-500 dark:text-[#F6C879]" : "text-muted-foreground/40 dark:text-muted-foreground/60"}`} />
-                        )}
-                        {scheduledAt && (
-                          <span title={`Respuesta programada: se enviará ${whenLabel(new Date(scheduledAt))}`} aria-label="Respuesta programada">
-                            <CalendarClock className="h-3.5 w-3.5 text-primary" />
-                          </span>
-                        )}
-                      </div>
                     </div>
                   </div>
                 );
@@ -3276,86 +3344,97 @@ export default function Unibox() {
             </ScrollArea>
           </div>
 
-          {/* ── Reading pane (desktop): persistent box. Shows the empty state
-              underneath; the reader is portalled INTO this same box (absolute
-              inset-0) so it fills exactly this area inline — no popup. ── */}
-          <div ref={readingPaneRef} className="relative hidden lg:flex flex-1 flex-col bg-card">
+          {/* ── Columnas 2 y 3 (escritorio): la conversación se pinta DENTRO de este hueco
+              (el lector va en un portal aquí, sin ventana encima) con su ficha a la derecha.
+              Sin nada abierto, una tarjeta vacía. ── */}
+          <div ref={readingPaneRef} className="relative hidden min-w-0 flex-1 lg:flex">
             {!selected && (
-              <div className="flex flex-1 flex-col items-center justify-center px-10 text-center">
-                <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-muted">
-                  <InboxIcon className="h-8 w-8 text-muted-foreground" />
+              <div className={`${UB_COL} flex flex-1 flex-col items-center justify-center px-10 text-center`}>
+                <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] bg-[linear-gradient(135deg,#EEF0FF,#F1EEFF)] text-[#1D33FD] dark:bg-none dark:bg-muted dark:text-primary">
+                  <InboxIcon className="h-8 w-8" />
                 </div>
-                <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-foreground">Elige una respuesta</h3>
+                <h3 className="text-lg font-bold tracking-[-0.02em] text-foreground">Elige una respuesta</h3>
                 <p className="mt-1.5 max-w-xs text-sm text-muted-foreground">
-                  Todas tus cuentas en un solo sitio. Ábrela para leerla y responder aquí.
+                  Se abre aquí al lado, con lo que Funny sabe de la persona y de su empresa.
                 </p>
               </div>
             )}
           </div>
-
         </div>
 
-      {/* ── Conversation reader — on desktop it is portalled INTO the reading
-          pane box (fills it exactly, inline, no overlay); on mobile it is a
-          normal fullscreen modal with backdrop. ── */}
-      <Dialog open={!!selected} onOpenChange={(open) => { if (!open) { replyDraftSaved.current = replyRef.current?.getSource() ?? replyDraftSaved.current; setSelectedId(null); setReaderExpanded(false); setReplyFiles([]); setShowFullEmail(false); } }}>
+      {/* ── Lector. En escritorio va en un portal DENTRO del hueco de las columnas 2 y 3 (sin
+          ventana ni fondo oscuro): conversación en el centro y ficha a la derecha, como el diseño
+          «Unibox · respuestas» (21-12-2026). En el móvil, o con «Pantalla completa», es una ventana. ── */}
+      <Dialog open={!!selected} modal={!readerInline} onOpenChange={(open) => { if (!open) { replyDraftSaved.current = replyRef.current?.getSource() ?? replyDraftSaved.current; setSelectedId(null); setReaderExpanded(false); setReplyFiles([]); setShowFullEmail(false); } }}>
         <DialogContent
-          className={`p-0 gap-0 flex flex-col overflow-hidden bg-card border-border/60 shadow-modal outline-none focus:outline-none focus-visible:outline-none [&>button.absolute]:hidden ${
-            readerExpanded
-              ? "w-screen h-screen max-w-none rounded-none border-0"
-              : "w-[95vw] max-w-[1400px] h-[92dvh] max-h-[92dvh] rounded-md"
+          portalContainer={readerInline ? readingPaneRef.current : null}
+          overlayClassName={readerInline ? "hidden" : undefined}
+          onInteractOutside={(e) => { if (readerInline) e.preventDefault(); }}
+          onOpenAutoFocus={(e) => { if (readerInline) e.preventDefault(); }}
+          className={`gap-0 p-0 outline-none focus:outline-none focus-visible:outline-none [&>button.absolute]:hidden ${
+            readerInline
+              ? "absolute inset-0 left-0 top-0 flex h-full w-full max-w-none translate-x-0 translate-y-0 flex-row gap-3.5 rounded-none border-0 bg-transparent !shadow-none data-[state=open]:animate-none data-[state=closed]:animate-none sm:rounded-none"
+              : `flex flex-row overflow-hidden bg-card border-border/60 shadow-modal ${readerExpanded
+                ? "w-screen h-screen max-w-none rounded-none border-0"
+                : "w-[95vw] max-w-[1400px] h-[92dvh] max-h-[92dvh] rounded-md"}`
           }`}
         >
-          <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-            {selected ? (
-              <>
-                {/* Subject bar — top like Gmail */}
-                <div className="border-b border-border/60 px-4 pb-4 pt-4 md:px-8 md:pb-5 md:pt-6">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
-                    <div className="flex min-w-0 items-start gap-2 sm:flex-1">
-                    <Button variant="ghost" size="icon" className="-ml-2 mt-0.5 h-9 w-9 flex-shrink-0 lg:hidden" onClick={() => setSelectedId(null)}>
-                      <ArrowLeft className="h-5 w-5" />
-                    </Button>
-                    <div className="flex-1 min-w-0">
-                      <h2 className="font-display text-lg md:text-xl font-semibold tracking-[-0.03em] text-foreground leading-tight flex items-center gap-2 flex-wrap">
-                        {decodeSubject(selected.subject)}
-                        {aiReplied(selected.from_email) ? (
-                          <span className={`${CHIP_MINI} bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300`} title="La IA respondió automáticamente a este contacto">
-                            <Sparkles className="h-3 w-3" /> Respondido con IA
-                          </span>
-                        ) : selectedCatConfig?.label && (
-                          <span className={`${CHIP_MINI} ${selectedCatConfig.bg} ${selectedCatConfig.text}`}>
-                            {selectedCatConfig.label}
-                          </span>
-                        )}
-                      </h2>
-                      {selected.from_email && (
-                        <ContactCard email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} loading={contactsLoading}>
-                          <button type="button" className="mt-3 -ml-1 flex max-w-full items-center gap-3 rounded-lg py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-muted/60" title="Ver la ficha del contacto">
-                            <ContactMark email={selected.from_email} fromName={selected.from_name} contact={contactOf(selected.from_email)} size={44} />
+          {selected ? (
+            <>
+            <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${readerInline ? UB_COL : ""}`}>
+                {/* Cabecera del contacto (diseño): logo 40, nombre, cargo · empresa y la etiqueta */}
+                <div className="flex-shrink-0 border-b border-[#F1F1F6] px-3 py-3 dark:border-border/60 md:px-[18px] md:py-3.5">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+                      <Button variant="ghost" size="icon" className="-ml-1 h-9 w-9 flex-shrink-0 lg:hidden" onClick={() => setSelectedId(null)}>
+                        <ArrowLeft className="h-5 w-5" />
+                      </Button>
+                      {selected.from_email ? (
+                        <ContactCard email={selected.from_email} fromName={selected.from_name} contact={selContact} loading={contactsLoading}>
+                          <button type="button" className="-ml-1 flex min-w-0 max-w-full items-center gap-3 rounded-xl py-1 pl-1 pr-2.5 text-left transition-colors hover:bg-muted/60" title="Ver la ficha del contacto">
+                            <ContactMark email={selected.from_email} fromName={selected.from_name} contact={selContact} size={40} />
                             <span className="min-w-0">
-                              <span className="block truncate text-[15px] font-semibold text-foreground">{selected.from_name || selected.from_email.split("@")[0]}</span>
-                              <span className="block truncate text-[12.5px] text-muted-foreground">
-                                {(() => { const co = companyLabel(selected.from_email, contactOf(selected.from_email)); return co ? `${co} · ` : ""; })()}{selected.from_email}
+                              <b className="block truncate text-[16px] font-bold tracking-[-0.01em] text-foreground">{selected.from_name || selIdentity?.name || selected.from_email.split("@")[0]}</b>
+                              <span className="block truncate text-[13px] text-[#71717A] dark:text-muted-foreground">
+                                {[selIdentity?.title, selIdentity && !selIdentity.personal ? selIdentity.company : ""].filter(Boolean).join(" · ") || selected.from_email}
                               </span>
                             </span>
                           </button>
                         </ContactCard>
+                      ) : (
+                        <b className="truncate text-[16px] font-bold text-foreground">{selected.from_name || "—"}</b>
                       )}
-                      {selected.from_email && !selected.is_sent && (
+                      {aiReplied(selected.from_email) ? (
+                        <span className={`${UB_TAG} ${AI_TAG} ml-auto flex-shrink-0 px-[9px] py-1 text-[12.5px] ${readerInline ? "hidden min-[1600px]:inline-flex" : "hidden sm:inline-flex"}`} title="La IA respondió automáticamente a este contacto">
+                          <Sparkles className="h-3.5 w-3.5" /> Respondido con IA
+                        </span>
+                      ) : selectedCatConfig?.label && selectedCategory ? (
+                        <span className={`${UB_TAG} ${designTag[selectedCategory]} ml-auto flex-shrink-0 px-[9px] py-1 text-[12.5px] ${readerInline ? "hidden min-[1600px]:inline-flex" : "hidden sm:inline-flex"}`}>
+                          {selectedCategory === "interested" && <Sparkles className="h-3.5 w-3.5" />}{selectedCatConfig.label}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  {/* Asunto, el botón del CRM (si la ficha de la derecha no cabe) y las acciones */}
+                  <div className="mt-2 flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                    <h2 className="min-w-0 truncate text-[13.5px] font-semibold text-[#3F3F46] dark:text-foreground/85 sm:flex-1" title={decodeSubject(selected.subject)}>
+                      {decodeSubject(selected.subject)}
+                    </h2>
+                    {selected.from_email && !selected.is_sent && (
+                      <span className={`flex-shrink-0 [&>button]:m-0 ${readerInline ? "min-[1400px]:hidden" : "lg:hidden"}`}>
                         <UniboxCrmButton
                           email={selected.from_email}
                           fromName={selected.from_name}
-                          company={(() => { const co = companyLabel(selected.from_email, contactOf(selected.from_email)); return co || null; })()}
+                          company={(() => { const co = companyLabel(selected.from_email, selContact); return co || null; })()}
+                          title={selIdentity?.title || null}
                           campaignId={(selected as { campaign_id?: string | null }).campaign_id ?? null}
-                          campaignName={contactOf(selected.from_email)?.campaign_names?.[0] ?? null}
+                          campaignName={selContact?.campaign_names?.[0] ?? null}
                           leadId={(selected as { lead_id?: string | null }).lead_id ?? null}
                           interested={selectedCategory === "interested"}
                           onOpen={(e) => navigate(`/crm?email=${encodeURIComponent(e)}`)}
                         />
-                      )}
-                    </div>
-                    </div>
+                      </span>
+                    )}
                     <div className="flex items-center gap-0.5 flex-shrink-0 overflow-x-auto no-scrollbar -mx-1 px-1 sm:mx-0 sm:px-0 [&_button]:h-9 [&_button]:w-9 sm:[&_button]:h-8 sm:[&_button]:w-8">
                       <Popover>
                         <PopoverTrigger asChild>
@@ -3457,8 +3536,8 @@ export default function Unibox() {
                 </div>
 
                 {/* Conversation thread */}
-                <ScrollArea className="min-h-0 flex-1 outline-none focus:outline-none [&_[data-radix-scroll-area-viewport]]:outline-none [&_[data-radix-scroll-area-viewport]]:focus-visible:outline-none [&_[data-radix-scroll-area-viewport]>div]:!block">
-                  <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-5 md:px-8 md:py-7">
+                <ScrollArea className="min-h-0 flex-1 bg-[#FCFCFE] outline-none focus:outline-none dark:bg-transparent [&_[data-radix-scroll-area-viewport]]:outline-none [&_[data-radix-scroll-area-viewport]]:focus-visible:outline-none [&_[data-radix-scroll-area-viewport]>div]:!block">
+                  <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 py-3.5 md:px-4">
                     {/* Reminder banner */}
                     {reminders[selected.id] && (
                       <div className={`flex items-center justify-between rounded-md px-3 py-2 text-xs ${isReminderDue(selected.id) ? "border border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300" : "bg-muted text-muted-foreground"}`}>
@@ -3520,16 +3599,16 @@ export default function Unibox() {
                         const dateStr = msgDate.toLocaleString("es", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
                         return (
-                          <div key={tm.id + "-" + idx} className={`rounded-xl border ${isSent ? "border-border/60 bg-muted/30" : "border-primary/15 bg-card shadow-rest"}`}>
-                            <div className="flex items-center gap-2.5 border-b border-border/40 dark:border-border/80 px-3 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
+                          <div key={tm.id + "-" + idx} className={`rounded-2xl border ${isSent ? "border-[#ECECF2] bg-[#F7F7FB] dark:border-border dark:bg-muted/40" : "border-[#CDEFD9] bg-card shadow-[0_10px_26px_rgba(22,163,74,.08)] dark:border-emerald-500/30"}`}>
+                            <div className="flex items-center gap-2 px-3.5 pb-1 pt-3 text-[13px] sm:px-4">
                               {isSent ? (
-                                <div className="h-9 w-9 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 bg-primary/10 text-primary"><Send className="h-3.5 w-3.5" /></div>
+                                <div className="flex h-[26px] w-[26px] flex-shrink-0 items-center justify-center rounded-full bg-[#EEF0FF] text-[#1D33FD] dark:bg-primary/15 dark:text-primary"><Send className="h-3 w-3" /></div>
                               ) : (
-                                <ContactMark email={tm.from_email} fromName={tm.from_name} contact={contactOf(tm.from_email)} size={36} />
+                                <ContactMark email={tm.from_email} fromName={tm.from_name} contact={contactOf(tm.from_email)} size={26} />
                               )}
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-semibold text-sm text-foreground">
+                                  <span className="text-[13.5px] font-bold text-[#18181B] dark:text-foreground">
                                     {isSent ? "Yo" : (tm.from_name || tm.from_email?.split("@")[0])}
                                   </span>
                                   {isSent && !tm.forwarded_from && !tm.bounced_at && (
@@ -3559,9 +3638,14 @@ export default function Unibox() {
                                   {!isSent && <Destinatarios m={tm} cuenta={accountEmailMap[tm.account_id]} />}
                                 </div>
                               </div>
-                              <span className="text-[11px] text-muted-foreground whitespace-nowrap flex-shrink-0">{dateStr}</span>
+                              {!isSent && tm.id === selected.id && (aiReplied(selected.from_email) || selectedCatConfig?.label) && selectedCategory && (
+                                <span className={`${UB_TAG} ${aiReplied(selected.from_email) ? AI_TAG : designTag[selectedCategory]} hidden flex-shrink-0 sm:inline-flex`} title="Lo que Funny ha entendido de esta respuesta">
+                                  <Sparkles className="h-3 w-3" /> {aiReplied(selected.from_email) ? "Respondido con IA" : selectedCatConfig?.label}
+                                </span>
+                              )}
+                              <span className="flex-shrink-0 whitespace-nowrap text-[12px] text-[#71717A] dark:text-muted-foreground">{dateStr}</span>
                             </div>
-                            <div className="px-3 py-4 sm:px-5 sm:py-5 md:px-8 md:py-6">
+                            <div className="px-3.5 pb-4 pt-1.5 sm:px-4">
                               {isSent ? (
                                 <div
                                   className={`${MAIL_PAPER} ${MAIL_PROSE}`}
@@ -3639,6 +3723,40 @@ export default function Unibox() {
                       />
                     ))}
 
+                    {/* Respuesta sugerida por Funny (diseño): borde degradado, «Usar respuesta» la pasa al
+                        cuadro de abajo y «Otra versión» pide otra a la IA */}
+                    {(aiLoading || aiSuggestion) && (
+                      <div ref={aiCardRef} className="scroll-mb-3 rounded-2xl bg-[linear-gradient(120deg,#03E4FF,#1D33FD,#6A1BFD,#D001FB)] p-[2px]">
+                        <div className="rounded-[14px] bg-card px-4 py-3.5">
+                          <div className="mb-2 flex items-center gap-2">
+                            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-[7px] bg-[linear-gradient(135deg,#1D33FD,#6A1BFD)] text-white"><Sparkles className="h-3.5 w-3.5" /></span>
+                            <b className="text-[14px] font-bold text-foreground">Respuesta sugerida por Funny</b>
+                            {aiPromptName && !aiLoading && <span className="ml-auto hidden truncate text-[12.5px] text-[#8A8A96] sm:inline">con «{aiPromptName}»</span>}
+                            <Button variant="ghost" size="icon" className={`h-6 w-6 flex-shrink-0 ${aiPromptName && !aiLoading ? "sm:ml-0 ml-auto" : "ml-auto"}`} onClick={() => setAiSuggestion("")} title="Descartar">
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                          {aiLoading ? (
+                            <p className="flex items-center gap-2 text-[14px] text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin text-primary" /> Funny está escribiendo una respuesta…</p>
+                          ) : (
+                            <>
+                              <p className="whitespace-pre-wrap text-[14.5px] leading-[1.6] text-[#27272A] dark:text-foreground/90">{aiSuggestion}</p>
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                <button type="button" className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13.5px] font-bold ${UB_GRAD_BTN}`}
+                                  onClick={() => { setReplySource(aiSuggestion); setAiSuggestion(""); setTimeout(() => replyRef.current?.focus(), 0); }}>
+                                  <Check className="h-4 w-4" strokeWidth={3} /> Usar respuesta
+                                </button>
+                                <button type="button" onClick={handleAiSuggest}
+                                  className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E4E4EF] bg-card px-3.5 text-[13.5px] font-semibold text-foreground transition-colors hover:bg-muted/60 dark:border-border">
+                                  <RefreshCw className="h-4 w-4" /> Otra versión
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {threadMessages.length > 1 && (
                       <div className="flex items-center justify-center">
                         <span className="text-xs text-muted-foreground bg-muted px-3 py-1 rounded-md">
@@ -3654,7 +3772,7 @@ export default function Unibox() {
                       this box past the dialog's bottom edge (overflow-hidden) and hide its own end
                       and the "Responder" button. The editor scrolls inside; if drafts/suggestions
                       still push it over, the footer itself scrolls. */}
-                  <div className="flex-shrink-0 max-h-[72dvh] overflow-y-auto border-t border-border/60 bg-card px-3 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-4 md:pt-3 md:pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+                  <div className="flex-shrink-0 max-h-[72dvh] overflow-y-auto border-t border-[#F1F1F6] bg-card px-3 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] dark:border-border/60 md:px-4 md:pt-3 md:pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2 text-[10px] md:text-xs text-muted-foreground">
                       <Send className="h-3 w-3 flex-shrink-0" />
@@ -3667,17 +3785,17 @@ export default function Unibox() {
                       )}
                     </div>
                     {(
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 flex-shrink-0 gap-1.5 border-primary/30 px-2.5 text-[11px] text-primary hover:bg-primary/10"
+                      <button
+                        type="button"
+                        className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-[10px] border border-[#DDE0FF] bg-[#F4F5FF] px-3 text-[12.5px] font-bold text-[#1D33FD] transition-colors hover:bg-[#EAECFF] disabled:opacity-60 dark:border-primary/30 dark:bg-primary/10 dark:text-primary"
                         onClick={handleAiSuggest}
                         disabled={aiLoading}
+                        title="Funny lee la conversación y te propone una respuesta"
                       >
-                        {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                        <span className="hidden sm:inline">{aiLoading ? "Generando…" : "Sugerir respuesta IA"}</span>
-                        <span className="sm:hidden">{aiLoading ? "…" : "Sugerir IA"}</span>
-                      </Button>
+                        {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                        <span className="hidden sm:inline">{aiLoading ? "Escribiendo…" : "Que Funny la escriba"}</span>
+                        <span className="sm:hidden">{aiLoading ? "…" : "Funny"}</span>
+                      </button>
                     )}
                   </div>
 
@@ -3700,56 +3818,10 @@ export default function Unibox() {
                     }}
                   />
 
-                  {/* AI suggestion area */}
-                  {aiSuggestion && (
-                    <div className="mb-3 rounded-md border border-primary/20 bg-primary/5 p-3">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-medium text-primary flex items-center gap-1">
-                          <Sparkles className="h-3 w-3" /> Sugerencia de {aiPromptName}
-                        </span>
-                        <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => setAiSuggestion("")}>
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </div>
-                      <p className="text-sm text-foreground/80 whitespace-pre-wrap mb-2">{aiSuggestion}</p>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="gap-1.5 text-xs h-7"
-                        onClick={() => { setReplySource(aiSuggestion); setAiSuggestion(""); }}
-                      >
-                        Usar respuesta
-                      </Button>
-                    </div>
-                  )}
 
-                  {/* Editor que pinta los enlaces (azul, clicables) y guarda por debajo el
-                      mismo texto fuente con <a> que ya entienden IA, plantillas y envío. */}
-                  <RichReplyEditor
-                    ref={replyRef}
-                    id="unibox-reply-textarea"
-                    placeholder="Escribe tu respuesta…"
-                    className={`mb-2.5 min-h-[92px] overflow-y-auto rounded-md border border-border/70 bg-card px-3.5 py-3 text-sm leading-relaxed shadow-rest focus:border-primary/40 focus:ring-2 focus:ring-primary/25 ${readerExpanded ? "max-h-[58dvh]" : "max-h-[42dvh]"}`}
-                    defaultValue={replyDraftSaved.current}
-                    onEmptyChange={onReplyEmptyChange}
-                  />
-                  {replyFiles.length > 0 && (
-                    <div className="mb-2.5 flex flex-wrap gap-2">
-                      {replyFiles.map((f, i) => (
-                        <span key={`${f.filename}-${i}`} className="inline-flex max-w-[240px] items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 py-1 pl-2 pr-1 text-xs">
-                          <FileText className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
-                          <span className="min-w-0 truncate font-medium text-foreground">{f.filename}</span>
-                          <span className="flex-shrink-0 text-[10px] text-muted-foreground">{(f.size / 1024).toFixed(0)} KB</span>
-                          <button type="button" onClick={() => setReplyFiles((prev) => prev.filter((_, j) => j !== i))} className="flex-shrink-0 rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Quitar">
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
                   {/* "Para" — recipients as chips, like a normal compose. The person you
                       reply to is always included; add more (they persist on the thread). */}
-                  <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5">
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#ECECF2] bg-[#FAFAFD] px-2.5 py-1.5 dark:border-border/60 dark:bg-muted/20">
                     <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Para</span>
                     {selected?.from_email && (
                       <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium text-foreground">
@@ -3773,8 +3845,35 @@ export default function Unibox() {
                       className="min-w-[130px] flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1">
+                  {/* Cuadro de respuesta del diseño: texto, adjuntos y herramientas en una caja de radio 16
+                      con «Enviar» en degradado */}
+                  <div className="rounded-2xl border border-[#E4E4EF] bg-card transition focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/15 dark:border-border">
+                  {/* Editor que pinta los enlaces (azul, clicables) y guarda por debajo el
+                      mismo texto fuente con <a> que ya entienden IA, plantillas y envío. */}
+                  <RichReplyEditor
+                    ref={replyRef}
+                    id="unibox-reply-textarea"
+                    placeholder="Escribe tu respuesta… o deja que Funny la escriba"
+                    className={`min-h-[84px] overflow-y-auto rounded-t-2xl bg-transparent px-3.5 pb-1 pt-3 text-[14.5px] leading-relaxed outline-none focus:outline-none ${readerExpanded ? "max-h-[58dvh]" : readerInline ? "max-h-[26dvh]" : "max-h-[42dvh]"}`}
+                    defaultValue={replyDraftSaved.current}
+                    onEmptyChange={onReplyEmptyChange}
+                  />
+                  {replyFiles.length > 0 && (
+                    <div className="flex flex-wrap gap-2 px-3 pb-1 pt-1">
+                      {replyFiles.map((f, i) => (
+                        <span key={`${f.filename}-${i}`} className="inline-flex max-w-[240px] items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 py-1 pl-2 pr-1 text-xs">
+                          <FileText className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+                          <span className="min-w-0 truncate font-medium text-foreground">{f.filename}</span>
+                          <span className="flex-shrink-0 text-[10px] text-muted-foreground">{(f.size / 1024).toFixed(0)} KB</span>
+                          <button type="button" onClick={() => setReplyFiles((prev) => prev.filter((_, j) => j !== i))} className="flex-shrink-0 rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Quitar">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1">
+                    <div className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
                       <Popover open={linkPopoverOpen} onOpenChange={setLinkPopoverOpen}>
                         <PopoverTrigger asChild>
                           <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary" title="Insertar link">
@@ -3846,15 +3945,44 @@ export default function Unibox() {
                         busy={scheduling}
                         onSchedule={handleSchedule}
                       />
-                      <Button size="sm" className="gap-2" onClick={() => { void handleReply(); }} disabled={sending || scheduling || autoTranslating || (replyEmpty && replyFiles.length === 0)}>
-                        <Send className="h-3.5 w-3.5" /> {sending ? "Enviando…" : "Responder"}
+                      <Button size="sm" className={`h-9 gap-2 rounded-xl px-4 text-[13.5px] font-bold ${UB_GRAD_BTN}`} onClick={() => { void handleReply(); }} disabled={sending || scheduling || autoTranslating || (replyEmpty && replyFiles.length === 0)}>
+                        <Send className="h-3.5 w-3.5" /> {sending ? "Enviando…" : "Enviar"}
                       </Button>
                     </div>
                   </div>
+                  </div>
                 </div>
-              </>
-            ) : null}
-          </div>
+            </div>
+
+            {/* Ficha de la derecha (columna 3 del diseño): sólo si cabe */}
+            {selected.from_email && (
+              <UniboxSidePanel
+                email={selected.from_email}
+                fromName={selected.from_name}
+                contact={selContact}
+                loading={contactsLoading}
+                category={aiReplied(selected.from_email) ? "Respondido con IA" : (selectedCatConfig?.label || null)}
+                activity={sideActivity}
+                className={readerInline ? `${UB_COL} hidden w-[236px] flex-shrink-0 min-[1400px]:flex` : "hidden w-[260px] flex-shrink-0 border-l border-border/60 lg:flex"}
+                crm={!selected.is_sent ? (
+                  <UniboxCrmButton
+                    variant="panel"
+                    email={selected.from_email}
+                    fromName={selected.from_name}
+                    company={(() => { const co = companyLabel(selected.from_email, selContact); return co || null; })()}
+                    title={selIdentity?.title || null}
+                    campaignId={(selected as { campaign_id?: string | null }).campaign_id ?? null}
+                    campaignName={selContact?.campaign_names?.[0] ?? null}
+                    leadId={(selected as { lead_id?: string | null }).lead_id ?? null}
+                    interested={selectedCategory === "interested"}
+                    onOpen={(e) => navigate(`/crm?email=${encodeURIComponent(e)}`)}
+                    onSchedule={(e) => navigate(`/crm?email=${encodeURIComponent(e)}&agendar=1`)}
+                  />
+                ) : null}
+              />
+            )}
+            </>
+          ) : null}
         </DialogContent>
       </Dialog>
       </>

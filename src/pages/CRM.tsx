@@ -93,13 +93,14 @@ export default function CRM() {
     return () => document.removeEventListener("visibilitychange", on);
   }, [load]);
 
-  // ?email= (desde Unibox «Ver en CRM») abre su ficha.
+  // ?email= (desde Unibox «Ver en CRM») abre su ficha; con &agendar=1 («Agendar reunión» en la
+  // ficha lateral del Unibox) abre además el diálogo para agendar.
   useEffect(() => {
     const want = (params.get("email") || "").trim().toLowerCase();
     if (!want || state !== "ready") return;
     const hit = contacts.find((c) => c.email === want);
-    if (hit) setOpenId(hit.id);
-    const next = new URLSearchParams(params); next.delete("email"); setParams(next, { replace: true });
+    if (hit) { setOpenId(hit.id); if (params.get("agendar") === "1") setScheduleFor(hit); }
+    const next = new URLSearchParams(params); next.delete("email"); next.delete("agendar"); setParams(next, { replace: true });
   }, [params, state, contacts, setParams]);
 
   const meetingsBy = useMemo(() => {
