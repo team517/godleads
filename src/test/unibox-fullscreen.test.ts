@@ -20,7 +20,7 @@ describe("Unibox a pantalla completa", () => {
 });
 
 // Unibox con el diseño «Unibox · respuestas» (21-12-2026): 3 columnas a pantalla completa.
-import { knowLines } from "@/components/unibox/UniboxSidePanel";
+import { funnyKnows } from "@/components/unibox/UniboxSidePanel";
 import type { UniboxContact } from "@/components/unibox/ContactIdentity";
 
 describe("Unibox en 3 columnas como el diseño", () => {
@@ -69,21 +69,38 @@ describe("Lo que Funny sabe", () => {
     first_sent_at: null, last_sent_at: null, last_replied_at: null, last_bounced_at: null, campaign_names: ["Agencias Q1"],
   };
 
-  it("cuenta sólo lo que hay en la ficha", () => {
-    const l = knowLines("laura@nubelia.es", "Laura Gómez", c, "Interesado");
-    expect(l[0]).toBe("Funny ha leído su respuesta y la marca como «Interesado».");
-    expect(l).toContain("CEO en Nubelia (sector software, en Barcelona).");
-    expect(l).toContain("Le has enviado 2 correos (campaña «Agencias Q1»).");
-    expect(l).toContain("Está en tu lista «SaaS España».");
+  it("enseña a qué se dedica la empresa, si decide y su tamaño (export de Apollo)", () => {
+    const k = funnyKnows("laura@nubelia.es", "Laura Gómez", {
+      ...c,
+      custom_fields: {
+        company: "Nubelia", title: "Head of Sales", seniority: "director", city: "Barcelona", industry: "software",
+        "Company Short Description": "Nubelia hace software de nóminas para pymes.",
+        "# Employees": "120", "Annual Revenue": "5000000", "Person Linkedin Url": "http://www.linkedin.com/in/laura",
+      },
+    });
+    expect(k.description).toBe("Nubelia hace software de nóminas para pymes.");
+    expect(k.decider).toBe(false);
+    expect(k.facts).toEqual(["120 empleados", "Factura ~5 M $", "Software", "Barcelona"]);
+    expect(k.linkedin).toBe("http://www.linkedin.com/in/laura");
+    expect(k.warnings).toEqual([]);
   });
 
-  it("sin ficha sólo dice lo que se sabe por el correo, sin inventar", () => {
-    expect(knowLines("x@desconocida.com", null, null, null)).toEqual(["Trabaja en Desconocida."]);
-    expect(knowLines("ana@gmail.com", "Ana", null, null)).toEqual(["Escribe desde un correo personal, no de empresa."]);
+  it("marca a quien firma la compra", () => {
+    expect(funnyKnows("laura@nubelia.es", null, c).decider).toBe(true);
+    expect(funnyKnows("laura@nubelia.es", null, { ...c, custom_fields: { company: "Nubelia", seniority: "founder" } }).decider).toBe(true);
+    expect(funnyKnows("laura@nubelia.es", null, { ...c, custom_fields: { company: "Nubelia", title: "Fundadora y directora" } }).decider).toBe(true);
+    expect(funnyKnows("laura@nubelia.es", null, { ...c, custom_fields: { company: "Nubelia", title: "Account Executive" } }).decider).toBe(false);
+  });
+
+  it("si la ficha no trae nada útil, no se inventa nada (la caja no sale)", () => {
+    expect(funnyKnows("x@desconocida.com", null, null)).toEqual({ description: null, decider: false, facts: [], linkedin: null, warnings: [] });
+    const gmail = funnyKnows("ana@gmail.com", "Ana", { ...c, email: "ana@gmail.com", custom_fields: { description: "Algo", "# employees": "50" } });
+    expect(gmail.description).toBeNull();
+    expect(gmail.facts).toEqual([]);
   });
 
   it("avisa de bajas y rebotes", () => {
-    expect(knowLines("laura@nubelia.es", null, { ...c, unsubscribed: true }, null)).toContain("Se dio de baja de tus envíos.");
-    expect(knowLines("laura@nubelia.es", null, { ...c, bounced: 2 }, null)).toContain("Su correo rebotó 2 veces.");
+    expect(funnyKnows("laura@nubelia.es", null, { ...c, unsubscribed: true }).warnings).toEqual(["Se dio de baja de tus envíos."]);
+    expect(funnyKnows("laura@nubelia.es", null, { ...c, bounced: 2 }).warnings).toEqual(["Su correo rebotó 2 veces."]);
   });
 });
