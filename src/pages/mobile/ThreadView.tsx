@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, Copy, FileText, Folder, Forward, Loader2, MoreHorizontal, Paperclip, RefreshCw, Reply, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { cleanBodyText, decodeSubject, renderableHtml } from "@/lib/unibox-text";
+import { cleanBodyText, decodeSubject, quotedMail, renderableHtml } from "@/lib/unibox-text";
 import { sentBodyHtml } from "@/lib/sent-body";
 import { bubbleTime, dayLabel, detailDate, type Conversation, type LeadStatus } from "@/lib/mobile-inbox";
 import { companyLabel } from "@/components/unibox/ContactIdentity";
@@ -10,6 +10,7 @@ import { Avatar, Spark, SquareButton } from "./ui";
 import { STATUS_BY_ID } from "@/lib/mobile-inbox";
 import { isAutoResent, type InlineImage } from "@/lib/unibox-text";
 import MailHtml from "@/components/unibox/MailHtml";
+import QuotedMailCard from "@/components/unibox/QuotedMailCard";
 
 interface Props {
   conv: Conversation;
@@ -264,6 +265,8 @@ const MessageCard = memo(function MessageCard({ m, open, onToggle, contactEmail,
     return renderableHtml(m.body_html ?? null);
   }, [open, sent, m.body, m.body_html]);
   const plain = useMemo(() => (open && !html ? cleanBodyText(m.body_text ?? m.body ?? null, true) : ""), [open, html, m.body_text, m.body]);
+  // El correo al que responde, aparte y en orden (como en el escritorio).
+  const quote = useMemo(() => (open && !sent ? quotedMail({ body_html: m.body_html ?? null, body_text: m.body_text ?? null }) : null), [open, sent, m.body_html, m.body_text]);
 
   const badge = sent && m.bounced_at && (isAutoResent(m.error_message)
     ? <span className="shrink-0 rounded-full bg-[#E6E6EF] px-2 py-0.5 text-[11px] font-bold text-[#71717A]">Reenviado</span>
@@ -321,6 +324,7 @@ const MessageCard = memo(function MessageCard({ m, open, onToggle, contactEmail,
           ? <MailHtml className="m-mail" html={html} attachments={sent ? null : (m.attachments as InlineImage[] | null | undefined)} messageId={sent ? null : m.id} />
           : <div className="m-mail m-mail-plain">{plain || <span className="text-[#A1A1AA]">(sin texto)</span>}</div>}
       </div>
+      {quote && <QuotedMailCard quote={quote} own={!!quote.fromEmail && quote.fromEmail.toLowerCase() === String(accountEmail || "").toLowerCase()} className="mt-2.5" />}
       {!sent && Array.isArray(m.attachments) && m.attachments.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {m.attachments.filter((a) => a && a.path && !a.oversized && !(a as { inline?: boolean }).inline).map((a) => (

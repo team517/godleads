@@ -10,6 +10,7 @@ import { publishUniboxUnread } from "@/lib/uniboxBadge";
 import { isPrimaryRow, PRIMARY_FEED } from "@/lib/mobile-inbox";
 import DOMPurify from "dompurify";
 import MailHtml from "@/components/unibox/MailHtml";
+import QuotedMailCard from "@/components/unibox/QuotedMailCard";
 import { readSavedUniboxTab, saveUniboxTab } from "@/lib/unibox-tab";
 import { findOpenMessage } from "@/lib/unibox-open";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,7 @@ import {
   extractAttachmentNames,
   extractAttachments,
   findQuoteStart,
+  quotedMail,
   getMessageDeduplicationKey,
   isBounceOrNoise,
   isRelevantInboxItem,
@@ -670,6 +672,14 @@ export default function Unibox() {
   const [aiPrompts, setAiPrompts] = useState<any[]>([]);
   const [accountsMap, setAccountsMap] = useState<Record<string, string[]>>({});
   const [accountEmailMap, setAccountEmailMap] = useState<Record<string, string>>({});
+  // El correo citado en una respuesta va aparte, en su tarjeta (21-12-2026). «Tu correo» cuando el
+  // citado salió de uno de tus buzones.
+  const ownEmails = useMemo(() => new Set(Object.values(accountEmailMap).map((e) => String(e || "").toLowerCase())), [accountEmailMap]);
+  const quoteCard = (m: { body_html?: string | null; body_text?: string | null }) => {
+    const q = quotedMail(m);
+    if (!q) return null;
+    return <QuotedMailCard quote={q} own={!!q.fromEmail && ownEmails.has(q.fromEmail.toLowerCase())} className="mx-auto mt-2.5 w-full max-w-[46rem]" />;
+  };
   // ── Signature manager (also reachable from Email Accounts) ──
   const [sigAccounts, setSigAccounts] = useState<{ id: string; email: string; tags: string[] }[]>([]);
   // Firma de cada buzón, pedida la primera vez que hace falta (al responder desde él) y
@@ -3717,6 +3727,7 @@ export default function Unibox() {
                                   {cleanBodyText(tm.body_text, true)}
                                 </div>
                               )}
+                              {!isSent && !showFullEmail && !(translatedBody && tm.id === selected.id) && quoteCard(tm)}
                               {tm._type !== "sent" && <AttachmentChips bodyText={tm.body_text} bodyHtml={tm.body_html} stored={tm.attachments} messageId={tm.id} />}
                             </div>
                           </div>
@@ -3753,6 +3764,7 @@ export default function Unibox() {
                               {cleanBodyText(selected.body_text, true)}
                             </div>
                           )}
+                          {!showFullEmail && !translatedBody && quoteCard(selected)}
                           <AttachmentChips bodyText={selected.body_text} bodyHtml={selected.body_html} stored={selected.attachments} messageId={selected.id} />
                         </div>
                       </div>

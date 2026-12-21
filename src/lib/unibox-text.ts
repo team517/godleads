@@ -456,7 +456,10 @@ export const HTML_QUOTE_START_RE =
   // meeting proposal rendered as one line / an empty card). Only the attribution line
   // ("El 16/09/2026 a las 9:59, X escribió:") inside such a div starts the quote; the
   // <blockquote type="cite"> right after it is caught by the generic <blockquote rule.
-  /<(?:blockquote|div)[^>]*class=["']?[^"'>]*(?:gmail_quote|yahoo_quoted)|<div[^>]*class=["']?moz-cite-prefix["']?[^>]*>\s*(?:el|on|le|am|il|den|op)\b[^<]{0,200}?(?:escri(?:b|v)i\S{0,4}|wrote|a\s+écrit|schrieb|ha\s+scritto|escreveu)\s*:|<blockquote\b|<div[^>]*id=["']?appendonsend|<(?:b|strong)[^>]*>\s*(?:De|From|Von|Da|Van)\s*:[\s\S]{0,400}?(?:Enviado|Sent|Date|Fecha|Data|Datum|Gesendet|Inviato)\s*:|(?:^|\n)\s*Missatge de\b[\s\S]{0,160}?a les\s+\d{1,2}[:.]\d{2}\s*:|(?:^|\n)\s*(?:El|On)\b[\s\S]{0,140}?(?:escri(?:b|v)i[óo]|wrote|va escriure)[^\n]{0,30}:/gi;
+  // «------ Mensaje original ------» (Zimbra, webmails de hosting…) y un «De: … Enviado:» sin
+  // negrita también abren la cita: antes no se reconocían y la cita salía pegada a la respuesta,
+  // con sus De/Para/Fecha/Asunto como si fueran parte del mensaje (21-12-2026).
+  /<(?:blockquote|div)[^>]*class=["']?[^"'>]*(?:gmail_quote|yahoo_quoted)|<div[^>]*class=["']?moz-cite-prefix["']?[^>]*>\s*(?:el|on|le|am|il|den|op)\b[^<]{0,200}?(?:escri(?:b|v)i\S{0,4}|wrote|a\s+écrit|schrieb|ha\s+scritto|escreveu)\s*:|<blockquote\b|<div[^>]*id=["']?appendonsend|<(?:b|strong)[^>]*>\s*(?:De|From|Von|Da|Van)\s*:[\s\S]{0,400}?(?:Enviado|Sent|Date|Fecha|Data|Datum|Gesendet|Inviato)\s*:|(?:^|\n)\s*Missatge de\b[\s\S]{0,160}?a les\s+\d{1,2}[:.]\d{2}\s*:|(?:^|\n)\s*(?:El|On)\b[\s\S]{0,140}?(?:escri(?:b|v)i[óo]|wrote|va escriure)[^\n]{0,30}:|(?:-{2,}|_{4,})[ \t]*(?:Original Message|Mensaje original|Missatge original|Forwarded message|Mensaje reenviado|Message d['’]origine|Message original|Ursprüngliche Nachricht|Messaggio originale|Mensagem original|Oorspronkelijk bericht)[ \t]*-{2,}|(?:^|\n|<br\s*\/?>|<(?:p|div)\b[^>]*>)[ \t]*(?:De|From)[ \t]*:[^<\n]{1,200}(?:\s|<[^>]+>){1,12}(?:Enviado|Sent|Fecha|Date)[ \t]*:/gi;
 
 /** Visible characters of an HTML fragment (no head/style, tags or nbsp). */
 export function visibleTextLength(html: string): number {
@@ -485,6 +488,121 @@ export function findQuoteStart(html: string): number {
 
 /** Clean HTML email body for safe rendering — aggressively strips artifacts for a clean Gmail-style view */
 export function cleanBodyHtml(raw: string | null, keepQuote = false): string {
+  return cleanHtmlPart(raw, keepQuote ? "all" : "new");
+}
+
+/** Sólo la CITA (lo que cleanBodyHtml corta), limpia igual que el resto; "" si no hay cita. */
+export function quotedPartHtml(raw: string | null): string {
+  return cleanHtmlPart(raw, "quote");
+}
+
+/** La cita de un correo, ordenada para enseñarla aparte: quién lo escribió, a quién, cuándo,
+ *  con qué asunto, y su texto. Sale de las líneas «De / Para / Fecha / Asunto» (con o sin «:»)
+ *  tras «------ Mensaje original ------», o de «El …, X escribió:». */
+export type QuotedMail = { from: string; fromEmail: string; to: string; date: string; subject: string; body: string };
+
+const Q_MARKER_LINE = /^[-_=]{2,}\s*(?:original message|mensaje original|missatge original|forwarded message|mensaje reenviado|message d['’]origine|message original|ursprüngliche nachricht|messaggio originale|mensagem original|oorspronkelijk bericht)\s*[-_=]{2,}$|^_{6,}$/i;
+const Q_FIELDS: [keyof Omit<QuotedMail, "body" | "fromEmail">, RegExp][] = [
+  ["from", /^(?:De|From|Von|Da|Van|Remitente)\s*:?\s+(.+)$/i],
+  ["to", /^(?:Para|To|An|Aan|Destinatario)\s*:?\s+(.+)$/i],
+  ["date", /^(?:Fecha|Date|Enviado(?:\s+el)?|Sent|Datum|Data|Gesendet|Inviato|Envoy[ée])\s*:?\s+(.+)$/i],
+  ["subject", /^(?:Asunto|Subject|Betreff|Oggetto|Assumpte|Objet|Assunto|Onderwerp)\s*:?\s+(.+)$/i],
+];
+const Q_SKIP = /^(?:Cc|Cco|Bcc|Importancia|Importance|Prioridad|Priority|Reply-To|Responder a)\s*:?\s+/i;
+const Q_ATTRIB = /^(?:El|On|Le|Am|Em|Il)\s+(.+),\s*([^,]+?)\s+(?:escribi[óo]|wrote|a\s+écrit|schrieb|escreveu|ha\s+scritto|va\s+escriure)\s*:?$/i;
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+
+/** HTML → líneas de texto (cada párrafo, <br> o fila en su línea). */
+export function htmlToLines(html: string): string {
+  return decodeHtmlEntities(
+    html
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|tr|li|h[1-6]|blockquote|table|font)>/gi, "\n")
+      .replace(/<\/t[dh]>/gi, " ")
+      .replace(/<hr[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, ""),
+  )
+    .replace(/\u00a0/g, " ")
+    .split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** «"Xavier Falco" <team@x.com>» → nombre y correo. */
+function splitAddress(v: string): { name: string; email: string } {
+  const email = (v.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) || [""])[0];
+  const name = v.replace(/\[mailto:[^\]]*\]/gi, "").replace(/<[^>]*>/g, "").replace(email, "").replace(/["'“”]/g, "").replace(/\s+/g, " ").trim();
+  return { name: name || email, email };
+}
+
+/** «21/12/2026 11:30:07» → «21 dic 2026, 11:30». Lo que no se entiende se deja como venía. */
+export function prettyQuoteDate(v: string): string {
+  const m = v.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:[ ,]+(?:a las\s+)?(\d{1,2}):(\d{2}))?/i);
+  if (m) {
+    const d = +m[1], mo = +m[2];
+    let y = +m[3]; if (y < 100) y += 2000;
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return `${d} ${MESES[mo - 1]} ${y}${m[4] ? `, ${m[4].padStart(2, "0")}:${m[5]}` : ""}`;
+  }
+  return v.replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+/** Lee el texto de una cita y separa su cabecera de su cuerpo. */
+export function parseQuotedText(text: string): QuotedMail | null {
+  const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/^(?:>\s?)+/, "").trim());
+  const q: QuotedMail = { from: "", fromEmail: "", to: "", date: "", subject: "", body: "" };
+  let i = 0, seen = 0;
+  while (i < lines.length && seen < 12) {
+    const l = lines[i];
+    if (!l) { i++; continue; }
+    if (Q_MARKER_LINE.test(l) || Q_SKIP.test(l)) { i++; seen++; continue; }
+    if (!q.from && !q.date) {
+      // «El jue, 21 dic 2026 a las 11:30, Xavier <x@y.com> escribió:», a veces partida en dos líneas.
+      const one = l.match(Q_ATTRIB);
+      const two = !one && lines[i + 1] ? `${l} ${lines[i + 1]}`.match(Q_ATTRIB) : null;
+      const attrib = one || two;
+      if (attrib) { q.date = attrib[1]; q.from = attrib[2]; i += one ? 1 : 2; break; }
+    }
+    const f = Q_FIELDS.find(([k, re]) => !q[k] && re.test(l));
+    if (!f) break;
+    q[f[0]] = (l.match(f[1]) as RegExpMatchArray)[1].trim();
+    i++; seen++;
+  }
+  q.body = lines.slice(i).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (q.from) { const a = splitAddress(q.from); q.from = a.name; q.fromEmail = a.email; }
+  if (q.to) q.to = q.to.split(/[;,]\s*(?=[^,;]*@)/).map((t) => splitAddress(t).email || splitAddress(t).name).filter(Boolean).join(", ");
+  if (q.date) q.date = prettyQuoteDate(q.date);
+  if (q.subject) q.subject = decodeSubject(q.subject) || q.subject;
+  if (!q.from && !q.subject && !q.date && !q.body) return null;
+  return q;
+}
+
+/** La cita de un mensaje recibido, o null si no trae ninguna. */
+const _quotedCache = new Map<string, QuotedMail | null>();
+export function quotedMail(m: { body_html?: string | null; body_text?: string | null } | null | undefined): QuotedMail | null {
+  if (!m) return null;
+  // Cacheado: la conversación lo pide en cada repintado, por cada mensaje.
+  const key = `${m.body_html ?? ""}\u0000${m.body_text ?? ""}`;
+  if (_quotedCache.has(key)) return _quotedCache.get(key) ?? null;
+  const out = quotedMailRaw(m);
+  if (_quotedCache.size > 1000) _quotedCache.clear();
+  _quotedCache.set(key, out);
+  return out;
+}
+function quotedMailRaw(m: { body_html?: string | null; body_text?: string | null }): QuotedMail | null {
+  if (renderableHtml(m.body_html ?? null)) {
+    const qh = quotedPartHtml(m.body_html ?? null);
+    return qh ? parseQuotedText(htmlToLines(qh)) : null;
+  }
+  const raw = m.body_text || "";
+  if (!raw) return null;
+  const text = stripAttachmentJunk(repairMojibake(decodeBase64Body(raw)));
+  const reply = stripQuotedReply(text);
+  if (reply === text || reply.length >= text.trim().length) return null;
+  const at = text.indexOf(reply) + reply.length;
+  return parseQuotedText(text.slice(at));
+}
+
+function cleanHtmlPart(raw: string | null, part: "new" | "all" | "quote"): string {
   if (!raw) return "";
   // Decode a base64-encoded HTML body if it arrived un-decoded
   let html = repairMojibake(decodeBase64Body(raw));
@@ -494,9 +612,11 @@ export function cleanBodyHtml(raw: string | null, keepQuote = false): string {
   // Cut the quoted reply chain (everything from the gmail/outlook quote block on)
   // so only the new message is shown — like Gmail collapses the quote. When the
   // user asks for the full email ("Ver completo"), keep the quote.
-  if (!keepQuote) {
+  if (part !== "all") {
     const qIdx = findQuoteStart(html);
-    if (qIdx > 0) html = html.slice(0, qIdx);
+    if (part === "new") { if (qIdx > 0) html = html.slice(0, qIdx); }
+    else if (qIdx > 0) html = html.slice(qIdx);
+    else return "";
   }
 
   // Remove MIME headers that leaked into the HTML
@@ -604,6 +724,9 @@ export function cleanBodyHtml(raw: string | null, keepQuote = false): string {
     );
   }
   final = final.replace(/(<br\s*\/?>[\s]*){3,}/gi, "<br><br>");
+  // Espacios duros al principio de un párrafo (algunos webmails sangran así la respuesta): el
+  // texto empezaba más a la derecha que el resto y parecía mal alineado.
+  final = final.replace(/(<(?:p|div|li|td)\b[^>]*>|<br\s*\/?>)(?:\s|&nbsp;|&#160;|\u00a0)*(?:&nbsp;|&#160;|\u00a0)(?:\s|&nbsp;|&#160;|\u00a0)*/gi, "$1");
   // Remove leading/trailing whitespace nodes
   final = final.replace(/^(\s|<br\s*\/?>|&nbsp;)+/i, "").replace(/(\s|<br\s*\/?>|&nbsp;)+$/i, "");
 
