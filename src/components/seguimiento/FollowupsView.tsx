@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Loader2 } from "lucide-react";
 import type { EnvioReciente } from "@/lib/seguimiento-log";
 import { Av, D, Ic, SegHero } from "./SegUi";
@@ -476,11 +476,29 @@ function ImportedThread(p: FollowupsViewProps) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="seg-btn" disabled={c.sending} onClick={c.onSendNow} style={{ padding: "9px 14px", fontSize: 14 }}>{c.sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ic d={D.send} size={15} />}Enviar ahora</button>
           <span style={{ width: 1, height: 26, background: "var(--dk-b-ececf2)", margin: "0 2px" }} />
-          <input type="datetime-local" className="seg-field" style={{ width: "auto", padding: "8px 10px" }} value={c.scheduleAt} onChange={(e) => c.setScheduleAt(e.target.value)} aria-label="Fecha y hora del follow-up" />
+          <SegDateTime value={c.scheduleAt} onChange={c.setScheduleAt} />
           <button type="button" className="seg-ghost" disabled={c.sending || !c.scheduleAt} onClick={c.onSchedule} style={{ padding: "9px 12px", fontSize: 14 }}><Ic d={D.cal} size={15} />Programar</button>
         </div>
       </div>
     </div>
+  );
+}
+
+/* Fecha y hora con icono de calendario visible: Safari no pinta el icono nativo del datetime-local,
+   así que el nuestro abre el selector del navegador (showPicker) y se oculta el nativo. */
+function SegDateTime({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const open = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    try { el.showPicker?.(); } catch { /* sin showPicker: queda el foco para escribir la fecha */ }
+  };
+  return (
+    <span className="seg-dt">
+      <button type="button" className="seg-dt-ic" onClick={open} aria-label="Elegir fecha y hora" title="Elegir fecha y hora"><Ic d={D.cal} size={16} /></button>
+      <input ref={ref} type="datetime-local" className="seg-field" value={value} onChange={(e) => onChange(e.target.value)} onClick={open} aria-label="Fecha y hora del follow-up" />
+    </span>
   );
 }
 
