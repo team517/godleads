@@ -1,13 +1,14 @@
 // Ficha lateral del Unibox (21-12-2026), la tercera columna del diseño «Unibox · respuestas»:
-// logo de la empresa, nombre, cargo · empresa, «Lo que Funny sabe», los botones del CRM y la
-// actividad de la conversación.
+// logo de la empresa, nombre, cargo · empresa, web / teléfono / LinkedIn, los botones del CRM y la
+// actividad de la conversación. (La caja «Lo que Funny sabe» se quitó el 21-12-2026: con los datos
+// reales de los clientes casi nunca tenía nada que enseñar.)
 //
 // «Lo que Funny sabe» sólo enseña lo que sirve para vender, sacado de la ficha del lead (las
 // columnas del CSV que subió el cliente; los exports de Apollo traen descripción de la empresa,
 // nivel del cargo, empleados, facturación y LinkedIn): a qué se dedica la empresa, si es quien
 // decide la compra y su tamaño. Si la ficha no tiene nada de eso, la caja no sale.
-import { useMemo, useState, type ReactNode } from "react";
-import { ExternalLink, Linkedin, Phone, Sparkles } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
+import { ExternalLink, Linkedin, Phone } from "lucide-react";
 import { ContactCard, ContactMark, identityOf, type UniboxContact } from "@/components/unibox/ContactIdentity";
 import type { ReplySignature } from "@/lib/reply-signature";
 
@@ -106,9 +107,6 @@ export function UniboxSidePanel({ email, fromName, contact, loading, activity, c
 }) {
   const id = useMemo(() => identityOf(email, fromName, contact), [email, fromName, contact]);
   const knows = useMemo(() => funnyKnows(email, fromName, contact, signature), [email, fromName, contact, signature]);
-  const [more, setMore] = useState(false);
-  const longDesc = (knows.description?.length ?? 0) > 220;
-  const hasKnows = !!(knows.description || knows.decider || knows.facts.length || knows.phone || knows.warnings.length);
   const role = [knows.title, !id.personal ? id.company : ""].filter(Boolean).join(" · ");
   const site = id.website ? id.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : null;
   return (
@@ -122,11 +120,16 @@ export function UniboxSidePanel({ email, fromName, contact, loading, activity, c
         <b className="mt-2 block truncate text-[16px] font-bold tracking-[-0.01em] text-foreground">{id.name}</b>
         {role && <span className="block text-[13px] leading-snug text-[#71717A] dark:text-muted-foreground">{role}</span>}
         <span className="mt-0.5 block truncate text-[12px] text-[#A1A1AA] dark:text-muted-foreground/80" title={email}>{email}</span>
-        {((site && !id.personal) || knows.linkedin) && (
+        {((site && !id.personal) || knows.linkedin || knows.phone) && (
           <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             {site && !id.personal && (
               <a href={id.website!} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-[12.5px] font-medium text-primary hover:underline">
                 <span className="truncate">{site}</span><ExternalLink className="h-3 w-3 flex-shrink-0" />
+              </a>
+            )}
+            {knows.phone && (
+              <a href={`tel:${knows.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-medium text-[#15803D] hover:underline dark:text-emerald-400" title="Sacado de la firma de su correo">
+                <Phone className="h-3 w-3" /> {knows.phone}
               </a>
             )}
             {knows.linkedin && (
@@ -137,53 +140,6 @@ export function UniboxSidePanel({ email, fromName, contact, loading, activity, c
           </div>
         )}
       </div>
-
-      {loading && !contact ? (
-        <div className="rounded-[14px] bg-[#F7F7FB] px-3.5 py-3 dark:bg-muted/50">
-          <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#6A1BFD] dark:text-violet-300">
-            <Sparkles className="h-3.5 w-3.5" /> Lo que Funny sabe
-          </div>
-          <div className="mt-2 h-12 animate-pulse rounded-lg bg-muted" aria-label="Cargando" />
-        </div>
-      ) : hasKnows && (
-        <div className="rounded-[14px] bg-[#F7F7FB] px-3.5 py-3 dark:bg-muted/50">
-          <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#6A1BFD] dark:text-violet-300">
-            <Sparkles className="h-3.5 w-3.5" /> Lo que Funny sabe
-          </div>
-          {knows.description && (
-            <div className="mt-1.5">
-              <p className={`text-[13.5px] leading-[1.55] text-[#3F3F46] dark:text-foreground/85 ${longDesc && !more ? "line-clamp-4" : ""}`}>{knows.description}</p>
-              {longDesc && (
-                <button type="button" onClick={() => setMore((v) => !v)} className="mt-0.5 text-[12.5px] font-semibold text-[#6A1BFD] hover:underline dark:text-violet-300">
-                  {more ? "Ver menos" : "Ver más"}
-                </button>
-              )}
-            </div>
-          )}
-          {knows.phone && (
-            <a href={`tel:${knows.phone.replace(/[^\d+]/g, "")}`} className="mt-2 flex items-center gap-2 rounded-xl border border-[#E6E6EF] bg-white px-2.5 py-2 text-[13.5px] font-semibold text-[#18181B] transition hover:border-[#6A1BFD]/40 dark:border-border dark:bg-background dark:text-foreground" title="Sacado de la firma de su correo">
-              <Phone className="h-4 w-4 flex-shrink-0 text-[#16A34A]" />
-              <span className="min-w-0">
-                <span className="block whitespace-nowrap">{knows.phone}</span>
-                <span className="block text-[11px] font-medium text-[#A1A1AA] dark:text-muted-foreground">Llámale · de su firma</span>
-              </span>
-            </a>
-          )}
-          {(knows.decider || knows.facts.length > 0) && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {knows.decider && (
-                <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300">Decide la compra</span>
-              )}
-              {knows.facts.map((t) => (
-                <span key={t} className="rounded-full border border-[#E6E6EF] bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#3F3F46] dark:border-border dark:bg-background dark:text-foreground/85">{t}</span>
-              ))}
-            </div>
-          )}
-          {knows.warnings.map((w) => (
-            <p key={w} className="mt-2 text-[12.5px] font-medium text-[#DC2626] dark:text-red-400">{w}</p>
-          ))}
-        </div>
-      )}
 
       {crm}
 

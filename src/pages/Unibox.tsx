@@ -137,10 +137,12 @@ const CHIP_MINI =
 // Unibox del diseño «Unibox · respuestas» (21-12-2026): columnas en tarjetas blancas de radio 20,
 // filtros segmentados y etiquetas de color por intención. Cadenas literales (purga de Tailwind).
 const UB_COL = "rounded-[20px] border border-[#E6E6EF] bg-card dark:border-border";
-const UB_FL =
-  "inline-flex h-8 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2.5 text-[13.5px] font-semibold transition-colors";
-const UB_FL_ON = "bg-[#F1F1F6] text-[#18181B] dark:bg-muted dark:text-foreground";
-const UB_FL_OFF = "text-[#52525B] hover:bg-muted/60 hover:text-foreground dark:text-muted-foreground";
+/** Filtros de la lista (21-12-2026): pastillas compactas que saltan de línea, para que se vean
+ *  todas sin deslizar de lado en la columna de la lista. */
+const UB_CHIP =
+  "inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[12.5px] font-semibold transition-colors";
+const UB_CHIP_ON = "border-[#1D33FD]/25 bg-[#EEF0FF] text-[#1D33FD] dark:border-primary/40 dark:bg-primary/15 dark:text-primary";
+const UB_CHIP_OFF = "border-[#E6E6EF] bg-card text-[#52525B] hover:border-[#C9C9D6] hover:text-foreground dark:border-border dark:text-muted-foreground dark:hover:text-foreground";
 const UB_TAG = "inline-flex items-center gap-1 rounded-[7px] px-[7px] py-[2px] text-[11.5px] font-bold leading-[1.45] whitespace-nowrap";
 const UB_GRAD_BTN =
   "bg-[linear-gradient(90deg,#1D33FD,#6A1BFD)] text-white shadow-[0_8px_18px_rgba(29,51,253,.25)] hover:brightness-110 disabled:opacity-60 disabled:shadow-none";
@@ -2877,7 +2879,7 @@ export default function Unibox() {
     return out;
   })();
 
-  // Firma de sus respuestas (teléfono, LinkedIn, cargo) para «Lo que Funny sabe».
+  // Firma de sus respuestas (teléfono, LinkedIn, cargo) para la ficha de la derecha.
   // (Sin useMemo: aquí ya hubo un return antes y React no admite hooks condicionales.)
   const selSignature = (() => {
     if (!selected?.from_email || selected.is_sent) return null;
@@ -3127,61 +3129,60 @@ export default function Unibox() {
                   </button>
                 ) : null}
               </div>
-              <div data-tour="unibox-filters" className="flex items-center gap-0.5 overflow-x-auto px-2 pb-2 pt-2.5 no-scrollbar">
-                <button onClick={() => setShowTodayOnly(!showTodayOnly)} className={`${UB_FL} ${showTodayOnly ? UB_FL_ON : UB_FL_OFF}`}>
-                  <Clock className="h-3.5 w-3.5" /> Hoy
+              <div data-tour="unibox-filters" className="flex flex-wrap items-center gap-1.5 px-3 pb-2.5 pt-2.5">
+                <button onClick={() => setShowTodayOnly(!showTodayOnly)} className={`${UB_CHIP} ${showTodayOnly ? UB_CHIP_ON : UB_CHIP_OFF}`}>
+                  <Clock className="h-3 w-3" /> Hoy
                 </button>
-                <span className="mx-1 h-4 w-px flex-shrink-0 bg-[#E6E6EF] dark:bg-border" />
                 {filterButtons.map(fb => (
-                  <button key={fb.key} onClick={() => setCategoryFilter(fb.key)} className={`${UB_FL} ${categoryFilter === fb.key ? UB_FL_ON : UB_FL_OFF}`}>
+                  <button key={fb.key} onClick={() => setCategoryFilter(fb.key)} className={`${UB_CHIP} ${categoryFilter === fb.key ? UB_CHIP_ON : UB_CHIP_OFF}`}>
                     {fb.label}
                     {categoryCounts[fb.key] !== undefined && (
-                      <span className="text-[11.5px] font-semibold text-[#8A8A96]">{categoryCounts[fb.key] || 0}</span>
+                      <span className={`text-[11.5px] font-bold ${categoryFilter === fb.key ? "opacity-80" : "text-[#A1A1AA] dark:text-muted-foreground/70"}`}>{categoryCounts[fb.key] || 0}</span>
                     )}
                   </button>
                 ))}
-                {/* Carpetas, en la misma fila que los filtros */}
-                <span className="mx-1 h-4 w-px flex-shrink-0 bg-[#E6E6EF] dark:bg-border" />
-                {folders.length > 0 && (
-                  <button onClick={() => setFolderFilter(null)} className={`${UB_FL} ${folderFilter === null ? UB_FL_ON : UB_FL_OFF}`}>
-                    Todas las carpetas
-                  </button>
-                )}
-                {folders.map((f) => (
-                  <button key={f.id} onClick={() => setFolderFilter(folderFilter === f.id ? null : f.id)} className={`${UB_FL} ${folderFilter === f.id ? UB_FL_ON : UB_FL_OFF}`}>
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: f.color }} />
-                    {f.name}
-                  </button>
-                ))}
-                <Popover open={folderPopoverOpen} onOpenChange={setFolderPopoverOpen}>
-                  <PopoverTrigger asChild>
-                    <button className={`${UB_FL} ${UB_FL_OFF}`}>
-                      + Carpeta
+                {/* Carpetas: en su propia línea, debajo de los filtros */}
+                <div className="flex w-full flex-wrap items-center gap-1.5">
+                  {folders.length > 0 && (
+                    <button onClick={() => setFolderFilter(null)} className={`${UB_CHIP} ${folderFilter === null ? UB_CHIP_ON : UB_CHIP_OFF}`}>
+                      Todas las carpetas
                     </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-60 p-3" align="start">
-                    <p className="text-xs font-medium mb-2">Nueva carpeta</p>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={newFolderColor}
-                        onChange={(e) => setNewFolderColor(e.target.value)}
-                        className="h-8 w-9 rounded border border-border bg-transparent p-0.5"
-                      />
-                      <Input
-                        value={newFolderName}
-                        onChange={(e) => setNewFolderName(e.target.value)}
-                        placeholder="Nombre"
-                        className="h-8 text-sm"
-                        onKeyDown={(e) => { if (e.key === "Enter") createFolder(newFolderName, newFolderColor); }}
-                      />
-                    </div>
-                    <Button size="sm" className="mt-2 h-8 w-full text-xs" disabled={!newFolderName.trim()} onClick={() => createFolder(newFolderName, newFolderColor)}>
-                      Crear carpeta
-                    </Button>
-                  </PopoverContent>
-                </Popover>
-
+                  )}
+                  {folders.map((f) => (
+                    <button key={f.id} onClick={() => setFolderFilter(folderFilter === f.id ? null : f.id)} className={`${UB_CHIP} ${folderFilter === f.id ? UB_CHIP_ON : UB_CHIP_OFF}`}>
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: f.color }} />
+                      {f.name}
+                    </button>
+                  ))}
+                  <Popover open={folderPopoverOpen} onOpenChange={setFolderPopoverOpen}>
+                    <PopoverTrigger asChild>
+                      <button className={`${UB_CHIP} ${UB_CHIP_OFF} border-dashed`}>
+                        + Carpeta
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-60 p-3" align="start">
+                      <p className="text-xs font-medium mb-2">Nueva carpeta</p>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={newFolderColor}
+                          onChange={(e) => setNewFolderColor(e.target.value)}
+                          className="h-8 w-9 rounded border border-border bg-transparent p-0.5"
+                        />
+                        <Input
+                          value={newFolderName}
+                          onChange={(e) => setNewFolderName(e.target.value)}
+                          placeholder="Nombre"
+                          className="h-8 text-sm"
+                          onKeyDown={(e) => { if (e.key === "Enter") createFolder(newFolderName, newFolderColor); }}
+                        />
+                      </div>
+                      <Button size="sm" className="mt-2 h-8 w-full text-xs" disabled={!newFolderName.trim()} onClick={() => createFolder(newFolderName, newFolderColor)}>
+                        Crear carpeta
+                      </Button>
+                    </PopoverContent>
+                  </Popover>
+                </div>
               </div>
               {search.trim().length >= 2 && !searching && (
                 <p className="px-4 pb-2 text-[11px] text-muted-foreground">
@@ -3391,7 +3392,7 @@ export default function Unibox() {
                 </div>
                 <h3 className="text-lg font-bold tracking-[-0.02em] text-foreground">Elige una respuesta</h3>
                 <p className="mt-1.5 max-w-xs text-sm text-muted-foreground">
-                  Se abre aquí al lado, con lo que Funny sabe de la persona y de su empresa.
+                  Se abre aquí al lado, con la conversación entera y su ficha.
                 </p>
               </div>
             )}
@@ -3474,7 +3475,7 @@ export default function Unibox() {
                     {selected.from_email && !selected.is_sent && (
                       <Popover>
                         <PopoverTrigger asChild>
-                          <button type="button" className={`inline-flex h-8 flex-shrink-0 items-center gap-1.5 self-start rounded-lg border border-[#E6E6EF] bg-[#F7F7FB] px-2.5 text-[12.5px] font-semibold text-[#6A1BFD] hover:bg-[#F1EEFF] dark:border-border dark:bg-muted/50 dark:text-violet-300 dark:hover:bg-muted sm:self-auto ${readerInline ? "min-[1400px]:hidden" : "lg:hidden"}`} title="Lo que Funny sabe de este contacto">
+                          <button type="button" className={`inline-flex h-8 flex-shrink-0 items-center gap-1.5 self-start rounded-lg border border-[#E6E6EF] bg-[#F7F7FB] px-2.5 text-[12.5px] font-semibold text-[#6A1BFD] hover:bg-[#F1EEFF] dark:border-border dark:bg-muted/50 dark:text-violet-300 dark:hover:bg-muted sm:self-auto ${readerInline ? "min-[1400px]:hidden" : "lg:hidden"}`} title="Ficha del contacto">
                             <Sparkles className="h-3.5 w-3.5" /> Ficha
                           </button>
                         </PopoverTrigger>

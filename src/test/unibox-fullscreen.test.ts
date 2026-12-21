@@ -139,3 +139,20 @@ describe("Unibox en modo oscuro", () => {
     expect(paper).not.toContain("dark:text-[#14131a]");
   });
 });
+
+// 21-12-2026: fuera la caja «Lo que Funny sabe» (casi nunca tenía nada que enseñar) y los filtros
+// de la lista (Interesados, Preguntas…) se ven todos sin deslizar de lado.
+describe("Unibox sin «Lo que Funny sabe» y con los filtros a la vista", () => {
+  const panel = readFileSync("src/components/unibox/UniboxSidePanel.tsx", "utf8");
+  it("la ficha de la derecha ya no tiene la caja", () => {
+    expect(panel).not.toContain(">Lo que Funny sabe<");
+    expect(panel).not.toContain("Decide la compra");
+  });
+  it("los filtros saltan de línea en vez de desplazarse de lado", () => {
+    const i = unibox.indexOf('data-tour="unibox-filters"');
+    const row = unibox.slice(unibox.lastIndexOf("<div", i), unibox.indexOf(">", i));
+    expect(row).toContain("flex-wrap");
+    expect(row).not.toContain("overflow-x-auto");
+    expect(row).not.toContain("no-scrollbar");
+  });
+});

@@ -1,4 +1,4 @@
-// Datos de la firma de una respuesta (21-12-2026), para «Lo que Funny sabe» del Unibox: el teléfono,
+// Datos de la firma de una respuesta (21-12-2026), para la ficha de la derecha del Unibox: el teléfono,
 // el LinkedIn y el cargo que el propio contacto pone al final de su correo. Sólo se mira lo NUEVO de
 // la respuesta (el hilo citado se corta antes), porque ahí abajo va nuestro propio correo con nuestra
 // firma y nuestro teléfono.
