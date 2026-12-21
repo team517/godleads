@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bold, ChevronDown, ChevronLeft, Italic, Link2, Loader2, MoreVertical, Paperclip, Search, Send, Smile, Trash2, Underline, X } from "lucide-react";
+import { Bold, ChevronDown, Italic, Link2, Loader2, Paperclip, Search, Send, Smile, Trash2, Underline, X } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { companyLabel } from "@/components/unibox/ContactIdentity";
 import { cleanBodyText, decodeSubject } from "@/lib/unibox-text";
 import { textFromHtml } from "@/lib/reply-text";
 import { forwardSubject } from "@/lib/forward";
 import { editorToSource, quoteHeader, replySubject, type Conversation } from "@/lib/mobile-inbox";
 import { searchAccounts, sendForward, sendReply, type ThreadMessage } from "./mail-actions";
-import { ConfirmSheet, Sheet, SheetRow, SquareButton } from "./ui";
+import { ConfirmSheet, Sheet, SheetRow, Spark, SquareButton } from "./ui";
 import { sourceToHtml } from "@/components/unibox/RichReplyEditor";
 import { TemplatesBar, TemplatesSheet, useTemplates, type ReplyTemplate } from "./Templates";
 
@@ -65,7 +67,7 @@ export function Composer(p: Props) {
   const [empty, setEmpty] = useState(true);
   const [files, setFiles] = useState<{ filename: string; mime: string; base64: string; size: number }[]>([]);
   const [sending, setSending] = useState(false);
-  const [sheet, setSheet] = useState<null | "from" | "link" | "emoji" | "size" | "menu" | "discard" | "templates">(null);
+  const [sheet, setSheet] = useState<null | "from" | "link" | "emoji" | "size" | "discard" | "templates">(null);
   const templates = useTemplates();
   const [fmt, setFmt] = useState({ bold: false, italic: false, underline: false });
   const savedRange = useRef<Range | null>(null);
@@ -227,6 +229,36 @@ export function Composer(p: Props) {
     }
   };
 
+  /* «Escribir con Funny»: la misma IA del Unibox de escritorio escribe la respuesta al último mensaje. */
+  const [funnyBusy, setFunnyBusy] = useState(false);
+  const canFunny = p.mode === "reply" && source._type === "received" && !!source.id;
+  const writeWithFunny = async () => {
+    if (!canFunny || funnyBusy) return;
+    setFunnyBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("ai-reply", { body: { message_id: source.id } });
+      let msg = (data as { error?: string } | null)?.error || "";
+      if (error) {
+        const ctx = (error as { context?: Response }).context;
+        try { msg = (await ctx?.json())?.error || msg; } catch { /* sin cuerpo */ }
+        msg = msg || "Funny no ha podido escribir la respuesta. Inténtalo otra vez.";
+      }
+      const text = String((data as { suggestion?: string } | null)?.suggestion || "").trim();
+      const el = editorRef.current;
+      if (msg || !text) p.onError(msg || "Funny no ha encontrado qué proponer.");
+      else if (el) {
+        el.innerHTML = sourceToHtml(text);
+        setEmpty(false);
+        saveDraft();
+        focusEnd(el);
+        p.onNotice("Funny ha escrito la respuesta. Revísala antes de enviar.");
+      }
+    } catch {
+      p.onError("Sin conexión. Inténtalo otra vez.");
+    }
+    setFunnyBusy(false);
+  };
+
   const discard = () => {
     try { localStorage.removeItem(draftKey); } catch { /* nada */ }
     p.onClose();
@@ -249,56 +281,59 @@ export function Composer(p: Props) {
 
   return (
     <div className="m-page absolute inset-x-0 top-0 flex flex-col" style={style}>
-      {/* Cabecera */}
-      <div className="flex items-center gap-3 px-4 pb-2 pt-[calc(14px+env(safe-area-inset-top))]">
-        <SquareButton label="Volver" onClick={() => { saveDraft(); p.onClose(); }}><ChevronLeft className="h-[22px] w-[22px]" strokeWidth={2} /></SquareButton>
-        <div className="min-w-0 flex-1 pl-1">
-          <h2 className="text-[20px] font-bold leading-tight text-[#141A45]">{p.mode === "reply" ? "Responder" : "Reenviar"}</h2>
-          <p className="truncate text-[14px] text-[#8C93B8]">{subject || "(sin asunto)"}</p>
+      {/* Cabecera: cerrar, a quién respondes y Enviar */}
+      <div className="flex items-center gap-3 px-4 pb-2.5 pt-[calc(12px+env(safe-area-inset-top))]">
+        <SquareButton label="Cerrar" onClick={() => { saveDraft(); p.onClose(); }} className="!rounded-full"><X className="h-[20px] w-[20px]" strokeWidth={2.2} /></SquareButton>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.01em] text-[#18181B]">
+            {p.mode === "reply" ? `Responder a ${(p.conv.name || "").split(/\s+/)[0] || p.conv.email}` : "Reenviar"}
+          </h2>
+          <p className="truncate text-[12.5px] text-[#71717A]">{p.mode === "reply" ? (companyLabel(p.conv.email) || p.conv.email) : (subject || "(sin asunto)")}</p>
         </div>
-        <SquareButton label="Opciones" onClick={() => setSheet("menu")}><MoreVertical className="h-[20px] w-[20px]" strokeWidth={2.2} /></SquareButton>
+        <button type="button" disabled={!canSend} onPointerDown={(e) => e.preventDefault()} onClick={send}
+          className="m-press m-gradient flex h-[40px] shrink-0 items-center gap-1.5 rounded-full pl-4 pr-3.5 text-[14.5px] font-bold text-white disabled:opacity-50 disabled:shadow-none">
+          {sending ? <Loader2 className="m-spin h-[18px] w-[18px]" /> : <>Enviar<Send className="h-[16px] w-[16px]" strokeWidth={2.3} /></>}
+        </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-4 pb-2 pt-1.5">
-        {/* Para */}
-        <div className="m-card shrink-0 rounded-[14px] px-3.5 py-2.5">
-          <div className="flex items-start gap-3">
-            <span className="w-[44px] shrink-0 pt-[7px] text-[15px] text-[#3A4163]">Para</span>
-            <ChipInput values={to} onRemove={(v) => setTo(to.filter((x) => x !== v))} input={toInput} setInput={setToInput}
-              onCommit={(raw) => addChip(raw, to, setTo)} placeholder={to.length ? "Añadir más destinatarios..." : "Email del destinatario"} />
-            <button type="button" aria-label="Copia (Cc)" onClick={() => setCcOpen((v) => !v)} className="m-press flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#5B6283]">
-              <ChevronDown className={`h-[18px] w-[18px] transition-transform ${ccOpen ? "rotate-180" : ""}`} />
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-4 pb-2 pt-1">
+        {/* De, Para y Asunto en una sola tarjeta */}
+        <div className="m-card shrink-0 overflow-hidden rounded-[18px]">
+          <div className="flex h-[46px] items-center gap-2.5 border-b border-[#F1F1F6] pl-3.5 pr-2">
+            <span className="w-[52px] shrink-0 text-[13.5px] font-semibold text-[#71717A]">De</span>
+            <button type="button" onClick={() => setSheet("from")}
+              className="m-press flex h-[34px] min-w-0 flex-1 items-center gap-1.5 text-left">
+              <span className="min-w-0 truncate text-[15px] font-semibold text-[#18181B]">{fromEmail || "Elegir buzón"}</span>
+              <ChevronDown className="h-[16px] w-[16px] shrink-0 text-[#71717A]" strokeWidth={2.3} />
             </button>
           </div>
-          {ccOpen && (
-            <div className="mt-1.5 flex items-start gap-3 border-t border-[#F0F2F7] pt-2">
-              <span className="w-[44px] shrink-0 pt-[7px] text-[15px] text-[#3A4163]">Cc</span>
-              <ChipInput values={cc} onRemove={(v) => setCc(cc.filter((x) => x !== v))} input={ccInput} setInput={setCcInput}
-                onCommit={(raw) => addChip(raw, cc, setCc)} placeholder="Añadir en copia..." />
+          <div className="border-b border-[#F1F1F6] py-1.5 pl-3.5 pr-2">
+            <div className="flex items-start gap-2.5">
+              <span className="w-[52px] shrink-0 pt-[8px] text-[13.5px] font-semibold text-[#71717A]">Para</span>
+              <ChipInput values={to} onRemove={(v) => setTo(to.filter((x) => x !== v))} input={toInput} setInput={setToInput}
+                onCommit={(raw) => addChip(raw, to, setTo)} placeholder={to.length ? "Añadir más…" : "Email del destinatario"} />
+              <button type="button" onClick={() => setCcOpen((v) => !v)} aria-expanded={ccOpen}
+                className={`m-press mt-[3px] h-[28px] shrink-0 rounded-[8px] px-2 text-[13px] font-bold ${ccOpen ? "bg-[#EEF0FF] text-[#1D33FD]" : "text-[#71717A]"}`}>
+                Cc
+              </button>
             </div>
-          )}
-        </div>
-
-        {/* De */}
-        <div className="m-card flex h-[50px] shrink-0 items-center gap-3 rounded-[14px] pl-3.5 pr-2">
-          <span className="w-[44px] shrink-0 text-[15px] text-[#3A4163]">De</span>
-          <button type="button" onClick={() => setSheet("from")}
-            className="m-press flex h-[36px] min-w-0 flex-1 items-center gap-2 rounded-[9px] border border-[#E3E7F2] bg-white pl-2.5 pr-2 text-left">
-            <span className="min-w-0 flex-1 truncate text-[15px] text-[#1B2140]">{fromEmail || "Elegir buzón"}</span>
-            <ChevronDown className="h-[17px] w-[17px] shrink-0 text-[#5B6283]" />
-          </button>
-        </div>
-
-        {/* Asunto */}
-        <div className="m-card flex h-[48px] shrink-0 items-center rounded-[14px] pl-3.5 pr-3">
-          <span className="w-[56px] shrink-0 text-[15px] text-[#3A4163]">Asunto</span>
-          <span className="mx-2.5 h-6 w-px bg-[#E6E9F2]" />
-          <input value={subject} onChange={(e) => setSubject(e.target.value)}
-            className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-[#1B2140] outline-none" />
+            {ccOpen && (
+              <div className="mt-1.5 flex items-start gap-2.5 border-t border-[#F1F1F6] pt-1.5">
+                <span className="w-[52px] shrink-0 pt-[8px] text-[13.5px] font-semibold text-[#71717A]">Cc</span>
+                <ChipInput values={cc} onRemove={(v) => setCc(cc.filter((x) => x !== v))} input={ccInput} setInput={setCcInput}
+                  onCommit={(raw) => addChip(raw, cc, setCc)} placeholder="Añadir en copia…" />
+              </div>
+            )}
+          </div>
+          <div className="flex h-[46px] items-center gap-2.5 pl-3.5 pr-3">
+            <span className="w-[52px] shrink-0 text-[13.5px] font-semibold text-[#71717A]">Asunto</span>
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Asunto"
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-[#18181B] outline-none" />
+          </div>
         </div>
 
         {/* Cuerpo + cita */}
-        <div className="m-card m-scroll min-h-[90px] flex-1 rounded-[16px] px-4 py-3.5" onClick={(e) => { if (e.target === e.currentTarget) focusEnd(editorRef.current); }}>
+        <div className="m-ring m-scroll min-h-[90px] flex-1 rounded-[18px] px-4 py-3.5" onClick={(e) => { if (e.target === e.currentTarget) focusEnd(editorRef.current); }}>
           <div
             ref={editorRef}
             className="m-editor"
@@ -307,7 +342,7 @@ export function Composer(p: Props) {
             role="textbox"
             aria-multiline="true"
             aria-label={p.mode === "reply" ? "Respuesta" : "Nota del reenvío"}
-            data-placeholder={p.mode === "reply" ? "" : "Añade una nota (opcional)…"}
+            data-placeholder={p.mode === "reply" ? "Escribe tu respuesta…" : "Añade una nota (opcional)…"}
             onInput={(e) => { setEmpty(!(e.currentTarget.textContent || "").trim()); saveDraft(); }}
             onPaste={(e) => {
               // Se pega como texto (los estilos de otra web estropeaban el correo).
@@ -332,10 +367,10 @@ export function Composer(p: Props) {
         {files.length > 0 && (
           <div className="flex shrink-0 gap-2 overflow-x-auto pb-0.5">
             {files.map((f, i) => (
-              <span key={i} className="flex max-w-[220px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[#E3E7F2] bg-white py-1.5 pl-2.5 pr-1.5 text-[13px] text-[#1B2140]">
-                <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6E58F1]" />
+              <span key={i} className="flex max-w-[220px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[#E6E6EF] bg-white py-1.5 pl-2.5 pr-1.5 text-[13px] text-[#18181B]">
+                <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#6A1BFD]" />
                 <span className="min-w-0 truncate">{f.filename}</span>
-                <button type="button" aria-label={`Quitar ${f.filename}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="flex h-5 w-5 items-center justify-center rounded-full text-[#7A809B]">
+                <button type="button" aria-label={`Quitar ${f.filename}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="flex h-5 w-5 items-center justify-center rounded-full text-[#71717A]">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </span>
@@ -343,12 +378,24 @@ export function Composer(p: Props) {
           </div>
         )}
 
-        {/* Plantillas: el botón con todas y las primeras a un toque */}
-        <TemplatesBar templates={templates.list} onOpen={() => setSheet("templates")} onPick={insertTemplate} />
+        {/* Funny + plantillas (el botón con todas y las primeras a un toque) */}
+        <div className="flex shrink-0 items-center gap-2">
+          {canFunny && (
+            <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => void writeWithFunny()} disabled={funnyBusy}
+              className="m-press flex h-[38px] shrink-0 items-center gap-1.5 rounded-[12px] px-3 text-[14px] font-bold text-white disabled:opacity-70"
+              style={{ background: "linear-gradient(90deg,#1D33FD,#6A1BFD)", boxShadow: "0 6px 14px rgba(29,51,253,.25)" }}>
+              {funnyBusy ? <Loader2 className="m-spin h-4 w-4" /> : <Spark size={16} />}
+              {funnyBusy ? "Escribiendo…" : "Escribir con Funny"}
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
+            <TemplatesBar templates={templates.list} onOpen={() => setSheet("templates")} onPick={insertTemplate} />
+          </div>
+        </div>
 
         {/* Barra de formato + papelera + enviar */}
         <div className="flex shrink-0 items-center gap-2.5" style={{ paddingBottom: kbOpen ? 6 : "calc(6px + env(safe-area-inset-bottom))" }}>
-          <div className="m-card flex h-[48px] min-w-0 flex-1 items-center justify-between rounded-[14px] px-2">
+          <div className="m-card flex h-[48px] min-w-0 flex-1 items-center justify-between rounded-[14px] px-1.5">
             <ToolButton label="Tamaño del texto" onPress={() => setSheet("size")}><span className="text-[17px] font-medium tracking-[-0.02em]">Aa</span></ToolButton>
             <ToolButton label="Negrita" active={fmt.bold} onPress={() => exec("bold")}><Bold className="h-[19px] w-[19px]" strokeWidth={2.8} /></ToolButton>
             <ToolButton label="Cursiva" active={fmt.italic} onPress={() => exec("italic")}><Italic className="h-[19px] w-[19px]" strokeWidth={2.2} /></ToolButton>
@@ -357,15 +404,10 @@ export function Composer(p: Props) {
             <ToolButton label="Adjuntar" onPress={() => fileInput.current?.click()}><Paperclip className="h-[19px] w-[19px]" strokeWidth={2.2} /></ToolButton>
             <ToolButton label="Emoji" onPress={() => setSheet("emoji")}><Smile className="h-[20px] w-[20px]" strokeWidth={2} /></ToolButton>
           </div>
-          <span className="h-8 w-px shrink-0 bg-[#E0E4EE]" />
           <button type="button" aria-label="Descartar" onPointerDown={(e) => e.preventDefault()}
             onClick={() => (empty && files.length === 0 ? discard() : setSheet("discard"))}
-            className="m-press m-card flex h-[48px] w-[46px] shrink-0 items-center justify-center rounded-[13px] text-[#EF4A62]">
+            className="m-press m-card flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-[14px] text-[#E11D48]">
             <Trash2 className="h-[19px] w-[19px]" strokeWidth={1.9} />
-          </button>
-          <button type="button" aria-label="Enviar" disabled={!canSend} onPointerDown={(e) => e.preventDefault()} onClick={send}
-            className="m-press m-gradient flex h-[48px] w-[66px] shrink-0 items-center justify-center rounded-[13px] text-white disabled:opacity-50 disabled:shadow-none">
-            {sending ? <Loader2 className="m-spin h-5 w-5" /> : <Send className="h-[21px] w-[21px]" strokeWidth={2} />}
           </button>
         </div>
       </div>
@@ -390,7 +432,7 @@ export function Composer(p: Props) {
       <Sheet open={sheet === "emoji"} onClose={() => setSheet(null)} title="Emoji">
         <div className="grid grid-cols-8 gap-1 px-1 pb-2">
           {EMOJIS.map((em) => (
-            <button key={em} type="button" className="m-press flex h-11 items-center justify-center rounded-[10px] text-[24px] active:bg-[#F3F5FB]"
+            <button key={em} type="button" className="m-press flex h-11 items-center justify-center rounded-[10px] text-[24px] active:bg-[#F4F4F8]"
               onClick={() => { setSheet(null); window.setTimeout(() => { restoreRange(); document.execCommand("insertText", false, em); setEmpty(false); saveDraft(); }, 60); }}>
               {em}
             </button>
@@ -402,11 +444,6 @@ export function Composer(p: Props) {
         <SheetRow label="Normal" onClick={() => { setSheet(null); window.setTimeout(() => exec("fontSize", "3"), 60); }} />
         <SheetRow label={<span className="text-[19px]">Grande</span>} onClick={() => { setSheet(null); window.setTimeout(() => exec("fontSize", "5"), 60); }} />
         <SheetRow label="Quitar formato" onClick={() => { setSheet(null); window.setTimeout(() => exec("removeFormat"), 60); }} />
-      </Sheet>
-      <Sheet open={sheet === "menu"} onClose={() => setSheet(null)}>
-        <SheetRow label={ccOpen ? "Quitar copia (Cc)" : "Añadir copia (Cc)"} onClick={() => { setCcOpen((v) => !v); setSheet(null); }} />
-        <SheetRow label="Adjuntar archivo" onClick={() => { setSheet(null); fileInput.current?.click(); }} />
-        <SheetRow label="Descartar borrador" danger onClick={() => setSheet("discard")} />
       </Sheet>
       <TemplatesSheet open={sheet === "templates"} onClose={() => setSheet(null)}
         templates={templates.list} loaded={templates.loaded} canSave={!empty}
@@ -432,7 +469,7 @@ function ToolButton({ label, active, onPress, children }: { label: string; activ
       // Sin perder el foco del cuadro de texto (si no, el teclado se cierra y se pierde la selección).
       onPointerDown={(e) => e.preventDefault()}
       onClick={onPress}
-      className={`m-press flex h-9 w-9 items-center justify-center rounded-[9px] ${active ? "bg-[#E8EDFD] text-[#2F55E0]" : "text-[#25306A]"}`}>
+      className={`m-press flex h-9 w-9 items-center justify-center rounded-[9px] ${active ? "bg-[#EEF0FF] text-[#1D33FD]" : "text-[#3F3F46]"}`}>
       {children}
     </button>
   );
@@ -447,9 +484,9 @@ function ChipInput({ values, onRemove, input, setInput, onCommit, placeholder }:
       {values.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {values.map((v) => (
-            <span key={v} className="flex h-[34px] max-w-full items-center gap-2 rounded-[9px] bg-[#E9EEFC] pl-2.5 pr-1.5 text-[15px] text-[#1B2140]">
+            <span key={v} className="flex h-[34px] max-w-full items-center gap-2 rounded-[9px] bg-[#EEF0FF] pl-2.5 pr-1.5 text-[15px] text-[#18181B]">
               <span className="min-w-0 truncate">{v}</span>
-              <button type="button" aria-label={`Quitar ${v}`} onClick={() => onRemove(v)} className="flex h-6 w-6 items-center justify-center rounded-md text-[#4A5694]">
+              <button type="button" aria-label={`Quitar ${v}`} onClick={() => onRemove(v)} className="flex h-6 w-6 items-center justify-center rounded-md text-[#3F3F46]">
                 <X className="h-[15px] w-[15px]" strokeWidth={2.2} />
               </button>
             </span>
@@ -467,7 +504,7 @@ function ChipInput({ values, onRemove, input, setInput, onCommit, placeholder }:
         autoCorrect="off"
         spellCheck={false}
         placeholder={placeholder}
-        className={`bg-transparent text-[16px] text-[#1B2140] outline-none placeholder:text-[#A0A6C0] ${values.length ? "mt-1 h-8 w-[114.3%] origin-left scale-[.875]" : "h-[34px] w-full"}`}
+        className={`bg-transparent text-[16px] text-[#18181B] outline-none placeholder:text-[#A1A1AA] ${values.length ? "mt-1 h-8 w-[114.3%] origin-left scale-[.875]" : "h-[34px] w-full"}`}
       />
     </div>
   );
@@ -492,17 +529,17 @@ function FromSheet({ open, onClose, userId, current, defaultId, defaultEmail, on
   const rows = [{ id: defaultId, email: defaultEmail }, ...list.filter((a) => a.id !== defaultId)].filter((a) => a.email);
   return (
     <Sheet open={open} onClose={onClose} title="Enviar desde">
-      <label className="mx-2 mb-2 flex h-11 items-center gap-2 rounded-[12px] border border-[#E6E9F3] bg-[#F8F9FD] px-3">
-        <Search className="h-4 w-4 text-[#7A809B]" />
+      <label className="mx-2 mb-2 flex h-11 items-center gap-2 rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3">
+        <Search className="h-4 w-4 text-[#71717A]" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar buzón…" autoCapitalize="none" autoCorrect="off"
-          className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#9AA0BA]" />
-        {busy && <Loader2 className="m-spin h-4 w-4 text-[#9AA0BA]" />}
+          className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#A1A1AA]" />
+        {busy && <Loader2 className="m-spin h-4 w-4 text-[#A1A1AA]" />}
       </label>
       {rows.map((a) => (
         <SheetRow key={a.id} label={a.email} hint={a.id === defaultId ? "Buzón que recibió la respuesta (recomendado)" : undefined}
           selected={a.id === current} onClick={() => onPick(a.id)} />
       ))}
-      {!busy && rows.length === 0 && <p className="px-3 py-4 text-center text-[14px] text-[#7A809B]">Sin resultados</p>}
+      {!busy && rows.length === 0 && <p className="px-3 py-4 text-center text-[14px] text-[#71717A]">Sin resultados</p>}
     </Sheet>
   );
 }
@@ -516,10 +553,10 @@ function LinkSheet({ open, onClose, selectedText, onInsert }: { open: boolean; o
     <Sheet open={open} onClose={onClose} title="Insertar enlace">
       <div className="space-y-2.5 px-2 pb-2">
         <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus
-          className="h-12 w-full rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3.5 text-[16px] outline-none focus:border-[#AFC0F8]" />
+          className="h-12 w-full rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3.5 text-[16px] outline-none focus:border-[#C9CBF5]" />
         {!selectedText && (
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Texto que se verá (opcional)"
-            className="h-12 w-full rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3.5 text-[16px] outline-none focus:border-[#AFC0F8]" />
+            className="h-12 w-full rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3.5 text-[16px] outline-none focus:border-[#C9CBF5]" />
         )}
         <button type="button" disabled={!clean(url)} onClick={() => onInsert(clean(url), text.trim())}
           className="m-press m-gradient h-12 w-full rounded-[13px] text-[16px] font-semibold text-white disabled:opacity-50">

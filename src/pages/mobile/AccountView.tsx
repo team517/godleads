@@ -70,29 +70,29 @@ export function AccountView(p: Props) {
 
   return (
     <div className="m-scroll relative h-full px-4 pb-6 pt-[calc(18px+env(safe-area-inset-top))]">
-      <h1 className="px-1 text-[28px] font-bold tracking-[-0.02em] text-[#0E1330]">Account</h1>
+      <h1 className="px-1 text-[26px] font-extrabold tracking-[-0.03em] text-[#18181B]">Cuenta</h1>
 
       <div className="m-card mt-4 flex items-center gap-3.5 rounded-[18px] p-4">
         <Avatar name={p.email} size={52} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[16.5px] font-semibold text-[#0E1330]">{p.email}</div>
-          <div className="mt-0.5 text-[14px] text-[#6E7491]">
+          <div className="truncate text-[16.5px] font-semibold text-[#18181B]">{p.email}</div>
+          <div className="mt-0.5 text-[14px] text-[#71717A]">
             {p.conversations.toLocaleString("es-ES")} conversaciones · {p.unread.toLocaleString("es-ES")} sin leer
           </div>
         </div>
       </div>
 
-      <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-[#5B6283]">Notificaciones</h2>
+      <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-[#71717A]">Notificaciones</h2>
       <div className="m-card overflow-hidden rounded-[18px]">
         <div className="flex items-center gap-3.5 p-4">
-          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] ${push === "on" ? "bg-[#E2F7F0] text-[#16BE8E]" : "bg-[#EFEBFD] text-[#6E58F1]"}`}>
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] ${push === "on" ? "bg-[#E2F7F0] text-[#16BE8E]" : "bg-[#F1EEFF] text-[#6A1BFD]"}`}>
             {push === "on" ? <Bell className="h-[21px] w-[21px]" /> : <BellOff className="h-[21px] w-[21px]" />}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[16px] font-semibold text-[#0E1330]">
+            <div className="text-[16px] font-semibold text-[#18181B]">
               {push === "on" ? "Activadas en este móvil" : push === "denied" ? "Bloqueadas" : push === "unsupported" ? "No disponibles aquí" : push === "loading" ? "Comprobando…" : "Desactivadas"}
             </div>
-            <div className="mt-0.5 text-[13.5px] leading-snug text-[#6E7491]">
+            <div className="mt-0.5 text-[13.5px] leading-snug text-[#71717A]">
               {push === "on" && "Te avisamos de cada interesado y de cada pregunta."}
               {push === "off" && "Actívalas para que te suene el móvil con cada interesado."}
               {push === "denied" && "Permítelas en Ajustes del móvil → Notificaciones → Funnyleads."}
@@ -101,35 +101,35 @@ export function AccountView(p: Props) {
           </div>
         </div>
         {(push === "on" || push === "off") && (
-          <div className="grid grid-cols-2 gap-2.5 border-t border-[#F0F2F7] p-3">
+          <div className="grid grid-cols-2 gap-2.5 border-t border-[#E6E6EF] p-3">
             <button type="button" disabled={busy} onClick={toggle}
-              className={`m-press h-11 rounded-[12px] text-[15px] font-semibold disabled:opacity-60 ${push === "on" ? "m-btn-outline text-[#3A4163]" : "m-gradient text-white"}`}>
+              className={`m-press h-11 rounded-[12px] text-[15px] font-semibold disabled:opacity-60 ${push === "on" ? "m-btn-outline text-[#3F3F46]" : "m-gradient text-white"}`}>
               {push === "on" ? "Desactivar" : "Activar"}
             </button>
             <button type="button" disabled={busy || push !== "on"} onClick={test}
-              className="m-press m-btn-outline h-11 rounded-[12px] text-[15px] font-semibold text-[#3D6CF0] disabled:opacity-50">
+              className="m-press m-btn-outline h-11 rounded-[12px] text-[15px] font-semibold text-[#1D33FD] disabled:opacity-50">
               Enviar prueba
             </button>
           </div>
         )}
         {ios && !installed && (
-          <div className="flex items-start gap-3 border-t border-[#F0F2F7] p-4 text-[13.5px] leading-snug text-[#3A4163]">
-            <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[#6E58F1]" />
+          <div className="flex items-start gap-3 border-t border-[#E6E6EF] p-4 text-[13.5px] leading-snug text-[#3F3F46]">
+            <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[#6A1BFD]" />
             <span>
-              Para recibir avisos en iPhone: pulsa <Share className="mx-0.5 inline h-4 w-4 -translate-y-px text-[#3B6CF6]" /> Compartir y luego
+              Para recibir avisos en iPhone: pulsa <Share className="mx-0.5 inline h-4 w-4 -translate-y-px text-[#1D33FD]" /> Compartir y luego
               <b> «Añadir a pantalla de inicio»</b>. Abre Funnyleads desde ese icono y activa los avisos aquí.
             </span>
           </div>
         )}
       </div>
 
-      <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-[#5B6283]">Sesión</h2>
+      <h2 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-[#71717A]">Sesión</h2>
       <button type="button" onClick={p.onSignOut}
         className="m-press m-card flex w-full items-center gap-3.5 rounded-[18px] p-4 text-left">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#FFE5EB] text-[#F0375D]">
           <LogOut className="h-[20px] w-[20px]" />
         </span>
-        <span className="flex-1 text-[16px] font-semibold text-[#E5354F]">Cerrar sesión</span>
+        <span className="flex-1 text-[16px] font-semibold text-[#E11D48]">Cerrar sesión</span>
         <ChevronRight className="h-5 w-5 text-[#B0B5CA]" />
       </button>
 

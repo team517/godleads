@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { STATUS_BY_ID, type LeadStatus } from "@/lib/mobile-inbox";
+import { ContactMark } from "@/components/unibox/ContactIdentity";
 
-/* Piezas visuales de la app del móvil, calcadas del diseño (Instantly en claro). */
+/* Piezas visuales de la app del móvil, del diseño «Unibox · móvil» (estilo Funnyleads, 21-12-2026). */
 
 /** El rayo del diseño: contorno en las pastillas, relleno en el menú de filtros. */
 export function Bolt({ color, filled = false, size = 16, strokeWidth = 2 }: { color: string; filled?: boolean; size?: number; strokeWidth?: number }) {
@@ -19,24 +20,36 @@ export function Bolt({ color, filled = false, size = 16, strokeWidth = 2 }: { co
   );
 }
 
-export function StatusPill({ status, size = "sm" }: { status: LeadStatus; size?: "sm" | "md" }) {
+/** Etiqueta del estado: la del Unibox de escritorio (texto en negrita sobre su color suave). */
+export function StatusPill({ status, size = "sm", spark = false }: { status: LeadStatus; size?: "sm" | "md"; spark?: boolean }) {
   const s = STATUS_BY_ID[status];
   return (
     <span
-      className={`m-pill inline-flex shrink-0 items-center rounded-full font-medium leading-none ${size === "sm" ? "h-[25px] gap-1 pl-2 pr-2.5 text-[12px]" : "h-8 gap-2 px-3 text-sm"}`}
+      className={`m-pill inline-flex shrink-0 items-center whitespace-nowrap font-bold leading-none ${size === "sm" ? "h-[22px] gap-1 rounded-[7px] px-2 text-[12px]" : "h-[30px] gap-1.5 rounded-[9px] px-2.5 text-[13.5px]"}`}
       style={{ background: s.pill, color: s.color }}
     >
-      <Bolt color={s.color} size={size === "sm" ? 13 : 16} />
+      {spark && <Spark size={size === "sm" ? 11 : 13} />}
       {s.label}
     </span>
   );
 }
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+/** El destello de Funny. */
+export function Spark({ size = 16, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}>
+      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 3v4M17 5h4" />
+    </svg>
+  );
+}
+
+/** Foto de la persona: el logo de su empresa (el mismo del escritorio) o sus iniciales. */
+export function Avatar({ name, email, size = 40 }: { name: string; email?: string | null; size?: number }) {
+  if (email) return <span className="shrink-0" aria-hidden><ContactMark email={email} fromName={name} size={size} /></span>;
   const letter = (name || "U").trim().charAt(0).toUpperCase() || "U";
   return (
     <span
-      className="m-avatar flex shrink-0 items-center justify-center rounded-full font-medium"
+      className="m-avatar flex shrink-0 items-center justify-center rounded-full font-bold"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
       aria-hidden
     >
@@ -49,7 +62,7 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
 export function SquareButton({ onClick, label, children, className = "" }: { onClick: () => void; label: string; children: ReactNode; className?: string }) {
   return (
     <button type="button" aria-label={label} onClick={onClick}
-      className={`m-press m-square flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] ${className}`}>
+      className={`m-press m-square flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[13px] ${className}`}>
       {children}
     </button>
   );
@@ -77,17 +90,17 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label={title}>
       <div className={`m-backdrop absolute inset-0 transition-opacity duration-200 ${shown ? "opacity-100" : "opacity-0"}`} onClick={onClose} />
       <div
-        className="m-sheet absolute inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-[22px] pb-[calc(14px+env(safe-area-inset-bottom))]"
+        className="m-sheet absolute inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-[28px] bg-[#FAFAFC] pb-[calc(14px+env(safe-area-inset-bottom))]"
         style={{ transform: shown ? `translateY(${drag}px)` : "translateY(105%)", transition: startY.current === null ? "transform 260ms cubic-bezier(.2,.8,.2,1)" : "none" }}
         onTouchStart={(e) => { startY.current = e.touches[0].clientY; }}
         onTouchMove={(e) => { if (startY.current !== null) setDrag(Math.max(0, e.touches[0].clientY - startY.current)); }}
         onTouchEnd={() => { const d = drag; startY.current = null; setDrag(0); if (d > 90) onClose(); }}
       >
-        <div className="flex justify-center pt-2.5"><span className="h-[5px] w-10 rounded-full bg-[#DADFEC]" /></div>
+        <div className="flex justify-center pt-2.5"><span className="h-[5px] w-10 rounded-full bg-[#DADAE6]" /></div>
         {title && (
           <div className="flex items-center justify-between px-5 pb-2 pt-3">
-            <h3 className="text-[17px] font-semibold text-[#0E1330]">{title}</h3>
-            <button type="button" aria-label="Cerrar" onClick={onClose} className="m-press -mr-1.5 flex h-8 w-8 items-center justify-center rounded-full text-[#6B7192]">
+            <h3 className="text-[20px] font-extrabold tracking-[-0.02em] text-[#18181B]">{title}</h3>
+            <button type="button" aria-label="Cerrar" onClick={onClose} className="m-press -mr-1.5 flex h-8 w-8 items-center justify-center rounded-full text-[#71717A]">
               <X className="h-[18px] w-[18px]" />
             </button>
           </div>
@@ -102,13 +115,13 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 export function SheetRow({ icon, label, hint, selected, danger, onClick }: { icon?: ReactNode; label: ReactNode; hint?: ReactNode; selected?: boolean; danger?: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className={`m-press flex w-full items-center gap-3 rounded-[14px] px-3 py-3 text-left ${selected ? "bg-[#EEF2FE]" : "active:bg-[#F3F5FB]"}`}>
+      className={`m-press flex w-full items-center gap-3 rounded-[14px] px-3 py-3 text-left ${selected ? "bg-[#EEF0FF]" : "active:bg-[#F4F4F8]"}`}>
       {icon && <span className="flex h-9 w-9 shrink-0 items-center justify-center">{icon}</span>}
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[15.5px] font-medium ${danger ? "text-[#E5354F]" : "text-[#0E1330]"}`}>{label}</span>
-        {hint && <span className="mt-0.5 block truncate text-[12.5px] text-[#7A809B]">{hint}</span>}
+        <span className={`block truncate text-[15.5px] font-semibold ${danger ? "text-[#E11D48]" : "text-[#18181B]"}`}>{label}</span>
+        {hint && <span className="mt-0.5 block truncate text-[12.5px] text-[#71717A]">{hint}</span>}
       </span>
-      {selected && <Check className="h-5 w-5 shrink-0 text-[#3B6CF6]" />}
+      {selected && <Check className="h-5 w-5 shrink-0 text-[#1D33FD]" />}
     </button>
   );
 }
@@ -121,12 +134,12 @@ export function ConfirmSheet({ open, title, text, confirmLabel, danger, busy, on
   return (
     <Sheet open={open} onClose={onClose}>
       <div className="px-3 pb-2 pt-3 text-center">
-        <h3 className="text-[18px] font-semibold text-[#0E1330]">{title}</h3>
-        <p className="mx-auto mt-2 max-w-[320px] text-[14.5px] leading-snug text-[#6B7192]">{text}</p>
+        <h3 className="text-[19px] font-extrabold tracking-[-0.02em] text-[#18181B]">{title}</h3>
+        <p className="mx-auto mt-2 max-w-[320px] text-[14.5px] leading-snug text-[#71717A]">{text}</p>
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <button type="button" onClick={onClose} className="m-press m-btn-outline h-[50px] rounded-[14px] text-[15.5px] font-semibold text-[#3A4163]">Cancelar</button>
+          <button type="button" onClick={onClose} className="m-press m-btn-outline h-[50px] rounded-[15px] text-[15.5px] font-bold text-[#3F3F46]">Cancelar</button>
           <button type="button" disabled={busy} onClick={onConfirm}
-            className={`m-press h-[50px] rounded-[14px] text-[15.5px] font-semibold text-white disabled:opacity-60 ${danger ? "bg-[#EF3B5D]" : "m-gradient"}`}>
+            className={`m-press h-[50px] rounded-[15px] text-[15.5px] font-bold text-white disabled:opacity-60 ${danger ? "bg-[#E11D48]" : "m-gradient"}`}>
             {busy ? "…" : confirmLabel}
           </button>
         </div>
@@ -167,7 +180,7 @@ export function useToast() {
   const show = (text: string, tone: "ok" | "error" = "ok") => setToast({ text, tone, id: Date.now() });
   const node = toast ? (
     <div key={toast.id} className="m-toast pointer-events-none fixed inset-x-0 top-[calc(10px+env(safe-area-inset-top))] z-[120] flex justify-center px-4">
-      <div className={`max-w-[460px] rounded-[14px] px-4 py-3 text-[14.5px] font-medium shadow-[0_10px_30px_rgba(20,25,60,.18)] ${toast.tone === "error" ? "bg-[#2A1420] text-white" : "bg-[#141938] text-white"}`}>
+      <div className={`max-w-[460px] rounded-[16px] px-4 py-3 text-[14.5px] font-semibold shadow-[0_20px_50px_rgba(0,0,0,.3)] ${toast.tone === "error" ? "bg-[#3B0A17] text-white" : "bg-[#141420] text-white"}`}>
         {toast.text}
       </div>
     </div>

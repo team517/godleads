@@ -1,27 +1,25 @@
-/* App del móvil (Unibox estilo Instantly). Siempre en claro, como el diseño. */
+/* App del móvil: el Unibox con el estilo Funnyleads (diseño «Unibox · móvil», 21-12-2026). Siempre en claro. */
 
 .m-root {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  color: #0e1330;
+  color: #18181B;
   background:
-    linear-gradient(180deg, #ffffff 0px, rgba(255, 255, 255, 0) 130px),
-    radial-gradient(120% 60% at 100% 0%, #eef1fd 0%, rgba(238, 241, 253, 0) 60%),
-    radial-gradient(90% 50% at 0% 100%, #f3eefc 0%, rgba(243, 238, 252, 0) 60%),
-    #f7f8fc;
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    radial-gradient(90% 40% at 100% 0%, rgba(29, 51, 253, 0.06) 0%, rgba(29, 51, 253, 0) 70%),
+    radial-gradient(80% 40% at 0% 100%, rgba(208, 1, 251, 0.05) 0%, rgba(208, 1, 251, 0) 70%),
+    #fafafc;
+  font-family: "Figtree", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   color-scheme: light;
-  font-feature-settings: "cv11", "ss01";
   touch-action: manipulation;
   /* Hace de marco para los "fixed" de dentro (filtros, hojas, avisos): así usan la altura
      corregida de la app y no la de iOS, que a veces se queda corta. */
   transform: translateZ(0);
 }
 .m-root * { -webkit-tap-highlight-color: transparent; }
-.m-root ::selection { background: #d9e2fd; }
+.m-root ::selection { background: #EEF0FF; }
 
 /* iPhone con la app instalada: iOS calcula la página más corta que la pantalla (ver
    useIosStandaloneShim). Se alarga el documento lo que falta y la app pasa a "absolute" dentro
@@ -55,7 +53,7 @@ html.m-shim .m-root {
   overflow: hidden;
 }
 @media (min-width: 560px) {
-  .m-frame { box-shadow: 0 0 0 1px #e6e9f3, 0 30px 80px rgba(30, 40, 90, 0.08); }
+  .m-frame { box-shadow: 0 0 0 1px #E6E6EF, 0 30px 80px rgba(30, 40, 90, 0.08); }
 }
 
 .m-scroll {
@@ -71,62 +69,61 @@ html.m-shim .m-root {
 
 .m-square {
   background: #fff;
-  color: #2b3252;
-  box-shadow: 0 1px 2px rgba(17, 24, 64, 0.04), 0 4px 14px rgba(17, 24, 64, 0.05);
+  color: #18181B;
+  border: 1px solid #E6E6EF;
 }
 
 .m-field {
   background: #fff;
-  border: 1px solid #e5e8f2;
-  box-shadow: 0 1px 2px rgba(17, 24, 64, 0.03);
+  border: 1px solid #E6E6EF;
+  box-shadow: 0 1px 2px rgba(11, 11, 30, 0.03);
 }
 
 .m-card {
   background: #fff;
-  border: 1px solid #edf0f7;
-  box-shadow: 0 1px 2px rgba(17, 24, 64, 0.03), 0 6px 20px rgba(17, 24, 64, 0.035);
+  border: 1px solid #ECECF4;
+  box-shadow: 0 6px 20px rgba(11, 11, 30, 0.04);
 }
 
 .m-avatar {
-  color: #4b4fd3;
-  background: linear-gradient(145deg, #eef1fe 0%, #f1ecfd 55%, #f7eefc 100%);
-  box-shadow: inset 0 0 0 1px rgba(120, 110, 230, 0.06);
+  color: #1D33FD;
+  background: linear-gradient(145deg, #EEF0FF 0%, #F1EEFF 100%);
 }
 
 .m-gradient {
-  background: linear-gradient(90deg, #4a7dff 0%, #6d6af9 50%, #9555f6 100%);
-  box-shadow: 0 8px 20px rgba(86, 100, 245, 0.28);
+  background: linear-gradient(90deg, #1D33FD 0%, #6A1BFD 100%);
+  box-shadow: 0 10px 22px rgba(29, 51, 253, 0.28);
+}
+
+/* Borde con el degradado de la marca (Funny, el cuadro de respuesta, lo elegido). */
+.m-ring {
+  border: 2px solid transparent;
+  background: linear-gradient(#fff, #fff) padding-box, linear-gradient(120deg, #03E4FF, #1D33FD, #6A1BFD, #D001FB) border-box;
 }
 
 .m-btn-outline {
   background: #fff;
-  border: 1px solid #dfe4f2;
+  border: 1px solid #E4E4EF;
 }
 
-.m-backdrop { background: rgba(28, 33, 62, 0.58); }
+.m-backdrop { background: rgba(11, 11, 30, 0.45); }
 
 .m-sheet {
   background: #fff;
-  box-shadow: 0 -12px 40px rgba(20, 25, 60, 0.12);
+  box-shadow: 0 -16px 40px rgba(11, 11, 30, 0.18);
   touch-action: pan-y;
 }
 
-.m-tab-active-primary { color: #4d6cf3; }
-.m-tab-active-others { color: #7a5cf2; }
-.m-tab-bar {
-  background: linear-gradient(90deg, #4a7dff 0%, #8b5cf6 100%);
-  border-radius: 2px;
-  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
 /* Fondo de las pantallas que se abren encima (conversación, responder). */
-.m-page { background: linear-gradient(180deg, #ffffff 0px, #f7f8fc 130px); }
+.m-page { background: radial-gradient(70% 30% at 50% 0%, rgba(106, 27, 253, 0.06), rgba(106, 27, 253, 0) 70%), #fafafc; }
 
+/* Barra inferior flotante. */
 .m-nav {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #ECECF4;
   -webkit-backdrop-filter: saturate(160%) blur(16px);
   backdrop-filter: saturate(160%) blur(16px);
-  box-shadow: 0 -1px 0 #eef0f6, 0 -8px 30px rgba(20, 25, 60, 0.04);
+  box-shadow: 0 14px 34px rgba(11, 11, 30, 0.12);
 }
 
 /* Pantallas que entran desde la derecha (conversación, responder). */
@@ -146,10 +143,10 @@ html.m-shim .m-root {
 .m-fade-in { animation: m-fade 220ms ease both; }
 @keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
 
-.m-row { content-visibility: auto; contain-intrinsic-size: auto 118px; }
+.m-row { content-visibility: auto; contain-intrinsic-size: auto 104px; }
 
 .m-skeleton {
-  background: linear-gradient(90deg, #eef0f7 0%, #f6f7fb 50%, #eef0f7 100%);
+  background: linear-gradient(90deg, #EEEEF4 0%, #F6F6FA 50%, #EEEEF4 100%);
   background-size: 200% 100%;
   animation: m-shimmer 1.2s linear infinite;
 }
@@ -160,41 +157,41 @@ html.m-shim .m-root {
 
 /* Cuerpo del correo dentro de la tarjeta. */
 .m-mail {
-  font-size: 16.5px;
+  font-size: 15.5px;
   line-height: 1.55;
-  color: #1b2140;
+  color: #18181B;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 .m-mail p { margin: 0 0 0.85em; }
 .m-mail p:last-child { margin-bottom: 0; }
-.m-mail a { color: #3b6cf6; text-decoration: underline; text-underline-offset: 2px; }
+.m-mail a { color: #1D33FD; text-decoration: underline; text-underline-offset: 2px; }
 .m-mail img { max-width: 100% !important; height: auto !important; }
 .m-mail table { max-width: 100% !important; width: auto !important; border-collapse: collapse; }
 .m-mail td, .m-mail th { padding: 2px 4px; }
 .m-mail blockquote {
   margin: 0.6em 0;
   padding-left: 12px;
-  border-left: 2px solid #c9cff0;
-  color: #5c6385;
+  border-left: 2px solid #C9CBF5;
+  color: #71717A;
 }
 .m-mail pre { white-space: pre-wrap; font-family: inherit; }
 .m-mail * { max-width: 100%; }
 .m-mail-plain { white-space: pre-wrap; }
 
 /* El cuadro de respuesta. */
-.m-editor { outline: none; font-size: 16.5px; line-height: 1.55; color: #1b2140; caret-color: #4d6cf3; min-height: 120px; }
-.m-editor:empty::before { content: attr(data-placeholder); color: #a0a6c0; }
-.m-editor a { color: #3b6cf6; text-decoration: underline; }
+.m-editor { outline: none; font-size: 16px; line-height: 1.55; color: #18181B; caret-color: #1D33FD; min-height: 110px; }
+.m-editor:empty::before { content: attr(data-placeholder); color: #A1A1AA; }
+.m-editor a { color: #1D33FD; text-decoration: underline; }
 
 .m-quote {
-  border-left: 2px solid #7a6af0;
+  border-left: 2px solid #C9C3F5;
   padding-left: 14px;
-  color: #4a5175;
+  color: #71717A;
   font-size: 15px;
   line-height: 1.55;
 }
-.m-quote a { color: #4a5175; }
+.m-quote a { color: #71717A; }
 
 /* Tirar para actualizar. */
 .m-ptr { transition: height 200ms ease; }

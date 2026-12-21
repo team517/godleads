@@ -39,12 +39,12 @@ export function PushBanner({ userId, notify }: { userId: string; notify: (t: str
 
   return (
     <div className="m-fade-in mx-3 mt-3 flex items-center gap-3 rounded-[16px] border border-[#E2E3FB] bg-gradient-to-r from-[#F1F4FE] to-[#F5F0FE] p-3 pr-2">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-white text-[#6E58F1] shadow-[0_2px_8px_rgba(80,90,200,.12)]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-white text-[#6A1BFD] shadow-[0_2px_8px_rgba(80,90,200,.12)]">
         {mode === "install" ? <Share className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="text-[14.5px] font-semibold text-[#0E1330]">{mode === "install" ? "Instala la app para los avisos" : "Activa los avisos"}</div>
-        <div className="text-[12.5px] leading-snug text-[#6E7491]">
+        <div className="text-[14.5px] font-semibold text-[#18181B]">{mode === "install" ? "Instala la app para los avisos" : "Activa los avisos"}</div>
+        <div className="text-[12.5px] leading-snug text-[#71717A]">
           {mode === "install" ? "Compartir → «Añadir a pantalla de inicio» y ábrela desde el icono." : "Te avisamos al momento de cada interesado."}
         </div>
       </div>
@@ -54,7 +54,7 @@ export function PushBanner({ userId, notify }: { userId: string; notify: (t: str
           Activar
         </button>
       )}
-      <button type="button" aria-label="Ahora no" onClick={snooze} className="m-press flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8A90AC]">
+      <button type="button" aria-label="Ahora no" onClick={snooze} className="m-press flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#A1A1AA]">
         <X className="h-4 w-4" />
       </button>
     </div>

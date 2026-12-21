@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Ban, Copy as CopyIcon, Folder, FolderMinus, FolderPlus, Loader2, Mail, MailOpen, Star, User } from "lucide-react";
+import { Ban, Copy as CopyIcon, Folder, FolderMinus, FolderPlus, Loader2, Mail, MailOpen, Star, Trash2, User } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { canUseLinkedIn } from "@/lib/linkedin";
@@ -23,7 +23,7 @@ import { Composer } from "./Composer";
 import { AccountView } from "./AccountView";
 import { PushBanner } from "./PushBanner";
 import { useIosStandaloneShim } from "./useIosStandaloneShim";
-import { Bolt, ConfirmSheet, Sheet, SheetRow, useToast } from "./ui";
+import { ConfirmSheet, Sheet, SheetRow, useToast } from "./ui";
 import { CHANNELS, useChatChannel, type Channel, type ChatChannelState } from "./useChatChannel";
 import { ChannelLogo, ChatList, ChatThread } from "./ChatViews";
 import { MobileCalendly } from "./MobileCalendly";
@@ -110,6 +110,10 @@ export default function MobileApp() {
   }, []);
 
   useEffect(() => {
+    // Al recargar con una capa abierta, el navegador conserva su profundidad en la entrada actual:
+    // se pone a 0 (si no, la siguiente capa se apuntaba con la misma profundidad y ya no se cerraba).
+    const st0 = window.history.state as { mLayer?: number } | null;
+    if (st0 && Number(st0.mLayer)) window.history.replaceState({ ...st0, mLayer: 0 }, "");
     // Con history.go(-2) llega UN solo popstate: se cierran todas las capas que sobran según la
     // profundidad guardada en la entrada a la que se ha vuelto.
     const onPop = (e: PopStateEvent) => {
@@ -184,6 +188,14 @@ export default function MobileApp() {
   const activeFilterCount = (filters.status ? 1 : 0) + (filters.accountId ? 1 : 0) + (filters.campaignId ? 1 : 0)
     + (filters.unreadOnly ? 1 : 0) + (filters.importantOnly ? 1 : 0) + (filters.folderId ? 1 : 0);
   const unreadTotal = useMemo(() => inbox.conversations.filter((c) => c.unreadIds.length).length, [inbox.conversations]);
+  const unreadByTab = useMemo(() => {
+    const n = { primary: 0, others: 0 };
+    for (const c of inbox.conversations) if (c.unreadIds.length) n[c.tab] += 1;
+    return n;
+  }, [inbox.conversations]);
+  // Interesados sin leer (lo que Funny te avisa arriba de la lista).
+  const hotLeads = useMemo(() => inbox.conversations.filter((c) => c.tab === "primary" && c.unreadIds.length > 0 && statusOf(c) === "interested").length,
+    [inbox.conversations, statusOf]);
 
   const byKey = useMemo(() => new Map(inbox.conversations.map((c) => [c.key, c])), [inbox.conversations]);
   const conv = openKey ? byKey.get(openKey) || null : null;
@@ -290,7 +302,7 @@ export default function MobileApp() {
     setBusy(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase as unknown as { from: (t: string) => any }).from("unibox_folders")
-      .insert({ user_id: user.id, name: newFolder.trim(), color: "#6E58F1" }).select("id").single();
+      .insert({ user_id: user.id, name: newFolder.trim(), color: "#6A1BFD" }).select("id").single();
     setBusy(false);
     if (error || !data) { toast.show(error?.message || "No se pudo crear la carpeta", "error"); return; }
     setNewFolder("");
@@ -334,6 +346,9 @@ export default function MobileApp() {
                 loadingMore={inbox.loadingMore}
                 onLoadMore={inbox.loadMoreOthers}
                 othersError={inbox.othersError}
+                unreadByTab={unreadByTab}
+                hotLeads={hotLeads}
+                onShowHot={() => setFilters((f) => ({ ...f, status: "interested", unreadOnly: true }))}
                 banner={<PushBanner userId={user.id} notify={toast.show} />}
               />
             ) : (
@@ -353,18 +368,17 @@ export default function MobileApp() {
             )}
           </div>
 
-          {/* Barra inferior */}
-          {/* Medidas del diseño: pastilla de 124×50 y su borde inferior a ~32 pt del final de la pantalla. */}
-          {/* Con LinkedIn: tres pestañas; LinkedIn con su logo y su color. */}
-          <nav className={`m-nav relative z-10 grid justify-items-center rounded-t-[22px] pt-[7px] ${showChannels ? "grid-cols-3 gap-1 px-2" : "grid-cols-2 px-3"}`}
-            style={{ paddingBottom: "max(10px, calc(env(safe-area-inset-bottom) - 2px))" }}>
-            <NavItem active={view === "unibox"} label="Unibox" onClick={() => setNav("unibox")} icon={<UniboxIcon />} badge={showChannels ? unreadTotal : 0} />
-            {showChannels && (
-              <NavItem active={view === "linkedin"} label="LinkedIn" onClick={() => setNav("linkedin")} badge={liUnread}
-                color={CHANNELS.linkedin.dark} bg={CHANNELS.linkedin.tint} icon={<ChannelLogo channel="linkedin" size={23} className="rounded-[5px]" />} />
-            )}
-            <NavItem active={view === "account"} label="Account" onClick={() => setNav("account")} icon={<User className="h-[24px] w-[24px]" strokeWidth={1.8} />} />
-          </nav>
+          {/* Barra inferior flotante: la pestaña activa en degradado con su nombre al lado. */}
+          <div className="relative z-10 px-4 pt-1.5" style={{ paddingBottom: "max(12px, calc(env(safe-area-inset-bottom) + 2px))" }}>
+            <nav className="m-nav flex items-center gap-1.5 rounded-[24px] p-1.5">
+              <NavItem active={view === "unibox"} label="Unibox" onClick={() => setNav("unibox")} icon={<UniboxIcon />} badge={showChannels ? unreadTotal : 0} />
+              {showChannels && (
+                <NavItem active={view === "linkedin"} label="LinkedIn" onClick={() => setNav("linkedin")} badge={liUnread}
+                  icon={<ChannelLogo channel="linkedin" size={21} className="rounded-[5px]" />} />
+              )}
+              <NavItem active={view === "account"} label="Cuenta" onClick={() => setNav("account")} icon={<User className="h-[21px] w-[21px]" strokeWidth={1.9} />} />
+            </nav>
+          </div>
         </div>
 
         {/* Conversación */}
@@ -378,7 +392,10 @@ export default function MobileApp() {
               accountEmail={accountEmail}
               onBack={() => back()}
               onMove={() => openSheet("move")}
-              onDelete={() => openSheet("delete")}
+              folderName={shownConv.folderId ? inbox.folders.find((f) => f.id === shownConv.folderId)?.name || null : null}
+              onImportant={() => { const c = shownConv; void run(() => inbox.toggleImportant(c), c.important ? "Quitado de importantes" : "Marcado como importante"); }}
+              onDraft={(body) => openReplyWithDraft(shownConv, body)}
+              onError={(t) => toast.show(t, "error")}
               onMore={() => openSheet("more")}
               onInfo={() => openSheet("info")}
               onStatus={() => openSheet("status")}
@@ -438,13 +455,14 @@ export default function MobileApp() {
         accountEmails={inbox.accountEmails}
         campaigns={inbox.campaigns}
         folders={inbox.folders}
+        resultCount={visible.length}
       />
 
       {/* Estado del contacto */}
-      <Sheet open={sheet === "status"} onClose={() => back()} title="Status">
+      <Sheet open={sheet === "status"} onClose={() => back()} title="Estado">
         {conv && LEAD_STATUSES.map((s) => (
           <SheetRow key={s.id}
-            icon={<span className="flex h-9 w-9 items-center justify-center rounded-[10px]" style={{ background: s.tile }}><Bolt color={s.color} filled size={18} /></span>}
+            icon={<span className="flex h-9 w-9 items-center justify-center rounded-[11px]" style={{ background: s.pill }}><span className="h-3 w-3 rounded-full" style={{ background: s.color }} /></span>}
             label={s.label}
             selected={statusOf(conv) === s.id}
             onClick={() => { back(); void run(() => inbox.setStatus(conv, s.id as LeadStatus), `Estado: ${s.label}`); }}
@@ -453,22 +471,22 @@ export default function MobileApp() {
       </Sheet>
 
       {/* Mover */}
-      <Sheet open={sheet === "move"} onClose={() => back()} title="Move lead">
+      <Sheet open={sheet === "move"} onClose={() => back()} title="Mover a carpeta">
         {conv && (
           <>
             {inbox.folders.map((f) => (
-              <SheetRow key={f.id} icon={<Folder className="h-5 w-5" style={{ color: f.color || "#6E58F1" }} />} label={f.name}
+              <SheetRow key={f.id} icon={<Folder className="h-5 w-5" style={{ color: f.color || "#6A1BFD" }} />} label={f.name}
                 selected={conv.folderId === f.id}
                 onClick={() => { back(); void run(() => inbox.moveToFolder(conv, f.id), `Movido a ${f.name}`); }} />
             ))}
             {conv.folderId && (
-              <SheetRow icon={<FolderMinus className="h-5 w-5 text-[#6B7192]" />} label="Quitar de la carpeta"
+              <SheetRow icon={<FolderMinus className="h-5 w-5 text-[#71717A]" />} label="Quitar de la carpeta"
                 onClick={() => { back(); void run(() => inbox.moveToFolder(conv, null), "Quitado de la carpeta"); }} />
             )}
             <div className="mt-1 flex items-center gap-2 px-2 pb-2 pt-1">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center"><FolderPlus className="h-5 w-5 text-[#6E58F1]" /></span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center"><FolderPlus className="h-5 w-5 text-[#6A1BFD]" /></span>
               <input value={newFolder} onChange={(e) => setNewFolder(e.target.value)} placeholder="Nueva carpeta…"
-                className="h-11 min-w-0 flex-1 rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3 text-[16px] outline-none focus:border-[#AFC0F8]" />
+                className="h-11 min-w-0 flex-1 rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3 text-[16px] outline-none focus:border-[#C9CBF5]" />
               <button type="button" disabled={!newFolder.trim() || busy} onClick={createFolderAndMove}
                 className="m-press m-gradient h-11 shrink-0 rounded-[12px] px-4 text-[14.5px] font-semibold text-white disabled:opacity-50">
                 {busy ? <Loader2 className="m-spin h-4 w-4" /> : "Crear"}
@@ -482,7 +500,7 @@ export default function MobileApp() {
       <Sheet open={sheet === "more"} onClose={() => back()}>
         {conv && (
           <>
-            <SheetRow icon={conv.unreadIds.length ? <MailOpen className="h-5 w-5 text-[#3B6CF6]" /> : <Mail className="h-5 w-5 text-[#3B6CF6]" />}
+            <SheetRow icon={conv.unreadIds.length ? <MailOpen className="h-5 w-5 text-[#1D33FD]" /> : <Mail className="h-5 w-5 text-[#1D33FD]" />}
               label={conv.unreadIds.length ? "Marcar como leído" : "Marcar como no leído"}
               onClick={() => {
                 const c = conv;
@@ -492,11 +510,13 @@ export default function MobileApp() {
             <SheetRow icon={<Star className={`h-5 w-5 ${conv.important ? "fill-[#F5A524]" : ""} text-[#F5A524]`} />}
               label={conv.important ? "Quitar de importantes" : "Marcar como importante"}
               onClick={() => { back(); void run(() => inbox.toggleImportant(conv), conv.important ? "Quitado de importantes" : "Marcado como importante"); }} />
-            <SheetRow icon={<CopyIcon className="h-5 w-5 text-[#6B7192]" />} label="Copiar email" hint={conv.email}
+            <SheetRow icon={<CopyIcon className="h-5 w-5 text-[#71717A]" />} label="Copiar email" hint={conv.email}
               onClick={() => { back(); void navigator.clipboard?.writeText(conv.email).then(() => toast.show("Email copiado"), () => toast.show("No se pudo copiar", "error")); }} />
-            <SheetRow icon={<Ban className="h-5 w-5 text-[#E5354F]" />} label="Bloquear remitente" danger
+            <SheetRow icon={<Ban className="h-5 w-5 text-[#E11D48]" />} label="Bloquear remitente" danger
               hint="No vuelve a recibir correos de ninguna campaña"
               onClick={() => swapSheet("block")} />
+            <SheetRow icon={<Trash2 className="h-5 w-5 text-[#E11D48]" />} label="Eliminar conversación" danger
+              onClick={() => swapSheet("delete")} />
           </>
         )}
       </Sheet>
@@ -504,7 +524,7 @@ export default function MobileApp() {
       {/* Ficha del contacto */}
       <Sheet open={sheet === "info"} onClose={() => back()} title={conv?.name && conv.name !== "Unknown" ? conv.name : "Contacto"}>
         {!info ? (
-          <div className="flex justify-center py-8"><Loader2 className="m-spin h-6 w-6 text-[#9AA0BA]" /></div>
+          <div className="flex justify-center py-8"><Loader2 className="m-spin h-6 w-6 text-[#A1A1AA]" /></div>
         ) : (
           <div className="space-y-1 px-2 pb-3">
             {([
@@ -518,11 +538,11 @@ export default function MobileApp() {
               ["Primer contacto", info.firstContact ? new Date(info.firstContact).toLocaleString("es-ES", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null],
               ...info.fields,
             ] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => (
-              <div key={k} className="flex items-start gap-3 rounded-[12px] bg-[#F6F7FB] px-3.5 py-2.5">
-                <span className="w-[110px] shrink-0 text-[13.5px] capitalize text-[#7A809B]">{k}</span>
-                {k === "Teléfono" ? <a href={`tel:${v}`} className="min-w-0 flex-1 break-words text-[14.5px] font-medium text-[#3B6CF6]">{v}</a>
-                  : k === "Web" ? <a href={/^https?:/i.test(v!) ? v! : `https://${v}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 break-all text-[14.5px] font-medium text-[#3B6CF6]">{v}</a>
-                  : <span className="min-w-0 flex-1 break-words text-[14.5px] font-medium text-[#1B2140]">{v}</span>}
+              <div key={k} className="flex items-start gap-3 rounded-[12px] bg-[#F4F4F8] px-3.5 py-2.5">
+                <span className="w-[110px] shrink-0 text-[13.5px] capitalize text-[#71717A]">{k}</span>
+                {k === "Teléfono" ? <a href={`tel:${v}`} className="min-w-0 flex-1 break-words text-[14.5px] font-medium text-[#1D33FD]">{v}</a>
+                  : k === "Web" ? <a href={/^https?:/i.test(v!) ? v! : `https://${v}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 break-all text-[14.5px] font-medium text-[#1D33FD]">{v}</a>
+                  : <span className="min-w-0 flex-1 break-words text-[14.5px] font-medium text-[#18181B]">{v}</span>}
               </div>
             ))}
           </div>
@@ -554,11 +574,11 @@ export default function MobileApp() {
 
       {sessionGone && (
         <div role="alertdialog" aria-modal="true" aria-labelledby="m-session-title"
-          className="fixed inset-0 z-[130] flex items-center justify-center bg-[#0E1330]/55 px-5" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-[#18181B]/55 px-5" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
           <div className="w-full max-w-[420px] rounded-[22px] bg-white px-6 pb-6 pt-7 text-center shadow-[0_18px_50px_rgba(14,19,48,.25)]">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#EEF2FE]"><User className="h-7 w-7 text-[#3B6CF6]" strokeWidth={1.8} /></span>
-            <h2 id="m-session-title" className="mt-4 text-[20px] font-semibold text-[#0E1330]">Tu sesión ha caducado</h2>
-            <p className="mt-2 text-[14.5px] leading-snug text-[#6B7192]">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#EEF0FF]"><User className="h-7 w-7 text-[#1D33FD]" strokeWidth={1.8} /></span>
+            <h2 id="m-session-title" className="mt-4 text-[20px] font-semibold text-[#18181B]">Tu sesión ha caducado</h2>
+            <p className="mt-2 text-[14.5px] leading-snug text-[#71717A]">
               Llevabas un tiempo sin entrar y hay que volver a identificarse. Tus conversaciones siguen ahí: entra otra vez y las verás.
             </p>
             <button type="button" disabled={leaving} onClick={() => { void reenter(); }}
@@ -566,7 +586,7 @@ export default function MobileApp() {
               {leaving ? "Saliendo…" : "Volver a entrar"}
             </button>
             <button type="button" onClick={() => window.location.reload()}
-              className="m-press mt-2 h-11 w-full rounded-[14px] text-[14.5px] font-medium text-[#4D6CF3]">
+              className="m-press mt-2 h-11 w-full rounded-[14px] text-[14.5px] font-medium text-[#1D33FD]">
               Recargar por si fue un tropiezo
             </button>
           </div>
@@ -578,25 +598,25 @@ export default function MobileApp() {
   );
 }
 
-export function NavItem({ active, label, icon, onClick, badge = 0, color = "#2F6BEA", bg = "#EAF1FE" }: {
+export function NavItem({ active, label, icon, onClick, badge = 0 }: {
   active: boolean; label: string; icon: React.ReactNode; onClick: () => void;
   /** Conversaciones sin leer (punto con el número encima del icono). */
-  badge?: number; color?: string; bg?: string;
+  badge?: number;
 }) {
+  const dot = badge > 0 && (
+    <span className="absolute -right-[10px] -top-[6px] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#F43F5E] px-[4px] text-[10.5px] font-extrabold leading-none text-white shadow-[0_0_0_2px_#fff]">
+      {badge > 99 ? "99+" : badge}
+    </span>
+  );
   return (
     <button type="button" onClick={onClick} aria-current={active ? "page" : undefined}
       aria-label={badge > 0 ? `${label} (${badge} sin leer)` : label}
-      className="m-press flex h-[50px] w-full max-w-[124px] flex-col items-center justify-center gap-[3px] rounded-[14px]"
-      style={active ? { background: bg, color } : { color: "#6B7192" }}>
-      <span className="relative flex h-[24px] items-center justify-center">
-        {icon}
-        {badge > 0 && (
-          <span className="absolute -right-[11px] -top-[6px] flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F0364F] px-[4px] text-[10.5px] font-bold leading-none text-white ring-2 ring-white">
-            {badge > 99 ? "99+" : badge}
-          </span>
-        )}
-      </span>
-      <span className={`text-[13px] leading-none ${active ? "font-semibold" : "font-medium"}`}>{label}</span>
+      className={`m-press flex h-[48px] min-w-0 flex-1 items-center justify-center rounded-[18px] transition-colors ${active
+        ? "m-gradient gap-2 text-[14.5px] font-bold text-white"
+        : "flex-col gap-[3px] text-[11.5px] font-semibold text-[#71717A]"}`}
+      style={active ? { boxShadow: "0 8px 18px rgba(29,51,253,.3)" } : undefined}>
+      <span className="relative flex items-center justify-center">{icon}{dot}</span>
+      <span className="truncate leading-none">{label}</span>
     </button>
   );
 }
@@ -604,7 +624,7 @@ export function NavItem({ active, label, icon, onClick, badge = 0, color = "#2F6
 /** El icono de Unibox del diseño: dos cuadrados redondeados superpuestos. */
 export function UniboxIcon() {
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden>
       <rect x="3" y="3" width="13" height="13" rx="3" stroke="currentColor" strokeWidth="1.9" />
       <rect x="8" y="8" width="13" height="13" rx="3" stroke="currentColor" strokeWidth="1.9" fill="none" />
     </svg>

@@ -103,8 +103,8 @@ export function ChatList({ st, onOpen, onNew, notify }: { st: ChatChannelState; 
         <div className="flex items-center gap-3">
           <span className="overflow-hidden rounded-[10px]" style={{ boxShadow: `0 6px 16px ${brand.color}40` }}><ChannelLogo channel={ch} size={36} /></span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[21px] font-bold leading-tight tracking-[-0.01em] text-[#0E1330]">{brand.label}</h1>
-            <p className="truncate text-[13px] text-[#7A809B]">
+            <h1 className="text-[21px] font-bold leading-tight tracking-[-0.01em] text-[#18181B]">{brand.label}</h1>
+            <p className="truncate text-[13px] text-[#71717A]">
               {st.chats === null ? "Cargando…" : counts.unread ? <><b style={{ color: brand.dark }}>{counts.unread} sin leer</b> · {counts.all} conversaciones</> : `${counts.all} conversaciones`}
             </p>
           </div>
@@ -119,13 +119,13 @@ export function ChatList({ st, onOpen, onNew, notify }: { st: ChatChannelState; 
         </div>
         {!noAccounts && (
           <label className="m-field mt-3 flex h-[46px] items-center gap-2.5 rounded-[13px] px-3.5">
-            <Search className="h-[19px] w-[19px] shrink-0 text-[#5B6283]" strokeWidth={2} />
+            <Search className="h-[19px] w-[19px] shrink-0 text-[#71717A]" strokeWidth={2} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar en ${brand.label}...`}
               inputMode="search" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-[#0E1330] outline-none placeholder:text-[#8A90AC]"
+              className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-[#18181B] outline-none placeholder:text-[#A1A1AA]"
               style={{ caretColor: brand.color }} />
             {q && (
-              <button type="button" aria-label="Borrar búsqueda" onClick={() => setQ("")} className="m-press flex h-6 w-6 items-center justify-center rounded-full bg-[#EEF0F6] text-[#6B7192]">
+              <button type="button" aria-label="Borrar búsqueda" onClick={() => setQ("")} className="m-press flex h-6 w-6 items-center justify-center rounded-full bg-[#E6E6EF] text-[#71717A]">
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
@@ -139,13 +139,13 @@ export function ChatList({ st, onOpen, onNew, notify }: { st: ChatChannelState; 
             const on = filter === f.key;
             return (
               <button key={f.key} type="button" role="tab" aria-selected={on} onClick={() => setFilter(f.key)}
-                className={`m-press flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold ${on ? "text-white" : "border border-[#E3E7F2] bg-white text-[#4A5175]"}`}
+                className={`m-press flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold ${on ? "text-white" : "border border-[#E6E6EF] bg-white text-[#71717A]"}`}
                 style={on ? { background: brand.dark, boxShadow: `0 4px 12px ${brand.color}45` } : undefined}>
                 {f.key === "campaigns" && <Megaphone className="h-3.5 w-3.5" />}{f.key === "hidden" && <EyeOff className="h-3.5 w-3.5" />}
                 {f.label}
                 {f.key === "unread" && f.n > 0 && !on
                   ? <span className="rounded-full px-1.5 text-[11px] font-bold leading-[18px] text-white" style={{ background: brand.color }}>{f.n}</span>
-                  : <span className={on ? "text-white/80" : "text-[#9AA0BA]"}>{f.n}</span>}
+                  : <span className={on ? "text-white/80" : "text-[#A1A1AA]"}>{f.n}</span>}
               </button>
             );
           })}
@@ -183,15 +183,15 @@ export function ChatList({ st, onOpen, onNew, notify }: { st: ChatChannelState; 
             <span className="flex h-16 w-16 items-center justify-center rounded-full" style={{ background: brand.tint }}>
               <MessageSquare className="h-7 w-7" style={{ color: brand.dark }} strokeWidth={1.8} />
             </span>
-            <p className="mt-4 text-[16px] font-semibold text-[#0E1330]">
+            <p className="mt-4 text-[16px] font-semibold text-[#18181B]">
               {(st.chats || []).length === 0 ? (st.syncing ? `Trayendo tus conversaciones de ${brand.label}…` : brand.empty) : q ? "Nada con esa búsqueda" : "Nada con este filtro"}
             </p>
-            {(st.chats || []).length === 0 && !st.syncing && <p className="mt-1.5 text-[14.5px] text-[#6E7491]">Tira hacia abajo para traerlas.</p>}
-            {st.error && <p className="mt-2 text-[13.5px] text-[#E5354F]">{st.error}</p>}
+            {(st.chats || []).length === 0 && !st.syncing && <p className="mt-1.5 text-[14.5px] text-[#71717A]">Tira hacia abajo para traerlas.</p>}
+            {st.error && <p className="mt-2 text-[13.5px] text-[#E11D48]">{st.error}</p>}
           </div>
         ) : (
           <div className="space-y-[10px] px-2.5 pb-6 pt-1">
-            {filter === "hidden" && <p className="px-2 pb-1 text-[13px] text-[#7A809B]">No salen en la Unibox. Si te escriben, vuelven solas.</p>}
+            {filter === "hidden" && <p className="px-2 pb-1 text-[13px] text-[#71717A]">No salen en la Unibox. Si te escriben, vuelven solas.</p>}
             {items.map((c) => (
               <ChatRowItem key={c.id} channel={ch} c={c} campaign={c.campaign_id ? st.campaigns.get(c.campaign_id) || "Campaña" : null} onOpen={onOpen} />
             ))}
@@ -214,12 +214,12 @@ const ChatRowItem = memo(function ChatRowItem({ channel, c, campaign, onOpen }: 
       <ChatAvatar channel={channel} chat={c} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className={`min-w-0 truncate text-[15.5px] text-[#0E1330] ${unread ? "font-bold" : "font-semibold"}`}>{chatTitle(channel, c)}</span>
-          <span className={`ml-auto shrink-0 text-[12px] ${unread ? "font-bold" : "text-[#7C819A]"}`} style={unread ? { color: brand.dark } : undefined}>{chatTime(c.last_message_at)}</span>
+          <span className={`min-w-0 truncate text-[15.5px] text-[#18181B] ${unread ? "font-bold" : "font-semibold"}`}>{chatTitle(channel, c)}</span>
+          <span className={`ml-auto shrink-0 text-[12px] ${unread ? "font-bold" : "text-[#71717A]"}`} style={unread ? { color: brand.dark } : undefined}>{chatTime(c.last_message_at)}</span>
         </span>
         <span className="mt-[3px] flex items-center gap-2">
-          <span className={`line-clamp-1 min-w-0 flex-1 text-[14.5px] leading-[1.35] [overflow-wrap:anywhere] ${unread ? "font-medium text-[#1B2140]" : "text-[#6E7491]"}`}>
-            {c.last_message_is_sender && <span className="text-[#8A90AC]">Tú: </span>}{c.last_message_text || "…"}
+          <span className={`line-clamp-1 min-w-0 flex-1 text-[14.5px] leading-[1.35] [overflow-wrap:anywhere] ${unread ? "font-medium text-[#18181B]" : "text-[#71717A]"}`}>
+            {c.last_message_is_sender && <span className="text-[#A1A1AA]">Tú: </span>}{c.last_message_text || "…"}
           </span>
           {unread && (
             <span className="flex h-[21px] min-w-[21px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11.5px] font-bold text-white" style={{ background: brand.color }} aria-label={`${n} sin leer`}>
@@ -228,7 +228,7 @@ const ChatRowItem = memo(function ChatRowItem({ channel, c, campaign, onOpen }: 
           )}
         </span>
         {campaign && (
-          <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-[7px] bg-[#EEF2FE] px-1.5 py-[3px] text-[11.5px] font-semibold text-[#3B6CF6]">
+          <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-[7px] bg-[#EEF0FF] px-1.5 py-[3px] text-[11.5px] font-semibold text-[#1D33FD]">
             <Megaphone className="h-3 w-3 shrink-0" /><span className="truncate">{campaign}</span>
           </span>
         )}
@@ -242,8 +242,8 @@ function ConnectState({ channel }: { channel: Channel }) {
   return (
     <div className="m-fade-in flex flex-col items-center px-8 pt-[10vh] text-center">
       <span className="overflow-hidden rounded-[18px]" style={{ boxShadow: `0 14px 34px ${brand.color}45` }}><ChannelLogo channel={channel} size={68} /></span>
-      <h2 className="mt-6 text-[21px] font-bold tracking-[-0.01em] text-[#0E1330]">Conecta tu {brand.label}</h2>
-      <p className="mt-2 max-w-[300px] text-[15px] leading-[1.45] text-[#6E7491]">
+      <h2 className="mt-6 text-[21px] font-bold tracking-[-0.01em] text-[#18181B]">Conecta tu {brand.label}</h2>
+      <p className="mt-2 max-w-[300px] text-[15px] leading-[1.45] text-[#71717A]">
         Conéctalo desde el ordenador, en el apartado {brand.label} de Funnyleads. Después verás y contestarás aquí todas tus conversaciones.
       </p>
     </div>
@@ -338,12 +338,12 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
       style={{ ...style, ...(dx ? { transform: `translate3d(${dx}px,${kbOpen && vv ? vv.top : 0}px,0)`, transition: "none" } : {}) }}
       {...swipe}>
       {/* Cabecera */}
-      <div className="relative z-10 flex items-center gap-2.5 border-b border-[#EEF0F6] bg-white px-4 pb-3 pt-[calc(14px+env(safe-area-inset-top))]">
+      <div className="relative z-10 flex items-center gap-2.5 border-b border-[#E6E6EF] bg-white px-4 pb-3 pt-[calc(14px+env(safe-area-inset-top))]">
         <SquareButton label="Volver" onClick={onBack}><ChevronLeft className="h-[22px] w-[22px]" strokeWidth={2} /></SquareButton>
         <ChatAvatar channel={ch} chat={chat} size={42} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[16.5px] font-semibold leading-tight text-[#0E1330]">{chatTitle(ch, chat)}</div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#6E7491]">
+          <div className="truncate text-[16.5px] font-semibold leading-tight text-[#18181B]">{chatTitle(ch, chat)}</div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#71717A]">
             <ChannelLogo channel={ch} size={13} className="shrink-0 rounded-[3px]" />
             <span className="truncate">{subtitle}</span>
           </div>
@@ -351,10 +351,10 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
         <SquareButton label="Más opciones" onClick={() => setMenu(true)}><MoreHorizontal className="h-[21px] w-[21px]" strokeWidth={2.4} /></SquareButton>
       </div>
       {(status || campaign) && (
-        <div className="flex items-center gap-2 overflow-x-auto border-b border-[#EEF0F6] bg-white px-4 py-2">
+        <div className="flex items-center gap-2 overflow-x-auto border-b border-[#E6E6EF] bg-white px-4 py-2">
           {status && <span className={`shrink-0 rounded-[7px] px-2 py-[3px] text-[12px] font-semibold ${status.cls}`}>{status.label}</span>}
           {campaign && (
-            <span className="inline-flex min-w-0 items-center gap-1 rounded-[7px] bg-[#EEF2FE] px-2 py-[3px] text-[12px] font-semibold text-[#3B6CF6]">
+            <span className="inline-flex min-w-0 items-center gap-1 rounded-[7px] bg-[#EEF0FF] px-2 py-[3px] text-[12px] font-semibold text-[#1D33FD]">
               <Megaphone className="h-3 w-3 shrink-0" /><span className="truncate">{campaign}</span>
             </span>
           )}
@@ -366,7 +366,7 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
         {st.msgs === null ? (
           <div className="flex justify-center py-14"><Loader2 className="m-spin h-6 w-6" style={{ color: brand.dark }} /></div>
         ) : st.msgs.length === 0 && !pending ? (
-          <div className="flex flex-col items-center px-6 py-16 text-center text-[14.5px] text-[#6E7491]">
+          <div className="flex flex-col items-center px-6 py-16 text-center text-[14.5px] text-[#71717A]">
             <MessageSquare className="mb-2 h-7 w-7 opacity-50" />
             {st.loadingThread ? "Trayendo los mensajes…" : "Aún no hay mensajes en esta conversación."}
           </div>
@@ -392,11 +392,11 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
       </div>
 
       {/* Escribir */}
-      <div className="border-t border-[#EEF0F6] bg-white px-3 pt-2.5" style={{ paddingBottom: kbOpen ? 8 : "calc(10px + env(safe-area-inset-bottom))" }}>
+      <div className="border-t border-[#E6E6EF] bg-white px-3 pt-2.5" style={{ paddingBottom: kbOpen ? 8 : "calc(10px + env(safe-area-inset-bottom))" }}>
         <div className="flex items-end gap-2">
           <textarea ref={inputRef} value={draft} onChange={(e) => changeDraft(e.target.value)} rows={1} maxLength={ch === "whatsapp" ? 4000 : 8000}
             placeholder={`Escribe a ${first}…`} aria-label="Mensaje"
-            className="max-h-[132px] min-h-[46px] min-w-0 flex-1 resize-none rounded-[23px] border border-[#E3E7F2] bg-[#F6F7FB] px-4 py-[11px] text-[16px] leading-[1.4] text-[#0E1330] outline-none placeholder:text-[#9AA0BA] focus:bg-white"
+            className="max-h-[132px] min-h-[46px] min-w-0 flex-1 resize-none rounded-[23px] border border-[#E6E6EF] bg-[#F4F4F8] px-4 py-[11px] text-[16px] leading-[1.4] text-[#18181B] outline-none placeholder:text-[#A1A1AA] focus:bg-white"
             style={{ caretColor: brand.color }} />
           <button type="button" aria-label="Enviar" disabled={!draft.trim() || !!pending}
             onPointerDown={(e) => e.preventDefault()} onClick={() => void send()}
@@ -406,7 +406,7 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
           </button>
         </div>
         {!kbOpen && (
-          <p className="mt-1.5 flex items-center gap-1.5 truncate px-1 text-[11.5px] text-[#8A90AC]">
+          <p className="mt-1.5 flex items-center gap-1.5 truncate px-1 text-[11.5px] text-[#A1A1AA]">
             <ChannelLogo channel={ch} size={11} className="shrink-0 rounded-[3px]" /> {brand.via} desde {st.accountLabel(chat.account_id)}
           </p>
         )}
@@ -420,10 +420,10 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
             onClick={() => { setMenu(false); window.open(`https://www.linkedin.com/in/${encodeURIComponent(chat.attendee_public_identifier!)}/`, "_blank", "noopener"); }} />
         )}
         {ch === "whatsapp" && chat.attendee_phone && (
-          <SheetRow icon={<Copy className="h-5 w-5 text-[#6B7192]" />} label="Copiar número" hint={formatPhone(chat.attendee_phone)}
+          <SheetRow icon={<Copy className="h-5 w-5 text-[#71717A]" />} label="Copiar número" hint={formatPhone(chat.attendee_phone)}
             onClick={() => { setMenu(false); void navigator.clipboard?.writeText(`+${String(chat.attendee_phone).replace(/^\+/, "")}`).then(() => notify("Número copiado"), () => notify("No se pudo copiar", "error")); }} />
         )}
-        <SheetRow icon={chat.hidden_at ? <Eye className="h-5 w-5 text-[#6B7192]" /> : <EyeOff className="h-5 w-5 text-[#6B7192]" />}
+        <SheetRow icon={chat.hidden_at ? <Eye className="h-5 w-5 text-[#71717A]" /> : <EyeOff className="h-5 w-5 text-[#71717A]" />}
           label={chat.hidden_at ? "Volver a mostrar en la Unibox" : "Ocultar de la Unibox"}
           hint={chat.hidden_at ? undefined : `No se borra de ${brand.label}. Si te escriben, vuelve a salir.`}
           onClick={() => void toggleHidden()} />
@@ -435,7 +435,7 @@ export function ChatThread({ st, onBack, notify }: { st: ChatChannelState; onBac
 function DayPill({ channel, label }: { channel: Channel; label: string }) {
   return (
     <div className="my-3 flex justify-center">
-      <span className={`rounded-[9px] px-3 py-1 text-[12px] font-medium capitalize shadow-[0_1px_1px_rgba(0,0,0,.06)] ${channel === "whatsapp" ? "bg-white/95 text-[#54656F]" : "bg-white text-[#6E7491]"}`}>{label}</span>
+      <span className={`rounded-[9px] px-3 py-1 text-[12px] font-medium capitalize shadow-[0_1px_1px_rgba(0,0,0,.06)] ${channel === "whatsapp" ? "bg-white/95 text-[#54656F]" : "bg-white text-[#71717A]"}`}>{label}</span>
     </div>
   );
 }
@@ -446,8 +446,8 @@ const Bubble = memo(function Bubble({ channel, m, group, pending }: { channel: C
   const wa = channel === "whatsapp";
   const cls = wa
     ? (mine ? "rounded-[12px] rounded-tr-[4px] bg-[#D9FDD3] text-[#111B21]" : "rounded-[12px] rounded-tl-[4px] bg-white text-[#111B21]")
-    : (mine ? "rounded-[18px] rounded-br-[6px] bg-[#0280BA] text-white" : "rounded-[18px] rounded-bl-[6px] border border-[#E3E8EE] bg-white text-[#1B2140]");
-  const meta = wa ? "text-[#667781]" : mine ? "text-white/75" : "text-[#8A90AC]";
+    : (mine ? "rounded-[18px] rounded-br-[6px] bg-[#0280BA] text-white" : "rounded-[18px] rounded-bl-[6px] border border-[#E3E8EE] bg-white text-[#18181B]");
+  const meta = wa ? "text-[#667781]" : mine ? "text-white/75" : "text-[#A1A1AA]";
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"} ${pending ? "opacity-70" : ""}`}>
       <div className={`max-w-[84%] px-3 py-[7px] text-[15.5px] leading-[1.4] shadow-[0_1px_1px_rgba(11,20,26,.08)] ${cls}`}>
@@ -482,14 +482,14 @@ export function NewWhatsAppSheet({ open, onClose, onStart }: { open: boolean; on
   return (
     <Sheet open={open} onClose={onClose} title="Nuevo WhatsApp">
       <div className="space-y-2.5 px-2 pb-2">
-        <p className="px-1 text-[13.5px] text-[#6E7491]">Escribe a un número desde tu WhatsApp conectado. Sin prefijo se entiende +34.</p>
+        <p className="px-1 text-[13.5px] text-[#71717A]">Escribe a un número desde tu WhatsApp conectado. Sin prefijo se entiende +34.</p>
         <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+34 600 11 22 33" inputMode="tel" autoComplete="off" aria-label="Número"
-          className="h-12 w-full rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3.5 text-[16px] outline-none focus:border-[#25D366]" />
+          className="h-12 w-full rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3.5 text-[16px] outline-none focus:border-[#25D366]" />
         {phone.trim() && (norm
-          ? <p className="px-1 text-[13px] text-[#6E7491]">Se enviará a <b className="text-[#0E1330]">{formatPhone(norm)}</b></p>
-          : <p className="px-1 text-[13px] text-[#E5354F]">El número no parece válido.</p>)}
+          ? <p className="px-1 text-[13px] text-[#71717A]">Se enviará a <b className="text-[#18181B]">{formatPhone(norm)}</b></p>
+          : <p className="px-1 text-[13px] text-[#E11D48]">El número no parece válido.</p>)}
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={4000} placeholder="Escribe el mensaje…" aria-label="Mensaje"
-          className="w-full resize-none rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3.5 py-3 text-[16px] leading-[1.4] outline-none focus:border-[#25D366]" />
+          className="w-full resize-none rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3.5 py-3 text-[16px] leading-[1.4] outline-none focus:border-[#25D366]" />
         <button type="button" disabled={!norm || !text.trim() || busy} onClick={() => void go()}
           className="m-press flex h-12 w-full items-center justify-center gap-2 rounded-[13px] bg-[#128C4A] text-[16px] font-semibold text-white shadow-[0_8px_20px_rgba(37,211,102,.3)] disabled:opacity-50 disabled:shadow-none">
           {busy ? <Loader2 className="m-spin h-5 w-5" /> : <Send className="h-[18px] w-[18px]" />} Enviar

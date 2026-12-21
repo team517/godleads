@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildConversations, deriveStatus, detailDate, displayName, editorToSource, effectiveStatus, EMPTY_FILTERS,
-  filterConversations, isMobileReply, labelsForStatus, listDate, quoteHeader, replySubject, statusCounts,
+  filterConversations, isMobileReply, labelsForStatus, listDate, dayLabel, bubbleTime, quoteHeader, replySubject, statusCounts,
   statusFromCategory, retryOnce, FIRST_LOAD_RETRY_MS, SLOW_LOAD_NOTICE_MS, type InboxRow, type LeadStatus,
 } from "@/lib/mobile-inbox";
 import { isMobileAppPath, mobileAppUrl, notificationTarget, shouldOpenMobileApp, uniboxAllowed } from "@/lib/mobile-app";
@@ -160,13 +160,22 @@ describe("conversaciones", () => {
 
 describe("fechas y textos", () => {
   const now = new Date(2026, 9, 3, 13, 0);
-  it("lista: hora hoy, Yesterday ayer y fecha larga antes", () => {
-    expect(listDate(new Date(2026, 9, 3, 10, 24).toISOString(), now)).toBe("10:24 AM");
-    expect(listDate(new Date(2026, 9, 2, 20, 24).toISOString(), now)).toBe("Yesterday");
-    expect(listDate(new Date(2026, 9, 1, 8, 0).toISOString(), now)).toBe("October 1, 2026");
+  it("lista: hora hoy, Ayer, día de la semana y fecha corta antes", () => {
+    expect(listDate(new Date(2026, 9, 3, 10, 24).toISOString(), now)).toBe("10:24");
+    expect(listDate(new Date(2026, 9, 2, 20, 24).toISOString(), now)).toBe("Ayer");
+    expect(listDate(new Date(2026, 9, 1, 8, 0).toISOString(), now)).toBe("jue");
+    expect(listDate(new Date(2026, 8, 20, 8, 0).toISOString(), now)).toBe("20 sept");
+    expect(listDate(new Date(2025, 11, 31, 8, 0).toISOString(), now)).toBe("31 dic 2025");
   });
-  it("detalle: 'Friday, October 2, 2026 at 8:24 pm'", () => {
-    expect(detailDate(new Date(2026, 9, 2, 20, 24).toISOString())).toBe("Friday, October 2, 2026 at 8:24 pm");
+  it("detalle: 'viernes, 2 de octubre de 2026 · 20:24'", () => {
+    expect(detailDate(new Date(2026, 9, 2, 20, 24).toISOString())).toBe("viernes, 2 de octubre de 2026 · 20:24");
+  });
+  it("separador del hilo y hora de la burbuja", () => {
+    expect(dayLabel(new Date(2026, 9, 3, 9, 0).toISOString(), now)).toBe("Hoy");
+    expect(dayLabel(new Date(2026, 9, 2, 9, 0).toISOString(), now)).toBe("Ayer");
+    expect(dayLabel(new Date(2026, 8, 29, 9, 0).toISOString(), now)).toBe("martes, 29 sept");
+    expect(bubbleTime(new Date(2026, 9, 3, 9, 5).toISOString(), now)).toBe("09:05");
+    expect(bubbleTime(new Date(2026, 8, 29, 18, 2).toISOString(), now)).toBe("29 sept, 18:02");
   });
   it("asunto de respuesta y cabecera de la cita", () => {
     expect(replySubject("Hola")).toBe("Re: Hola");

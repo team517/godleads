@@ -55,16 +55,16 @@ export function TemplatesBar({ templates, onOpen, onPick }: { templates: ReplyTe
   return (
     <div className="flex shrink-0 items-center gap-2">
       <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={onOpen}
-        className="m-press m-card flex h-[38px] shrink-0 items-center gap-1.5 rounded-[12px] pl-2.5 pr-2 text-[14.5px] font-semibold text-[#2E3A8C]">
-        <FileText className="h-[17px] w-[17px] text-[#6E58F1]" strokeWidth={2} />
+        className="m-press m-card flex h-[38px] shrink-0 items-center gap-1.5 rounded-[12px] pl-2.5 pr-2 text-[14.5px] font-semibold text-[#3F3F46]">
+        <FileText className="h-[17px] w-[17px] text-[#6A1BFD]" strokeWidth={2} />
         Plantillas
-        <ChevronUp className="h-[15px] w-[15px] text-[#6B7192]" strokeWidth={2.2} />
+        <ChevronUp className="h-[15px] w-[15px] text-[#71717A]" strokeWidth={2.2} />
       </button>
       {templates.length > 0 && (
         <div className="m-scroll flex min-w-0 flex-1 gap-2 overflow-x-auto overflow-y-hidden">
           {templates.slice(0, 12).map((t) => (
             <button key={t.id} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => onPick(t)}
-              className="m-press h-[38px] max-w-[190px] shrink-0 truncate rounded-[12px] border border-[#DFE5F8] bg-[#EEF2FE] px-3 text-[14px] font-medium text-[#2E3A8C]">
+              className="m-press h-[38px] max-w-[190px] shrink-0 truncate rounded-[12px] border border-[#DCDFFE] bg-[#EEF0FF] px-3 text-[14px] font-semibold text-[#1D33FD]">
               {t.name}
             </button>
           ))}
@@ -91,14 +91,14 @@ export function TemplatesSheet({ open, onClose, templates, loaded, canSave, onPi
         {canSave && !naming && (
           <button type="button" onClick={() => setNaming(true)}
             className="m-press mb-2 flex w-full items-center gap-3 rounded-[14px] border border-dashed border-[#C9D3F7] bg-[#F6F8FF] px-3.5 py-3 text-left">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-white text-[#4D6CF3] shadow-[0_1px_3px_rgba(40,60,160,.12)]"><Plus className="h-[18px] w-[18px]" /></span>
-            <span className="text-[15px] font-semibold text-[#2E3A8C]">Guardar esta respuesta como plantilla</span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-white text-[#1D33FD] shadow-[0_1px_3px_rgba(40,60,160,.12)]"><Plus className="h-[18px] w-[18px]" /></span>
+            <span className="text-[15px] font-semibold text-[#3F3F46]">Guardar esta respuesta como plantilla</span>
           </button>
         )}
         {naming && (
           <div className="mb-2 flex items-center gap-2 rounded-[14px] bg-[#F6F8FF] p-2">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre de la plantilla" autoFocus
-              className="h-11 min-w-0 flex-1 rounded-[11px] border border-[#DCE2F4] bg-white px-3 text-[16px] outline-none focus:border-[#AFC0F8]" />
+              className="h-11 min-w-0 flex-1 rounded-[11px] border border-[#DCE2F4] bg-white px-3 text-[16px] outline-none focus:border-[#C9CBF5]" />
             <button type="button" disabled={!name.trim() || busy}
               onClick={async () => { setBusy(true); try { await onSave(name); setNaming(false); setName(""); } finally { setBusy(false); } }}
               className="m-press m-gradient h-11 shrink-0 rounded-[11px] px-4 text-[14.5px] font-semibold text-white disabled:opacity-50">
@@ -108,12 +108,12 @@ export function TemplatesSheet({ open, onClose, templates, loaded, canSave, onPi
         )}
 
         {!loaded ? (
-          <div className="flex justify-center py-8"><Loader2 className="m-spin h-6 w-6 text-[#9AA0BA]" /></div>
+          <div className="flex justify-center py-8"><Loader2 className="m-spin h-6 w-6 text-[#A1A1AA]" /></div>
         ) : templates.length === 0 ? (
           <div className="px-4 py-8 text-center">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#EFEBFD] text-[#6E58F1]"><FileText className="h-6 w-6" /></span>
-            <p className="mt-3 text-[15.5px] font-semibold text-[#0E1330]">Aún no tienes plantillas</p>
-            <p className="mx-auto mt-1 max-w-[280px] text-[13.5px] leading-snug text-[#6E7491]">Escribe una respuesta y guárdala aquí. Son las mismas que en la Unibox del ordenador.</p>
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#F1EEFF] text-[#6A1BFD]"><FileText className="h-6 w-6" /></span>
+            <p className="mt-3 text-[15.5px] font-semibold text-[#18181B]">Aún no tienes plantillas</p>
+            <p className="mx-auto mt-1 max-w-[280px] text-[13.5px] leading-snug text-[#71717A]">Escribe una respuesta y guárdala aquí. Son las mismas que en la Unibox del ordenador.</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -121,22 +121,22 @@ export function TemplatesSheet({ open, onClose, templates, loaded, canSave, onPi
               <div key={t.id} className="m-card flex items-stretch overflow-hidden rounded-[14px]">
                 {confirmId === t.id ? (
                   <div className="flex flex-1 items-center justify-between gap-2 px-3.5 py-3">
-                    <span className="min-w-0 truncate text-[14.5px] text-[#1B2140]">¿Borrar «{t.name}»?</span>
+                    <span className="min-w-0 truncate text-[14.5px] text-[#18181B]">¿Borrar «{t.name}»?</span>
                     <span className="flex shrink-0 gap-2">
-                      <button type="button" onClick={() => setConfirmId(null)} className="m-press h-9 rounded-[10px] px-3 text-[14px] font-semibold text-[#3A4163]">Cancelar</button>
+                      <button type="button" onClick={() => setConfirmId(null)} className="m-press h-9 rounded-[10px] px-3 text-[14px] font-semibold text-[#3F3F46]">Cancelar</button>
                       <button type="button" disabled={busy}
                         onClick={async () => { setBusy(true); try { await onRemove(t.id); } finally { setBusy(false); setConfirmId(null); } }}
-                        className="m-press h-9 rounded-[10px] bg-[#EF3B5D] px-3 text-[14px] font-semibold text-white disabled:opacity-60">Borrar</button>
+                        className="m-press h-9 rounded-[10px] bg-[#E11D48] px-3 text-[14px] font-semibold text-white disabled:opacity-60">Borrar</button>
                     </span>
                   </div>
                 ) : (
                   <>
                     <button type="button" onClick={() => onPick(t)} className="m-press min-w-0 flex-1 px-3.5 py-3 text-left active:bg-[#F7F8FD]">
-                      <span className="block truncate text-[15.5px] font-semibold text-[#0E1330]">{t.name}</span>
-                      <span className="mt-0.5 line-clamp-2 text-[13.5px] leading-[1.4] text-[#6E7491]">{templatePreview(t.body) || "(vacía)"}</span>
+                      <span className="block truncate text-[15.5px] font-semibold text-[#18181B]">{t.name}</span>
+                      <span className="mt-0.5 line-clamp-2 text-[13.5px] leading-[1.4] text-[#71717A]">{templatePreview(t.body) || "(vacía)"}</span>
                     </button>
                     <button type="button" aria-label={`Borrar ${t.name}`} onClick={() => setConfirmId(t.id)}
-                      className="m-press flex w-12 shrink-0 items-center justify-center border-l border-[#F0F2F7] text-[#A0A6BE] active:text-[#EF3B5D]">
+                      className="m-press flex w-12 shrink-0 items-center justify-center border-l border-[#E6E6EF] text-[#A0A6BE] active:text-[#E11D48]">
                       <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.9} />
                     </button>
                   </>

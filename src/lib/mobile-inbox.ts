@@ -22,14 +22,15 @@ export interface StatusStyle {
 
 // El orden es el del menú de filtros del diseño.
 export const LEAD_STATUSES: StatusStyle[] = [
-  { id: "lead",              label: "Lead",              color: "#3B6CF6", pill: "#E7EEFE", tile: "#DFE8FD" },
-  { id: "interested",        label: "Interested",        color: "#16BE8E", pill: "#E2F7F0", tile: "#DDF4EC" },
-  { id: "meeting_booked",    label: "Meeting booked",    color: "#7B4DF3", pill: "#EFE8FE", tile: "#ECE5FD" },
-  { id: "meeting_completed", label: "Meeting completed", color: "#F5A425", pill: "#FFF1DF", tile: "#FFF0DC" },
-  { id: "closed",            label: "Closed",            color: "#93CB1B", pill: "#F1F8DE", tile: "#F0F8DA" },
-  { id: "out_of_office",     label: "Out of office",     color: "#36B2EE", pill: "#E1F4FD", tile: "#DDF2FC" },
-  { id: "wrong_person",      label: "Wrong person",      color: "#5F667B", pill: "#ECEEF3", tile: "#EBEDF2" },
-  { id: "not_interested",    label: "Not Interested",    color: "#F0375D", pill: "#FFE5EB", tile: "#FDE3E9" },
+  // Castellano y colores del Unibox de escritorio (diseño «Unibox · móvil», 21-12-2026).
+  { id: "lead",              label: "Nuevo",            color: "#1D33FD", pill: "#EEF0FF", tile: "#E4E7FF" },
+  { id: "interested",        label: "Interesado",       color: "#0C7A4B", pill: "#E7F6EE", tile: "#D9F2E4" },
+  { id: "meeting_booked",    label: "Reunión agendada", color: "#6A1BFD", pill: "#F1EEFF", tile: "#E7E1FF" },
+  { id: "meeting_completed", label: "Reunión hecha",    color: "#B45309", pill: "#FFF4E5", tile: "#FDEBCF" },
+  { id: "closed",            label: "Cerrado",          color: "#0369A1", pill: "#E0F2FE", tile: "#CDEAFC" },
+  { id: "out_of_office",     label: "Fuera de oficina", color: "#52525B", pill: "#F4F4F7", tile: "#EAEAEF" },
+  { id: "wrong_person",      label: "Derivado",         color: "#A21CAF", pill: "#FDF2F8", tile: "#F8E1F1" },
+  { id: "not_interested",    label: "No interesado",    color: "#B91C1C", pill: "#FEF2F2", tile: "#FCE1E1" },
 ];
 
 export const STATUS_BY_ID: Record<LeadStatus, StatusStyle> =
@@ -450,23 +451,46 @@ function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** Lista: "10:24 AM" hoy, "Yesterday" ayer y "October 2, 2026" antes. */
+const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+const MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const DIA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const DIA_LARGO = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/** Lista: "10:24" hoy, "Ayer", el día de la semana esta semana ("jue") y "1 oct" antes ("1 oct 2025" otro año). */
 export function listDate(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  if (sameDay(d, now)) return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (sameDay(d, now)) return hhmm(d);
   const y = new Date(now); y.setDate(now.getDate() - 1);
-  if (sameDay(d, y)) return "Yesterday";
-  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  if (sameDay(d, y)) return "Ayer";
+  const week = new Date(now); week.setHours(0, 0, 0, 0); week.setDate(week.getDate() - 6);
+  if (d >= week && d <= now) return DIA[d.getDay()];
+  return `${d.getDate()} ${MES[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ""}`;
 }
 
-/** Detalle: "Friday, October 2, 2026 at 8:24 pm". */
+/** Detalle: "viernes, 2 de octubre de 2026 · 20:24". */
 export function detailDate(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  const day = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase();
-  return `${day} at ${time}`;
+  return `${DIA_LARGO[d.getDay()]}, ${d.getDate()} de ${MES_LARGO[d.getMonth()]} de ${d.getFullYear()} · ${hhmm(d)}`;
+}
+
+/** Separador del hilo: "HOY", "AYER" o "MARTES, 16 DIC". */
+export function dayLabel(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  if (sameDay(d, now)) return "Hoy";
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (sameDay(d, y)) return "Ayer";
+  return `${DIA_LARGO[d.getDay()]}, ${d.getDate()} ${MES[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ""}`;
+}
+
+/** Hora corta de una burbuja: "20:24" (y el día si no es hoy: "16 dic, 20:24"). */
+export function bubbleTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return sameDay(d, now) ? hhmm(d) : `${d.getDate()} ${MES[d.getMonth()]}, ${hhmm(d)}`;
 }
 
 /** "El 2 oct 2026, 20:24, Nombre <a@b.com> escribió:" — la misma cabecera que pone el escritorio. */

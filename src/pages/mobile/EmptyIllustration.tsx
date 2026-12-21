@@ -7,7 +7,7 @@ export function EmptyIllustration({ className = "" }: { className?: string }) {
       <defs>
         <radialGradient id="ei-blob" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor="#DCE5FD" stopOpacity="0.95" />
-          <stop offset="0.7" stopColor="#E8EDFD" stopOpacity="0.6" />
+          <stop offset="0.7" stopColor="#EEF0FF" stopOpacity="0.6" />
           <stop offset="1" stopColor="#F3F5FD" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="ei-ring" x1="0" y1="0" x2="1" y2="1">

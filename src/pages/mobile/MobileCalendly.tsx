@@ -126,7 +126,7 @@ export function MobileCalendly({ messageId, messageIds, notify, onDraft }: {
           <span className="truncate">{busy === "plan" && !plan ? "Buscando hueco…" : busy === "book" && !plan ? "Reservando…" : "Reservar Calendly"}</span>
         </button>
         <button type="button" onClick={() => void choose()} disabled={!!busy}
-          className="m-press m-btn-outline flex h-[44px] shrink-0 items-center justify-center rounded-[13px] px-3.5 text-[14.5px] font-semibold text-[#3A4163] disabled:opacity-60">
+          className="m-press m-btn-outline flex h-[44px] shrink-0 items-center justify-center rounded-[13px] px-3.5 text-[14.5px] font-semibold text-[#3F3F46] disabled:opacity-60">
           Elegir hora
         </button>
       </div>
@@ -136,20 +136,20 @@ export function MobileCalendly({ messageId, messageIds, notify, onDraft }: {
           <div className="space-y-4 px-2 pb-2">
             <div className="rounded-[14px] px-3.5 py-3" style={{ background: "#EEF4FF" }}>
               <p className="text-[15px] font-semibold" style={{ color: BLUE }}>{plan.event_type.name} · {plan.event_type.duration} min</p>
-              <p className="mt-0.5 truncate text-[13.5px] text-[#4A5175]">Con {plan.invitee.name} &lt;{plan.invitee.email}&gt;</p>
+              <p className="mt-0.5 truncate text-[13.5px] text-[#71717A]">Con {plan.invitee.name} &lt;{plan.invitee.email}&gt;</p>
               {!plan.wants_meeting && <p className="mt-2 rounded-[9px] bg-[#FFF4DE] px-2.5 py-1.5 text-[12.5px] text-[#8A5A00]">La IA no ve claro que pida una reunión. Agéndala solo si lo tienes claro.</p>}
             </div>
 
             <div>
-              <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#7A809B]">Hora</p>
-              <p className="mt-1 flex items-start gap-1.5 px-1 text-[13px] text-[#6E7491]"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: BLUE }} />{note}</p>
+              <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#71717A]">Hora</p>
+              <p className="mt-1 flex items-start gap-1.5 px-1 text-[13px] text-[#71717A]"><Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: BLUE }} />{note}</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {visibleSlots.map((s) => {
                   const sel = s === slot;
                   return (
                     <button key={s} type="button" onClick={() => setSlot(s)} aria-pressed={sel}
                       className="m-press flex h-[44px] items-center justify-center gap-1.5 rounded-[12px] border px-2 text-[14px] font-medium"
-                      style={sel ? { background: BLUE, borderColor: BLUE, color: "#fff" } : { background: "#fff", borderColor: "#E3E7F2", color: "#1B2140" }}>
+                      style={sel ? { background: BLUE, borderColor: BLUE, color: "#fff" } : { background: "#fff", borderColor: "#E6E6EF", color: "#18181B" }}>
                       {sel && <Check className="h-4 w-4 shrink-0" strokeWidth={2.6} />}<span className="truncate">{when(s, tz)}</span>
                     </button>
                   );
@@ -163,20 +163,20 @@ export function MobileCalendly({ messageId, messageIds, notify, onDraft }: {
             </div>
 
             <div>
-              <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#7A809B]">Invitados</p>
+              <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#71717A]">Invitados</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {guests.length === 0 && <span className="px-1 text-[13.5px] text-[#8A90AC]">Nadie más.</span>}
+                {guests.length === 0 && <span className="px-1 text-[13.5px] text-[#A1A1AA]">Nadie más.</span>}
                 {guests.map((g) => (
-                  <span key={g} className="flex h-[32px] max-w-full items-center gap-1.5 rounded-[9px] bg-[#E9F1FF] pl-2.5 pr-1 text-[13.5px] text-[#1B2140]">
+                  <span key={g} className="flex h-[32px] max-w-full items-center gap-1.5 rounded-[9px] bg-[#E9F1FF] pl-2.5 pr-1 text-[13.5px] text-[#18181B]">
                     <span className="min-w-0 truncate">{g}</span>
-                    <button type="button" aria-label={`Quitar ${g}`} onClick={() => setGuests((l) => l.filter((x) => x !== g))} className="flex h-6 w-6 items-center justify-center rounded-md text-[#4A5694]"><X className="h-3.5 w-3.5" /></button>
+                    <button type="button" aria-label={`Quitar ${g}`} onClick={() => setGuests((l) => l.filter((x) => x !== g))} className="flex h-6 w-6 items-center justify-center rounded-md text-[#3F3F46]"><X className="h-3.5 w-3.5" /></button>
                   </span>
                 ))}
               </div>
               <div className="mt-2 flex gap-2">
                 <input value={guestInput} onChange={(e) => setGuestInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addGuest(); } }}
                   placeholder="añadir@correo.com" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" aria-label="Añadir invitado"
-                  className="h-11 min-w-0 flex-1 rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3 text-[16px] outline-none focus:border-[#AFC8FF]" />
+                  className="h-11 min-w-0 flex-1 rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3 text-[16px] outline-none focus:border-[#AFC8FF]" />
                 <button type="button" onClick={addGuest} disabled={!guestInput.trim() || guests.length >= 10} aria-label="Añadir invitado"
                   className="m-press m-btn-outline flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] disabled:opacity-50" style={{ color: BLUE }}>
                   <UserPlus className="h-[18px] w-[18px]" />
@@ -186,15 +186,15 @@ export function MobileCalendly({ messageId, messageIds, notify, onDraft }: {
 
             {answers.length > 0 && (
               <div className="space-y-2">
-                <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#7A809B]">Respuestas del formulario</p>
+                <p className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#71717A]">Respuestas del formulario</p>
                 {answers.map((a, i) => (
                   <label key={a.question} className="block">
-                    <span className="block px-1 pb-1 text-[13.5px] text-[#3A4163]">{a.question}{plan.missing.includes(a.question) && <span className="text-[#E5354F]"> *</span>}</span>
+                    <span className="block px-1 pb-1 text-[13.5px] text-[#3F3F46]">{a.question}{plan.missing.includes(a.question) && <span className="text-[#E11D48]"> *</span>}</span>
                     <input value={a.answer} onChange={(e) => setAnswers((l) => l.map((x, k) => (k === i ? { ...x, answer: e.target.value } : x)))}
-                      className="h-11 w-full rounded-[12px] border border-[#E3E7F2] bg-[#F8F9FD] px-3 text-[16px] outline-none focus:border-[#AFC8FF]" />
+                      className="h-11 w-full rounded-[12px] border border-[#E6E6EF] bg-[#F4F4F8] px-3 text-[16px] outline-none focus:border-[#AFC8FF]" />
                   </label>
                 ))}
-                {missingEmpty && <p className="px-1 text-[13px] text-[#E5354F]">Rellena las respuestas obligatorias que faltan.</p>}
+                {missingEmpty && <p className="px-1 text-[13px] text-[#E11D48]">Rellena las respuestas obligatorias que faltan.</p>}
               </div>
             )}
 
@@ -203,7 +203,7 @@ export function MobileCalendly({ messageId, messageIds, notify, onDraft }: {
               style={{ background: BLUE, boxShadow: "0 8px 20px rgba(0,107,255,.28)" }}>
               {busy === "book" ? <Loader2 className="m-spin h-5 w-5" /> : <CalendarPlus className="h-5 w-5" />} Reservar
             </button>
-            <p className="px-1 text-center text-[12.5px] text-[#8A90AC]">Calendly le manda la invitación y el correo para que la acepte se abre en «Responder».</p>
+            <p className="px-1 text-center text-[12.5px] text-[#A1A1AA]">Calendly le manda la invitación y el correo para que la acepte se abre en «Responder».</p>
           </div>
         )}
       </Sheet>
