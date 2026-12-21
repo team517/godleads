@@ -93,7 +93,7 @@ describe("Lo que Funny sabe", () => {
   });
 
   it("si la ficha no trae nada útil, no se inventa nada (la caja no sale)", () => {
-    expect(funnyKnows("x@desconocida.com", null, null)).toEqual({ description: null, decider: false, facts: [], linkedin: null, warnings: [] });
+    expect(funnyKnows("x@desconocida.com", null, null)).toEqual({ description: null, decider: false, facts: [], linkedin: null, phone: null, title: "", warnings: [] });
     const gmail = funnyKnows("ana@gmail.com", "Ana", { ...c, email: "ana@gmail.com", custom_fields: { description: "Algo", "# employees": "50" } });
     expect(gmail.description).toBeNull();
     expect(gmail.facts).toEqual([]);
@@ -102,5 +102,40 @@ describe("Lo que Funny sabe", () => {
   it("avisa de bajas y rebotes", () => {
     expect(funnyKnows("laura@nubelia.es", null, { ...c, unsubscribed: true }).warnings).toEqual(["Se dio de baja de tus envíos."]);
     expect(funnyKnows("laura@nubelia.es", null, { ...c, bounced: 2 }).warnings).toEqual(["Su correo rebotó 2 veces."]);
+  });
+});
+
+// Firma de la respuesta (21-12-2026): teléfono, LinkedIn y cargo del contacto, nunca los nuestros.
+import { replySignature } from "@/lib/reply-signature";
+
+describe("Lo que Funny sabe lee la firma de su respuesta", () => {
+  it("saca su teléfono, su LinkedIn y su cargo, y no el nuestro del hilo citado", () => {
+    const body = "Hola Xavi, sí, nos interesa.\n\nUn saludo,\nLaura Gómez\nCEO · Nubelia\nTel. +34 612 345 678\nhttps://www.linkedin.com/in/laura-gomez\n\nEl lun, 15 dic 2026 a las 10:02, Xavi <x@f.test> escribió:\n> Mi móvil es +34 699 000 111\n> https://www.linkedin.com/in/xavi";
+    expect(replySignature([{ body_text: body }], "Laura Gómez")).toEqual({
+      phone: "+34 612 345 678", linkedin: "https://www.linkedin.com/in/laura-gomez", title: "CEO",
+    });
+  });
+
+  it("acepta móviles españoles sin prefijo y no confunde fechas ni pedidos", () => {
+    expect(replySignature([{ body_text: "Me interesa.\n\nAna Ruiz\nMóvil: 655 44 33 22" }], "Ana Ruiz").phone).toBe("655 44 33 22");
+    expect(replySignature([{ body_text: "Pedido 2026-12-21 nº 123456789012\nGracias" }], "Ana").phone).toBeNull();
+    expect(replySignature([{ body_text: "Vale, hablamos.\nPablo" }], "Pablo")).toEqual({ phone: null, linkedin: null, title: null });
+  });
+
+  it("el teléfono de la firma hace que salga la ficha aunque no haya datos del lead", () => {
+    const k = funnyKnows("ana@gmail.com", "Ana", null, { phone: "655 44 33 22", linkedin: null, title: null });
+    expect(k.phone).toBe("655 44 33 22");
+    expect(funnyKnows("x@y.es", "X", null, { phone: null, linkedin: null, title: "Fundadora" }).decider).toBe(true);
+  });
+});
+
+describe("Unibox en modo oscuro", () => {
+  it("el correo va sobre papel oscuro con letra clara (antes: fondo crema y letra blanca)", () => {
+    const i = unibox.indexOf("const MAIL_PAPER");
+    const paper = unibox.slice(i, unibox.indexOf(";", i));
+    expect(paper).toContain("dark:bg-[#161B2A]");
+    expect(paper).toContain("dark:[&_*]:!text-[#E6E8EE]");
+    expect(paper).not.toContain("dark:bg-[#f5f3ef]");
+    expect(paper).not.toContain("dark:text-[#14131a]");
   });
 });

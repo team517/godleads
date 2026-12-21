@@ -7,8 +7,9 @@
 // nivel del cargo, empleados, facturación y LinkedIn): a qué se dedica la empresa, si es quien
 // decide la compra y su tamaño. Si la ficha no tiene nada de eso, la caja no sale.
 import { useMemo, useState, type ReactNode } from "react";
-import { ExternalLink, Linkedin, Sparkles } from "lucide-react";
+import { ExternalLink, Linkedin, Phone, Sparkles } from "lucide-react";
 import { ContactCard, ContactMark, identityOf, type UniboxContact } from "@/components/unibox/ContactIdentity";
+import type { ReplySignature } from "@/lib/reply-signature";
 
 export type SideActivity = { color: string; text: string; when: string };
 
@@ -20,6 +21,10 @@ export type FunnyKnows = {
   /** Datos cortos: nivel del cargo, empleados, facturación, sector, ciudad. */
   facts: string[];
   linkedin: string | null;
+  /** Teléfono de la firma de su respuesta. */
+  phone: string | null;
+  /** Cargo: el de la ficha o, si no hay, el de su firma. */
+  title: string;
   warnings: string[];
 };
 
@@ -56,19 +61,20 @@ const num = (v: string): number | null => {
   const n = Number(v.replace(/[$€\s,]/g, ""));
   return Number.isFinite(n) && n > 0 ? n : null;
 };
-const grouped = (n: number, d = 0) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: d, useGrouping: "always" } as Intl.NumberFormatOptions).format(n);
+const grouped = (n: number, d = 0) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: d, useGrouping: "always" } as unknown as Intl.NumberFormatOptions).format(n);
 /** 5000000 → «5 M $», 14000000000 → «14.000 M $», 750000 → «750 mil $». */
 const money = (n: number) => n >= 1e6 ? `${grouped(n / 1e6, n < 1e7 ? 1 : 0)} M $` : n >= 1e3 ? `${grouped(n / 1e3)} mil $` : `${grouped(n)} $`;
 
 /** «Lo que Funny sabe»: sólo lo que hay de verdad en la ficha del lead y ayuda a cerrar la venta. */
-export function funnyKnows(email: string, fromName: string | null | undefined, c: UniboxContact | null | undefined): FunnyKnows {
+export function funnyKnows(email: string, fromName: string | null | undefined, c: UniboxContact | null | undefined, sig?: ReplySignature | null): FunnyKnows {
   const id = identityOf(email, fromName, c);
+  const title = id.title || sig?.title || "";
   const f = c?.custom_fields;
   const description = id.personal ? null : field(f, DESC_KEYS).replace(/\s+/g, " ") || null;
   const seniority = field(f, SENIORITY_KEYS).toLowerCase();
-  const decider = DECIDER_SENIORITY.has(seniority) || DECIDER_TITLE.test(id.title);
+  const decider = DECIDER_SENIORITY.has(seniority) || DECIDER_TITLE.test(title);
   const facts: string[] = [];
-  if (!decider && !id.title && SENIORITY[seniority]) facts.push(SENIORITY[seniority]);
+  if (!decider && !title && SENIORITY[seniority]) facts.push(SENIORITY[seniority]);
   if (!id.personal) {
     const emp = field(f, EMPLOYEE_KEYS);
     if (emp) { const n = num(emp); facts.push(`${n ? grouped(n) : emp} empleados`); }
@@ -77,15 +83,15 @@ export function funnyKnows(email: string, fromName: string | null | undefined, c
     if (id.industry) facts.push(id.industry.charAt(0).toUpperCase() + id.industry.slice(1));
   }
   if (id.city) facts.push(id.city);
-  let linkedin = field(f, LINKEDIN_KEYS) || null;
+  let linkedin = field(f, LINKEDIN_KEYS) || sig?.linkedin || null;
   if (linkedin && !/^https?:\/\//i.test(linkedin)) linkedin = /linkedin\.com/i.test(linkedin) ? `https://${linkedin}` : null;
   const warnings: string[] = [];
   if (c?.unsubscribed) warnings.push("Se dio de baja de tus envíos.");
   else if (c && c.bounced > 0) warnings.push(`Su correo rebotó ${c.bounced === 1 ? "una vez" : `${c.bounced} veces`}.`);
-  return { description, decider, facts, linkedin, warnings };
+  return { description, decider, facts, linkedin, phone: sig?.phone || null, title, warnings };
 }
 
-export function UniboxSidePanel({ email, fromName, contact, loading, activity, crm, className = "" }: {
+export function UniboxSidePanel({ email, fromName, contact, loading, activity, crm, signature, className = "" }: {
   email: string;
   fromName?: string | null;
   contact?: UniboxContact | null;
@@ -94,14 +100,16 @@ export function UniboxSidePanel({ email, fromName, contact, loading, activity, c
   category?: string | null;
   activity: SideActivity[];
   crm?: ReactNode;
+  /** Lo que se lee de la firma de sus respuestas (teléfono, LinkedIn, cargo). */
+  signature?: ReplySignature | null;
   className?: string;
 }) {
   const id = useMemo(() => identityOf(email, fromName, contact), [email, fromName, contact]);
-  const knows = useMemo(() => funnyKnows(email, fromName, contact), [email, fromName, contact]);
+  const knows = useMemo(() => funnyKnows(email, fromName, contact, signature), [email, fromName, contact, signature]);
   const [more, setMore] = useState(false);
   const longDesc = (knows.description?.length ?? 0) > 220;
-  const hasKnows = !!(knows.description || knows.decider || knows.facts.length || knows.warnings.length);
-  const role = [id.title, !id.personal ? id.company : ""].filter(Boolean).join(" · ");
+  const hasKnows = !!(knows.description || knows.decider || knows.facts.length || knows.phone || knows.warnings.length);
+  const role = [knows.title, !id.personal ? id.company : ""].filter(Boolean).join(" · ");
   const site = id.website ? id.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") : null;
   return (
     <aside className={`min-h-0 flex-col gap-3.5 overflow-y-auto p-4 ${className}`} aria-label="Ficha del contacto">
@@ -152,6 +160,15 @@ export function UniboxSidePanel({ email, fromName, contact, loading, activity, c
               )}
             </div>
           )}
+          {knows.phone && (
+            <a href={`tel:${knows.phone.replace(/[^\d+]/g, "")}`} className="mt-2 flex items-center gap-2 rounded-xl border border-[#E6E6EF] bg-white px-2.5 py-2 text-[13.5px] font-semibold text-[#18181B] transition hover:border-[#6A1BFD]/40 dark:border-border dark:bg-background dark:text-foreground" title="Sacado de la firma de su correo">
+              <Phone className="h-4 w-4 flex-shrink-0 text-[#16A34A]" />
+              <span className="min-w-0">
+                <span className="block whitespace-nowrap">{knows.phone}</span>
+                <span className="block text-[11px] font-medium text-[#A1A1AA] dark:text-muted-foreground">Llámale · de su firma</span>
+              </span>
+            </a>
+          )}
           {(knows.decider || knows.facts.length > 0) && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {knows.decider && (
@@ -172,7 +189,7 @@ export function UniboxSidePanel({ email, fromName, contact, loading, activity, c
 
       {activity.length > 0 && (
         <div>
-          <div className="mb-2 text-[12px] font-extrabold tracking-[.06em] text-[#8A8A96]">ACTIVIDAD</div>
+          <div className="mb-2 text-[12px] font-extrabold tracking-[.06em] text-[#8A8A96] dark:text-muted-foreground">ACTIVIDAD</div>
           {activity.map((a, i) => (
             <div key={i} className="flex gap-2 py-1 text-[13px] text-[#3F3F46] dark:text-foreground/85">
               <span className="mt-[5px] h-2 w-2 flex-shrink-0 rounded-full" style={{ background: a.color }} />

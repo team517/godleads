@@ -35,6 +35,7 @@ import { UniboxCrmButton } from "@/components/crm/UniboxCrmButton";
 import { ContactCard, ContactMark, companyLabel, identityOf, type UniboxContact } from "@/components/unibox/ContactIdentity";
 import { UniboxSidePanel, type SideActivity } from "@/components/unibox/UniboxSidePanel";
 import { loadBusy } from "@/lib/crm-api";
+import { replySignature } from "@/lib/reply-signature";
 import { fetchCampaignTotals } from "@/lib/campaign-totals";
 import { formatDistanceToNow, addDays, addWeeks, startOfTomorrow, format, nextMonday, startOfWeek, isToday } from "date-fns";
 import { es } from "date-fns/locale";
@@ -532,22 +533,19 @@ function AttachmentChips({ bodyText, bodyHtml, stored, messageId }: { bodyText?:
 }
 
 /* ── Mail "paper" ─────────────────────────────────────────────
- * Un correo recibido trae el estilo DEL REMITENTE (color:#000 en linea, tablas
- * blancas, <font color>). Pintado sobre una tarjeta oscura eso es negro sobre
- * negro o un bloque blanco cegador, asi que — como hace cualquier cliente de
- * correo real — el cuerpo se pinta sobre una "hoja" clara en LOS DOS temas: los
- * colores del remitente caen sobre la superficie para la que fueron escritos.
- * En oscuro la hoja es un blanco roto con un borde suave, para que se lea como
- * un papel sobre la pagina y no como un rectangulo blanco.
- * A proposito NO usa tokens semanticos: la superficie debe seguir siendo clara
- * cuando los tokens cambian a oscuro. */
+ * Un correo recibido trae el estilo DEL REMITENTE (color:#000 en línea, tablas
+ * blancas, <font color>). En claro se pinta tal cual sobre una hoja blanca.
+ * En oscuro (21-12-2026) la hoja es oscura y se ignoran los colores del remitente:
+ * todo el texto pasa a claro y los fondos a transparentes, como hacen Gmail y
+ * Outlook en modo oscuro. Antes la hoja tenía a la vez un fondo crema y una letra
+ * casi blanca (dos reglas de oscuro que se pisaban) y los correos no se leían. */
 const MAIL_PAPER =
   "mx-auto w-full max-w-[46rem] overflow-x-auto rounded-xl border px-4 py-4 shadow-sm sm:px-6 sm:py-5 " +
-  "[color-scheme:light] border-black/10 dark:border-[rgba(255,255,255,0.13)] bg-white dark:bg-[#161B2A] text-[#141319] dark:text-[#EFF1F5] " +
-  "dark:bg-[#f5f3ef] dark:text-[#14131a] dark:shadow-none dark:ring-1 dark:ring-white/10";
+  "[color-scheme:light] border-black/10 bg-white text-[#141319] " +
+  "dark:[color-scheme:dark] dark:border-white/10 dark:bg-[#161B2A] dark:text-[#E6E8EE] dark:shadow-none " +
+  "dark:[&_*]:!text-[#E6E8EE] dark:[&_*]:!bg-transparent dark:[&_*]:!border-white/15 dark:[&_a]:!text-[#B9A6FF]";
 
-/** Tipografia del cuerpo DENTRO de la hoja. Todos los colores son fijos y
- *  pensados para fondo claro (nunca tokens), porque la hoja no cambia de tema. */
+/** Tipografía del cuerpo DENTRO de la hoja. */
 const MAIL_PROSE =
   "break-words text-[15px] leading-[1.75] " +
   "[&_p]:my-3 [&_p]:leading-[1.75] " +
@@ -2879,6 +2877,44 @@ export default function Unibox() {
     return out;
   })();
 
+  // Firma de sus respuestas (teléfono, LinkedIn, cargo) para «Lo que Funny sabe».
+  // (Sin useMemo: aquí ya hubo un return antes y React no admite hooks condicionales.)
+  const selSignature = (() => {
+    if (!selected?.from_email || selected.is_sent) return null;
+    const mine = (threadMessages as any[]).filter((t) => t._type !== "sent" && (t.from_email || "").toLowerCase() === selected.from_email!.toLowerCase());
+    const msgs = (mine.length ? mine : [selected]).slice().sort((x: any, y: any) => +new Date(y._date || y.received_at) - +new Date(x._date || x.received_at));
+    return replySignature(msgs, selected.from_name);
+  })();
+
+  /** La ficha de la derecha; en pantallas donde no cabe se abre con el botón «Ficha». */
+  const renderSidePanel = (className: string) => !selected?.from_email ? null : (
+    <UniboxSidePanel
+      email={selected.from_email}
+      fromName={selected.from_name}
+      contact={selContact}
+      loading={contactsLoading}
+      category={aiReplied(selected.from_email) ? "Respondido con IA" : (selectedCatConfig?.label || null)}
+      activity={sideActivity}
+      className={className}
+      signature={selSignature}
+      crm={!selected.is_sent ? (
+        <UniboxCrmButton
+          variant="panel"
+          email={selected.from_email}
+          fromName={selected.from_name}
+          company={(() => { const co = companyLabel(selected.from_email, selContact); return co || null; })()}
+          title={selIdentity?.title || null}
+          campaignId={(selected as { campaign_id?: string | null }).campaign_id ?? null}
+          campaignName={selContact?.campaign_names?.[0] ?? null}
+          leadId={(selected as { lead_id?: string | null }).lead_id ?? null}
+          interested={selectedCategory === "interested"}
+          onOpen={(e) => navigate(`/crm?email=${encodeURIComponent(e)}`)}
+          onSchedule={(e) => navigate(`/crm?email=${encodeURIComponent(e)}&agendar=1`)}
+        />
+      ) : null}
+    />
+  );
+
   return (
     <div className="flex h-[calc(100dvh-var(--topbar-h)-env(safe-area-inset-top)-env(safe-area-inset-bottom)-90px)] min-h-[420px] flex-col gap-2.5 md:h-[calc(100dvh-var(--topbar-h)-24px)] md:min-h-[520px] lg:gap-3">
       {/* Cabecera del diseño «Unibox · respuestas» (21-12-2026): icono, título, la frase y tres
@@ -3435,6 +3471,18 @@ export default function Unibox() {
                         />
                       </span>
                     )}
+                    {selected.from_email && !selected.is_sent && (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button type="button" className={`inline-flex h-8 flex-shrink-0 items-center gap-1.5 self-start rounded-lg border border-[#E6E6EF] bg-[#F7F7FB] px-2.5 text-[12.5px] font-semibold text-[#6A1BFD] hover:bg-[#F1EEFF] dark:border-border dark:bg-muted/50 dark:text-violet-300 dark:hover:bg-muted sm:self-auto ${readerInline ? "min-[1400px]:hidden" : "lg:hidden"}`} title="Lo que Funny sabe de este contacto">
+                            <Sparkles className="h-3.5 w-3.5" /> Ficha
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="max-h-[75dvh] w-[300px] overflow-y-auto p-0">
+                          {renderSidePanel("flex")}
+                        </PopoverContent>
+                      </Popover>
+                    )}
                     <div className="flex items-center gap-0.5 flex-shrink-0 overflow-x-auto no-scrollbar -mx-1 px-1 sm:mx-0 sm:px-0 [&_button]:h-9 [&_button]:w-9 sm:[&_button]:h-8 sm:[&_button]:w-8">
                       <Popover>
                         <PopoverTrigger asChild>
@@ -3955,32 +4003,7 @@ export default function Unibox() {
             </div>
 
             {/* Ficha de la derecha (columna 3 del diseño): sólo si cabe */}
-            {selected.from_email && (
-              <UniboxSidePanel
-                email={selected.from_email}
-                fromName={selected.from_name}
-                contact={selContact}
-                loading={contactsLoading}
-                category={aiReplied(selected.from_email) ? "Respondido con IA" : (selectedCatConfig?.label || null)}
-                activity={sideActivity}
-                className={readerInline ? `${UB_COL} hidden w-[236px] flex-shrink-0 min-[1400px]:flex` : "hidden w-[260px] flex-shrink-0 border-l border-border/60 lg:flex"}
-                crm={!selected.is_sent ? (
-                  <UniboxCrmButton
-                    variant="panel"
-                    email={selected.from_email}
-                    fromName={selected.from_name}
-                    company={(() => { const co = companyLabel(selected.from_email, selContact); return co || null; })()}
-                    title={selIdentity?.title || null}
-                    campaignId={(selected as { campaign_id?: string | null }).campaign_id ?? null}
-                    campaignName={selContact?.campaign_names?.[0] ?? null}
-                    leadId={(selected as { lead_id?: string | null }).lead_id ?? null}
-                    interested={selectedCategory === "interested"}
-                    onOpen={(e) => navigate(`/crm?email=${encodeURIComponent(e)}`)}
-                    onSchedule={(e) => navigate(`/crm?email=${encodeURIComponent(e)}&agendar=1`)}
-                  />
-                ) : null}
-              />
-            )}
+            {renderSidePanel(readerInline ? `${UB_COL} hidden w-[236px] flex-shrink-0 min-[1400px]:flex` : "hidden w-[260px] flex-shrink-0 border-l border-border/60 lg:flex")}
             </>
           ) : null}
         </DialogContent>
