@@ -83,17 +83,17 @@ export function EquipoCard({ home, onPerson }: { home: Home; onPerson: (id: stri
   );
 }
 
-export function Reservas({ list, home, tz, tab, onTab, onOpen, error, onRetry }: { list: MeetItem[] | null; home: Home | null; tz: string; tab: "proximas" | "pasadas"; onTab: (t: "proximas" | "pasadas") => void; onOpen: (m: MeetItem) => void; error: boolean; onRetry: () => void }) {
-  const [max, setMax] = useState(40);
+/** Lo que viene, en corto: lo que espera tu decisión y las próximas. Todas están en su pantalla (Citas.tsx). */
+const SHORT = 6;
+export function Reservas({ list, home, tz, onAll, onOpen, error, onRetry }: { list: MeetItem[] | null; home: Home | null; tz: string; onAll: (t: "proximas" | "pasadas") => void; onOpen: (m: MeetItem) => void; error: boolean; onRetry: () => void }) {
   const { next, past } = useMemo(() => splitMeetings(list || [], Date.now()), [list]);
-  const toMark = past.filter((m) => m.state === "to_mark").length, done = past.filter((m) => m.state === "show" || m.state === "no_show"), came = done.filter((m) => m.state === "show").length;
-  const review = next.filter((m) => m.state === "review"), all = tab === "proximas" ? next.filter((m) => m.state !== "review") : past, items = all.slice(0, max);
+  const toMark = past.filter((m) => m.state === "to_mark").length, review = next.filter((m) => m.state === "review").slice(0, SHORT), items = next.filter((m) => m.state !== "review").slice(0, Math.max(3, SHORT - review.length));
   const today = inZone(Date.now(), tz).day, tomorrow = inZone(Date.now() + 86_400_000, tz).day;
   const head = (m: MeetItem) => { const d = inZone(Date.parse(m.start_at), tz).day; return d === today ? "Hoy" : d === tomorrow ? "Mañana" : dayIn(m.start_at, tz); };
   const row = (m: MeetItem) => {
     const host = m.booking && home?.members.find((x) => x.id === m.booking!.member_id), st = STATE[m.state], says = m.state === "accepted" || m.state === "pending";
     return (
-      <button key={m.key} type="button" className="rz-mt rz-res" onClick={() => onOpen(m)} style={{ opacity: m.state === "cancelled" ? .65 : 1 }}>
+      <button key={m.key} type="button" className="rz-mt rz-res" onClick={() => onOpen(m)}>
         <span style={{ width: 46, flex: "none", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{hourIn(m.start_at, tz)}</span>
         <span className="rz-hide-m" style={{ display: "flex" }}><FaceImg f={{ name: m.name, photo: null }} size={40} /></span>
         <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}</b><span className="rz-mu" style={{ display: "block", fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{says && <><b className={m.state === "accepted" ? "rz-ok" : "rz-warn"} style={{ fontWeight: 600 }}>{m.state === "accepted" ? "✓ " : ""}{st.label}</b> · </>}{m.state === "review" ? head(m) : m.title || m.email}</span></span>
@@ -103,18 +103,16 @@ export function Reservas({ list, home, tz, tab, onTab, onOpen, error, onRetry }:
     );
   };
   return (
-    <section className="rz-card" style={{ padding: "16px 12px 12px" }} aria-label="Reuniones">
-      <div className="ag-seg" role="tablist" style={{ margin: "0 4px" }}>
-        {([["proximas", "Próximas", next.length, "rz-c-blue"], ["pasadas", "Pasadas", toMark, "rz-c-warn"]] as const).map(([k, t, n, c]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} style={{ minHeight: 42 }} onClick={() => { onTab(k); setMax(40); }}>{t}{n > 0 && <span className={`ag-chip ${c}`} style={{ padding: "2px 8px" }} title={k === "pasadas" ? "Falta decir si vinieron" : undefined}>{n}</span>}</button>)}
-      </div>
+    <section className="rz-card" style={{ padding: "18px 12px 12px" }} aria-label="Próximas reuniones">
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px" }}><h2 className="rz-h2">Próximas reuniones</h2>{next.length > 0 && <span className="ag-chip rz-c-blue" style={{ marginLeft: "auto" }}>{next.length}</span>}</div>
       {list === null ? <p className="rz-mu" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "center", padding: "40px 0", fontSize: 14.5 }}><Spin />Cargando…</p>
         : error && !list.length ? <div style={{ textAlign: "center", padding: "34px 12px" }}><p style={{ fontSize: 15 }}>No se han podido cargar tus reuniones.</p><button type="button" className="ag-ghost" style={{ marginTop: 12, minHeight: 44 }} onClick={onRetry}>Volver a intentarlo</button></div>
         : <>
-          {tab === "pasadas" && done.length > 0 && <p className="rz-t2" style={{ fontSize: 14, padding: "12px 12px 0" }}>Vinieron <b>{came} de {done.length}</b> en los últimos 90 días</p>}
-          {tab === "proximas" && review.length > 0 && <div className="rz-soft" style={{ padding: "10px 4px 4px", marginTop: 12 }}><div style={{ fontSize: 13.5, fontWeight: 700, padding: "0 12px 2px" }}>Esperan que decidas</div>{review.map(row)}</div>}
-          {!items.length && !(tab === "proximas" && review.length) && <div style={{ textAlign: "center", padding: "36px 16px 30px" }}><b style={{ fontSize: 16 }}>{tab === "proximas" ? "No tienes reuniones próximas" : "Aún no hay reuniones pasadas"}</b><p className="rz-mu" style={{ fontSize: 14.5, marginTop: 4, lineHeight: 1.45 }}>{tab === "proximas" ? "Copia tu enlace y mándalo: en cuanto alguien reserve, sale aquí." : "Aquí apuntarás quién vino y quién no."}</p></div>}
+          {review.length > 0 && <div className="rz-soft" style={{ padding: "10px 4px 4px", marginTop: 12 }}><div style={{ fontSize: 13.5, fontWeight: 700, padding: "0 12px 2px" }}>Esperan que decidas</div>{review.map(row)}</div>}
+          {!items.length && !review.length && <div style={{ textAlign: "center", padding: "30px 16px 26px" }}><b style={{ fontSize: 16 }}>No tienes reuniones próximas</b><p className="rz-mu" style={{ fontSize: 14.5, marginTop: 4, lineHeight: 1.45 }}>Copia tu enlace y mándalo: en cuanto alguien reserve, sale aquí.</p></div>}
           {items.map((m, i) => { const h = head(m); return <div key={m.key}>{(!i || head(items[i - 1]) !== h) && <div className="rz-mu" style={{ fontSize: 13, fontWeight: 700, padding: "14px 12px 4px" }}>{h.charAt(0).toUpperCase() + h.slice(1)}</div>}{row(m)}</div>; })}
-          {all.length > max && <button type="button" className="ag-ghost" style={{ width: "100%", justifyContent: "center", minHeight: 44, marginTop: 8 }} onClick={() => setMax(max + 40)}>Ver más</button>}
+          {list.length > 0 && <button type="button" className="ag-ghost" style={{ width: "100%", justifyContent: "center", minHeight: 46, marginTop: 10 }} onClick={() => onAll("proximas")}>Ver todas las reuniones<Ic n="next" /></button>}
+          {toMark > 0 && <button type="button" className="rz-bare rz-warn" style={{ width: "100%", textAlign: "center", fontSize: 14, fontWeight: 600, minHeight: 44 }} onClick={() => onAll("pasadas")}>{toMark === 1 ? "Falta apuntar si vino 1" : `Falta apuntar si vinieron ${toMark}`}</button>}
         </>}
     </section>
   );

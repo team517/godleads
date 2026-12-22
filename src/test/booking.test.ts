@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { guestEventUrl } from "../../supabase/functions/_shared/booking";
 import {
   DEFAULT_PAGE, bothHours, busyFrom, cleanGuest, cleanPage, differs, freeSlots, gmtLabel, hourIn, mergeMeetings, slotsByDay, tzCity, unfold,
   type BookingPage, type BookingRow, type CalMeeting,
@@ -118,4 +119,14 @@ describe("lista del portal", () => {
   it("las que vienen de otro sitio también salen", () => {
     expect(mergeMeetings([m({ event_uid: "otro", partstat: "ACCEPTED" })], [b({})], before).map((x) => [x.key, x.name, x.state, !!x.booking])).toEqual([["b:b1", "Emma", "pending", true], ["m:m1", "emma", "accepted", false]]);
   });
+});
+
+describe("su reunión en su Google Calendar", () => {
+  const eid = (u: string | null) => atob(new URL(u!).searchParams.get("eid")!);
+  it("es el enlace que manda Google en la invitación", () => {
+    expect(eid(guestEventUrl("abc123", "Ana@Acme.es"))).toBe("abc123 ana@acme.es");
+    expect(eid(guestEventUrl("abc123", "ana@gmail.com"))).toBe("abc123 ana@m");
+    expect(guestEventUrl("abc123", "ana@acme.es")).not.toMatch(/=$/);
+  });
+  it("a quien seguro que no usa Google, o sin evento, no se le ofrece", () => { expect(["a@outlook.com", "a@hotmail.es", "a@yahoo.co.uk", "a@icloud.com"].map((m) => guestEventUrl("abc", m))).toEqual([null, null, null, null]); expect(guestEventUrl(null, "a@b.es")).toBeNull(); });
 });

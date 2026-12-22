@@ -11,7 +11,7 @@ import { Horario, PRESETS } from "./Horario";
 import { Escena } from "./Escena";
 import { headline, look, Marca } from "./marca";
 import { Preguntas, PreguntasVista } from "./Preguntas";
-import { activeSteps, FunnySecuencia, PasoCorreo, Pasos, stepHead, type SetFollow } from "./Seguimiento";
+import { activeSteps, AvisoCalendario, FunnySecuencia, PasoCorreo, Pasos, stepHead, type SetFollow } from "./Seguimiento";
 import { SlotPreview } from "./SlotPreview";
 import { TzSelect } from "./SlotPicker";
 import { errText, FaceImg, Faces, Film, GCAL, GMAIL, Ic, MEET, names, Pill, Spin, Stp, Sw } from "./ui";
@@ -80,7 +80,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
 
   /* ---- Seguimiento ---- */
   // Uno quitado ya no se puede enseñar.
-  const cur = ["inv", "crm", "conf"].includes(fs) || l.follow.steps.some((x) => x.id === fs) ? fs : "conf", head = stepHead(l.follow, cur);
+  const cur = ["inv", "crm", "cal", "conf"].includes(fs) || l.follow.steps.some((x) => x.id === fs) ? fs : "conf", head = stepHead(l.follow, cur);
   const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: pv?.slots[0] || new Date(Date.now() + 3 * 86_400_000).toISOString(), timezone: l.timezone, lang: "es" as const, host: realName(team[0]?.name) || l.brand || "Funnyleads", host_tz: l.timezone, title: l.title, minutes: l.minutes, link: "https://meet.google.com/abc-defg-hij" };
   const setF: SetFollow = (f) => set({ follow: typeof f === "function" ? f(last.current.follow) : f });
   const box = home.mailboxes.find((b) => b.id === l.mailbox_id) || home.mailboxes.find((b) => team.some((m) => m.calendars.some((c) => c.is_target && c.email === b.email.toLowerCase())));
@@ -248,7 +248,8 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
             <div className="rz-lineb" style={{ display: "flex", alignItems: "center", gap: 11, padding: "15px 18px" }}>{cur === "crm" ? <span className="rz-blue"><Ic n="users" s={24} /></span> : <img src={cur === "inv" ? GCAL : GMAIL} alt="" style={{ width: 26, height: 26, objectFit: "contain" }} />}<span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{head[0]}</b><span className="rz-mu" style={{ fontSize: 13 }}>{head[1]}</span></span></div>
             {cur === "inv" && invite}
             {cur === "crm" && <div style={{ padding: "20px 18px" }}><div style={{ display: "flex", gap: 10 }}><div className="rz-gray" style={{ flex: 1, borderRadius: 14, padding: 12 }}><span className="rz-t2" style={{ fontSize: 13, fontWeight: 700 }}>Interesado</span><div className="rz-dash" style={{ height: 58, borderRadius: 12, marginTop: 10 }} /></div><div className="rz-c-blue" style={{ flex: 1.25, borderRadius: 14, padding: 12 }}><span style={{ fontSize: 13, fontWeight: 700 }}>Reunión agendada</span><div className="rz-card" style={{ borderRadius: 12, padding: 10, marginTop: 10, display: "flex", alignItems: "center", gap: 9 }}><FaceImg f={{ name: "Álvaro", photo: "/brand/personas/alvaro.webp" }} size={34} /><b style={{ fontSize: 14 }}>Álvaro Méndez</b></div></div></div><p className="rz-t2" style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.5 }}>Su ficha se mueve sola en el CRM y guarda lo que contestó.</p></div>}
-            {cur !== "inv" && cur !== "crm" && <PasoCorreo key={cur} l={l} id={cur} set={setF} demo={demo} host={faces[0]} api={api} />}
+            {cur === "cal" && <AvisoCalendario l={l} demo={demo} host={faces[0]} />}
+            {cur !== "inv" && cur !== "crm" && cur !== "cal" && <PasoCorreo key={cur} l={l} id={cur} set={setF} demo={demo} host={faces[0]} api={api} />}
           </>)}
           {step === 7 && card(<><div className="rz-lineb" style={{ padding: "15px 18px", fontSize: 15, fontWeight: 700 }}>La invitación que os llega</div>{invite}</>)}
           {step === 4 && <Film svg={FILM_FILTER} className="rz-stage" style={{ marginTop: 16, padding: "8px 14px" }} />}

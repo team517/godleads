@@ -24,6 +24,8 @@ export async function unipile<T = any>(
   const url = new URL(`${UNIPILE_BASE}${path}`);
   for (const [k, v] of Object.entries(opts.query || {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   const headers: Record<string, string> = { "X-API-KEY": cfg.apiKey, accept: "application/json" };
+  // Unipile guarda una hora lo que lee: un calendario se pide siempre al momento, o no se vería quién acaba de aceptar.
+  if (method === "GET" && /\/calendars\//.test(path)) headers["cache-control"] = "no-cache";
   let body: string | undefined;
   if (opts.json !== undefined) { headers["content-type"] = "application/json"; body = JSON.stringify(opts.json); }
   const ctrl = new AbortController();

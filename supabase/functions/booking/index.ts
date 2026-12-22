@@ -1,5 +1,5 @@
 // Reuniones propias, tipo Calendly (22-12-2026).
-//   Pública (sin sesión): info · slots · book · manage · confirm · reschedule · cancel. Con la cita ya hecha,
+//   Pública (sin sesión): info · slots · book · manage · confirm · rsvp · reschedule · cancel. Con la cita ya hecha,
 //     quien reservó entra con el código que va en su invitación.
 //   Trabajador (con su enlace de invitación): invite · invite_connect · invite_calendar · invite_remove.
 //   Portal (admin): todo lo de panel.ts.
@@ -11,13 +11,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
-import { cleanGuest, realName, validTz } from "../_shared/booking.ts";
+import { cleanGuest, guestEventUrl, realName, validTz } from "../_shared/booking.ts";
 import { answers, firstOf, inLang, publicTexts, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
 import { CalendarDown, cfgOf, cors, DAY, Fail, fail, findLink, hostsOf, iso, json, linkById, linkOf, LINK_COLS, loadTeam, NO_CALENDAR, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
 import { availability, book, cancel, candidates, markConfirmed, minutesOf, move, moveSlots, push, slotsOf, toCrm, whenText } from "./core.ts";
 import { afterBooked, PANEL, panel, removeAccount, setCalendar, translateOne } from "./panel.ts";
 import { callback, connectUrl } from "./connect.ts";
-import { runFollow } from "./follow.ts";
+import { checkCalendar, runFollow } from "./follow.ts";
 
 // Una persona puede reservar las que quiera, también con el mismo correo. Estos topes solo paran a un robot que
 // quisiera llenar la agenda (y mandar invitaciones de Google a desconocidos): nadie llega a ellos reservando.
@@ -55,7 +55,7 @@ function publicBooking(b: Booking, l: BookingLink | null, team: Team) {
   const h = team.get(b.member_id || "");
   return {
     token: b.manage_token, name: b.name, first: b.first_name || firstOf(b.name), email: b.email, guests: b.guests || [], timezone: b.timezone, start_at: b.start_at, end_at: b.end_at, status: b.status, meeting_url: b.meeting_url, minutes: minutesOf(b), past: Date.parse(b.end_at) < Date.now(),
-    confirmed: !!b.confirmed_at || b.partstat === "ACCEPTED", title: b.title, en: l?.en?.[b.title] ? { [b.title]: l.en[b.title] } : {}, type: b.link_type, place: b.place, address: b.place === "sitio" ? l?.address || null : null, host_timezone: l?.timezone || b.timezone,
+    confirmed: !!b.confirmed_at || b.partstat === "ACCEPTED", in_cal: b.partstat === "ACCEPTED", cal_url: b.status === "confirmed" ? guestEventUrl(b.event_id, b.email) : null, title: b.title, en: l?.en?.[b.title] ? { [b.title]: l.en[b.title] } : {}, type: b.link_type, place: b.place, address: b.place === "sitio" ? l?.address || null : null, host_timezone: l?.timezone || b.timezone,
     logo: l?.logo || null, brand: l?.brand || null, color: l?.color,
     hosts: b.link_type === "equipo" && l ? hostsOf(l, team).map(face) : h ? [face(h)] : [],
   };
@@ -187,13 +187,14 @@ serve(async (req) => {
       return json({ ok: true, booking: publicBooking(b, l, team) });
     }
 
-    if (["manage", "confirm", "cancel", "reschedule"].includes(action)) {
+    if (["manage", "confirm", "rsvp", "cancel", "reschedule"].includes(action)) {
       const b = await byToken(admin, body.token);
       if (!b) return fail("not_found", 404);
       const [row, team] = await Promise.all([linkById(admin, b.link_id), loadTeam(admin, b.user_id)]);
       const l = row && linkOf(row);
       const tz = l?.timezone || b.timezone;
       if (action === "manage") return json({ booking: publicBooking(b, l, team), can_move: !!l?.active && b.status === "confirmed", slug: row && !row.is_main ? row.slug : "" });
+      if (action === "rsvp") return json({ ok: true, booking: publicBooking(Date.parse(b.start_at) < Date.now() ? b : await checkCalendar(admin, b), l, team) });
       if (b.status !== "confirmed" && !(b.status === "review" && action === "cancel")) return fail("cancelled", 409);
       if (Date.parse(b.start_at) < Date.now()) return fail("past", 409);
 

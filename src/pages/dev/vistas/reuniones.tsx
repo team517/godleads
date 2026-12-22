@@ -59,10 +59,13 @@ const G: [string, string, string | null, string | null, string, number, number, 
   ["Sara Prieto", "sara@lumbra.test", "Lumbra", null, "Europe/Madrid", -3, 15, "ACCEPTED", "show", 2, null, "confirmed"],
   ["Tom Bell", "tom@fairway.test", "Fairway", null, "Europe/London", -4, 12, "NEEDS-ACTION", "no_show", 1, null, "confirmed"],
 ];
+// Y unas cuantas más, para ver la pantalla de reuniones llena.
+const MORE = "Hugo Serra·Taller Norte,Alba Quintana·Óptica Mira,Leo Hartley·Greenline,Irene Costa·Costa Legal,Raúl Montes·Montes Obra,Julia Reyes·Clínica Alba,Owen Price·Pricewell,Carmen Vega·Vega Foods,Iván Soto·Soto Logística,Lara Pons·Pons Estudio,Max Weber·Nordhaus,Elena Gil·Gil Asesores,Noa Bravo·Bravo Fit,Sergio Luna·Luna Energía".split(",");
+MORE.forEach((x, i) => { const [n, c] = x.split("·"), up = i % 2 === 0, past = i % 7 === 1 ? null : i % 5 === 3 ? "no_show" : "show"; G.push([n, `${n.split(" ")[0].normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()}@${c.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()}.test`, c, null, "Europe/Madrid", up ? 1 + Math.floor(i / 3) : -2 - i, 9 + (i * 3) % 9, i % 3 ? "ACCEPTED" : "NEEDS-ACTION", up ? null : past, 1 + (i % 3), null, i === 11 ? "cancelled" : "confirmed"]); });
 let books: BookingRow[] = empty ? [] : G.map(([name, email, company, phone, timezone, d, h, partstat, outcome, m, notes, status], i) => ({
   id: `b${i}`, event_uid: `u${i}`, link_id: U(101), member_id: U(m), link_type: "turnos", title: "Demo de Funnyleads", place: "meet", name, first_name: name.split(" ")[0], email, guests: i === 0 ? ["leo@northgate.test", "ana@northgate.test"] : [], company, phone, notes, timezone, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 30), status, meeting_url: "https://meet.google.com/abc-defg-hij", manage_token: `t${i}`, cancelled_by: null, created_at: slotAt(-6, 9),
   answers: [{ q: Q[0].text, a: i === 2 ? "Estoy solo" : "Más de 10", kind: "opt" }, { q: Q[1].text, a: "Este mes", kind: "opt" }, { q: Q[2].text, a: `${(company || "x").toLowerCase().split(" ")[0]}.test`, kind: "web" }],
-  partstat, confirmed_at: i === 0 ? slotAt(-1, 12) : null, outcome, outcome_at: outcome ? plus(slotAt(d, h), 40) : null, follow_state: { conf: { at: plus(slotAt(-6, 9), 3) }, ...(d < 1 ? { r24: { at: slotAt(d - 1, h) } } : {}) }, follow_error: null,
+  partstat, confirmed_at: i === 0 || i === 3 || i === 7 ? slotAt(-1, 12) : null, outcome, outcome_at: outcome ? plus(slotAt(d, h), 40) : null, follow_state: { conf: { at: plus(slotAt(-6, 9), 3) }, ...(d < 1 ? { r24: { at: slotAt(d - 1, h) } } : {}) }, follow_error: null,
 }));
 const meets: CalMeeting[] = empty ? [] : [{ id: "mx", event_uid: "ux", attendee_email: "javier@tallio.test", attendee_name: "Javier Gil", start_at: slotAt(3, 9), end_at: slotAt(3, 9.5), summary: "Precios", partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }];
 const upB = (id: string, o: Partial<BookingRow>) => { books = books.map((b) => (b.id === id ? { ...b, ...o } : b)); };
@@ -110,7 +113,8 @@ const admin: AdminApi = {
   transfer: async (id, member_id) => { await wait(); upB(id, { member_id }); },
 };
 const face = (id: string) => { const m = members.find((x) => x.id === id)!; return { name: m.name, photo: m.photo }; };
-let mine: PublicBooking = { token: "x", name: "Emma Clarke", email: "emma@northgate.test", timezone: "Europe/London", start_at: slotAt(1, 9), end_at: plus(slotAt(1, 9), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", minutes: 30, past: false, confirmed: false, title: "Demo de Funnyleads", type: "turnos", place: "meet", address: null, host_timezone: "Europe/Madrid", hosts: [face(U(1))] };
+let mine: PublicBooking = { token: "x", name: "Emma Clarke", email: "emma@northgate.test", timezone: "Europe/London", start_at: slotAt(1, 9), end_at: plus(slotAt(1, 9), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", minutes: 30, past: false, confirmed: false, in_cal: false, cal_url: "https://calendar.google.com/calendar/", title: "Demo de Funnyleads", type: "turnos", place: "meet", address: null, host_timezone: "Europe/Madrid", hosts: [face(U(1))] };
+let looks = 0;
 const pub: PublicApi = {
   info: async () => { await wait(); const l = links[0]; return { active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: null, max_days: l.max_days, when: l.when, ask_phone: false, hosts: l.faces ? l.members.map(face) : [], questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => o.text) })), logo: l.logo, brand: l.brand, color: l.color, ask_guests: l.ask_guests, ask_company: l.ask_company, ask_notes: l.ask_notes, en: EN }; },
   slots: async (q) => { await wait(); if ("answers" in q && !answers(links[0], q.answers).fits) return { slots: [], nofit: { kind: "gracias", text: null, url: null } }; return { slots: slotsFor(links[0]) }; },
@@ -124,6 +128,8 @@ const pub: PublicApi = {
   },
   manage: async () => { await wait(); return { booking: mine, can_move: true, slug: "" }; },
   confirm: async () => { await wait(); mine = { ...mine, confirmed: true }; return mine; },
+  // De ejemplo: a la tercera vez que se mira, ya ha aceptado.
+  rsvp: async () => { await wait(); if (++looks > 2) mine = { ...mine, in_cal: true, confirmed: true }; return mine; },
   move: async (_t, s, tz) => { await wait(); mine = { ...mine, start_at: s, end_at: plus(s, 30), timezone: tz }; return mine; },
   cancel: async () => { await wait(); mine = { ...mine, status: "cancelled" }; return mine; },
 };

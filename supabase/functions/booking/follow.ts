@@ -4,7 +4,7 @@ import { sendSmtpReply } from "../_shared/smtp.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { bodyHtml, upDateIso } from "../_shared/gcal.ts";
 import { manageUrl, realName } from "../_shared/booking.ts";
-import { afterMove, askConfirm, dueStep, fillStep, firstAsk, firstOf, inLang, isConfirmed, LINK_TEXT, stepName, stepText, type BookingLink } from "../_shared/booking-links.ts";
+import { afterMove, askConfirm, calMail, dueStep, fillStep, firstAsk, firstOf, inLang, LINK_TEXT, saidOf, stepName, stepText, type BookingLink } from "../_shared/booking-links.ts";
 import { accent, BRAND_COLOR } from "../_shared/booking-look.ts";
 import { cfgOf, DAY, enc, eventsPath, iso, linkOf, listEvents, LINK_COLS, loadTeam, RECONNECT, type Admin, type Booking, type CalEvent, type Host, type LinkRow, type Team } from "./base.ts";
 import { linkUrl } from "./core.ts";
@@ -48,20 +48,22 @@ export async function sendStep(admin: Admin, b: Booking, row: LinkRow, h: Host |
   const box = await mailboxFor(admin, b.user_id, l, h);
   if (!box) { await done({ follow_error: "No hay un correo desde el que escribir: elígelo en el paso Seguimiento del enlace.", follow_error_at: now }); return false; }
   // Si confirma entre medias, este correo ya no se lo pide.
-  const t = askConfirm(stepText(l.follow, id, b.lang), isConfirmed(got[0]), firstAsk(l.follow, state, id));
+  const said = saidOf(got[0]);
+  if (id === "cal" && said === "cal") { await done({}); return false; }
+  const t = id === "cal" ? calMail(said, b.lang) : askConfirm(stepText(l.follow, id, b.lang), said, firstAsk(l.follow, state, id));
   // Lo que abra desde el correo sale en el idioma en el que reservó.
   const mine = `${manageUrl(b.manage_token)}&l=${b.lang}`, change = `${mine}&cambiar=1`, book = `${linkUrl(row)}?l=${b.lang}`;
   const v = { change, book, name: b.name, first: b.first_name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: t.lang, host: hostIn(h, l), host_tz: l.timezone, title: inLang(l, l.title, t.lang), minutes: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000), link: b.meeting_url };
   const step = l.follow.steps.find((s) => s.id === id);
   const subject = fillStep(t.subject, v), text = fillStep(t.body, v);
-  const url = { cita: mine, confirmar: `${mine}&ok=1`, entrar: b.meeting_url, reservar: book, no: null }[t.btn];
+  const url = { cita: mine, confirmar: `${mine}&ok=1`, aceptar: `${mine}&cal=1`, entrar: b.meeting_url, reservar: book, no: null }[t.btn];
   const links = [{ url: change, text: LINK_TEXT[t.lang].change }, { url: book, text: LINK_TEXT[t.lang].book }, ...(b.meeting_url ? [{ url: b.meeting_url }] : [])];
   const from = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || hostIn(h, l) || null;
-  const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, b.email, subject, mailHtml(text, t.cta && url ? { text: t.cta, url, yes: t.btn === "confirmar" } : null, box.signature_html, l.color, links), null, null, from);
+  const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, b.email, subject, mailHtml(text, t.cta && url ? { text: t.cta, url, yes: t.btn === "confirmar" || t.btn === "aceptar" } : null, box.signature_html, l.color, links), null, null, from);
   if (r.ok) { state[id] = { at: iso() }; await done({ follow_state: state, follow_error: null, follow_error_at: null }); }
   else await done({ follow_error: (r.error || "No se pudo enviar").slice(0, 300), follow_error_at: iso() });
   const { data: m } = b.event_uid ? await admin.from("gcal_meetings").select("id").eq("user_id", b.user_id).eq("event_uid", b.event_uid).eq("attendee_email", b.email).maybeSingle() : { data: null };
-  await admin.from("gcal_mail_log").insert({ user_id: b.user_id, meeting_id: m?.id || null, kind: "flow", step_id: id, step_name: step ? stepName(step) : "Confirmación", to_email: b.email, from_email: box.email, subject, body: text, manual: false, ok: r.ok, error: r.ok ? null : (r.error || "").slice(0, 300) });
+  await admin.from("gcal_mail_log").insert({ user_id: b.user_id, meeting_id: m?.id || null, kind: "flow", step_id: id, step_name: step ? stepName(step) : id === "cal" ? "Aceptar en su calendario" : "Confirmación", to_email: b.email, from_email: box.email, subject, body: text, manual: false, ok: r.ok, error: r.ok ? null : (r.error || "").slice(0, 300) });
   return r.ok;
 }
 
@@ -108,6 +110,16 @@ async function apply(admin: Admin, b: Booking, ev: CalEvent | null): Promise<Boo
     await admin.from("gcal_meetings").update({ ...g, updated_at: iso() }).eq("user_id", b.user_id).eq("event_uid", b.event_uid).eq("attendee_email", b.email);
   }
   return { ...b, ...patch };
+}
+
+/** Mira en Google si acaba de aceptar: así la página se lo dice en el momento, sin esperar al repaso. */
+export async function checkCalendar(admin: Admin, b: Booking): Promise<Booking> {
+  const cfg = await cfgOf(admin);
+  if (!cfg || b.status !== "confirmed" || b.partstat === "ACCEPTED" || !b.event_id || !b.account_id || !b.calendar_id) return b;
+  try {
+    const n = await apply(admin, b, await unipile<CalEvent>(cfg, "GET", `${eventsPath({ account_id: b.account_id, calendar_id: b.calendar_id })}/${enc(b.event_id)}`));
+    return n.status === "stale" ? b : n;
+  } catch (e) { console.warn("booking: mirar si ha aceptado", e instanceof UnipileError ? e.status : (e as Error).message); return b; }
 }
 
 /** Lee de una vez cada calendario con reuniones próximas y pone al día todas las suyas. */

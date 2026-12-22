@@ -134,7 +134,7 @@ describe("revisión de un enlace", () => {
 
 describe("seguimiento", () => {
   const b = (x: Partial<FollowBooking> = {}): FollowBooking => ({ status: "confirmed", start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", created_at: "2027-01-05T10:00:00Z", outcome: null, outcome_at: null, follow_state: null, ...x });
-  const f = defaultFollow(), sent = { conf: { at: "2027-01-05T10:01:00Z" }, r24: { at: "2027-01-11T16:00:00Z" }, r1: { at: "2027-01-12T15:00:00Z" } };
+  const f = { ...defaultFollow(), cal: { on: false } }, sent = { conf: { at: "2027-01-05T10:01:00Z" }, r24: { at: "2027-01-11T16:00:00Z" }, r1: { at: "2027-01-12T15:00:00Z" } };
   it("cada paso sale a su hora y una sola vez", () => {
     expect([dueStep(f, b(), at("2027-01-05T10:01:00Z")), dueStep(f, b({ follow_state: { conf: sent.conf } }), at("2027-01-06T10:00:00Z")), dueStep(f, b({ follow_state: { conf: sent.conf } }), at("2027-01-11T16:01:00Z"))]).toEqual(["conf", null, "r24"]);
     expect(dueStep(f, b({ follow_state: { conf: sent.conf, r24: sent.r24 } }), at("2027-01-12T15:01:00Z"))).toBe("r1");

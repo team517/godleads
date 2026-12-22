@@ -5,7 +5,7 @@ import type { AdminApi, Face } from "@/lib/booking-api";
 import type { Lang } from "../../../supabase/functions/_shared/booking";
 import type { BookingLink } from "../../../supabase/functions/_shared/booking-links";
 import { accent } from "../../../supabase/functions/_shared/booking-look";
-import { askConfirm, BTNS, DAY_MIN, defaultText, fillStep, LINK_TEXT, LINK_VARS, MAX_MINS, MAX_STEPS, MIN_MINS, needEnglish, newStep, sortSteps, stepIssue, stepText, timeText, VARS, whenText, type Btn, type Follow, type FollowStep, type Vars, type When } from "../../../supabase/functions/_shared/booking-follow";
+import { askConfirm, BTNS, calMail, DAY_MIN, defaultText, fillStep, LINK_TEXT, LINK_VARS, MAX_MINS, MAX_STEPS, MIN_MINS, needEnglish, newStep, sortSteps, stepIssue, stepText, timeText, VARS, whenText, type Btn, type Follow, type FollowStep, type Vars, type When } from "../../../supabase/functions/_shared/booking-follow";
 import type { Icon } from "./icons";
 import { errText, FaceImg, FUNNY, GCAL, GMAIL, Ic, Spin, Sw } from "./ui";
 
@@ -15,10 +15,11 @@ const GR: { k: "conf" | When; t: string; ic: Icon; bg: string; add?: string }[] 
 ];
 const QUICK: Record<When, number[]> = { antes: [15, 30, 60, DAY_MIN, 2 * DAY_MIN, 3 * DAY_MIN], despues: [60, DAY_MIN, 3 * DAY_MIN, 7 * DAY_MIN], novino: [15, 60, DAY_MIN, 3 * DAY_MIN] };
 const BTN: Record<Btn, string> = { no: "Sin botón", confirmar: "Confirmar que viene", entrar: "Entrar en la videollamada", cita: "Ver o cambiar la reunión", reservar: "Reservar otra hora" };
-export const activeSteps = (f: Follow) => 1 + [f.conf, f.crm, ...f.steps].filter((s) => s.on).length;
+export const activeSteps = (f: Follow) => 1 + [f.conf, f.crm, f.cal, ...f.steps].filter((s) => s.on).length;
 /** El título y el momento de lo que está elegido, para la cabecera de la vista previa. */
 export function stepHead(f: Follow, id: string): [string, string] {
   if (id === "inv") return ["Invitación de Google Calendar", "Al momento, a los dos"];
+  if (id === "cal") return ["Que acepte en su calendario", "Solo si no ha pulsado «Sí»"];
   if (id === "crm") return ["Ficha en el CRM", "Pasa a «Reunión agendada»"];
   const s = f.steps.find((x) => x.id === id);
   if (!s) return ["Email de confirmación", "Al momento"];
@@ -32,7 +33,7 @@ export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: strin
   const f = l.follow;
   // En el móvil el editor queda debajo de la lista: se baja hasta él.
   const show = (id: string) => { onSel(id); setTimeout(() => { const el = document.getElementById("rz-paso"); if (el && el.getBoundingClientRect().top > window.innerHeight * .7) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); };
-  const flip = (id: string, on: boolean) => { onSel(id); set(id === "conf" ? { ...f, conf: { ...f.conf, on } } : id === "crm" ? { ...f, crm: { on } } : { ...f, steps: f.steps.map((s) => (s.id === id ? { ...s, on } : s)) }); };
+  const flip = (id: string, on: boolean) => { onSel(id); set(id === "conf" ? { ...f, conf: { ...f.conf, on } } : id === "crm" ? { ...f, crm: { on } } : id === "cal" ? { ...f, cal: { on } } : { ...f, steps: f.steps.map((s) => (s.id === id ? { ...s, on } : s)) }); };
   const add = (w: When) => { const s = newStep(f, w); set({ ...f, steps: sortSteps([...f.steps, s]) }); show(s.id); };
   const drop = (s: FollowStep) => {
     if (sel === s.id) onSel("conf");
@@ -40,7 +41,7 @@ export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: strin
     toast(`Quitado: ${whenText(s)}`, { action: { label: "Deshacer", onClick: () => { set((c) => (c.steps.some((x) => x.id === s.id) ? c : { ...c, steps: sortSteps([...c.steps, s]) })); onSel(s.id); } } });
   };
   const row = (id: string, t: string, w: string, on: boolean, s?: FollowStep) => {
-    const bad = on && id !== "inv" && id !== "crm" && stepIssue(f, id);
+    const bad = on && id !== "inv" && id !== "crm" && id !== "cal" && stepIssue(f, id);
     return (
       <div key={id} className={`rz-fu${id === sel ? " on" : ""}`} style={{ padding: "0 14px 0 0", gap: 6 }}>
         <button type="button" className="rz-bare" aria-pressed={id === sel} onClick={() => show(id)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 13, padding: "12px 0 12px 14px", opacity: on ? 1 : .6 }}>
@@ -58,7 +59,7 @@ export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: strin
         <div style={{ width: 34, flex: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}><span style={{ width: 34, height: 34, borderRadius: "50%", background: bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic n={ic} w={2.3} /></span><span style={{ flex: 1, borderLeft: "2px dashed #B9B2EE" }} /></div>
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15.5, fontWeight: 700, lineHeight: "34px" }}>{t}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 6 }}>
-            {k === "conf" ? <>{row("inv", ...stepHead(f, "inv"), true)}{row("conf", ...stepHead(f, "conf"), f.conf.on)}{row("crm", ...stepHead(f, "crm"), f.crm.on)}</>
+            {k === "conf" ? <>{row("inv", ...stepHead(f, "inv"), true)}{row("conf", ...stepHead(f, "conf"), f.conf.on)}{row("cal", ...stepHead(f, "cal"), f.cal.on)}{row("crm", ...stepHead(f, "crm"), f.crm.on)}</>
               : mine.map((s) => row(s.id, cap(whenText(s)), `${s.quiet ? "Si no contesta · " : ""}${fillStep(stepText(f, s.id, "es").subject, demo)}`, s.on, s))}
             {k !== "conf" && more && mine.length < MAX_STEPS && <button type="button" className="li-add" style={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => add(k)}><span className="rz-blue" style={{ display: "flex" }}><Ic n="plus" s={14} w={2.6} /></span>{more}</button>}
           </div></div>
@@ -142,10 +143,25 @@ function Campo({ label, value, max, area, bad, vars, demo, onChange }: { label: 
   );
 }
 
+/** El correo que pide aceptar en el calendario: lo escribimos nosotros, porque las indicaciones tienen que ser exactas. */
+export function AvisoCalendario({ l, demo, host }: { l: BookingLink; demo: Vars; host: Face }) {
+  const [lang, setLang] = useState<Lang>("es"), t = calMail("aqui", lang), v = { ...demo, lang };
+  return (
+    <>
+      <div className="rz-lineb" style={{ padding: "10px 18px" }}><span className="ag-seg" role="group" aria-label="Idioma del correo" style={{ display: "inline-flex", flexWrap: "nowrap" }}>{(["es", "en"] as const).map((x) => <button key={x} type="button" aria-pressed={lang === x} className={lang === x ? "on" : ""} style={{ minHeight: 38 }} onClick={() => setLang(x)}>{x === "es" ? "Español" : "Inglés"}</button>)}</span></div>
+      <div id="rz-paso" style={{ padding: 18, scrollMarginTop: 190 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={host} size={42} /><span><b style={{ display: "block", fontSize: 14.5 }}>{host.name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div>
+        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 14 }}>{fillStep(t.subject, v)}</div>
+        <div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8 }}>{fillStep(t.body, v)}</div>
+        <span style={{ display: "inline-flex", background: "#0B7A45", color: "#FFFFFF", borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{t.cta}</span></div>
+      <div className="rz-line rz-sub" style={{ padding: "16px 18px 18px", borderRadius: 0 }}><p className="rz-t2" style={{ fontSize: 14.5, lineHeight: 1.5 }}>Google no deja que nadie conteste por el invitado, así que se lo pedimos con las indicaciones. Sale una sola vez: una hora después de confirmar o, si no ha hecho nada, cuatro horas después de reservar. De noche no, y tampoco si un recordatorio se lo acaba de pedir{l.follow.cal.on ? "" : ". Ahora está apagado"}.</p></div>
+    </>
+  );
+}
+
 export function PasoCorreo({ l, id, set, demo: base, host, api }: { l: BookingLink; id: string; set: SetFollow; demo: Vars; host: Face; api: Pick<AdminApi, "aiEnglish"> }) {
   const f = l.follow, s = f.steps.find((x) => x.id === id), own = id === "conf" ? f.conf : s!, issue = stepIssue(f, id), c = accent(l.color), g = s?.when || "conf";
   const [lang, setLang] = useState<Lang>(issue?.lang || "es"), [busy, setBusy] = useState(false), en = lang === "en";
-  const T = stepText(f, id, lang), asks = T.btn === "confirmar", first = f.steps.find((x) => x.on && x.when === "antes")?.id === id, A = askConfirm(T, false, first), link = (t: string) => `${MARK}${t}${MARK}`;
+  const T = stepText(f, id, lang), asks = T.btn === "confirmar", first = f.steps.find((x) => x.on && x.when === "antes")?.id === id, A = askConfirm(T, "no", first), link = (t: string) => `${MARK}${t}${MARK}`;
   const demo: Vars = { ...base, lang: T.lang, change: LINK_TEXT[T.lang].change, book: LINK_TEXT[T.lang].book }, seen: Vars = { ...demo, change: link(demo.change!), book: link(demo.book!), link: base.link ? link(base.link.replace(/^https?:\/\//, "")) : null };
   const up = (p: Partial<FollowStep>) => set(id === "conf" ? { ...f, conf: { ...f.conf, ...p } } : { ...f, steps: sortSteps(f.steps.map((x) => (x.id === id ? { ...x, ...p } : x))) });
   const bad = (k: string) => (issue?.field === k && (k === "mins" || issue.lang === lang) ? issue.text.replace(/^En inglés: (.)/, (_, x: string) => x.toUpperCase()) : ""), d = defaultText(s || null, lang);
@@ -185,7 +201,7 @@ export function PasoCorreo({ l, id, set, demo: base, host, api }: { l: BookingLi
         <Campo key={`m-${lang}`} label="Mensaje" area value={T.body} max={3000} bad={bad("body")} vars={vars} demo={demo} onChange={(v) => write("body", v)} /></>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}><label htmlFor="rz-btn" style={{ fontSize: 14, fontWeight: 600 }}>Botón</label>
           <select id="rz-btn" className="rz-sel" value={T.btn} onChange={(e) => up({ btn: e.target.value as Btn })} style={{ flex: "1 1 180px" }}>{BTNS[g].filter((b) => meet || b !== "entrar" || T.btn === b).map((b) => <option key={b} value={b}>{b === "entrar" && !meet ? "Sin botón (no hay videollamada)" : BTN[b]}</option>)}</select></div>
-        {asks && <p className="rz-mu" style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.45 }}>Arriba ves lo que le llega a quien aún no ha confirmado. {first && "El asunto se lo pregunta. "}A quien ya confirmó le llega tu texto tal cual, sin pedírselo otra vez.</p>}
+        {asks && <p className="rz-mu" style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.45 }}>Arriba ves lo que le llega a quien aún no ha confirmado. {first && "El asunto se lo pregunta. "}A quien ya pulsó el botón solo se le recuerda que acepte en su calendario. Y a quien ya aceptó le llega tu texto tal cual.</p>}
         {s && s.when !== "antes" && <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, minHeight: 44 }}><span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>Solo si no ha contestado</span><Sw on={!!s.quiet} label="Solo si no ha contestado" onChange={(v) => up({ quiet: v || undefined })} /></div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}><span style={{ flex: 1 }} />
           {mine && <button type="button" className="rz-bare rz-mu" style={{ fontSize: 13.5, fontWeight: 600, minHeight: 34 }} onClick={() => up({ subject: null, body: null, en: undefined })}>Volver al texto original</button>}</div>

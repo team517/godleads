@@ -377,3 +377,62 @@
 .rz .fv-w{width:3px;border-radius:3px;background:var(--fv);animation:fvW 1.1s ease-in-out infinite alternate}
 @keyframes fvW{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
 .rz .fv-f{animation:rzFloat 4s ease-in-out infinite}
+
+/* ---------- Todas las reuniones (Citas.tsx) ---------- */
+.rz .ci-tabs{margin-top:18px;max-width:430px;flex-wrap:nowrap}
+.rz .ci-tabs button{min-height:44px;white-space:nowrap}
+.rz .ci-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rz .ci-bar .ag-seg{flex:0 1 290px}
+.rz .ci-bar .ci-q{flex:1 1 240px;width:auto;min-height:46px}
+.rz .ci-bar .rz-sel{flex:0 1 auto;text-overflow:ellipsis}
+.rz .ci-kinds{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.rz .ci-kinds .tp-cat{min-height:40px}
+.rz .ci-rate{margin-left:auto;font-size:14.5px}
+.rz .ci-day{margin-top:22px}
+.rz .ci-day h2{display:flex;align-items:baseline;gap:8px;font-size:15.5px;font-weight:400;padding:0 4px 9px}
+.rz .ci-day ul{list-style:none;margin:0;padding:6px;border-radius:20px}
+.rz .ci-row{display:flex;align-items:center;gap:6px;border-radius:15px;padding-right:12px}
+.rz .ci-row+.ci-row{margin-top:2px}
+.rz .ci-row:hover{background:#F7F8FF}
+.rz .ci-main{flex:1;min-width:0;display:grid;grid-template-columns:52px 42px minmax(0,1.5fr) minmax(0,1.1fr) 168px;gap:16px;align-items:center;border:0;background:transparent;font:inherit;color:inherit;text-align:left;padding:12px 6px 12px 14px;border-radius:15px;cursor:pointer}
+.rz .ci-main>span{min-width:0}
+.rz .ci-h{font-variant-numeric:tabular-nums}
+.rz .ci-h b{display:block;font-size:16px}
+.rz .ci-h span{font-size:13px}
+.rz .ci-who b,.rz .ci-who span,.rz .ci-what>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rz .ci-who b{font-size:15.5px}
+.rz .ci-who span{font-size:13.5px;margin-top:1px}
+.rz .ci-what{font-size:14.5px}
+.rz .ci-what>span.rz-mu{display:flex;align-items:center;gap:6px;font-size:13.5px;margin-top:3px}
+.rz .ci-st .ag-chip{white-space:nowrap}
+.rz .ci-half{display:flex;align-items:center;gap:5px;font-size:12.5px;margin-top:5px;white-space:nowrap}
+.rz .ci-act{flex:none;min-width:168px;display:flex;justify-content:flex-end;gap:7px;align-items:center}
+.rz .ci-act .ag-btn,.rz .ci-act .ag-ghost{min-height:42px;padding:8px 14px;font-size:14px;text-decoration:none;white-space:nowrap;box-shadow:none}
+.rz .ci-act .rz-gbox{padding:3px 4px;border-radius:6px}
+@media (max-width:1180px){.rz .ci-main{grid-template-columns:52px 42px minmax(0,1fr) 168px}.rz .ci-what{display:none}}
+@media (max-width:760px){
+/* En el móvil, la lista cuanto antes: crear enlaces y el calendario están en el otro apartado. */
+.rz .ci-top>button,.rz .ci-top .rz-h1+div{display:none}
+.rz .ci-tabs{max-width:none;margin-top:12px}
+.rz .ci-kinds{gap:6px}
+.rz .ci-kinds .tp-cat{padding:8px 12px;font-size:13.5px}
+.rz .ci-bar .ag-seg,.rz .ci-bar .ci-q{flex:1 1 100%}
+.rz .ci-bar .rz-sel{flex:1 1 40%;min-width:0}
+.rz .ci-rate{margin-left:0;flex-basis:100%}
+.rz .ci-row{flex-wrap:wrap;padding-right:0}
+.rz .ci-main{flex:1 1 100%;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:12px 10px}
+.rz .ci-st{text-align:right}
+.rz .ci-half{justify-content:flex-end}
+.rz .ci-act{min-width:0;flex:1 1 100%;padding:0 10px 12px 68px;justify-content:flex-start}
+.rz .ci-act:not(:has(a,button,svg.rz-spin)){display:none}
+.rz .ci-act .ag-btn,.rz .ci-act .ag-ghost{flex:1;justify-content:center;min-height:44px}
+}
+
+/* ---------- Aceptar en su calendario (página pública) ---------- */
+.rz .pb-cal{width:100%;box-sizing:border-box;border:1px solid #DDEFE4;background:#F5FBF7;border-radius:20px;padding:18px}
+.rz .pb-cal ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px;font-size:16px;line-height:1.4}
+.rz .pb-cal li{display:flex;gap:12px;align-items:flex-start}
+.rz .pb-cal li>i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#0B7A45;color:#FFFFFF;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.rz .pb-rsvp{display:inline-flex;gap:6px;margin-top:9px}
+.rz .pb-rsvp b{border:1px solid #D9DCE3;border-radius:999px;background:#FFFFFF;color:#5F6368;font-size:14px;font-weight:600;padding:6px 15px}
+.rz .pb-rsvp b:first-child{background:#0B57D0;border-color:#0B57D0;color:#FFFFFF;box-shadow:0 0 0 4px rgba(11,87,208,.16)}

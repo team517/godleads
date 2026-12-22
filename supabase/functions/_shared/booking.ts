@@ -311,6 +311,16 @@ export function bothHours(iso: string, guestTz: string, hostTz: string, lang: La
 export const manageUrl = (token: string) => `${BOOKING_URL}?cita=${encodeURIComponent(token)}`;
 export const pageUrl = (slug: string, main: boolean) => (main ? BOOKING_URL : `${BOOKING_URL}/${slug}`);
 
+/** Correos que seguro que no usan Google Calendar. En los de empresa no se sabe: se les ofrece igual, con la otra vía al lado. */
+const NOT_GOOGLE = /^(outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|gmx|proton|protonmail)\.[a-z.]+$/;
+/** Su reunión, abierta en SU Google Calendar: allí tiene el «Sí». Es el mismo enlace que manda Google en la invitación. */
+export function guestEventUrl(eventId: string | null, email: string): string | null {
+  const m = email.trim().toLowerCase(), dom = m.split("@")[1] || "";
+  if (!eventId || !/^[\w@.+-]+$/.test(`${eventId}${m}`) || NOT_GOOGLE.test(dom)) return null;
+  // En su enlace, Google abrevia «@gmail.com» a «@m».
+  return `https://calendar.google.com/calendar/event?action=VIEW&eid=${btoa(`${eventId} ${m.replace(/@(gmail|googlemail)\.com$/, "@m")}`).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}`;
+}
+
 /* ---------- Lista de Portal › Reuniones ---------- */
 
 export interface CalMeeting { id: string; event_uid: string; attendee_email: string; attendee_name: string | null; start_at: string; end_at: string | null; summary: string | null; partstat: string; event_status: string; outcome: string | null; meeting_url: string | null; booking_url: string | null }
@@ -325,6 +335,8 @@ export interface MeetItem {
   /** Zona del invitado: solo se sabe si reservó en nuestra página. */
   guest_tz: string | null;
   start_at: string; end_at: string | null; meeting_url: string | null; state: MeetState; title: string | null;
+  /** Ha pulsado «Sí» en su propio calendario. */
+  in_cal: boolean;
   /** La reserva, si vino de uno de tus enlaces. */
   booking: BookingRow | null;
 }
@@ -341,13 +353,13 @@ export function mergeMeetings(meets: CalMeeting[], books: BookingRow[], now: num
     const end = Date.parse(b.end_at);
     // Una petición que nadie decidió a tiempo ya no se puede aceptar.
     const state = b.status === "review" ? (Date.parse(b.start_at) < now ? "cancelled" : "review") : stateOf({ partstat: b.confirmed_at ? "ACCEPTED" : b.partstat, outcome: b.outcome }, end, b.status === "cancelled");
-    out.push({ key: `b:${b.id}`, meeting_id: null, name: b.name, email: b.email, company: b.company, phone: b.phone, notes: b.notes, guest_tz: b.timezone, start_at: b.start_at, end_at: b.end_at, meeting_url: b.meeting_url, state, title: b.title, booking: b });
+    out.push({ key: `b:${b.id}`, meeting_id: null, name: b.name, email: b.email, company: b.company, phone: b.phone, notes: b.notes, guest_tz: b.timezone, start_at: b.start_at, end_at: b.end_at, meeting_url: b.meeting_url, state, title: b.title, in_cal: b.partstat === "ACCEPTED", booking: b });
   }
   for (const m of meets) {
     if (used.has(`${m.event_uid}|${m.attendee_email.toLowerCase()}`)) continue;
     out.push({
       key: `m:${m.id}`, meeting_id: m.id, name: m.attendee_name || m.attendee_email.split("@")[0], email: m.attendee_email, company: null, phone: null, notes: null, guest_tz: null,
-      start_at: m.start_at, end_at: m.end_at, meeting_url: m.meeting_url, state: stateOf(m, Date.parse(m.end_at || m.start_at), m.event_status === "cancelled"), title: m.summary, booking: null,
+      start_at: m.start_at, end_at: m.end_at, meeting_url: m.meeting_url, state: stateOf(m, Date.parse(m.end_at || m.start_at), m.event_status === "cancelled"), title: m.summary, in_cal: m.partstat === "ACCEPTED", booking: null,
     });
   }
   return out.sort((a, b) => a.start_at.localeCompare(b.start_at));

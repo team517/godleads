@@ -9,7 +9,7 @@ export type When = "antes" | "despues" | "novino";
 /** Adónde lleva el botón del correo. Sin elegir, el que pega con el momento. */
 export type Btn = "no" | "confirmar" | "entrar" | "cita" | "reservar";
 export interface FollowStep extends FollowText { id: string; when: When; /** Minutos antes de empezar o después de acabar. */ mins: number; /** Solo si no ha contestado a ningún correo. */ quiet?: boolean }
-export interface Follow { conf: FollowText; crm: { on: boolean }; steps: FollowStep[] }
+export interface Follow { conf: FollowText; crm: { on: boolean }; /** Un correo, y solo uno, a quien no ha aceptado la invitación en su calendario. */ cal: { on: boolean }; steps: FollowStep[] }
 
 const M = 60_000, HOUR = 60 * M, DAY = 24 * HOUR;
 export const DAY_MIN = 1440, MIN_MINS = 10, MAX_MINS = 30 * DAY_MIN, MAX_STEPS = 10;
@@ -78,15 +78,39 @@ export function stepText(f: Follow, id: string, want: Lang): Txt & { btn: Btn; c
 
 /** Ha dicho que viene: con nuestro botón o aceptando la invitación de Google. */
 export const isConfirmed = (b: { confirmed_at?: string | null; partstat?: string | null }) => !!b.confirmed_at || b.partstat === "ACCEPTED";
+/** Hasta dónde ha llegado: nada, nos lo ha confirmado a nosotros, o además ha pulsado «Sí» en su calendario. Google
+ *  no deja contestar por el invitado: lo último solo lo puede hacer esa persona, y se le guía hasta ahí. */
+export type Said = "no" | "aqui" | "cal";
+export const saidOf = (b: { confirmed_at?: string | null; partstat?: string | null }): Said => (b.partstat === "ACCEPTED" ? "cal" : b.confirmed_at ? "aqui" : "no");
+const ACEPTAR: Record<Lang, { cta: string; line: string; how: string; aqui: Txt; no: Txt }> = {
+  es: {
+    cta: "Aceptar en mi calendario", line: "Un último clic: la invitación de tu calendario sigue sin aceptar. Pulsa el botón y, en tu reunión, elige «Sí».",
+    how: "1. Pulsa el botón de abajo y abre tu reunión en el calendario.\n2. Donde te pregunta si vas, elige «Sí».\n\nAsí te queda guardada y te avisa antes de empezar.",
+    aqui: { subject: "Te falta un clic para el {día}", body: "Hola {nombre},\n\nGracias por confirmar. Solo falta aceptar la invitación en tu calendario:" },
+    no: { subject: "Acepta la invitación del {día}", body: "Hola {nombre},\n\nTu reunión está reservada para el {día} a las {hora}, pero la invitación de tu calendario sigue sin aceptar. Son dos pasos:" },
+  },
+  en: {
+    cta: "Accept in my calendar", line: "One last click: the invitation in your calendar hasn't been accepted yet. Press the button and choose \"Yes\" on your meeting.",
+    how: "1. Press the button below and open your meeting in your calendar.\n2. Where it asks if you're going, choose \"Yes\".\n\nThat saves it and reminds you before we start.",
+    aqui: { subject: "One click left for {día}", body: "Hi {nombre},\n\nThank you for confirming. The only thing left is to accept the invitation in your calendar:" },
+    no: { subject: "Accept the invitation for {día}", body: "Hi {nombre},\n\nYour meeting is booked for {día} at {hora}, but the invitation in your calendar hasn't been accepted yet. It takes two steps:" },
+  },
+};
+/** El correo que le lleva a aceptar en su calendario, con las indicaciones. */
+export const calMail = (said: Said, lang: Lang): Sent => { const a = ACEPTAR[lang], t = said === "aqui" ? a.aqui : a.no; return { lang, subject: t.subject, body: `${t.body}\n\n${a.how}`, btn: "aceptar", cta: a.cta }; };
+/** Un correo listo para salir. El botón de aceptar lo ponemos nosotros: no se elige en el panel. */
+export type Sent = Txt & { btn: Btn | "aceptar"; cta: string | null; lang: Lang };
 const ASK: Record<Lang, { subject: string; line: string }> = {
   es: { subject: "¿Me confirmas la reunión del {día}?", line: "¿Me confirmas que vienes? Solo tienes que pulsar el botón." },
   en: { subject: "Can you confirm our meeting on {día}?", line: "Can you confirm you're coming? Just press the button." },
 };
-/** Los correos con el botón de confirmar se lo piden a quien aún no lo ha hecho; a quien ya confirmó, no se le
- *  repite. Así no hace falta ningún correo de más. `first`: el primer recordatorio lo pide también en el asunto. */
-export function askConfirm<T extends Txt & { btn: Btn; cta: string | null; lang: Lang }>(t: T, confirmed: boolean, first: boolean): T {
+/** Los correos con el botón de confirmar se lo piden a quien aún no lo ha hecho. A quien ya confirmó con nosotros se
+ *  le pide solo lo que falta, aceptar en su calendario; y a quien ya lo ha hecho todo, nada. `first`: el primer
+ *  recordatorio lo pide también en el asunto. */
+export function askConfirm(t: Sent, said: Said, first: boolean): Sent {
   if (t.btn !== "confirmar") return t;
-  if (confirmed) return { ...t, btn: "cita", cta: CTA[t.lang].cita };
+  if (said === "cal") return { ...t, btn: "cita", cta: CTA[t.lang].cita };
+  if (said === "aqui") return { ...t, btn: "aceptar", cta: ACEPTAR[t.lang].cta, body: `${t.body}\n\n${ACEPTAR[t.lang].line}` };
   return { ...t, subject: first ? ASK[t.lang].subject : t.subject, body: `${t.body}\n\n${ASK[t.lang].line}` };
 }
 /** ¿Es el primer recordatorio que le llega a esta persona? */
@@ -122,7 +146,7 @@ export function fillStep(t: string, v: Vars): string {
 
 const step = (id: string, when: When, mins: number, o: Partial<FollowStep> = {}): FollowStep => ({ id, when, mins, on: true, subject: null, body: null, ...o });
 export const defaultFollow = (): Follow => ({
-  conf: { on: true, subject: null, body: null }, crm: { on: true },
+  conf: { on: true, subject: null, body: null }, crm: { on: true }, cal: { on: true },
   steps: [step("r24", "antes", DAY_MIN), step("r1", "antes", 60), step("gr", "despues", 60), step("toc", "despues", 3 * DAY_MIN, { on: false, quiet: true }), step("nov", "novino", 15)],
 });
 export const sortSteps = (l: FollowStep[]): FollowStep[] => { const g = { antes: 0, despues: 1, novino: 2 }; return [...l].sort((a, b) => g[a.when] - g[b.when] || (a.when === "antes" ? b.mins - a.mins : a.mins - b.mins)); };
@@ -151,13 +175,13 @@ export function readFollow(raw: unknown): Follow {
     for (const x of r.steps.slice(0, 3 * MAX_STEPS).map(obj)) {
       const when: When = x.when === "despues" || x.when === "novino" ? x.when : "antes", mins = Math.round(Number(x.mins));
       if (!Number.isFinite(mins) || steps.filter((s) => s.when === when).length >= MAX_STEPS) continue;
-      const id = /^[a-z0-9]{1,24}$/.test(String(x.id)) && !["conf", "crm", "inv"].includes(String(x.id)) && !ids.has(String(x.id)) ? String(x.id) : `p${steps.length + 1}${when[0]}`;
+      const id = /^[a-z0-9]{1,24}$/.test(String(x.id)) && !["conf", "crm", "inv", "cal"].includes(String(x.id)) && !ids.has(String(x.id)) ? String(x.id) : `p${steps.length + 1}${when[0]}`;
       ids.add(id); steps.push(step(id, when, Math.min(MAX_MINS, Math.max(MIN_MINS, mins)), { on: x.on !== false, subject: text(x.subject), body: text(x.body), ...english(x.en), ...btn(x.btn, when), ...(x.quiet === true && when !== "antes" ? { quiet: true } : {}) }));
     }
   }
   // Un panel sin recargar guarda aún con los nombres de antes: su cambio cuenta.
   steps = steps.map((s) => (OLD.includes(s.id) && r[s.id] ? merge(s, obj(r[s.id])) : s));
-  return { conf: { ...merge(d.conf, c), ...english(c.en), ...btn(c.btn, "conf") }, crm: { on: obj(r.crm).on !== false }, steps: sortSteps(steps) };
+  return { conf: { ...merge(d.conf, c), ...english(c.en), ...btn(c.btn, "conf") }, crm: { on: obj(r.crm).on !== false }, cal: { on: obj(r.cal).on !== false }, steps: sortSteps(steps) };
 }
 /** Lo mismo, con los nombres de antes además: para un panel que aún no se ha recargado. */
 export function withOld(f: Follow): Follow {
@@ -216,7 +240,7 @@ export function cleanFollow(raw: unknown): { follow: Follow; error: string | nul
   const f = readFollow(raw), line = (v: string | null) => (v === null ? null : v.replace(/\s+/g, " ").trim().slice(0, 160)), para = (v: string | null) => (v === null ? null : v.replace(/\r/g, "").trim().slice(0, 3000));
   // Lo que está apagado y vacío vuelve al texto de fábrica: no estorba para guardar.
   const tidy = <T extends FollowText>(s: T): T => { const subject = line(s.subject), body = para(s.body); return { ...s, subject: s.on ? subject : subject || null, body: s.on ? body : body || null, en: s.en && (s.en.subject || s.en.body || s.on) ? { ...s.en, subject: line(s.en.subject), body: para(s.en.body) } : undefined }; };
-  const follow: Follow = { conf: tidy(f.conf), crm: f.crm, steps: f.steps.map(tidy) };
+  const follow: Follow = { conf: tidy(f.conf), crm: f.crm, cal: f.cal, steps: f.steps.map(tidy) };
   for (const [id, on, name] of [["conf", follow.conf.on, "Email de confirmación"] as const, ...follow.steps.map((s) => [s.id, s.on, stepName(s)] as const)]) {
     const e = on && stepIssue(follow, id);
     if (e) return { follow, error: `${name}: ${e.text.charAt(0).toLowerCase()}${e.text.slice(1)}` };
@@ -227,15 +251,34 @@ export function cleanFollow(raw: unknown): { follow: Follow; error: string | nul
 /* ---------- Cuándo sale cada uno ---------- */
 
 export type FollowState = Record<string, { at: string; skipped?: boolean } | undefined>;
-export interface FollowBooking { status: string; start_at: string; end_at: string; created_at: string; outcome: string | null; outcome_at: string | null; follow_state: FollowState | null; partstat?: string | null; timezone?: string }
-/** Al cambiar la hora, los recordatorios vuelven a empezar. La confirmación ya se mandó. */
-export const afterMove = (st: FollowState | null): FollowState => (st?.conf ? { conf: st.conf } : {});
+export interface FollowBooking { status: string; start_at: string; end_at: string; created_at: string; outcome: string | null; outcome_at: string | null; follow_state: FollowState | null; partstat?: string | null; confirmed_at?: string | null; timezone?: string }
+/** Al cambiar la hora, los recordatorios vuelven a empezar. La confirmación y el aviso del calendario salen una vez. */
+export const afterMove = (st: FollowState | null): FollowState => ({ ...(st?.conf ? { conf: st.conf } : {}), ...(st?.cal ? { cal: st.cal } : {}) });
+/** De nueve a nueve, en su zona. */
+const awake = (t: number, tz: string) => { const h = Number(inZone(t, tz).time.slice(0, 2)); return h >= 9 && h < 21; };
 
+/** Cuándo se le pide que acepte en su calendario: una hora después de confirmarnos o, si no ha hecho nada, cuatro horas
+ *  después de reservar. Una sola vez, de día en su zona, y nunca pegado a un recordatorio, que ya se lo pide. */
+function calAt(f: Follow, b: FollowBooking, start: number, made: number): number | null {
+  if (!f.cal.on || (b.partstat && b.partstat !== "NEEDS-ACTION")) return null;
+  const said = b.confirmed_at ? Date.parse(b.confirmed_at) : 0, tz = b.timezone || DEFAULT_PAGE.timezone;
+  let at = said ? said + HOUR : made + 4 * HOUR;
+  for (let i = 0; i < 48 && !awake(at, tz); i++) at += HOUR / 2;
+  if (at > start - 4 * HOUR) return null;
+  for (const s of f.steps) {
+    if (s.when !== "antes" || btnOf(f, s.id) !== "confirmar") continue;
+    const sent = b.follow_state?.[s.id];
+    if (sent && !sent.skipped && Date.parse(sent.at) >= said) return null;
+    if (s.on && !sent && Math.abs(start - s.mins * M - at) < 3 * HOUR) return null;
+  }
+  return at;
+}
 /** Cuándo sale un paso, o null si no va a salir (apagado, ya salió, o no tiene sentido en esta cita). */
 export function stepAt(f: Follow, b: FollowBooking, id: string): number | null {
   if (b.follow_state?.[id] || b.status !== "confirmed" || b.partstat === "DECLINED") return null;
   const start = Date.parse(b.start_at), end = Date.parse(b.end_at), made = Date.parse(b.created_at);
   if (id === "conf") return f.conf.on ? made : null;
+  if (id === "cal") return calAt(f, b, start, made);
   const s = f.steps.find((x) => x.id === id);
   if (!s?.on) return null;
   const ms = s.mins * M, told = Date.parse(b.outcome_at || b.end_at);
@@ -250,6 +293,7 @@ export function stepAt(f: Follow, b: FollowBooking, id: string): number | null {
 /** El último momento en que aún tiene sentido mandarlo: pasado ese margen, se salta. */
 export function stepUntil(f: Follow, b: FollowBooking, id: string): number {
   const start = Date.parse(b.start_at), s = f.steps.find((x) => x.id === id);
+  if (id === "cal") return Math.min((stepAt(f, b, id) ?? 0) + DAY, start - 4 * HOUR);
   if (!s) return Math.min(Date.parse(b.created_at) + 3 * HOUR, start);
   // «En una hora» ya no es verdad a falta de veinte minutos. Los muy cortos valen casi hasta que empieza.
   if (s.when === "antes") return start - s.mins * M + (s.mins <= 30 ? (s.mins - 2) * M : Math.min(6 * HOUR, (s.mins * M) / 2));
@@ -267,5 +311,6 @@ export function dueStep(f: Follow, b: FollowBooking, now: number): string | null
     const tz = b.timezone || DEFAULT_PAGE.timezone;
     if (near.mins < DAY_MIN || inZone(now, tz).day !== inZone(start, tz).day) return near.id;
   }
+  if (awake(now, b.timezone || DEFAULT_PAGE.timezone) && ok("cal")) return "cal";
   return sortSteps(on).find((s) => s.when !== "antes" && ok(s.id))?.id || null;
 }

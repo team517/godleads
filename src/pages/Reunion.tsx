@@ -13,7 +13,7 @@ const Invitado = lazy(() => import("@/components/reuniones/Invitado"));
 
 /* /reunion (22-12-2026): nuestra página de reservas, con el diseño «Quien reserva» del canvas: mini vídeo a un
    lado y una sola cosa cada vez en la tarjeta (día y hora, sus datos y las preguntas de una en una). Ve las horas
-   en SU zona, reserva y le llega la invitación de Google con el enlace de la videollamada. Otras entradas: ?cita=<código> para cambiar o cancelar (&ok=1, para confirmar que viene),
+   en SU zona, reserva y le llega la invitación de Google con el enlace de la videollamada. Otras entradas: ?cita=<código> para cambiar o cancelar (&ok=1, para confirmar que viene; &cal=1, para aceptarla en su calendario),
    ?equipo=<código> para que un trabajador conecte su calendario y ?web=1 dentro de otra web. Los enlaces se
    hacen en Portal › Reuniones.
    Mientras la principal no esté abierta allí, sale la agenda de Calendly de siempre: el enlace nunca se queda
@@ -48,6 +48,7 @@ const T = {
     done: (n: string) => `Nos vemos, ${n}`, doneSub: "Tienes la invitación en tu correo.", doneMeet: "Tienes la invitación y el enlace en tu correo.", review: (n: string) => `Petición enviada, ${n}`, reviewSub: "La miramos y te escribimos para confirmarla. Aún no está reservada.", moved: "Hora cambiada", movedSub: "Te hemos mandado la invitación con la hora nueva.",
     zone: (c: string) => `Hora de ${c}`, talk: "Hablarás con", meetIn: "El enlace de la videollamada va en la invitación", join: "Entrar en la videollamada", call: "Te llamamos por teléfono", change: "Cambiar hora", cancel: "Cancelar",
     yours: "Tu reunión", sure: "¿Seguro que quieres cancelarla?", yes: "Sí, cancelar", no: "No, la mantengo", cancelled: "Reunión cancelada", cancelledSub: "Si quieres, puedes reservar otro momento.", past: "Esta reunión ya ha pasado.", again: "Reservar otra reunión", coming: "¿Nos confirmas que vienes?", comingSub: "Tu hora ya está reservada. Así sabemos que cuentas con ella.", come: "Confirmar que voy", came: "Confirmado. ¡Nos vemos!",
+    cal: { h: "Te falta un clic: di «Sí» en tu calendario", sub: "Así te queda guardada y te avisa antes de empezar.", go: "Abrir Google Calendar", open: "Pulsa el botón: se abre tu reunión en Google Calendar.", mail: "Abre el correo de la invitación que te ha llegado de Google.", yes: "Donde te pregunta si vas, elige «Sí».", opts: ["Sí", "No", "Quizá"], who: (e: string) => `Entra con ${e}.`, other: "¿No usas Google Calendar? Abre la invitación que tienes en el correo y pulsa «Sí».", wait: "En cuanto lo hagas, sale aquí solo.", check: "Ya lo he hecho", notYet: "Google aún no nos lo ha dicho. Mira que hayas pulsado «Sí» en la reunión; si ya está, espera unos segundos.", done: "Aceptada también en tu calendario" },
     newTime: "Elige la nueva hora", confirmMove: "Confirmar la nueva hora", keep: "Volver sin cambiar nada", retry: "Volver a intentarlo", closed: "Este enlace está cerrado", closedSub: "Ahora mismo no se puede reservar por aquí. Pide otro enlace a quien te lo mandó.",
     thanks: "Gracias por contárnoslo", thanksSub: "Ahora mismo no somos lo que necesitas. Guardamos tus respuestas por si cambia.", web: "Esto te puede servir", webGo: "Verlo ahora",
     err: { slot_taken: "Alguien acaba de coger esa hora. Elige otra, por favor.", already: "Ya tienes esta reunión reservada con ese correo.", calendar: "Ahora mismo no podemos leer la agenda. Inténtalo en un par de minutos.", bad_answer: "Contesta a esta pregunta.", bad_name: "Escribe tu nombre y apellidos.", bad_first: "Escribe tu nombre.", bad_last: "Escribe tus apellidos.", bad_guests: "Revisa los emails de tus invitados.", missing: "Falta algo por rellenar. Lo tienes marcado.", bad_email: "Revisa el correo: ahí te llega la invitación.", bad_phone: "Escribe un teléfono de contacto.", too_many: "Se han hecho demasiadas reservas seguidas desde aquí. Inténtalo más tarde.", not_found: "No encontramos esa reunión. Comprueba que el enlace esté completo.", cancelled: "Esta reunión ya estaba cancelada.", past: "Esta reunión ya ha empezado y no se puede cambiar.", closed: "La agenda está cerrada ahora mismo.", network: "No hay conexión. Comprueba tu internet y vuelve a intentarlo.", other: "Algo ha fallado. Inténtalo otra vez." } as Record<string, string>,
@@ -59,6 +60,7 @@ const T = {
     done: (n: string) => `See you soon, ${n}`, doneSub: "The invitation is in your inbox.", doneMeet: "The invitation and the link are in your inbox.", review: (n: string) => `Request sent, ${n}`, reviewSub: "We'll take a look and email you to confirm. It isn't booked yet.", moved: "Time changed", movedSub: "We have sent you the invitation with the new time.",
     zone: (c: string) => `${c} time`, talk: "You'll be talking to", meetIn: "The video call link is in the invitation", join: "Join the video call", call: "We'll call you on the phone", change: "Change time", cancel: "Cancel",
     yours: "Your meeting", sure: "Are you sure you want to cancel it?", yes: "Yes, cancel", no: "No, keep it", cancelled: "Meeting cancelled", cancelledSub: "You can book another time if you like.", past: "This meeting has already taken place.", again: "Book another meeting", coming: "Can you confirm you're coming?", comingSub: "Your time is already booked. This just lets us know to expect you.", come: "Confirm I'm coming", came: "Confirmed. See you there!",
+    cal: { h: "One click left: say \"Yes\" in your calendar", sub: "That saves it and reminds you before we start.", go: "Open Google Calendar", open: "Press the button: your meeting opens in Google Calendar.", mail: "Open the invitation email you got from Google.", yes: "Where it asks if you're going, choose \"Yes\".", opts: ["Yes", "No", "Maybe"], who: (e: string) => `Sign in with ${e}.`, other: "Don't use Google Calendar? Open the invitation in your inbox and press \"Yes\".", wait: "As soon as you do, it shows here by itself.", check: "I've done it", notYet: "Google hasn't told us yet. Check that you pressed \"Yes\" on the meeting; if you did, give it a few seconds.", done: "Accepted in your calendar too" },
     newTime: "Pick the new time", confirmMove: "Confirm the new time", keep: "Go back without changes", retry: "Try again", closed: "This link is closed", closedSub: "It isn't taking bookings right now. Ask the person who sent it for another one.",
     thanks: "Thanks for telling us", thanksSub: "We aren't what you need right now. We'll keep your answers in case that changes.", web: "This might help you", webGo: "See it now",
     err: { slot_taken: "Someone has just taken that time. Please pick another one.", already: "You already have this meeting booked with that email.", calendar: "We can't read the calendar right now. Please try again in a couple of minutes.", bad_answer: "Please answer this question.", bad_name: "Enter your full name.", bad_first: "Enter your first name.", bad_last: "Enter your last name.", bad_guests: "Check your guests' emails.", missing: "Something is missing. We've marked it for you.", bad_email: "Check your email address: the invitation goes there.", bad_phone: "Enter a contact phone number.", too_many: "Too many bookings have been made from here. Please try again later.", not_found: "We can't find that meeting. Check that the link is complete.", cancelled: "This meeting was already cancelled.", past: "This meeting has already started and can't be changed.", closed: "The calendar is closed right now.", network: "There is no connection. Check your internet and try again.", other: "Something went wrong. Please try again." } as Record<string, string>,
@@ -285,6 +287,43 @@ function Confirmar({ lang, busy, onYes }: { lang: Lang; busy: boolean; onYes: ()
     </div>
   );
 }
+/** Nos lo ha confirmado, pero su calendario no se entera: Google solo deja contestar al propio invitado. Se le lleva a
+ *  su reunión con las indicaciones y, al volver, miramos si ya ha pulsado «Sí». `false`: el servidor de antes no lo dice. */
+const missing = (b: PublicBooking) => b.in_cal === false && b.status === "confirmed" && !b.past;
+const MAX_CHECKS = 40;
+function Aceptar({ b, api, lang, onNews }: { b: PublicBooking; api: PublicApi; lang: Lang; onNews: (b: PublicBooking) => void }) {
+  const t = T[lang].cal, [went, setWent] = useState(false), [busy, setBusy] = useState(false), [late, setLate] = useState(false);
+  const news = useRef(onNews), flying = useRef(false), n = useRef(0); news.current = onNews;
+  const look = useCallback(async () => {
+    if (flying.current) return false;
+    flying.current = true;
+    try { const r = await api.rsvp(b.token); if (r.in_cal || r.status !== "confirmed") { news.current(r); return true; } } catch { /* se vuelve a mirar */ } finally { flying.current = false; }
+    return false;
+  }, [api, b.token]);
+  // Al volver a la pestaña, y cada pocos segundos mientras la mira después de ir a su calendario.
+  useEffect(() => {
+    const go = () => { if (document.visibilityState === "visible" && n.current++ < MAX_CHECKS) void look(); };
+    go();
+    const id = went ? setInterval(go, 5000) : undefined;
+    document.addEventListener("visibilitychange", go); window.addEventListener("focus", go);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", go); window.removeEventListener("focus", go); };
+  }, [look, went]);
+  return (
+    <section className="pb-cal" aria-label={t.h}>
+      <h2 style={{ display: "flex", gap: 11, alignItems: "center", fontSize: 18, fontWeight: 700, letterSpacing: "-.01em", lineHeight: 1.25 }}><img src={GCAL} alt="" width={28} height={28} />{t.h}</h2>
+      <p className="rz-t2" style={{ marginTop: 6, fontSize: 15.5, lineHeight: 1.45 }}>{t.sub}</p>
+      <ol>
+        <li><i>1</i><span>{b.cal_url ? <>{t.open} <span className="rz-t2" style={{ overflowWrap: "anywhere" }}>{t.who(b.email)}</span></> : t.mail}</span></li>
+        <li><i>2</i><span>{t.yes}<span className="pb-rsvp" aria-hidden="true" style={{ display: "flex" }}>{t.opts.map((o) => <b key={o}>{o}</b>)}</span></span></li>
+      </ol>
+      {b.cal_url && <a className="ag-btn pb-cta pb-yes" style={{ marginTop: 16 }} href={b.cal_url} target="_blank" rel="noreferrer" onClick={() => setWent(true)}>{t.go}<Ic n="ext" s={17} /></a>}
+      {(went || !b.cal_url) && <div style={{ marginTop: 12 }}><button type="button" className="ag-ghost" style={{ width: "100%", justifyContent: "center", minHeight: 46 }} disabled={busy} onClick={() => { setBusy(true); setLate(false); void look().then((ok) => { if (!ok) setLate(true); setBusy(false); }); }}>{busy && <Spin />}{t.check}</button></div>}
+      <p className="rz-t2" role="status" style={{ marginTop: 12, fontSize: 14.5, lineHeight: 1.45 }}>{late ? t.notYet : went ? t.wait : b.cal_url ? t.other : t.wait}</p>
+    </section>
+  );
+}
+const EnCalendario = ({ lang }: { lang: Lang }) => <p className="rz-ok" role="status" style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: 700 }}><img src={GCAL} alt="" width={24} height={24} />{T[lang].cal.done}</p>;
+
 /** Recién reservada: ya está hecha, y aquí mismo confirma, la cambia o la cancela. */
 function Hecha({ first, api, lang }: { first: PublicBooking; api: PublicApi; lang: Lang }) {
   const t = T[lang], [b, setB] = useState(first), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), wait = b.status === "review", go = `/reunion?cita=${b.token}&l=${lang}`;
@@ -292,15 +331,15 @@ function Hecha({ first, api, lang }: { first: PublicBooking; api: PublicApi; lan
   return (
     <Ticket b={b} lang={lang} title={wait ? t.review(firstName(b)) : b.confirmed ? t.came : t.done(firstName(b))} sub={wait ? t.reviewSub : b.place === "meet" ? t.doneMeet : t.doneSub} actions={wait ? null : <>
       {err && <div style={{ width: "100%" }}><Err>{err}</Err></div>}
-      {!b.confirmed && <Confirmar lang={lang} busy={busy} onYes={() => void yes()} />}
+      {!b.confirmed ? <Confirmar lang={lang} busy={busy} onYes={() => void yes()} /> : b.in_cal ? <EnCalendario lang={lang} /> : missing(b) && <Aceptar b={b} api={api} lang={lang} onNews={setB} />}
       <a className="ag-ghost" style={ACT} href={`${go}&cambiar=1`}>{t.change}</a><a className="ag-ghost rz-danger" style={{ ...ACT, color: undefined }} href={`${go}&cancelar=1`}>{t.cancel}</a>
     </>} />
   );
 }
-function Manage({ token, api, lang, ask, change, drop, onMark }: { token: string; api: PublicApi; lang: Lang; ask: boolean; /** Viene a cambiar la hora: se le enseñan ya las libres. */ change: boolean; /** Viene a cancelarla: se le pregunta ya. */ drop: boolean; onMark: (m: PublicBooking) => void }) {
+function Manage({ token, api, lang, ask, cal, change, drop, onMark }: { token: string; api: PublicApi; lang: Lang; ask: boolean; /** Viene a aceptarla en su calendario. */ cal: boolean; /** Viene a cambiar la hora: se le enseñan ya las libres. */ change: boolean; /** Viene a cancelarla: se le pregunta ya. */ drop: boolean; onMark: (m: PublicBooking) => void }) {
   const t = T[lang];
   const [data, setData] = useState<{ booking: PublicBooking; can_move: boolean; slug: string } | null>(null), [error, setError] = useState<unknown>(null);
-  const [mode, setMode] = useState<"view" | "move" | "sure" | "moved">("view"), [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"view" | "move" | "sure" | "moved">("view"), [busy, setBusy] = useState(false), [said, setSaid] = useState(false);
   useEffect(() => { api.manage(token).then((d) => { setData(d); onMark(d.booking); if (d.booking.status === "cancelled" || d.booking.past) return; if (change && d.can_move) setMode("move"); else if (drop) setMode("sure"); }, setError); }, [api, token, change, drop, onMark]);
   // Desde el botón del correo se confirma solo. Los antivirus que abren los enlaces no cuentan: no están mirando la página.
   const yes = useRef<(() => void) | null>(null), ready = !!data;
@@ -312,13 +351,14 @@ function Manage({ token, api, lang, ask, change, drop, onMark }: { token: string
   if (!data) return error ? <section className="pb-one" style={{ display: "grid", gap: 16 }}><Err>{errText(error, lang)}</Err><a className="ag-ghost" style={ACT} href={`/reunion?l=${lang}`}>{t.again}</a></section> : <Loading text={t.loading} />;
   const b = data.booking, again = <a className="ag-btn pb-cta" href={`/reunion${data.slug ? `/${data.slug}` : ""}?l=${lang}`}>{t.again}</a>;
   const run = async (f: () => Promise<PublicBooking>) => { setBusy(true); setError(null); try { const booking = await f(); setData({ ...data, booking }); setMode("view"); } catch (e) { setError(e); } finally { setBusy(false); } };
-  yes.current = !!ask && b.status === "confirmed" && !b.past && !b.confirmed ? () => void run(() => api.confirm(token)) : null;
+  const confirm = () => run(async () => { const r = await api.confirm(token); setSaid(true); return r; }), told = (ask || said) && b.confirmed;
+  yes.current = !!ask && b.status === "confirmed" && !b.past && !b.confirmed ? () => void confirm() : null;
   if (b.status === "cancelled") return <section className="pb-one"><Ticket b={b} lang={lang} tone="off" title={t.cancelled} sub={t.cancelledSub} actions={again} /></section>;
   if (b.past) return <section className="pb-one"><Ticket b={b} lang={lang} tone="off" title={t.yours} sub={t.past} actions={again} /></section>;
   if (mode === "move") return <Move b={b} api={api} lang={lang} onBack={() => setMode("view")} onDone={(n) => { setData({ ...data, booking: n }); setMode("moved"); }} />;
   const review = b.status === "review";
   return (
-    <section className="pb-one"><Ticket b={b} lang={lang} tone={mode === "moved" || (ask && b.confirmed) ? "ok" : "info"} title={review ? t.review(firstName(b)) : mode === "moved" ? t.moved : ask && b.confirmed ? t.came : t.yours} sub={review ? t.reviewSub : mode === "moved" ? t.movedSub : undefined}
+    <section className="pb-one"><Ticket b={b} lang={lang} tone={mode === "moved" || told ? "ok" : "info"} title={review ? t.review(firstName(b)) : mode === "moved" ? t.moved : told ? t.came : t.yours} sub={review ? t.reviewSub : mode === "moved" ? t.movedSub : undefined}
       actions={<>
         {error !== null && <div style={{ width: "100%" }}><Err>{errText(error, lang)}</Err></div>}
         {mode === "sure" ? <>
@@ -326,7 +366,7 @@ function Manage({ token, api, lang, ask, change, drop, onMark }: { token: string
           <button type="button" disabled={busy} className="ag-ghost rz-danger" style={{ ...ACT, color: undefined }} onClick={() => void run(() => api.cancel(token))}>{busy && <Spin />}{t.yes}</button>
           <button type="button" className="ag-ghost" style={ACT} onClick={() => setMode("view")}>{t.no}</button>
         </> : <>
-          {!review && !b.confirmed && <Confirmar lang={lang} busy={busy} onYes={() => void run(() => api.confirm(token))} />}
+          {b.in_cal ? <EnCalendario lang={lang} /> : missing(b) && (b.confirmed || cal) ? <Aceptar b={b} api={api} lang={lang} onNews={(n) => setData((d) => d && { ...d, booking: n })} /> : !review && !b.confirmed && <Confirmar lang={lang} busy={busy} onYes={() => void confirm()} />}
           {data.can_move && <button type="button" className="ag-ghost" style={ACT} onClick={() => setMode("move")}>{t.change}</button>}
           <button type="button" className="ag-ghost rz-danger" style={{ ...ACT, color: undefined }} onClick={() => setMode("sure")}>{t.cancel}</button>
         </>}
@@ -420,7 +460,7 @@ export default function Reunion({ api = publicApi, invite = inviteApi }: { api?:
       </header>
       <main className="pb-mid">
         {worker ? <Suspense fallback={<Loading text={t.loading} />}><Invitado token={worker} api={invite} /></Suspense>
-          : token ? <Manage token={token} api={api} lang={lang} ask={q.get("ok") === "1"} change={q.get("cambiar") === "1"} drop={q.get("cancelar") === "1"} onMark={setMark} />
+          : token ? <Manage token={token} api={api} lang={lang} ask={q.get("ok") === "1"} cal={q.get("cal") === "1"} change={q.get("cambiar") === "1"} drop={q.get("cancelar") === "1"} onMark={setMark} />
           : !info ? <Loading text={t.loading} />
           : info.active ? <Book info={info} slug={slug} api={api} lang={lang} />
           : calendly ? <CalendlyEmbed lang={lang} />

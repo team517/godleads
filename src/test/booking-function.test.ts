@@ -545,7 +545,24 @@ describe("seguimiento del enlace", () => {
     const marks = calls.filter((c) => c.method === "PATCH");
     expect(marks).toHaveLength(1); expect(marks[0].json).toEqual({ title: expect.stringMatching(/^✓ .*Emma/), notify: "none" });
     day("2027-01-11T16:01:00Z"); await cron();
-    expect(mails[1].subject).toBe("Dos"); expect(mails[1].html).not.toContain("confirmas"); expect(mails[1].html).toContain("Ver mi reunión");
+    expect(mails[1].subject).toBe("Dos"); expect(mails[1].html).not.toContain("confirmas"); expect(mails[1].html).toContain("Aceptar en mi calendario"); expect(mails[1].html).toContain("cal=1");
+    // En cuanto acepta en su calendario, ya no se le pide nada.
+    db.bookings[0].follow_state = { a: { at: "2027-01-10T16:01:00Z" } }; Object.assign(events[0], { attendees: [{ email: emma.email, response_status: "yes" }] });
+    await cron(); expect(mails[2].html).toContain("Ver mi reunión"); expect(mails[2].html).not.toContain("cal=1");
+  });
+  it("si nos confirma pero no acepta en Google, se le manda una vez cómo hacerlo; y al aceptar, la página lo sabe al momento", async () => {
+    day("2027-01-05T09:00:00Z"); link({ follow: { conf: { on: false }, steps: [] } });
+    const { booking } = await call({ action: "book", ...emma, lang: "es", start: START });
+    expect(booking.in_cal).toBe(false); expect(atob(new URL(booking.cal_url).searchParams.get("eid")!)).toBe("ev1 emma@example.com");
+    expect((await call({ action: "confirm", token: booking.token })).booking).toMatchObject({ confirmed: true, in_cal: false });
+    await cron(); expect(mails).toHaveLength(0);
+    day("2027-01-05T10:06:00Z"); await cron(); await cron();
+    expect(mails).toHaveLength(1); expect(mails[0].subject).toBe("Te falta un clic para el martes 12 de enero"); expect(mails[0].html).toContain("cal=1"); expect(mails[0].html).toContain("elige «Sí»");
+    down = true; expect((await call({ action: "rsvp", token: booking.token })).booking.in_cal).toBe(false); down = false;
+    expect((await call({ action: "rsvp", token: booking.token })).booking.in_cal).toBe(false);
+    Object.assign(events[0], { attendees: [{ email: emma.email, response_status: "yes" }] });
+    expect((await call({ action: "rsvp", token: booking.token })).booking.in_cal).toBe(true);
+    expect(db.bookings[0].partstat).toBe("ACCEPTED"); expect(db.gcal_meetings[0].partstat).toBe("ACCEPTED");
   });
   it("si no confirma, la reunión sigue en pie y se lo pide otra vez sin cambiar tu asunto", async () => {
     day("2027-01-05T09:00:00Z");
@@ -558,7 +575,7 @@ describe("seguimiento del enlace", () => {
   });
   it("lo que escribes en español se guarda también en inglés, y cada uno recibe el suyo", async () => {
     db.booking_links = []; day("2027-01-05T09:00:00Z"); asked = []; aiSays = (q: Row) => (q.a1 ? { a1: { subject: "Remember, {nombre}", body: "We meet on {día}. Change it: {cambiar}" } } : Object.fromEntries(Object.keys(q).map((k) => [k, `EN ${q[k]}`])));
-    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, follow: { conf: { on: false }, crm: { on: true }, steps: [{ id: "a1", when: "antes", mins: 2880, on: true, subject: "Recuerda, {nombre}", body: "Nos vemos el {día}. Cámbiala: {cambiar}" }] } };
+    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, follow: { conf: { on: false }, crm: { on: true }, cal: { on: false }, steps: [{ id: "a1", when: "antes", mins: 2880, on: true, subject: "Recuerda, {nombre}", body: "Nos vemos el {día}. Cámbiala: {cambiar}" }] } };
     const saved = (await adm({ action: "save_link", link: l })).link;
     expect(asked).toHaveLength(2); expect(saved.en).toEqual({ Demo: "EN Demo" }); expect(saved.follow.steps[0].en).toMatchObject({ subject: "Remember, {nombre}", auto: true });
     await adm({ action: "save_link", link: saved }); expect(asked).toHaveLength(2);   // ya estaba traducido
@@ -613,7 +630,7 @@ describe("seguimiento del enlace", () => {
   it("tus recordatorios salen con tu mensaje, tus variables y tu botón", async () => {
     db.booking_links = []; day("2027-01-05T09:00:00Z");
     const st = (id: string, mins: number, o: Row = {}) => ({ id, when: "antes", mins, on: true, subject: null, body: null, ...o });
-    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, follow: { conf: { on: false }, crm: { on: true }, steps: [
+    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, follow: { conf: { on: false }, crm: { on: true }, cal: { on: false }, steps: [
       st("a1", 2880, { subject: "En 2 días, {nombre}", body: "Hola {nombre completo}: {reunión}, {duración}.", btn: "no" }), st("a2", 30, { subject: "Ya casi", body: "Entra aquí: {enlace}" }),
       { ...st("d1", 1440, { subject: "¿Qué tal?", body: "Cuéntame", quiet: true }), when: "despues" }] } };
     const saved = (await adm({ action: "save_link", link: l })).link;

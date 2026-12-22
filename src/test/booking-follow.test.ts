@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { afterMove, aiText, badVars, cleanFollow, defaultFollow, dueStep, fillStep, mergeAi, needEnglish, newStep, readFollow, stepAt, stepIssue, stepText, whenText, withEnglish, withOld, type Follow, type FollowBooking, type FollowStep, type When } from "../../supabase/functions/_shared/booking-follow";
+import { afterMove, aiText, badVars, calMail, cleanFollow, defaultFollow, dueStep, fillStep, mergeAi, needEnglish, newStep, readFollow, stepAt, stepIssue, stepText, whenText, withEnglish, withOld, type Follow, type FollowBooking, type FollowStep, type When } from "../../supabase/functions/_shared/booking-follow";
 
 const s = (id: string, when: When, mins: number, o: Partial<FollowStep> = {}): FollowStep => ({ id, when, mins, on: true, subject: null, body: null, ...o });
-const F = (...steps: FollowStep[]): Follow => ({ ...defaultFollow(), conf: { on: false, subject: null, body: null }, steps });
+const F = (...steps: FollowStep[]): Follow => ({ ...defaultFollow(), conf: { on: false, subject: null, body: null }, cal: { on: false }, steps });
 const b = (x: Partial<FollowBooking> = {}): FollowBooking => ({ status: "confirmed", start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", created_at: "2027-01-05T10:00:00Z", outcome: null, outcome_at: null, follow_state: null, timezone: "Europe/Madrid", ...x });
 const at = (d: string) => Date.parse(d);
 /** Pasa el repaso cada 5 minutos y apunta lo que sale. */
@@ -34,6 +34,34 @@ describe("pasos a medida", () => {
     expect([stepAt(f, b({ partstat: "DECLINED" }), "d"), stepAt(f, b({ status: "cancelled" }), "d")]).toEqual([null, null]);
   });
   it("al cambiar la hora, los recordatorios vuelven a empezar", () => { expect(afterMove({ conf: { at: "x" }, r24: { at: "x" }, s1: { at: "x" } })).toEqual({ conf: { at: "x" } }); });
+});
+
+describe("que acepte en su calendario", () => {
+  const C = (...steps: FollowStep[]): Follow => ({ ...F(...steps), cal: { on: true } });
+  const end = "2027-01-12T17:00:00Z", two = [s("a", "antes", 2880), s("d", "antes", 60)];
+  it("sale una sola vez: cuatro horas después de reservar o una hora después de confirmar", () => {
+    expect(run(C(...two), b(), "2027-01-05T10:00:00Z", end)).toEqual(["cal 01-05T14:00", "a 01-10T16:00", "d 01-12T15:00"]);
+    expect(run(C(...two), b({ confirmed_at: "2027-01-05T10:02:00Z" }), "2027-01-05T10:00:00Z", end)[0]).toBe("cal 01-05T11:05");
+  });
+  it("a quien ya ha aceptado, ha dicho que no o quizá, no", () => {
+    for (const partstat of ["ACCEPTED", "DECLINED", "TENTATIVE"]) expect(stepAt(C(...two), b({ partstat }), "cal")).toBeNull();
+    expect(stepAt(C(...two), b({ partstat: "NEEDS-ACTION" }), "cal")).not.toBeNull();
+  });
+  it("de noche espera a las nueve de su zona", () => {
+    expect(run(C(), b({ created_at: "2027-01-05T20:00:00Z" }), "2027-01-05T20:00:00Z", end)).toEqual(["cal 01-06T08:00"]);
+    expect(run(C(), b({ created_at: "2027-01-05T20:00:00Z", timezone: "America/New_York" }), "2027-01-05T20:00:00Z", end)).toEqual(["cal 01-06T00:00"]);
+  });
+  it("si la reunión está cerca, si un recordatorio se lo pide a esa hora o si ya es tarde, no sale", () => {
+    expect(run(C(), b({ created_at: "2027-01-12T09:00:00Z" }), "2027-01-12T09:00:00Z", end)).toEqual([]);
+    expect(run(C(two[0]), b({ created_at: "2027-01-10T10:30:00Z" }), "2027-01-10T10:30:00Z", end)).not.toContain("cal 01-10T14:30");
+    expect(dueStep(C(), b(), at("2027-01-08T12:00:00Z"))).toBeNull();
+    expect(run(C(), b({ follow_state: { cal: { at: "2027-01-05T14:00:00Z" } } }), "2027-01-05T10:00:00Z", end)).toEqual([]);
+  });
+  it("va con las indicaciones y distinto si ya nos ha confirmado", () => {
+    expect(calMail("aqui", "es").subject).toBe("Te falta un clic para el {día}"); expect(calMail("no", "en").subject).toBe("Accept the invitation for {día}");
+    for (const l of ["es", "en"] as const) for (const w of ["aqui", "no"] as const) { const m = calMail(w, l); expect(badVars(m.subject + m.body)).toEqual([]); expect(m.btn).toBe("aceptar"); expect(m.body).toContain("2. "); }
+  });
+  it("los enlaces de antes lo traen encendido, y se puede apagar", () => { expect([readFollow({}).cal.on, readFollow({ cal: { on: false } }).cal.on]).toEqual([true, false]); });
 });
 
 describe("mensajes", () => {

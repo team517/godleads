@@ -8,7 +8,7 @@ import { dayIn, differs, hourIn, manageUrl, tzCity, type MeetItem } from "../../
 import { defaultFollow, stepAt, stepName, stepUntil, timeText } from "../../../supabase/functions/_shared/booking-links";
 import { STATE } from "./Panel";
 import { SlotPicker } from "./SlotPicker";
-import { copyText, Drawer, errText, FaceImg, Ic, MEET, Spin } from "./ui";
+import { copyText, Drawer, errText, FaceImg, GCAL, Ic, MEET, Spin } from "./ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Row = { t: string; w: string; on: boolean };
@@ -23,9 +23,9 @@ export function timeline(m: MeetItem, home: Home | null, tz: string): Row[] {
   if (b.status !== "confirmed") return out;
   if (b.confirmed_at) out.push({ t: "Confirmó que viene", w: when(b.confirmed_at), on: true });
   const sent = Object.entries(b.follow_state || {}).filter((x): x is [string, { at: string }] => !!x[1] && !x[1].skipped).sort((x, y) => x[1].at.localeCompare(y[1].at)), next: [number, string][] = [];
-  const name = (id: string) => { const s = f.steps.find((x) => x.id === id); return id === "conf" ? "Email de confirmación" : s ? stepName(s) : "Correo de seguimiento"; };
+  const name = (id: string) => { const s = f.steps.find((x) => x.id === id); return id === "conf" ? "Email de confirmación" : id === "cal" ? "Le pedimos que acepte en su calendario" : s ? stepName(s) : "Correo de seguimiento"; };
   for (const [id, s] of sent) out.push({ t: name(id), w: when(s.at), on: true });
-  for (const id of ["conf", ...f.steps.map((s) => s.id)]) { const at = stepAt(f, b, id); if (at !== null && Date.now() <= stepUntil(f, b, id)) next.push([at, name(id)]); }
+  for (const id of ["conf", "cal", ...f.steps.map((s) => s.id)]) { const at = stepAt(f, b, id); if (at !== null && Date.now() <= stepUntil(f, b, id)) next.push([at, name(id)]); }
   for (const [at, t] of next.sort((x, y) => x[0] - y[0])) out.push({ t, w: at < Date.now() ? "Ahora" : when(new Date(at).toISOString()), on: false });
   if (!b.outcome) for (const s of f.steps) if (s.on && s.when === "despues") out.push({ t: stepName(s), w: "Si marcas que vino", on: false });
   return out;
@@ -77,6 +77,7 @@ export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetI
         <div className="rz-soft" style={{ marginTop: 18 }}>
           <div style={{ fontSize: 19, fontWeight: 700 }}>{cap(dayIn(m.start_at, tz))}, {hourIn(m.start_at, tz)}{m.end_at && ` a ${hourIn(m.end_at, tz)}`}</div>
           {two && <div className="rz-t2" style={{ fontSize: 14, marginTop: 3 }}>Para {first}, las {hourIn(m.start_at, m.guest_tz!)} en {tzCity(m.guest_tz!)}{dayIn(m.start_at, m.guest_tz!) !== dayIn(m.start_at, tz) && ` del ${dayIn(m.start_at, m.guest_tz!)}`}</div>}
+          {live && m.state !== "declined" && <div className={m.in_cal ? "rz-ok" : "rz-t2"} style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 12, fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}><img src={GCAL} alt="" width={20} height={20} />{m.in_cal ? "Aceptada en su calendario" : m.state === "accepted" ? "Te ha confirmado. Falta que pulse «Sí» en su calendario" : "Aún no la ha aceptado en su calendario"}</div>}
           {host && <div className="rz-t3" style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 12, fontSize: 14 }}><FaceImg f={host} size={28} /><span>{host.is_owner ? <b>Atiendes tú</b> : <>Atiende <b>{host.name}</b></>}</span></div>}
           {live && m.meeting_url && <a className="ag-btn" href={m.meeting_url} target="_blank" rel="noreferrer" style={{ marginTop: 14, width: "100%", boxSizing: "border-box", justifyContent: "center", minHeight: 48, textDecoration: "none" }}><span className="rz-gbox" style={{ padding: "4px 5px", borderRadius: 7 }}><img src={MEET} alt="" style={{ width: 20, height: 16 }} /></span>Entrar en la videollamada</a>}
           {m.state === "review" && <div style={{ display: "flex", gap: 10, marginTop: 14 }}><button type="button" className="ag-btn" disabled={!!busy} style={{ flex: 1, justifyContent: "center", minHeight: 48 }} onClick={() => void go("ok", () => api.approve(id), "Aceptada", `La invitación ya va para ${m.email}.`)}>{busy === "ok" ? <Spin /> : <Ic n="check" w={2.8} />}Aceptar</button><button type="button" className="ag-ghost" disabled={!!busy} style={{ flex: 1, ...ghost }} onClick={() => setAsk("decline")}>No aceptar</button></div>}

@@ -33,6 +33,8 @@ export interface PublicInfo {
 export interface NoFit { kind: "gracias" | "web" | "yo"; text: string | null; text_en?: string | null; url: string | null }
 export interface PublicBooking {
   token: string; name: string; first?: string; email: string; guests?: string[]; timezone: string; start_at: string; end_at: string; status: "confirmed" | "review" | "cancelled"; meeting_url: string | null; minutes: number; past: boolean; confirmed: boolean;
+  /** Ha pulsado «Sí» en su calendario, y el enlace para hacerlo en Google Calendar (si su correo puede ser de Google). */
+  in_cal?: boolean; cal_url?: string | null;
   title: string; en?: Record<string, string>; type: LinkType; place: Place; address: string | null; host_timezone: string; hosts: Face[]; logo?: string | null; brand?: string | null; color?: string;
 }
 export interface BookInput { start: string; name: string; first: string; last: string; email: string; guests: string[]; company: string; phone: string; notes: string; timezone: string; lang: Lang; answers: Record<string, string> }
@@ -42,6 +44,8 @@ export interface PublicApi {
   book(slug: string, d: BookInput): Promise<{ booking?: PublicBooking; nofit?: NoFit }>;
   manage(token: string): Promise<{ booking: PublicBooking; can_move: boolean; slug: string }>;
   confirm(token: string): Promise<PublicBooking>;
+  /** Pregunta a Google si ya ha aceptado. */
+  rsvp(token: string): Promise<PublicBooking>;
   move(token: string, start: string, timezone: string): Promise<PublicBooking>;
   cancel(token: string): Promise<PublicBooking>;
 }
@@ -52,6 +56,7 @@ export const publicApi: PublicApi = {
   book: (slug, d) => bookingCall({ action: "book", slug, ...d }),
   manage: (token) => bookingCall({ action: "manage", token }),
   confirm: (token) => one({ action: "confirm", token }),
+  rsvp: (token) => one({ action: "rsvp", token }),
   move: (token, start, timezone) => one({ action: "reschedule", token, start, timezone }),
   cancel: (token) => one({ action: "cancel", token }),
 };
@@ -118,16 +123,22 @@ export const adminApi: AdminApi = {
   meetings: async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { meets: [], books: [] };
-    const from = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const day = 86_400_000, cut = new Date(Date.now() - day).toISOString(), from = new Date(Date.now() - 365 * day).toISOString();
     // Las tablas nuevas no están en types.ts.
     const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    // Lo que viene y lo que ya pasó, por separado: con muchas pasadas, las próximas no se quedan fuera del tope.
+    const read = async (table: string, cols: string) => {
+      const q = () => db.from(table).select(cols).eq("user_id", user.id);
+      const [next, past] = await Promise.all([q().gte("start_at", cut).order("start_at").limit(1000), q().lt("start_at", cut).gte("start_at", from).order("start_at", { ascending: false }).limit(1000)]);
+      return { error: next.error || past.error, data: [...(past.data || []).reverse(), ...(next.data || [])] };
+    };
     const [m, b] = await Promise.all([
-      db.from("gcal_meetings").select("id, event_uid, attendee_email, attendee_name, start_at, end_at, summary, partstat, event_status, outcome, meeting_url, booking_url").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
-      db.from("bookings").select("id, event_uid, link_id, member_id, link_type, title, place, name, first_name, email, guests, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
+      read("gcal_meetings", "id, event_uid, attendee_email, attendee_name, start_at, end_at, summary, partstat, event_status, outcome, meeting_url, booking_url"),
+      read("bookings", "id, event_uid, link_id, member_id, link_type, title, place, name, first_name, email, guests, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error"),
     ]);
     if (m.error) throw m.error;
     // Sin la tabla de reservas todavía, se ven igualmente las reuniones de Google.
-    return { meets: m.data || [], books: b.error ? [] : b.data || [] };
+    return { meets: m.data as CalMeeting[], books: b.error ? [] : b.data as BookingRow[] };
   },
   saveLink: async (link) => tidyLink((await bookingCall<{ link: LinkInfo }>({ action: "save_link", link })).link),
   toggleLink: (id, active) => run("toggle_link", { id, active }),
