@@ -91,7 +91,8 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   // support@, equipo@, el propietario y los gestores usan /admin/clients. Se
   // bloquea también por URL, no sólo se oculta del menú.
   // 18-12-2026: Clientes, Funny Team y Funny Pro quedan ocultos: solo admins, también por URL.
-  if (!isAdmin && ["/clientes", "/funny-team", "/funny-pro"].some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))) {
+  // 22-12-2026: Reuniones (la página de reservas propia) también es solo de admins.
+  if (!isAdmin && ["/clientes", "/funny-team", "/funny-pro", "/reuniones"].some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))) {
     return <Navigate to="/dashboard" replace />;
   }
 

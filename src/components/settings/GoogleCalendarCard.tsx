@@ -129,7 +129,7 @@ export function GoogleCalendarCard() {
     // Si se conectó desde Seguimiento, de vuelta allí.
     let back: string | null = null;
     try { back = localStorage.getItem("gcal-back"); localStorage.removeItem("gcal-back"); } catch { /* nada */ }
-    if (res === "ok" && back === "/seguimiento") { window.location.assign("/seguimiento"); return; }
+    if (res === "ok" && (back === "/seguimiento" || back === "/reuniones")) { window.location.assign(back); return; }
     q.delete("gcal"); q.delete("gcal_reason");
     const rest = q.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);

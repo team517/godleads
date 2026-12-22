@@ -16,9 +16,10 @@ import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts
 import {
   bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_STEPS, DEFAULT_TEMPLATES, emailFromIdToken, extraVars, fillTemplate, MAIL_KINDS,
   bookingSource, cleanFlow, cleanStages, defaultFlow, defaultNoShowFlow, DEFAULT_FUNNEL_STAGES, funnelPlace, nextNoShowStep, reachedIndex, type FunnelStage, flowMarks, flowProgress, flowStateOf, nextFlowStep, type FlowState, type FlowStep,
-  manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenParts, whenWord,
+  manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenForGuest, whenParts, whenWord,
   type IcsCalendar, type MailKind, type MeetingRow, type Steps, type TemplateKey,
 } from "../_shared/gcal.ts";
+import { tzCity } from "../_shared/booking.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -68,7 +69,7 @@ type Meeting = MeetingRow & {
   id: string; user_id: string; skip: boolean; ask_sent_at: string | null; thanks_sent_at: string | null;
   nudge_sent_at: string | null; r1d_sent_at: string | null; r30_sent_at: string | null;
   sending_at: string | null; last_error: string | null; error_at: string | null; flow_state: FlowState | null;
-  booking_url: string | null; outcome: string | null; outcome_at: string | null; noshow_state: FlowState | null;
+  booking_url: string | null; attendee_timezone?: string | null; outcome: string | null; outcome_at: string | null; noshow_state: FlowState | null;
 };
 
 async function fetchIcs(url: string): Promise<string> {
@@ -195,6 +196,7 @@ async function ownEmails(admin: Admin, conn: Conn, userEmail: string | null): Pr
 
 /** Lee el calendario y pone al día la tabla de reuniones. Devuelve cuántas hay. */
 async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ meetings: number; boxes: Mailbox[] }> {
+  const readAt = Date.now();
   const cal: IcsCalendar & { self?: string[] } = conn.auth_type === "unipile" ? await fetchUnipileCalendar(admin, conn)
     : conn.auth_type === "oauth" ? await fetchApiCalendar(admin, conn)
     : conn.ics_url ? parseIcs(await fetchIcs(conn.ics_url)) : (() => { throw new Error(RECONNECT); })();
@@ -202,21 +204,23 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
   for (const e of cal.self || []) own.add(e);
   const rows = meetingsFrom(cal, own);
   const nowIso = new Date().toISOString();
-  const { data: prevData } = await admin.from("gcal_meetings").select("id, event_uid, attendee_email, start_at")
+  const { data: prevData } = await admin.from("gcal_meetings").select("id, event_uid, attendee_email, start_at, created_at")
     .eq("user_id", conn.user_id).gte("start_at", new Date(Date.now() - 86_400_000).toISOString());
-  const prev = new Map(((prevData || []) as { id: string; event_uid: string; attendee_email: string; start_at: string }[]).map((p) => [`${p.event_uid}|${p.attendee_email}`, p]));
+  const prev = new Map(((prevData || []) as { id: string; event_uid: string; attendee_email: string; start_at: string; created_at: string }[]).map((p) => [`${p.event_uid}|${p.attendee_email}`, p]));
   const seen = new Set<string>();
   for (const r of rows) {
     const key = `${r.event_uid}|${r.attendee_email}`;
     seen.add(key);
     const p = prev.get(key);
     const patch: Record<string, unknown> = { ...r, user_id: conn.user_id, seen_at: nowIso, updated_at: nowIso };
+    // Unipile no devuelve el nombre del invitado: no se borra el que dejó al reservar.
+    if (!r.attendee_name) delete patch.attendee_name;
     // Si la reunión cambia de hora, se vuelve a empezar: nueva confirmación y nuevas gracias.
     if (p && Math.abs(Date.parse(p.start_at) - Date.parse(r.start_at)) > 60_000) { for (const k of MAIL_KINDS) patch[SENT_COL[k]] = null; patch.flow_state = {}; patch.outcome = null; patch.outcome_at = null; patch.noshow_state = {}; patch.last_error = null; patch.error_at = null; }
     await admin.from("gcal_meetings").upsert(patch, { onConflict: "user_id,event_uid,attendee_email" });
   }
   // Las que ya no están en el calendario (borradas o ya sin ese invitado): quedan como canceladas.
-  const gone = [...prev.entries()].filter(([k]) => !seen.has(k)).map(([, p]) => p.id);
+  const gone = [...prev.entries()].filter(([k, p]) => !seen.has(k) && Date.parse(p.created_at) < readAt).map(([, p]) => p.id);
   if (gone.length) await admin.from("gcal_meetings").update({ event_status: "cancelled", updated_at: nowIso }).in("id", gone).gt("start_at", nowIso);
   const patch: Record<string, unknown> = { last_sync_at: nowIso, last_error: null, updated_at: nowIso };
   if (cal.timezone && cal.timezone !== conn.timezone) patch.timezone = cal.timezone;
@@ -257,8 +261,9 @@ async function sendOne(admin: Admin, conn: Conn, boxes: Mailbox[], m: Meeting, w
     return { ok: false, error };
   }
   const tz = conn.timezone || "Europe/Madrid";
-  const { dia, hora } = whenParts(m.start_at, tz);
-  const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, tz), ...extraVars(m.partstat, m.meeting_url), agenda: ("agenda" in what && what.agenda) || "" };
+  // Quien reservó en /reunion desde otro país lee su hora, no la nuestra.
+  const { dia, hora, tz: guestTz } = whenForGuest(m.start_at, tz, m.attendee_timezone, tzCity);
+  const v = { nombre: m.attendee_name, dia, hora, titulo: m.summary, cuando: whenWord(m.start_at, guestTz), ...extraVars(m.partstat, m.meeting_url), agenda: ("agenda" in what && what.agenda) || "" };
   const subject = fillTemplate(step ? step.subject : conn[`${kind!}_subject`] || DEFAULT_TEMPLATES[`${kind!}_subject`], v);
   const text = fillTemplate(step ? step.body : conn[`${kind!}_body`] || DEFAULT_TEMPLATES[`${kind!}_body`], v);
   const log = { user_id: conn.user_id, meeting_id: m.id, kind: kind || (noshow ? "noshow" : "flow"), step_id: step?.id || null, step_name: step?.name || null, to_email: m.attendee_email, from_email: box.email, subject, body: text, manual };

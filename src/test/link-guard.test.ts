@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixBlockedLinks } from "../../supabase/functions/_shared/link-guard";
+import { calendlyHeight, REUNION_CALENDLY_URL, reunionEmbedUrl } from "@/pages/Reunion";
 
 /* 06-10-2026: el enlace calendly.com/onepulso/30min vuelve a no entregar (IONOS lo enruta por un
    servidor en Spamhaus; 6 de 8 respuestas con él rebotaron; las pruebas del dueño a Gmail con la
@@ -28,5 +31,39 @@ describe("guardián de enlaces", () => {
       expect(r.fixes).toEqual([]);
       expect(r.blocked).toEqual([]);
     }
+  });
+  it("/funnyleads va a la página propia, directo al evento, con texto y destino iguales", () => {
+    const to = "https://www.funnyleads.com/reunion";
+    const r = fixBlockedLinks('Te paso mi agenda:\n<a href="https://calendly.com/onepulso/funnyleads">https://calendly.com/onepulso/funnyleads</a>');
+    expect(r.text).toBe(`Te paso mi agenda:\n<a href="${to}">${to}</a>`);
+    expect(r.fixes).toEqual([{ from: "calendly.com/onepulso/funnyleads", to: "www.funnyleads.com/reunion" }]);
+    expect(fixBlockedLinks("https://calendly.com/onepulso/funnyleads?month=2026-12.").text).toContain(to);
+    expect(fixBlockedLinks("https://calendly.com/onepulso/funnyleads/2026-12-28T10:00:00+01:00?month=2026-12 vale").text).toBe(`${to} vale`);
+    // Otro evento que empieza igual no es ese evento.
+    expect(fixBlockedLinks("https://calendly.com/onepulso/funnyleads-2").text).toBe("https://calendly.com/onepulso");
+  });
+  it("también los escritos sin https://, y respeta la puntuación de la frase", () => {
+    expect(fixBlockedLinks("Reserva en calendly.com/onepulso/funnyleads.").text).toBe("Reserva en https://www.funnyleads.com/reunion.");
+    expect(fixBlockedLinks("(www.calendly.com/onepulso/30min)").text).toBe("(https://calendly.com/onepulso)");
+  });
+  it("no toca trozos de otras direcciones ni el resultado de la propia regla", () => {
+    for (const s of ["https://micalendly.com/onepulso/30min", "https://web.com/calendly.com/onepulso/30min", "https://www.funnyleads.com/reunion", "calendly.com/onepulso", "calendly.com/onepulso/"]) {
+      expect(fixBlockedLinks(s).text).toBe(s);
+    }
+  });
+  it("send-email pasa también la cita por el guardián", () => {
+    const src = readFileSync(resolve(process.cwd(), "supabase/functions/send-email/index.ts"), "utf8");
+    expect(src).toMatch(/quoteHtml:[^\n]*fixBlockedLinks\(String\(quote_html\)\)\.text/);
+  });
+  it("la página a la que apunta la regla existe y abre ese mismo evento", () => {
+    expect(readFileSync(resolve(process.cwd(), "src/App.tsx"), "utf8")).toContain('path="/reunion/:slug?"');
+    expect(REUNION_CALENDLY_URL).toBe("https://calendly.com/onepulso/funnyleads");
+    expect(reunionEmbedUrl("www.funnyleads.com")).toBe("https://calendly.com/onepulso/funnyleads?embed_domain=www.funnyleads.com&embed_type=Inline");
+  });
+  it("la altura solo la manda Calendly", () => {
+    const msg = { event: "calendly.page_height", payload: { height: "912px" } };
+    expect(calendlyHeight("https://calendly.com", msg)).toBe(912);
+    expect(calendlyHeight("https://otro.com", msg)).toBeNull();
+    expect(calendlyHeight("https://calendly.com", { event: "calendly.date_and_time_selected" })).toBeNull();
   });
 });

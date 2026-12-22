@@ -2,7 +2,7 @@ import { permisoDe } from "@/lib/route-alias";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
-  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
+  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, CalendarCheck2, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
 import { FunnyMark } from "@/components/brand/FunnyMark";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
 import { CoBrand } from "@/components/clients/CoBrand";
@@ -69,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
     { d: D.agentes, label: "Agentes IA", path: "/ai-prompts" },
     { d: D.linkedin, label: "LinkedIn", path: "/linkedin" },
     { d: D.seguimiento, label: "Seguimiento", path: "/seguimiento" },
+    { icon: CalendarCheck2, label: "Reuniones", path: "/reuniones" },
     { d: D.analitica, label: "Analítica", path: "/stats" },
   ] },
   { id: "more", title: "Más", collapsible: true, items: [
@@ -151,7 +152,7 @@ export function AppSidebar({ isMobile, isOpen, onClose, collapsed, onToggleColla
     // Funny Team (reservar reunión con el equipo): clientes nuevos con suscripción activa o en prueba,
     // y el equipo. Los clientes del portal de la agencia no.
     // 18-12-2026: Funny Team, Funny Pro y Clientes ocultos para todos: solo admins.
-    if (path === "/funny-team" || path === "/funny-pro" || path === "/clientes") return isAdmin;
+    if (path === "/funny-team" || path === "/funny-pro" || path === "/clientes" || path === "/reuniones") return isAdmin;
     // Una ruta hija (/leads/contactos) vale si su sección (/leads) está permitida.
     const permiso = permisoDe(path);
     if (allowedRoutes && !allowedRoutes.some((r) => permiso === r || permiso.startsWith(`${r}/`))) return false;

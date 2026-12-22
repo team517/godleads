@@ -36,7 +36,7 @@ export const REPLY_LENGTH_WORDS: Record<string, [number, number]> = {
 
 /** A resource that is really a calendar. With goal=book_meeting it is pasted verbatim, because
  *  "¿te viene bien el martes?" without a link is one more round trip the lead rarely makes. */
-const BOOKING_URL = /(calendly\.com|cal\.com|meetings\.hubspot\.com|tidycal\.com|zcal\.co)/i;
+const BOOKING_URL = /(funnyleads\.com\/reunion|calendly\.com|cal\.com|meetings\.hubspot\.com|tidycal\.com|zcal\.co)/i;
 
 const TONE_TEXT: Record<string, string> = {
   professional: "TONO profesional: formal pero cercano, frases cortas y limpias, sin coloquialismos ni exclamaciones.",

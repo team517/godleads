@@ -17,11 +17,22 @@ export type LinkFix = { from: string; to: string };
 // bounced; typed replies without it arrived; the owner's own tests to Gmail with the template never
 // arrived) and the owner asked to fix it. The rule is back: the profile URL delivers (187 sends,
 // 0 blacklist on 02-10) and the lead books the same 30 min from it.
+// 22-12-2026: el dueño quiere mandar calendly.com/onepulso/funnyleads, a la vista y directo al evento.
+// Ese evento tiene página propia (src/pages/Reunion.tsx): se cambia por ella, no por el perfil. Si se
+// quita o se mueve la página, quitar también esta regla o el lead verá un 404.
+//
+// Los enlaces valen también sin "https://" ("calendly.com/onepulso/30min"): hasta hoy se colaban. El
+// primer grupo es el carácter de delante (se devuelve tal cual): evita tocar un trozo de otra dirección
+// (micalendly.com/…, web.com/calendly.com/…) sin usar lookbehind, que rompe en iOS < 16.4.
+const event = (slug: string) =>
+  new RegExp(String.raw`(^|[^\w.\/@%-])(?:https?:\/\/)?(?:www\.)?calendly\.com\/onepulso\/${slug}(?![\w-])(?:\/[^\s"'<>?]*)?(?:\?[^\s"'<>]*)?`, "gi");
+
 const RULES: { re: RegExp; to: string | null; label: string }[] = [
-  { re: /https?:\/\/(?:www\.)?calendly\.com\/onepulso\/30min\/?(?:\?[^\s"'<>]*)?/gi, to: "https://calendly.com/onepulso", label: "calendly.com/onepulso/30min" },
+  { re: event("funnyleads"), to: "https://www.funnyleads.com/reunion", label: "calendly.com/onepulso/funnyleads" },
+  { re: event("30min"), to: "https://calendly.com/onepulso", label: "calendly.com/onepulso/30min" },
   // Cualquier otro evento de esa cuenta de Calendly (/15min, /demo…) va igual por el perfil: desde
   // ahí se reserva el mismo evento y la URL de perfil es la única que se sabe que entrega.
-  { re: /https?:\/\/(?:www\.)?calendly\.com\/onepulso\/[A-Za-z0-9][A-Za-z0-9_-]*\/?(?:\?[^\s"'<>]*)?/gi, to: "https://calendly.com/onepulso", label: "calendly.com/onepulso/…" },
+  { re: event("[A-Za-z0-9][A-Za-z0-9_-]*"), to: "https://calendly.com/onepulso", label: "calendly.com/onepulso/…" },
 ];
 
 export function fixBlockedLinks(text: string): { text: string; fixes: LinkFix[]; blocked: string[] } {
@@ -33,7 +44,7 @@ export function fixBlockedLinks(text: string): { text: string; fixes: LinkFix[];
     if (!r.re.test(out)) continue;
     r.re.lastIndex = 0;
     if (r.to === null) { blocked.push(r.label); continue; }
-    out = out.replace(r.re, r.to);
+    out = out.replace(r.re, (_m, before: string) => `${before}${r.to}`);
     fixes.push({ from: r.label, to: r.to.replace(/^https?:\/\//, "") });
   }
   return { text: out, fixes, blocked };

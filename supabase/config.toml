@@ -125,3 +125,8 @@ verify_jwt = false
 
 [functions.mailbox-shop]
 verify_jwt = false
+
+# Reservas propias (/reunion): la página pública entra sin sesión. Lo de ajustes comprueba el JWT y que
+# sea admin dentro de la función → verify_jwt=false.
+[functions.booking]
+verify_jwt = false

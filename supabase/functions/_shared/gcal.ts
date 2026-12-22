@@ -22,7 +22,7 @@ const VIDEO = /https:\/\/(?:meet\.google\.com|[\w-]+\.zoom\.us|zoom\.us|teams\.m
 /** Enlace para volver a agendar: el «Reschedule» de Calendly si viene en el evento, si no la página de reservas
  *  (Calendly, Cal.com, Google, HubSpot, TidyCal…). Así se sabe de qué calendario vino la reunión. */
 const RESCHEDULE = /https:\/\/calendly\.com\/reschedulings\/[^\s<>"')\]]+/i;
-const BOOKING = /https:\/\/(?:calendly\.com\/(?!cancellations|reschedulings|app\/|event_types)[\w.-]+(?:\/[\w.-]+)?|cal\.com\/[\w.-]+(?:\/[\w.-]+)?|calendar\.app\.google\/[\w-]+|calendar\.google\.com\/calendar\/(?:u\/\d+\/)?appointments\/[^\s<>"')\]]+|meetings(?:-eu1)?\.hubspot\.com\/[\w./-]+|tidycal\.com\/[\w./-]+|zcal\.co\/[\w./-]+|savvycal\.com\/[\w./-]+)/i;
+const BOOKING = /https:\/\/(?:calendly\.com\/(?!cancellations|reschedulings|app\/|event_types)[\w.-]+(?:\/[\w.-]+)?|cal\.com\/[\w.-]+(?:\/[\w.-]+)?|calendar\.app\.google\/[\w-]+|calendar\.google\.com\/calendar\/(?:u\/\d+\/)?appointments\/[^\s<>"')\]]+|meetings(?:-eu1)?\.hubspot\.com\/[\w./-]+|tidycal\.com\/[\w./-]+|zcal\.co\/[\w./-]+|savvycal\.com\/[\w./-]+|(?:www\.)?funnyleads\.com\/reunion(?:\/[\w-]+)?)/i;
 export function bookingLink(...texts: (string | null | undefined)[]): string | null {
   for (const t of texts) { const m = RESCHEDULE.exec(String(t || "")); if (m) return m[0].replace(/[.,;]+$/, ""); }
   for (const t of texts) { const m = BOOKING.exec(String(t || "")); if (m) return m[0].replace(/[.,;]+$/, ""); }
@@ -33,6 +33,7 @@ export function bookingSource(url: string | null | undefined): string | null {
   const u = String(url || "");
   if (!u) return null;
   if (/calendly\.com/i.test(u)) return "Calendly";
+  if (/funnyleads\.com\/reunion/i.test(u)) return "Funnyleads";
   if (/cal\.com/i.test(u)) return "Cal.com";
   if (/calendar\.app\.google|calendar\.google\.com/i.test(u)) return "Google Calendar";
   if (/hubspot/i.test(u)) return "HubSpot";
@@ -302,6 +303,14 @@ export function whenParts(iso: string, tz: string): { dia: string; hora: string 
   const dia = new Intl.DateTimeFormat("es-ES", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }).format(d).replace(",", "");
   const hora = new Intl.DateTimeFormat("es-ES", { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
   return { dia, hora };
+}
+
+/** Día y hora para quien recibe el correo: los de SU zona si se sabe cuál es (reservó en nuestra página).
+ *  Si no marca lo mismo que la del calendario, se dice de dónde es la hora: «16:00 (hora de Londres)». */
+export function whenForGuest(iso: string, calTz: string, guestTz: string | null | undefined, city: (tz: string) => string): { dia: string; hora: string; tz: string } {
+  const tz = guestTz || calTz;
+  const w = whenParts(iso, tz), host = whenParts(iso, calTz);
+  return { dia: w.dia, hora: w.hora === host.hora && w.dia === host.dia ? w.hora : `${w.hora} (hora de ${city(tz)})`, tz };
 }
 
 /** Rellena {{nombre}}, {{dia}}, {{hora}}, {{titulo}}. Sin nombre queda «Hola,» (no «Hola ,»). */

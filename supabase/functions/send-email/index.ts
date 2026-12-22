@@ -936,7 +936,9 @@ serve(async (req) => {
           || (campaign_id ? (guardedAccountSig.text.trim() || undefined) : undefined)
           || undefined,
         // Quoted original under the reply — manual replies only, never campaign sends.
-        quoteHtml: !campaign_id && quote_html ? String(quote_html) : undefined,
+        // La cita también pasa por el guardián (22-12-2026): si el lead contestó a un correo con el
+        // enlace del evento, ese enlace viaja citado debajo y bastaba para que la respuesta no llegara.
+        quoteHtml: !campaign_id && quote_html ? fixBlockedLinks(String(quote_html)).text : undefined,
         quoteHeader: !campaign_id && quote_header ? String(quote_header) : undefined,
         attachments: [...safeAttachments, ...forwardFiles],
         // Extra thread participants — drop the main recipient if it slipped in.

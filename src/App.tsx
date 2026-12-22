@@ -58,6 +58,8 @@ const AdminPanel = lazyWithRetry(() => import("./pages/AdminPanel"));
 const ClientPortal = lazyWithRetry(() => import("./pages/ClientPortal"));
 const AccesoCliente = lazyWithRetry(() => import("./pages/AccesoCliente"));
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
+const Reunion = lazyWithRetry(() => import("./pages/Reunion"));
+const Reuniones = lazyWithRetry(() => import("./pages/Reuniones"));
 const Install = lazyWithRetry(() => import("./pages/Install"));
 const Community = lazyWithRetry(() => import("./pages/Community"));
 const Onboarding = lazyWithRetry(() => import("./pages/Onboarding"));
@@ -121,6 +123,7 @@ const App = () => (
               <Route path="/programa-partners" element={<Landing />} />
               <Route path="/cuentas-de-correo" element={<Landing />} />
               <Route path="/funny-ia" element={<Landing />} />
+              <Route path="/reunion/:slug?" element={<Reunion />} />
               <Route path="/install" element={<Install />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/empezar" element={<Empezar />} />
@@ -215,6 +218,8 @@ const App = () => (
                 <Route path="/automatizacion" element={<AutomationFlow />} />
                 <Route path="/seguimiento" element={<Seguimiento />} />
                 <Route path="/crm" element={<CRM />} />
+                {/* Tu Calendly propio: solo admins (ProtectedRoute). */}
+                <Route path="/reuniones" element={<Reuniones />} />
                 <Route path="/zapmail" element={<Zapmail />} />
                 <Route path="/linkedin" element={<LinkedIn />} />
                 {/* WhatsApp quitado (05-12-2026): los enlaces viejos van a LinkedIn. */}
