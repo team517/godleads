@@ -5,6 +5,7 @@
 // con «prioridad» (la de fábrica) va siempre al primero de la lista que esté libre, y solo desaparece la
 // hora cuando están ocupados todos.
 import { DEFAULT_PAGE, bothHours, cleanPage, dayIn, differs, hourIn, inZone, manageUrl, tzCity, type BookingPage, type Busy, type Guest, type Lang, type Week } from "./booking.ts";
+import { BRAND_COLOR, cleanColor, validLogo } from "./booking-look.ts";
 
 export type LinkType = "turnos" | "uno" | "resp" | "equipo" | "grupo";
 export type Mode = "prioridad" | "igual" | "libre" | "peso";
@@ -13,7 +14,7 @@ export type QKind = "opt" | "txt" | "tel" | "web" | "num";
 /** «si» puede reservar · «no» no encaja · «m:<persona>» puede y le atiende esa persona. */
 export type Rule = string;
 export interface QOption { text: string; rule: Rule }
-export interface Question { id: string; kind: QKind; text: string; options: QOption[] }
+export interface Question { id: string; kind: QKind; text: string; options: QOption[]; /** Se puede dejar en blanco. Nunca si alguna respuesta decide algo. */ optional?: boolean }
 export type StepId = "conf" | "r24" | "r1" | "gr" | "toc" | "nov";
 export interface FollowText { on: boolean; subject: string | null; body: string | null }
 export type Follow = Record<StepId, FollowText> & { crm: { on: boolean } };
@@ -32,6 +33,10 @@ export interface LinkConfig {
   blocked: string[];
   questions: Question[]; when: "antes" | "despues"; nofit: "gracias" | "web" | "yo"; nofit_text: string | null; nofit_url: string | null;
   follow: Follow; mailbox_id: string | null;
+  /** Cómo se ve la página: logo, nombre de la empresa, color y si salen las caras de quien atiende. */
+  logo: string | null; brand: string | null; color: string; faces: boolean;
+  /** Además del nombre, los apellidos y el email, que se piden siempre. */
+  ask_guests: boolean; ask_company: boolean; ask_notes: boolean;
 }
 export interface BookingLink extends LinkConfig { id: string | null; slug: string; type: LinkType; active: boolean; is_main: boolean }
 
@@ -82,9 +87,10 @@ export function stepText(f: Follow, id: StepId, lang: Lang): Txt {
   const d = STEP_TEXT[lang][id], own = f[id];
   return { subject: own?.subject || d.subject, body: own?.body || d.body, cta: d.cta };
 }
-export interface Vars { name: string; company: string | null; start_at: string; timezone: string; lang: Lang; host: string; host_tz: string }
+export interface Vars { name: string; first?: string | null; company: string | null; start_at: string; timezone: string; lang: Lang; host: string; host_tz: string }
+export const firstOf = (name: string) => name.trim().split(/\s+/)[0] || "";
 export function fillStep(t: string, v: Vars): string {
-  const first = v.name.trim().split(/\s+/)[0] || "";
+  const first = v.first || firstOf(v.name);
   const hour = differs(v.start_at, v.timezone, v.host_tz) ? `${hourIn(v.start_at, v.timezone)} (${v.lang === "en" ? `${tzCity(v.timezone, "en")} time` : `hora de ${tzCity(v.timezone)}`})` : hourIn(v.start_at, v.timezone);
   return t.replace(/\{nombre\}/gi, first).replace(/\{empresa\}/gi, v.company || "").replace(/\{d[ií]a\}/gi, dayIn(v.start_at, v.timezone, v.lang)).replace(/\{hora\}/gi, hour).replace(/\{tu nombre\}/gi, v.host)
     .replace(/[ \t]+([,.!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
@@ -197,6 +203,7 @@ export function answers(l: Pick<LinkConfig, "questions" | "members">, raw: unkno
   const out: AnswerResult = { missing: null, fits: true, member: null, list: [] };
   for (const q of l.questions) {
     const a = String(r[q.id] ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
+    if (!a && q.optional) continue;
     const o = q.kind === "opt" ? q.options.find((x) => x.text === a) : undefined;
     const ok = q.kind === "opt" ? !!o : q.kind === "tel" ? a.replace(/\D/g, "").length >= 6 : q.kind === "web" ? DOMAIN.test(a) : q.kind === "num" ? /^\d{1,9}$/.test(a) : a.length > 0;
     if (!ok) { out.missing ||= q.id; continue; }
@@ -216,6 +223,7 @@ export function newLink(type: LinkType, o: { members: string[]; timezone?: strin
     members: one ? o.members.slice(0, 1) : o.members, mode: "prioridad", weights: {}, same: false, seats: 8,
     timezone: o.timezone || DEFAULT_PAGE.timezone, week: structuredClone(DEFAULT_PAGE.week), step_min: 30, buffer_min: 10, notice_hours: 4, max_days: 30, max_per_day: 0, blocked: [...DEFAULT_PAGE.blocked],
     questions: [], when: "antes", nofit: "gracias", nofit_text: null, nofit_url: null, follow: defaultFollow(), mailbox_id: null,
+    logo: null, brand: null, color: BRAND_COLOR, faces: true, ask_guests: true, ask_company: true, ask_notes: true,
   };
 }
 export function slugify(s: string): string {
@@ -258,7 +266,7 @@ export function cleanLink(raw: unknown, known: string[]): { link: BookingLink | 
       if (options.length < 2) return bad(4, `Pon al menos dos respuestas distintas en «${text}».`);
       if (options.every((o) => o.rule === "no")) return bad(4, `En «${text}» no encaja nadie: deja alguna respuesta que pueda reservar.`);
     }
-    ids.add(id); questions.push({ id, kind, text, options });
+    ids.add(id); questions.push({ id, kind, text, options, ...(x.optional === true && !options.some((o) => o.rule !== "si") ? { optional: true } : {}) });
   }
   const nofit = oneOf(r.nofit, ["gracias", "web", "yo"] as const, "gracias");
   let nofit_url: string | null = null;
@@ -266,6 +274,7 @@ export function cleanLink(raw: unknown, known: string[]): { link: BookingLink | 
     const u = line(r.nofit_url, 300);
     try { const p = new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`); if (!p.hostname.includes(".")) throw 0; nofit_url = p.toString(); } catch { if (questions.length) return bad(4, "Escribe la web a la que llevamos a quien no encaja."); }
   }
+  if (r.logo && !validLogo(r.logo)) return bad(5, "Ese logo no sirve. Prueba con otra imagen.");
   const src = (r.follow && typeof r.follow === "object" ? r.follow : {}) as Record<string, Record<string, unknown>>;
   const follow = defaultFollow();
   for (const id of STEP_IDS) if (src[id]) follow[id] = { on: src[id].on === undefined ? follow[id].on : src[id].on === true, subject: line(src[id].subject, 160) || null, body: para(src[id].body, 3000) || null };
@@ -283,6 +292,9 @@ export function cleanLink(raw: unknown, known: string[]): { link: BookingLink | 
       questions, // Si una respuesta decide quién atiende, hay que saberla antes de enseñar horas.
       when: questions.some((q) => q.options.some((o) => o.rule.startsWith("m:"))) ? "antes" : oneOf(r.when, ["antes", "despues"] as const, "antes"), nofit, nofit_text: para(r.nofit_text, 400) || null, nofit_url, follow,
       mailbox_id: UUID_RE.test(String(r.mailbox_id)) ? String(r.mailbox_id) : null,
+      logo: r.logo ? String(r.logo) : null, brand: line(r.brand, 60) || null, color: cleanColor(r.color), faces: r.faces !== false,
+      // En una reunión de grupo cada persona coge su plaza: nadie apunta a otros.
+      ask_guests: r.ask_guests !== false && type !== "grupo", ask_company: r.ask_company !== false, ask_notes: r.ask_notes !== false,
     },
   };
 }

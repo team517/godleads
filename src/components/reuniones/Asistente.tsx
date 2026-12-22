@@ -1,27 +1,23 @@
-/* Crear o cambiar un enlace, en 6 pasos y con la vista previa al lado (diseño «Reuniones · 3 a 8»). */
+/* Crear o cambiar un enlace, en 7 pasos y con la vista previa al lado (diseño «Reuniones · 3 a 8»). */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import { BookingError, type AdminApi, type Face, type Home, type LinkInfo, type Preview } from "@/lib/booking-api";
 import { dayIn, differs, hourIn, inZone, tzCity } from "../../../supabase/functions/_shared/booking";
-import { fillStep, isShared, LINK_TYPES, MODES, simulate, slugify, STEP_TEXT, STEP_VARS, stepText, type BookingLink, type Mode, type QKind, type Question, type StepId } from "../../../supabase/functions/_shared/booking-links";
+import { fillStep, isShared, LINK_TYPES, MODES, simulate, slugify, STEP_TEXT, STEP_VARS, stepText, type BookingLink, type Mode, type StepId } from "../../../supabase/functions/_shared/booking-links";
+import { accent } from "../../../supabase/functions/_shared/booking-look";
+import { Diseno } from "./Diseno";
 import { FILM, FILM_FILTER, FILM_FOLLOW } from "./films";
 import type { Icon } from "./icons";
 import { calText } from "./Equipo";
 import { Horario, PRESETS } from "./Horario";
+import { look, Marca } from "./marca";
+import { Preguntas, PreguntasVista } from "./Preguntas";
 import { SlotPreview } from "./SlotPreview";
 import { TzSelect } from "./SlotPicker";
-import { errText, FaceImg, Faces, Film, FUNNY, GCAL, GMAIL, Ic, MEET, names, Pill, Spin, Stp, Sw } from "./ui";
+import { errText, FaceImg, Faces, Film, GCAL, GMAIL, Ic, MEET, names, Pill, Spin, Stp, Sw } from "./ui";
 
-const STEPS = ["Reunión", "Quién atiende", "Horario", "Preguntas", "Seguimiento", "Revisar"];
+const STEPS = ["Reunión", "Quién atiende", "Horario", "Preguntas", "Diseño", "Seguimiento", "Revisar"];
 const PLACE = { meet: "Google Meet", tel: "Por teléfono", sitio: "En persona" } as const;
 const MODE_IC: Record<Mode, Icon> = { prioridad: "user", igual: "turn", libre: "clock", peso: "star" };
-const QK: Record<QKind, { t: string; ic: Icon; bg: string; q: string; ph: string }> = {
-  opt: { t: "Elegir una", ic: "list", bg: "linear-gradient(135deg,#1D33FD,#6A1BFD)", q: "", ph: "" },
-  txt: { t: "Texto", ic: "text", bg: "linear-gradient(135deg,#6A1BFD,#C026D3)", q: "¿Qué te gustaría tratar?", ph: "Escribe aquí" },
-  tel: { t: "Teléfono", ic: "phone", bg: "linear-gradient(135deg,#6A1BFD,#C026D3)", q: "¿Cuál es tu teléfono?", ph: "+34 600 000 000" },
-  web: { t: "Web", ic: "globe", bg: "linear-gradient(135deg,#0E7FC2,#1D33FD)", q: "¿Cuál es la web de tu empresa?", ph: "tuempresa.com" },
-  num: { t: "Número", ic: "users", bg: "linear-gradient(135deg,#0E7FC2,#1D33FD)", q: "¿Cuántas personas sois?", ph: "12" },
-};
 const FU: { id: StepId | "inv" | "crm"; g: number; t: string; w: string }[] = [
   { id: "inv", g: 0, t: "Invitación de Google Calendar", w: "Al momento, a los dos" }, { id: "conf", g: 0, t: "Email de confirmación", w: "Al momento" }, { id: "crm", g: 0, t: "Ficha en el CRM", w: "Pasa a «Reunión agendada»" },
   { id: "r24", g: 1, t: "Recordatorio", w: "1 día antes" }, { id: "r1", g: 1, t: "Último aviso con el enlace", w: "1 hora antes" },
@@ -29,15 +25,13 @@ const FU: { id: StepId | "inv" | "crm"; g: number; t: string; w: string }[] = [
   { id: "nov", g: 3, t: "Proponer otra hora", w: "15 minutos después de marcar que no vino" },
 ];
 const GR: [string, Icon, string][] = [["Al reservar", "cal", "#1D33FD"], ["Antes", "bell", "#4A27FD"], ["Después", "star", "#6A1BFD"], ["Si no aparece", "turn", "#A21CC4"]];
-const uid = () => `q${Math.random().toString(36).slice(2, 8)}`;
-export const withIds = (l: Omit<Question, "id">[]): Question[] => l.map((q) => ({ id: uid(), kind: q.kind in QK ? q.kind : "txt", text: String(q.text || ""), options: Array.isArray(q.options) ? q.options.map((o) => ({ text: String(o.text), rule: o.rule === "no" ? "no" : "si" })) : [] }));
 const hours = (n: number) => (n === 0 ? "Ninguna" : n < 24 ? `${n} ${n === 1 ? "hora" : "horas"}` : n % 24 ? `${n} horas` : `${n / 24} ${n === 24 ? "día" : "días"}`);
 
 export interface AsistenteProps { api: AdminApi; home: Home; draft: BookingLink; step: number; onStep: (n: number) => void; onDraft: (l: BookingLink) => void; onBack: () => void; onSaved: (l: LinkInfo, isNew: boolean) => void; onPerson: (id: string | null) => void }
 
 export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, onSaved, onPerson }: AsistenteProps) {
   const [pv, setPv] = useState<Preview | null>(null), [pvErr, setPvErr] = useState(""), [saving, setSaving] = useState(false), [err, setErr] = useState<{ step: number; text: string } | null>(null);
-  const [fs, setFs] = useState<(typeof FU)[number]["id"]>("r24"), [qo, setQo] = useState<string | null>(l.questions[0]?.id || null), [aiQ, setAiQ] = useState(false), [day, setDay] = useState("");
+  const [fs, setFs] = useState<(typeof FU)[number]["id"]>("r24"), [day, setDay] = useState("");
   const slugMine = useRef(!!l.id || l.slug !== LINK_TYPES[l.type].slug);
   const area = useRef<HTMLTextAreaElement>(null);
   const set = (p: Partial<BookingLink>) => { setErr(null); onDraft({ ...l, ...p }); };
@@ -80,14 +74,6 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
     set({ members: order, questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => (o.rule.startsWith("m:") && !order.includes(o.rule.slice(2)) ? { ...o, rule: "si" } : o)) })) });
   };
   const up = (i: number, d: number) => { const m = [...l.members]; [m[i], m[i + d]] = [m[i + d], m[i]]; set({ members: m }); };
-  const updQ = (id: string, f: (q: Question) => Partial<Question>) => set({ questions: l.questions.map((q) => (q.id === id ? { ...q, ...f(q) } : q)) });
-  const rules = ["si", "no", ...(shared ? l.members.map((m) => `m:${m}`) : [])];
-  const RULE = (r: string) => (r === "no" ? { t: "No encaja", c: "rz-c-no", ic: "x" as Icon } : r.startsWith("m:") ? { t: `Va con ${by.get(r.slice(2))?.name.split(" ")[0] || "…"}`, c: "rz-c-blue", ic: "next" as Icon } : { t: "Puede reservar", c: "rz-c-ok", ic: "check" as Icon });
-  const hasNo = l.questions.some((q) => q.options.some((o) => o.rule === "no"));
-  const writeQ = async () => {
-    setAiQ(true);
-    try { const q = withIds(await api.aiQuestions(l.title, l.description)); set({ questions: [...l.questions, ...q].slice(0, 10) }); setQo(q[0]?.id || null); } catch (e) { toast.error(errText(e)); } finally { setAiQ(false); }
-  };
 
   const save = async (active: boolean) => {
     setSaving(true); setErr(null);
@@ -107,6 +93,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
   const box = home.mailboxes.find((b) => b.id === l.mailbox_id) || home.mailboxes.find((b) => team.some((m) => m.calendars.some((c) => c.is_target && c.email === b.email.toLowerCase())));
 
   const example = demo.start_at, zones = ["Europe/Madrid", "Europe/London", "America/New_York", "America/Mexico_City"].filter((z) => z === l.timezone || differs(example, z, l.timezone)).slice(0, 3);
+  const skin = look(l.color);
   const card = (children: ReactNode) => <div className="rz-card rz-pv">{children}</div>;
   const invite = <div style={{ padding: 18 }}>
     <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
@@ -125,15 +112,15 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <button type="button" className="ag-ghost" onClick={onBack} style={{ padding: "8px 12px", minHeight: 44 }}><Ic n="back" />{l.id ? "Reuniones" : "Tipos"}</button>
         <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.02em", overflowWrap: "anywhere" }}>{l.title || "Reunión nueva"}</h1><span className="ag-chip rz-c-vio" style={{ fontSize: 13.5 }}>{LINK_TYPES[l.type].name}</span>
-        {l.id && step < 6 && <button type="button" className="ag-ghost" style={{ marginLeft: "auto", minHeight: 44 }} disabled={saving} onClick={() => void save(l.active)}>{saving ? <Spin /> : <Ic n="check" w={2.6} />}Guardar cambios</button>}
+        {l.id && step < 7 && <button type="button" className="ag-ghost" style={{ marginLeft: "auto", minHeight: 44 }} disabled={saving} onClick={() => void save(l.active)}>{saving ? <Spin /> : <Ic n="check" w={2.6} />}Guardar cambios</button>}
       </div>
       <nav className="rz-steps" aria-label="Pasos">
-        {STEPS.map((t, i) => <span key={t} style={{ display: "contents" }}><button type="button" aria-current={step === i + 1 ? "step" : undefined} className={`ag-step${i + 1 === step ? " on" : i + 1 < step ? " done" : ""}`} style={{ minHeight: 44 }} onClick={() => onStep(i + 1)}><b>{i + 1 < step ? "✓" : i + 1}</b><span>{t}</span></button>{i < 5 && <span className="sep rz-mu" style={{ margin: "0 4px" }} aria-hidden="true">›</span>}</span>)}
+        {STEPS.map((t, i) => <span key={t} style={{ display: "contents" }}><button type="button" aria-current={step === i + 1 ? "step" : undefined} className={`ag-step${i + 1 === step ? " on" : i + 1 < step ? " done" : ""}`} style={{ minHeight: 44 }} onClick={() => onStep(i + 1)}><b>{i + 1 < step ? "✓" : i + 1}</b><span>{t}</span></button>{i < 6 && <span className="sep rz-mu" style={{ margin: "0 4px" }} aria-hidden="true">›</span>}</span>)}
       </nav>
       {err && err.step === step && <p className="rz-note warn" role="alert" style={{ marginTop: 16 }}>{err.text}</p>}
 
       <div style={{ display: "flex", gap: 28, marginTop: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <div style={{ flex: "1.45 1 min(540px,100%)", minWidth: 0 }}>
+        <div style={{ flex: `1.45 1 min(${step === 4 || step === 5 ? 480 : 540}px,100%)`, minWidth: 0 }}>
 
           {step === 1 && <>
             <label style={{ display: "block" }}><span className="rz-lb">Nombre</span><input className="rz-in1" value={l.title} maxLength={90} onChange={(e) => set({ title: e.target.value, ...(slugMine.current ? {} : { slug: slugify(e.target.value) }) })} /></label>
@@ -146,7 +133,6 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
               <Pill on={l.place === "sitio"} className="rz-col2" onClick={() => set({ place: "sitio" })}><span className="rz-vio"><Ic n="pin" s={26} /></span><span><b style={{ display: "block", fontSize: 15.5 }}>En persona</b><span className="rz-mu" style={{ fontSize: 13.5 }}>Pones tu dirección</span></span></Pill>
             </div>
             {l.place === "sitio" && <label style={{ display: "block", marginTop: 12 }}><span className="rz-lb">Dirección</span><input className="rz-in1" value={l.address || ""} maxLength={200} placeholder="Calle, número y ciudad" onChange={(e) => set({ address: e.target.value })} /></label>}
-            <label style={{ display: "block", marginTop: 22 }}><span className="rz-lb">Qué van a leer antes de reservar</span><textarea className="rz-in1" rows={3} maxLength={600} value={l.description || ""} placeholder="Media hora para ver cómo consigues clientes hoy y resolver tus dudas." onChange={(e) => set({ description: e.target.value })} style={{ lineHeight: 1.5, resize: "vertical" }} /></label>
             <label style={{ display: "block", marginTop: 22 }}><span className="rz-lb">Tu enlace</span><span className="rz-pre"><span className="rz-mu" style={{ padding: "12px 0 12px 14px", fontSize: 15.5, whiteSpace: "nowrap" }}>funnyleads.com/reunion/</span><input className="rz-bare" value={l.slug} maxLength={40} aria-label="Final del enlace" onChange={(e) => { slugMine.current = true; set({ slug: e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "") }); }} style={{ flex: 1, padding: "12px 14px 12px 1px", fontSize: 15.5, fontWeight: 700 }} /></span></label>
           </>}
 
@@ -216,47 +202,10 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
             <div className="rz-stage" style={{ marginTop: 14, padding: "16px 20px", color: "#FFFFFF", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}><Ic n="globe" s={26} /><b style={{ fontSize: 15.5, flex: "1 1 150px" }}>Cada persona ve su hora</b>{zones.map((z) => <span key={z} style={{ background: "rgba(255,255,255,.15)", borderRadius: 14, padding: "8px 14px", fontSize: 13 }}><b style={{ display: "block", fontSize: 18 }}>{hourIn(example, z)}</b>{tzCity(z)}</span>)}</div>
           </>}
 
-          {step === 4 && <>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h2 className="rz-h2">Preguntas para filtrar</h2><button type="button" className="li-add" disabled={aiQ || l.questions.length > 7} onClick={() => void writeQ()} style={{ marginLeft: "auto", minHeight: 42 }}>{aiQ ? <Spin /> : <img src={FUNNY} alt="" style={{ width: 22, height: 22, borderRadius: 6 }} />}{aiQ ? "Funny está escribiendo…" : "Que las escriba Funny"}</button></div>
-            {l.questions.length > 0 && <div className="ag-seg" style={{ marginTop: 14 }}>
-              {([["antes", "Antes de ver las horas"], ["despues", "Después de elegir hora"]] as const).map(([k, t]) => { const force = l.questions.some((q) => q.options.some((o) => o.rule.startsWith("m:"))); const on = (force ? "antes" : l.when) === k; return <button key={k} type="button" aria-pressed={on} disabled={force && k === "despues"} className={on ? "on" : ""} style={{ minHeight: 44 }} onClick={() => set({ when: k })}>{t}</button>; })}
-            </div>}
-            {!l.questions.length && <p className="rz-mu" style={{ fontSize: 15, marginTop: 12, lineHeight: 1.5 }}>Sin preguntas, reserva cualquiera que tenga el enlace. El nombre, el email y la empresa se piden siempre.</p>}
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 14 }}>
-              {l.questions.map((q) => (
-                <div key={q.id} className={`rz-q${q.id === qo ? " on" : ""}`}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-                    <span style={{ width: 38, height: 38, borderRadius: 12, background: QK[q.kind].bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic n={QK[q.kind].ic} s={18} w={2.1} /></span>
-                    <textarea className="rz-bare rz-q" rows={1} aria-label="Pregunta" placeholder="Escribe tu pregunta" value={q.text} maxLength={160} onFocus={() => setQo(q.id)} onChange={(e) => updQ(q.id, () => ({ text: e.target.value.replace(/\n/g, " ") }))} style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700 }} />
-                    <span className="rz-hide-m rz-mu" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{QK[q.kind].t}</span>
-                    <button type="button" className="rz-icb s" aria-label="Quitar pregunta" onClick={() => set({ questions: l.questions.filter((x) => x.id !== q.id) })}><Ic n="trash" s={17} /></button>
-                  </div>
-                  {q.kind === "opt" && <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
-                    {q.options.map((o, i) => { const r = RULE(o.rule); return (
-                      <div key={i} className="rz-sub rz-ans" style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 4px 5px 14px", flexWrap: "wrap" }}>
-                        <input className="rz-bare" aria-label={`Respuesta ${i + 1}`} placeholder="Escribe la respuesta" value={o.text} maxLength={90} onFocus={() => setQo(q.id)} onChange={(e) => updQ(q.id, (x) => ({ options: x.options.map((y, j) => (j === i ? { ...y, text: e.target.value } : y)) }))} style={{ flex: "1 1 130px", fontSize: 15, minHeight: 38 }} />
-                        <span style={{ position: "relative", display: "inline-flex", marginLeft: "auto" }}><span className={`rz-rule ${r.c}`}><Ic n={r.ic} s={13} w={3} />{r.t}<Ic n="down" s={12} w={2.6} /></span>
-                          <select aria-label={`Qué pasa con «${o.text}»`} value={o.rule} onChange={(e) => updQ(q.id, (x) => ({ options: x.options.map((y, j) => (j === i ? { ...y, rule: e.target.value } : y)) }))} style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: "pointer" }}>{rules.map((x) => <option key={x} value={x}>{RULE(x).t}</option>)}</select></span>
-                        <button type="button" className="rz-icb s" aria-label={`Quitar la respuesta ${i + 1}`} disabled={q.options.length < 3} onClick={() => updQ(q.id, (x) => ({ options: x.options.filter((_, j) => j !== i) }))}><Ic n="x" s={14} /></button>
-                      </div>
-                    ); })}
-                    {q.options.length < 10 && <button type="button" className="li-add" style={{ alignSelf: "flex-start", minHeight: 40 }} onClick={() => updQ(q.id, (x) => ({ options: [...x.options, { text: "", rule: "si" }] }))}><Ic n="plus" s={14} w={2.4} />Respuesta</button>}
-                  </div>}
-                </div>
-              ))}
-            </div>
-            {l.questions.length < 10 && <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>{(Object.keys(QK) as QKind[]).map((k) => <button key={k} type="button" className="li-add" style={{ minHeight: 44 }} onClick={() => { const id = uid(); set({ questions: [...l.questions, { id, kind: k, text: QK[k].q, options: k === "opt" ? [{ text: "Sí", rule: "si" }, { text: "No", rule: "no" }] : [] }] }); setQo(id); }}><span className="rz-blue" style={{ display: "flex" }}><Ic n="plus" s={14} w={2.6} /></span>{QK[k].t}</button>)}</div>}
-            {hasNo && <>
-              <h2 className="rz-h2" style={{ marginTop: 26 }}>Si alguien no encaja</h2>
-              <div className="rz-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(190px,100%),1fr))", marginTop: 12 }}>
-                {([["gracias", "Darle las gracias", "No ve las horas, con un mensaje amable"], ["web", "Llevarle a otra web", "A un vídeo, una guía o tu tienda"], ["yo", "Lo decides tú", "Te avisamos y lo aceptas o no"]] as const).map(([k, t, s]) => <Pill key={k} on={l.nofit === k} className="rz-col2" style={{ gap: 3 }} onClick={() => set({ nofit: k })}><b style={{ fontSize: 15.5 }}>{t}</b><span className="rz-mu" style={{ fontSize: 13.5, lineHeight: 1.35 }}>{s}</span></Pill>)}
-              </div>
-              {l.nofit === "gracias" && <label style={{ display: "block", marginTop: 12 }}><span className="rz-lb">Lo que lee</span><textarea className="rz-in1" rows={2} maxLength={400} value={l.nofit_text || ""} placeholder="Gracias por contarnos. Ahora mismo no somos lo que necesitas, pero guardamos tus respuestas por si cambia." onChange={(e) => set({ nofit_text: e.target.value })} style={{ lineHeight: 1.5, resize: "vertical" }} /></label>}
-              {l.nofit === "web" && <label style={{ display: "block", marginTop: 12 }}><span className="rz-lb">Web a la que va</span><input className="rz-in1" inputMode="url" value={l.nofit_url || ""} placeholder="https://tuempresa.com/guia" onChange={(e) => set({ nofit_url: e.target.value })} /></label>}
-            </>}
-          </>}
+          {step === 4 && <Preguntas l={l} set={set} by={by} api={api} />}
+          {step === 5 && <Diseno l={l} set={set} />}
 
-          {step === 5 && <>
+          {step === 6 && <>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h2 className="rz-h2">Seguimiento de la reunión</h2><span className="rz-mu" style={{ marginLeft: "auto", fontSize: 14 }}>{FU.filter((f) => isOn(f.id)).length} pasos activos</span></div>
             <div className="ag-row" style={{ marginTop: 14, flexWrap: "wrap", padding: "12px 16px" }}>
               <img src={GMAIL} alt="" width={24} style={{ objectFit: "contain" }} /><label htmlFor="rz-box" style={{ fontWeight: 600, flex: "1 1 120px" }}>Los correos salen desde</label>
@@ -280,11 +229,11 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
             ))}
           </>}
 
-          {step === 6 && <>
+          {step === 7 && <>
             <h2 className="rz-h2">Revisa y activa</h2>
             <div className="rz-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(230px,100%),1fr))", gap: 12, marginTop: 14 }}>
               {([["Reunión", `${l.minutes} min · ${PLACE[l.place]}`, "video", 1], ["Quién atiende", `${names(team.map((m) => m.name)) || "Nadie todavía"}${shared && team.length > 1 ? `, ${{ prioridad: `primero ${team[0]?.is_owner ? "tú" : team[0]?.name}`, igual: "a partes iguales", libre: "quien esté más libre", peso: "unos más que otros" }[l.mode]}` : ""}`, "users", 2], ["Horario", (() => { const n = Object.values(l.week).filter((r) => r.length).length; return `${n} ${n === 1 ? "día" : "días"} a la semana`; })(), "clock", 3],
-                ["Filtro", l.questions.length ? `${l.questions.length} ${l.questions.length === 1 ? "pregunta" : "preguntas"} ${l.when === "antes" ? "antes de ver las horas" : "después de elegir hora"}` : "Sin preguntas", "filter", 4], ["Seguimiento", `${FU.filter((f) => isOn(f.id)).length} pasos automáticos`, "bell", 5], ["Enlace", `/reunion/${l.slug}`, "link", 1]] as [string, string, Icon, number][]).map(([k, v, ic, n]) => <button key={k} type="button" className="ag-card" onClick={() => onStep(n)} style={{ padding: "16px 18px", borderRadius: 18 }}><span className="rz-mu" style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, fontWeight: 600 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n={ic} s={17} /></span>{k}</span><b style={{ fontSize: 16.5, marginTop: 8, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v}</b></button>)}
+                ["Preguntas", l.questions.length ? `${l.questions.length} ${l.questions.length === 1 ? "pregunta" : "preguntas"} ${l.when === "antes" ? "antes de ver las horas" : "junto a sus datos"}` : "Sin preguntas", "filter", 4], ["Diseño", [l.logo && "Con tu logo", l.brand, !l.logo && !l.brand && "El de Funnyleads"].filter(Boolean).join(" · "), "star", 5], ["Seguimiento", `${FU.filter((f) => isOn(f.id)).length} pasos automáticos`, "bell", 6], ["Enlace", `/reunion/${l.slug}`, "link", 1]] as [string, string, Icon, number][]).map(([k, v, ic, n]) => <button key={k} type="button" className="ag-card" onClick={() => onStep(n)} style={{ padding: "16px 18px", borderRadius: 18 }}><span className="rz-mu" style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, fontWeight: 600 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n={ic} s={17} /></span>{k}</span><b style={{ fontSize: 16.5, marginTop: 8, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v}</b></button>)}
             </div>
             {!ready.length ? <div className="rz-card" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: "18px 20px", flexWrap: "wrap" }}><img src={GCAL} alt="" width={44} height={44} /><span style={{ flex: "1 1 220px" }}><b style={{ display: "block", fontSize: 17 }}>Conecta Google Calendar para activarlo</b><span className="rz-t2" style={{ fontSize: 14.5 }}>Es lo último. Un clic y tu enlace empieza a funcionar.</span></span><button type="button" className="ag-btn" style={{ minHeight: 48 }} onClick={() => onPerson(team[0]?.id || null)}>Conectar</button></div>
               : <p className="rz-note ok" style={{ marginTop: 16, alignItems: "center" }}><img src={GCAL} alt="" width={32} height={32} /><span><b>Google Calendar conectado.</b> Cada reserva crea el evento{l.place === "meet" && " con su Meet"} y os llega a los dos.{ready.length < team.length && ` Falta el calendario de ${names(team.filter((m) => !m.ready).map((m) => m.name))}: mientras tanto no le toca ninguna.`}</span></p>}
@@ -292,7 +241,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
 
           <div style={{ display: "flex", gap: 10, marginTop: 26, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <button type="button" className="ag-ghost" onClick={() => (step === 1 ? onBack() : onStep(step - 1))} style={{ minHeight: 48 }}>Atrás</button>
-            {step < 6 ? <button type="button" className="ag-btn" onClick={() => onStep(step + 1)} style={{ minHeight: 48 }}>Siguiente<Ic n="next" w={2.4} /></button>
+            {step < 7 ? <button type="button" className="ag-btn" onClick={() => onStep(step + 1)} style={{ minHeight: 48 }}>Siguiente<Ic n="next" w={2.4} /></button>
               : <>
                 {!l.active && <button type="button" className="ag-ghost" disabled={saving} onClick={() => void save(false)} style={{ minHeight: 48 }}>Guardar sin activar</button>}
                 <button type="button" className="ag-btn" disabled={saving || !ready.length} onClick={() => void save(true)} style={{ minHeight: 48 }}>{saving ? <Spin /> : <Ic n="rocket" s={17} w={2.2} />}{l.active && l.id ? "Guardar cambios" : "Activar enlace"}</button>
@@ -300,29 +249,26 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
           </div>
         </div>
 
-        <aside aria-label="Vista previa" className={step < 4 ? "rz-stick" : undefined} style={{ flex: "1 1 min(340px,100%)", minWidth: 0 }}>
-          {step <= 4 && card(<>
+        <aside aria-label="Vista previa" className={step < 6 ? "rz-stick" : undefined} style={{ flex: "1 1 min(340px,100%)", minWidth: 0 }}>
+          {step <= 5 && <div className={`rz-card rz-pv${skin.className}`} style={skin.style}>
             <div className="rz-url"><span className="rz-ok" style={{ display: "flex" }}><Ic n="shield" s={14} w={2.2} /></span><span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>funnyleads.com/reunion/<b>{l.slug}</b></span></div>
             <div style={{ padding: "20px 20px 22px" }}>
-              <Faces list={faces} />
-              <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.02em", marginTop: 12, lineHeight: 1.2, overflowWrap: "anywhere" }}>{l.title || "Tu reunión"}</div>
+              <Marca logo={l.logo} brand={l.brand} />
+              {l.faces && <Faces list={faces} />}
+              <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.02em", marginTop: l.faces ? 12 : 0, lineHeight: 1.2, overflowWrap: "anywhere" }}>{l.title || "Tu reunión"}</div>
               <div className="rz-t2" style={{ display: "flex", gap: 14, marginTop: 9, fontSize: 14, flexWrap: "wrap" }}><span style={{ display: "flex", alignItems: "center", gap: 6 }}><Ic n="clock" s={15} />{l.minutes} min</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}>{l.place === "meet" ? <img src={MEET} alt="" width={18} height={15} /> : <Ic n={l.place === "tel" ? "phone" : "pin"} s={15} />}{l.place === "sitio" && l.address ? l.address : PLACE[l.place]}</span></div>
-              {step < 4 ? <>
+              {step !== 4 ? <>
                 {l.description && <p className="rz-t3" style={{ marginTop: 12, fontSize: 14.5, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{l.description}</p>}
                 <div className="rz-line" style={{ marginTop: 16, paddingTop: 14 }}><SlotPreview slots={pv?.slots || null} tz={l.timezone} empty={!ready.length ? "Tus horas libres salen aquí al conectar un calendario." : pvErr} /></div>
-              </> : <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 16 }} className="rz-line">
-                <span style={{ height: 0 }} />
-                {!l.questions.length && <p className="rz-mu" style={{ fontSize: 14.5 }}>Sin preguntas: pasa directo a elegir hora.</p>}
-                {l.questions.map((q) => <div key={q.id}><b style={{ fontSize: 15 }}>{q.text || "…"}</b>{q.kind === "opt" ? <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 9 }}>{q.options.map((o, i) => <span key={i} className="rz-pill" style={{ cursor: "default", minHeight: 40, padding: "8px 14px", fontSize: 14.5 }}>{o.text || "…"}</span>)}</div> : <div className="rz-in1 rz-mu" style={{ marginTop: 9, fontSize: 14.5 }}>{QK[q.kind].ph}</div>}</div>)}
-              </div>}
+              </> : <PreguntasVista l={l} />}
             </div>
-          </>)}
-          {step === 5 && card(<>
+          </div>}
+          {step === 6 && card(<>
             <div className="rz-lineb" style={{ display: "flex", alignItems: "center", gap: 11, padding: "15px 18px" }}>{fs === "crm" ? <span className="rz-blue"><Ic n="users" s={24} /></span> : <img src={fs === "inv" ? GCAL : GMAIL} alt="" style={{ width: 26, height: 26, objectFit: "contain" }} />}<span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{sel.t}</b><span className="rz-mu" style={{ fontSize: 13 }}>{sel.w}</span></span></div>
             {fs === "inv" && invite}
             {fs === "crm" && <div style={{ padding: "20px 18px" }}><div style={{ display: "flex", gap: 10 }}><div className="rz-gray" style={{ flex: 1, borderRadius: 14, padding: 12 }}><span className="rz-t2" style={{ fontSize: 13, fontWeight: 700 }}>Interesado</span><div className="rz-dash" style={{ height: 58, borderRadius: 12, marginTop: 10 }} /></div><div className="rz-c-blue" style={{ flex: 1.25, borderRadius: 14, padding: 12 }}><span style={{ fontSize: 13, fontWeight: 700 }}>Reunión agendada</span><div className="rz-card" style={{ borderRadius: 12, padding: 10, marginTop: 10, display: "flex", alignItems: "center", gap: 9 }}><FaceImg f={{ name: "Álvaro", photo: "/brand/personas/alvaro.webp" }} size={34} /><b style={{ fontSize: 14 }}>Álvaro Méndez</b></div></div></div><p className="rz-t2" style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.5 }}>Su ficha se mueve sola en el CRM y guarda lo que contestó.</p></div>}
             {T && mailStep && <>
-              <div style={{ padding: 18 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={faces[0]} size={42} /><span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{faces[0].name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div><div style={{ fontSize: 17, fontWeight: 700, marginTop: 14 }}>{fillStep(T.subject, demo)}</div><div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, demo)}</div>{T.cta && (mailStep !== "r1" || l.place === "meet") && <span style={{ display: "inline-flex", background: "#1D33FD", color: "#FFFFFF", borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{T.cta}</span>}</div>
+              <div style={{ padding: 18 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={faces[0]} size={42} /><span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{faces[0].name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div><div style={{ fontSize: 17, fontWeight: 700, marginTop: 14 }}>{fillStep(T.subject, demo)}</div><div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, demo)}</div>{T.cta && (mailStep !== "r1" || l.place === "meet") && <span style={{ display: "inline-flex", background: accent(l.color).bg, color: accent(l.color).on, borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{T.cta}</span>}</div>
               <div className="rz-line rz-sub" style={{ padding: "16px 18px 18px", borderRadius: 0 }}>
                 <label style={{ display: "block" }}><span className="rz-lb">Asunto</span><input className="rz-in1" value={T.subject} maxLength={160} onChange={(e) => own("subject", e.target.value)} /></label>
                 <label style={{ display: "block", marginTop: 14 }}><span className="rz-lb">Texto</span><textarea ref={area} className="rz-in1" rows={6} maxLength={3000} value={T.body} onChange={(e) => own("body", e.target.value)} style={{ fontSize: 15, lineHeight: 1.5, resize: "vertical" }} /></label>
@@ -331,10 +277,10 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
               </div>
             </>}
           </>)}
-          {step === 6 && card(<><div className="rz-lineb" style={{ padding: "15px 18px", fontSize: 15, fontWeight: 700 }}>La invitación que os llega</div>{invite}</>)}
+          {step === 7 && card(<><div className="rz-lineb" style={{ padding: "15px 18px", fontSize: 15, fontWeight: 700 }}>La invitación que os llega</div>{invite}</>)}
           {step === 4 && <Film svg={FILM_FILTER} className="rz-stage" style={{ marginTop: 16, padding: "8px 14px" }} />}
-          {step === 5 && <Film svg={FILM_FOLLOW} className="rz-stage" style={{ marginTop: 16, padding: "8px 14px" }} />}
-          {step === 6 && <Film svg={FILM} className="rz-stage" style={{ marginTop: 16, padding: "10px 12px" }} />}
+          {step === 6 && <Film svg={FILM_FOLLOW} className="rz-stage" style={{ marginTop: 16, padding: "8px 14px" }} />}
+          {step === 7 && <Film svg={FILM} className="rz-stage" style={{ marginTop: 16, padding: "10px 12px" }} />}
         </aside>
       </div>
     </div>

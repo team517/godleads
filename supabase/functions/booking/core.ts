@@ -100,7 +100,7 @@ const dropHolds = async (admin: Admin, member: string | null, start: string) => 
 /* ---------- El evento ---------- */
 
 const when = (t: string) => ({ type: "datetime", date_time: t, timezone: "UTC" });
-export const guestOf = (b: Booking): Guest => ({ name: b.name, email: b.email, company: b.company, phone: b.phone, notes: b.notes, timezone: b.timezone, lang: b.lang });
+export const guestOf = (b: Booking): Guest => ({ name: b.name, first_name: b.first_name, email: b.email, guests: b.guests || [], company: b.company, phone: b.phone, notes: b.notes, timezone: b.timezone, lang: b.lang });
 
 /** Crea el evento en el calendario de esa persona. Si la red se corta a mitad, mira si llegó a crearse. */
 async function createEvent(cfg: UnipileConfig, l: BookingLink, h: Host, b: Booking, others: string[]): Promise<CalEvent> {
@@ -109,7 +109,7 @@ async function createEvent(cfg: UnipileConfig, l: BookingLink, h: Host, b: Booki
     return await unipile<CalEvent>(cfg, "POST", eventsPath(cal), {
       json: {
         title: t.title, body: t.body, timezone: l.timezone, start: when(b.start_at), end: when(b.end_at), transparency: "opaque", visibility: "public", notify: "all",
-        attendees: [b.email, ...others].map((email) => ({ email, type: "required" })),
+        attendees: [...new Set([b.email, ...others, ...(b.guests || []).filter((g) => g !== h.target!.account_email?.toLowerCase())])].map((email) => ({ email, type: "required" })),
         ...(l.type === "grupo" ? { is_attendees_list_hidden: true } : {}),
         ...(b.place === "meet" ? { conference: { provider: "google_meet" } } : {}),
         ...(b.place === "sitio" && l.address ? { location: l.address } : {}), ...(b.place === "tel" && b.phone ? { location: `${b.lang === "en" ? "Phone" : "Teléfono"}: ${b.phone}` } : {}),
@@ -241,7 +241,7 @@ export async function book(admin: Admin, i: BookInput): Promise<Booking> {
   const a = await availability(admin, cfg, l, hosts, { fresh: true });
   if (!slotsOf(l, a).includes(i.start)) throw new Fail("slot_taken", 409);
   const base = {
-    user_id: row.user_id, link_id: row.id, link_type: l.type, title: l.title, place: l.place, name: i.guest.name, email: i.guest.email, company: i.guest.company, phone: i.guest.phone, notes: i.guest.notes,
+    user_id: row.user_id, link_id: row.id, link_type: l.type, title: l.title, place: l.place, name: i.guest.name, first_name: i.guest.first_name || null, email: i.guest.email, guests: l.type === "grupo" ? [] : i.guest.guests || [], company: i.guest.company, phone: i.guest.phone, notes: i.guest.notes,
     answers: i.list, timezone: i.guest.timezone, lang: i.guest.lang, start_at: i.start, end_at: i.end, ip_hash: i.ip,
   };
   const insert = async (member: string, status: string, all = [member]): Promise<Booking> => {

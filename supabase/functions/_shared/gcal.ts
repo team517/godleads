@@ -197,6 +197,12 @@ export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(
   return rows;
 }
 
+/** Quita a los invitados que añadió quien reservó (página de reservas): no son otra reunión. */
+export function withoutGuests<T extends { event_uid: string; attendee_email: string }>(rows: T[], booked: { event_uid: string | null; guests?: string[] | null }[]): T[] {
+  const out = new Set(booked.flatMap((b) => (b.event_uid ? (b.guests || []).map((g) => `${b.event_uid}|${g.toLowerCase()}`) : [])));
+  return out.size ? rows.filter((r) => !out.has(`${r.event_uid}|${r.attendee_email.toLowerCase()}`)) : rows;
+}
+
 /** Margen antes de pedir la confirmación (tiempo para que la acepte sola) y antelación mínima. */
 export const ASK_AFTER_MIN = 20;
 export const MIN_LEAD_MIN = 90;

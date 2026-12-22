@@ -222,12 +222,70 @@ describe("reservar", () => {
   });
 });
 
+describe("invitados y diseño", () => {
+  const G = { ...emma, name: undefined, first: "María José", last: "Ruiz", lang: "es", guests: ["Ana@Acme.es", "ana@acme.es", "leo@acme.es", emma.email, "yo@mio.es"] };
+  it("los invitados van en la invitación de Google, sin repetir y sin ti", async () => {
+    link({ follow: {} });
+    const r = await call({ action: "book", ...G, start: START });
+    expect(r.booking).toMatchObject({ name: "María José Ruiz", first: "María José", guests: ["ana@acme.es", "leo@acme.es", "yo@mio.es"] });
+    expect(events[0].attendees.map((a: Row) => a.email)).toEqual([emma.email, "ana@acme.es", "leo@acme.es"]);
+    expect(mails[0].html).toContain("Hola María José,");
+    expect(mails.map((m) => m.to)).toEqual([emma.email]);
+    expect(db.crm_activities[0].text).toContain("Invita también a ana@acme.es, leo@acme.es");
+  });
+  it("siguen invitados si la reunión cambia de hora o pasa a otra persona", async () => {
+    const { booking } = await call({ action: "book", ...G, start: START });
+    await call({ action: "reschedule", token: booking.token, start: "2027-01-12T17:00:00.000Z" });
+    expect(events[0].attendees).toHaveLength(3);
+    await adm({ action: "transfer", id: db.bookings[0].id, member_id: MARC });
+    expect(events.at(-1)).toMatchObject({ acc: "acc_2" });
+    expect(events.at(-1)!.attendees.map((a: Row) => a.email)).toEqual([emma.email, "ana@acme.es", "leo@acme.es", "yo@mio.es"]);
+  });
+  it("si uno está mal escrito o son demasiados, no se reserva", async () => {
+    expect((await call({ action: "book", ...G, guests: ["ana@"], start: START })).code).toBe("bad_guests");
+    expect((await call({ action: "book", ...G, guests: Array.from({ length: 11 }, (_, i) => `p${i}@acme.es`), start: START })).code).toBe("bad_guests");
+    expect((await call({ action: "book", ...G, last: " ", start: START })).code).toBe("bad_last");
+    expect(events).toHaveLength(0);
+  });
+  it("con los invitados apagados, o en grupo, no se cuela ninguno", async () => {
+    link({ ask_guests: false });
+    await call({ action: "book", ...G, start: START });
+    link({ seats: 5, members: [MARC] }, { type: "grupo" });
+    expect((await call({ action: "info" })).ask_guests).toBe(false);
+    await call({ action: "book", ...G, email: "z@example.com", start: "2027-01-12T17:00:00.000Z" }, { ip: "3" });
+    expect(events.map((e) => e.attendees.length)).toEqual([1, 1]);
+  });
+  it("por decidir: los invitados no reciben nada hasta que aceptas", async () => {
+    link({ nofit: "yo", members: [ME], questions: [{ id: "a", kind: "opt", text: "¿?", options: [{ text: "Sí", rule: "si" }, { text: "No", rule: "no" }] }] });
+    await call({ action: "book", ...G, start: START, answers: { a: "No" } });
+    expect(events).toHaveLength(0);
+    await adm({ action: "approve", id: db.bookings[0].id });
+    expect(events[0].attendees.map((a: Row) => a.email)).toContain("leo@acme.es");
+  });
+  it("guarda el logo, aunque pese, y lo enseña en la página y en la cita; los correos salen con su color", async () => {
+    const logo = `data:image/png;base64,${"A".repeat(80_000)}`;
+    db.booking_links = [];
+    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, logo, brand: " Brisa ", color: "#ea580c", faces: false };
+    expect((await adm({ action: "save_link", link: l })).link).toMatchObject({ logo, brand: "Brisa", color: "#EA580C" });
+    session = null;
+    expect(await call({ action: "info" })).toMatchObject({ logo, brand: "Brisa", color: "#EA580C", hosts: [], ask_guests: true });
+    const { booking } = await call({ action: "book", ...emma, start: START });
+    expect((await call({ action: "manage", token: booking.token })).booking).toMatchObject({ logo, color: "#EA580C" });
+    expect(mails[0].html).toContain("background:#EA580C");
+    expect(await adm({ action: "save_link", link: { ...l, slug: "b", logo: "https://x.es/a.png" } })).toMatchObject({ code: "invalid", step: 5 });
+  });
+  it("un enlace de antes, sin nada de esto guardado, sigue funcionando", async () => {
+    expect(await call({ action: "info" })).toMatchObject({ logo: null, brand: null, color: "#1D33FD", ask_guests: true, ask_company: true, ask_notes: true });
+    expect((await call({ action: "book", ...emma, start: START })).booking).toMatchObject({ first: "Emma", guests: [] });
+  });
+});
+
 describe("preguntas antes de reservar", () => {
   const Q = [{ id: "a", kind: "opt", text: "¿Cuántos sois?", options: [{ text: "Más de 10", rule: "si" }, { text: "Solo yo", rule: "no" }] }];
   it("la página no enseña qué respuesta descarta", async () => {
     link({ questions: Q });
     const i = await call({ action: "info" });
-    expect(i.questions).toEqual([{ id: "a", kind: "opt", text: "¿Cuántos sois?", options: ["Más de 10", "Solo yo"] }]);
+    expect(i.questions).toEqual([{ id: "a", kind: "opt", text: "¿Cuántos sois?", options: ["Más de 10", "Solo yo"], optional: false }]);
     expect(JSON.stringify(i)).not.toContain("rule");
   });
   it("quien no encaja no ve horas ni puede saltárselo", async () => {

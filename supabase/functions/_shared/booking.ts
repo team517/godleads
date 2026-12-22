@@ -235,19 +235,40 @@ export function cleanPage(raw: unknown): { page: BookingPage | null; error: stri
 
 /* ---------- Datos de quien reserva ---------- */
 
-export interface Guest { name: string; email: string; company: string | null; phone: string | null; notes: string | null; timezone: string; lang: Lang }
-export type GuestError = "name" | "email" | "phone" | "timezone";
+/** `first_name`: el nombre tal cual lo escribió («María José»), para saludar bien. `guests`: a quién más se invita. */
+export interface Guest { name: string; first_name?: string | null; email: string; guests?: string[]; company: string | null; phone: string | null; notes: string | null; timezone: string; lang: Lang }
+export type GuestError = "name" | "first" | "last" | "email" | "phone" | "timezone" | "guests";
+export const MAX_GUESTS = 10;
 const EMAIL = /^[^\s@<>"(),;:\\[\]]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+
+export const isEmail = (s: string) => s.length <= 160 && EMAIL.test(s);
+/** Correos sueltos, separados por comas, espacios o saltos de línea; también «Ana <ana@acme.es>». */
+export function splitEmails(raw: string): string[] {
+  const l = raw.split(/[\s,;<>]+/).map((x) => x.replace(/^mailto:/i, "").toLowerCase()).filter(Boolean);
+  return raw.includes("<") ? l.filter((x) => x.includes("@")) : l;   // lo demás son los nombres
+}
+/** Los invitados de más: válidos, sin repetir y sin quien reserva. null = hay alguno mal o son demasiados. */
+export function cleanGuests(raw: unknown, own: string): string[] | null {
+  const l = [...new Set((Array.isArray(raw) ? raw : []).map((x) => String(x ?? "").trim().toLowerCase()).filter(Boolean))].filter((x) => x !== own.trim().toLowerCase());
+  return l.length <= MAX_GUESTS && l.every(isEmail) ? l : null;
+}
+// Un nombre con un enlace es spam: acabaría en una invitación con nuestro remitente.
+const SPAM_NAME = /https?:|www\.|[<>]|\.(?:com|net|org|info|biz|xyz|io|co|ru|top|shop|site|online|store|app|dev|link|click|es|eu|uk)\b/i;
 
 export function cleanGuest(raw: unknown, page: Pick<BookingPage, "ask_phone">): { guest: Guest | null; error: GuestError | null } {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const name = text(r.name, 80), email = text(r.email, 160).toLowerCase(), phone = text(String(r.phone ?? "").replace(/[^\d+()\s.-]/g, ""), 30);
-  // Un nombre con un enlace es spam: acabaría en una invitación con nuestro remitente.
-  if (name.length < 2 || /https?:|www\.|[<>]|\.(?:com|net|org|info|biz|xyz|io|co|ru|top|shop|site|online|store|app|dev|link|click|es|eu|uk)\b/i.test(name)) return { guest: null, error: "name" };
+  // Nombre y apellidos van por separado; una página abierta desde antes todavía los manda juntos.
+  const split = r.first !== undefined || r.last !== undefined, first = text(r.first, 40), last = text(r.last, 60);
+  const name = split ? `${first} ${last}`.trim() : text(r.name, 80), email = text(r.email, 160).toLowerCase(), phone = text(String(r.phone ?? "").replace(/[^\d+()\s.-]/g, ""), 30);
+  if (split && (!first || SPAM_NAME.test(first))) return { guest: null, error: "first" };
+  if (split && (!last || SPAM_NAME.test(last))) return { guest: null, error: "last" };
+  if (name.length < 2 || SPAM_NAME.test(name)) return { guest: null, error: "name" };
   if (!EMAIL.test(email)) return { guest: null, error: "email" };
+  const guests = cleanGuests(r.guests, email);
+  if (!guests) return { guest: null, error: "guests" };
   if (page.ask_phone && phone.replace(/\D/g, "").length < 6) return { guest: null, error: "phone" };
   if (!validTz(r.timezone)) return { guest: null, error: "timezone" };
-  return { error: null, guest: { name, email, company: text(r.company, 80).replace(/[<>]/g, "") || null, phone: phone || null, notes: String(r.notes ?? "").replace(/[\r<>]/g, "").trim().slice(0, 800) || null, timezone: r.timezone, lang: r.lang === "en" ? "en" : "es" } };
+  return { error: null, guest: { name, first_name: split ? first : null, email, guests, company: text(r.company, 80).replace(/[<>]/g, "") || null, phone: phone || null, notes: String(r.notes ?? "").replace(/[\r<>]/g, "").trim().slice(0, 800) || null, timezone: r.timezone, lang: r.lang === "en" ? "en" : "es" } };
 }
 
 /* ---------- Textos del evento ---------- */
@@ -266,7 +287,7 @@ export const pageUrl = (slug: string, main: boolean) => (main ? BOOKING_URL : `$
 
 export interface CalMeeting { id: string; event_uid: string; attendee_email: string; attendee_name: string | null; start_at: string; end_at: string | null; summary: string | null; partstat: string; event_status: string; outcome: string | null; meeting_url: string | null; booking_url: string | null }
 export interface BookingRow {
-  id: string; event_uid: string | null; link_id: string | null; member_id: string | null; link_type: string; title: string; place: string; name: string; email: string; company: string | null; phone: string | null; notes: string | null;
+  id: string; event_uid: string | null; link_id: string | null; member_id: string | null; link_type: string; title: string; place: string; name: string; first_name?: string | null; email: string; guests?: string[] | null; company: string | null; phone: string | null; notes: string | null;
   answers: { q: string; a: string; kind: string }[]; timezone: string; start_at: string; end_at: string; status: string; meeting_url: string | null; manage_token: string; cancelled_by: string | null; created_at: string;
   partstat: string; confirmed_at: string | null; outcome: string | null; outcome_at: string | null; follow_state: Record<string, { at: string; skipped?: boolean }> | null; follow_error: string | null;
 }
@@ -286,7 +307,8 @@ export function mergeMeetings(meets: CalMeeting[], books: BookingRow[], now: num
   const stateOf = (m: { partstat: string; outcome: string | null }, end: number, cancelled: boolean): MeetState =>
     cancelled ? "cancelled" : m.outcome === "show" || m.outcome === "no_show" ? m.outcome : end < now ? "to_mark" : m.partstat === "ACCEPTED" ? "accepted" : m.partstat === "DECLINED" ? "declined" : "pending";
   for (const b of books) {
-    if (b.event_uid) used.add(`${b.event_uid}|${b.email.toLowerCase()}`);
+    // La reunión es una: ni quien reservó ni sus invitados salen otra vez por separado.
+    if (b.event_uid) for (const e of [b.email, ...(b.guests || [])]) used.add(`${b.event_uid}|${e.toLowerCase()}`);
     if (b.status !== "confirmed" && b.status !== "cancelled" && b.status !== "review") continue;
     const end = Date.parse(b.end_at);
     // Una petición que nadie decidió a tiempo ya no se puede aceptar.

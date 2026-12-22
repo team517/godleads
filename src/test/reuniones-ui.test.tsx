@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,6 +15,7 @@ vi.mock("@/contexts/ProfileContext", () => ({ useProfile: () => ({ profile: { al
 vi.mock("@/hooks/useWelcomeGate", () => ({ useWelcomeGate: () => "done" }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: vi.fn() }, auth: { signUp: vi.fn() }, from: vi.fn() } }));
 
+import { Preguntas } from "@/components/reuniones/Preguntas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Reunion, { pageLang } from "@/pages/Reunion";
 import Reuniones, { splitMeetings } from "@/pages/Reuniones";
@@ -21,7 +23,7 @@ import { BookingError, type AdminApi, type Home, type PublicApi, type PublicBook
 import { type MeetItem } from "../../supabase/functions/_shared/booking";
 import { bookingLink, bookingSource, whenForGuest } from "../../supabase/functions/_shared/gcal";
 import { tzCity } from "../../supabase/functions/_shared/booking";
-import { newLink } from "../../supabase/functions/_shared/booking-links";
+import { type BookingLink, newLink } from "../../supabase/functions/_shared/booking-links";
 
 const SLOT = "2027-01-12T16:00:00.000Z";
 const info: PublicInfo = { active: true, type: "turnos", title: "Demo", description: "Hola", timezone: "Europe/Madrid", minutes: 30, place: "meet", address: null, max_days: 30, when: "antes", ask_phone: false, hosts: [{ name: "Marc", photo: null }], questions: [] };
@@ -31,6 +33,8 @@ const api = (o: Partial<PublicApi> = {}): PublicApi => ({
 });
 const open = (a: PublicApi, url = "/reunion") => render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/reunion/:slug?" element={<Reunion api={a} />} /></Routes></MemoryRouter>);
 const es = async () => { fireEvent.click(await screen.findByRole("button", { name: "Español" })); };
+const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const fill = () => { type(/^Nombre/, "Emma"); type(/^Apellidos/, "Clarke"); type(/^Email \*/, "emma@example.com"); };
 beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00Z"), toFake: ["Date"] }); });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -68,15 +72,15 @@ describe("página pública", () => {
     const slot = await screen.findByRole("button", { name: /16:00/ });
     expect(slot.textContent).toContain("17:00 en Madrid");
     fireEvent.click(slot);
-    fireEvent.change(screen.getByLabelText("Nombre y apellidos"), { target: { value: "Emma Clarke" } });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "emma@example.com" } });
+    fill();
     fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
     await screen.findByText("¡Reservado, Emma!");
-    expect(book).toHaveBeenCalledWith("", expect.objectContaining({ start: SLOT, timezone: "Europe/London", email: "emma@example.com" }));
+    expect(book).toHaveBeenCalledWith("", expect.objectContaining({ start: SLOT, timezone: "Europe/London", first: "Emma", last: "Clarke", name: "Emma Clarke", email: "emma@example.com", guests: [] }));
   });
   it("si le quitan el hueco mientras escribe, vuelve a elegir", async () => {
     open(api({ book: async () => { throw new BookingError("slot_taken", ""); } })); await es();
     fireEvent.click(await screen.findByRole("button", { name: /^\d\d:00/ }));
+    fill();
     fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Alguien acaba de coger esa hora");
   });
@@ -85,9 +89,55 @@ describe("página pública", () => {
     open(api({ info: async () => ({ ...info, questions: [{ id: "q1", kind: "opt", text: "¿Cuántos sois?", options: ["Más de 10", "Solo yo"] }] }), slots })); await es();
     const go = await screen.findByRole("button", { name: "Ver horas libres" });
     expect(slots).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Solo yo" })); fireEvent.click(go);
+    fireEvent.click(screen.getByRole("radio", { name: "Solo yo" })); fireEvent.click(go);
     expect(await screen.findByText("Ahora no podemos ayudarte.")).toBeTruthy();
     expect(slots).toHaveBeenCalledWith({ slug: "", answers: { q1: "Solo yo" } });
+  });
+  const toForm = async (o: Partial<PublicInfo>, a: Partial<PublicApi> = {}) => { const r = open(api({ info: async () => ({ ...info, ...o }), ...a })); await es(); fireEvent.click(await screen.findByRole("button", { name: /^\d\d:00/ })); return r; };
+  it("nombre, apellidos y email: si falta algo lo marca todo y no molesta al servidor", async () => {
+    const book = vi.fn(async () => ({ booking }));
+    await toForm({}, { book });
+    fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    expect(screen.getByText("Escribe tu nombre.")).toBeTruthy(); expect(screen.getByText("Escribe tus apellidos.")).toBeTruthy(); expect(screen.getByText(/Revisa el correo/)).toBeTruthy();
+    expect(book).not.toHaveBeenCalled();
+    fill();
+    expect(screen.queryByText("Escribe tu nombre.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    await waitFor(() => expect(book).toHaveBeenCalledOnce());
+  });
+  it("añade invitados: pegando una lista, con comas, y lo que queda escrito también cuenta", async () => {
+    const book = vi.fn(async () => ({ booking: { ...booking, guests: ["ana@acme.es"] } }));
+    await toForm({ ask_guests: true }, { book }); fill();
+    fireEvent.click(screen.getByRole("button", { name: "Añadir invitados" }));
+    const box = screen.getByLabelText("Emails de tus invitados");
+    fireEvent.paste(box, { clipboardData: { getData: () => "Ana Ruiz <ana@acme.es>; leo@acme.es" } });
+    fireEvent.change(box, { target: { value: "mal@" } }); fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    expect(screen.getByText("«mal@» no parece un email. Revísalo.")).toBeTruthy(); expect(book).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar a leo@acme.es" }));
+    fireEvent.change(box, { target: { value: "eva@acme.es," } });
+    fireEvent.change(box, { target: { value: "tom@acme.es" } }); fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    await waitFor(() => expect(book).toHaveBeenCalledWith("", expect.objectContaining({ guests: ["ana@acme.es", "eva@acme.es", "tom@acme.es"] })));
+    expect(await screen.findByText("ana@acme.es")).toBeTruthy();
+  });
+  it("sin permiso para invitar no sale el botón, y se puede quitar empresa y comentario", async () => {
+    await toForm({ ask_guests: false, ask_company: false, ask_notes: false });
+    expect(screen.queryByRole("button", { name: "Añadir invitados" })).toBeNull();
+    expect(document.querySelectorAll("form input:not([aria-hidden])")).toHaveLength(3); expect(document.querySelector("textarea")).toBeNull();
+  });
+  it("con las preguntas junto a los datos: en su orden, y la obligatoria hay que contestarla", async () => {
+    const book = vi.fn(async () => ({ booking }));
+    await toForm({ when: "despues", questions: [{ id: "b", kind: "opt", text: "¿Qué buscas?", options: ["Clientes", "Ahorrar"] }, { id: "a", kind: "txt", text: "¿Algo más?", options: [], optional: true }] }, { book }); fill();
+    expect([...document.querySelectorAll(".pb-l")].map((x) => x.textContent)).toEqual(["¿Qué buscas? *", "¿Algo más? (opcional)"]);
+    fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    expect(screen.getByText("Contesta a esta pregunta.")).toBeTruthy(); expect(book).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Clientes" })); fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    await waitFor(() => expect(book).toHaveBeenCalledWith("", expect.objectContaining({ answers: { b: "Clientes" } })));
+  });
+  it("sale con el logo, el nombre y el color del enlace", async () => {
+    open(api({ info: async () => ({ ...info, logo: "data:image/png;base64,AAAA", brand: "Clínica Brisa", color: "#EA580C", hosts: [] }) }));
+    expect((await screen.findByAltText("Clínica Brisa")).getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(document.querySelector("main")!.className).toContain("rz-own");
+    expect(document.title).toBe("Demo · Clínica Brisa");
   });
   it("idioma según el navegador", () => {
     expect([pageLang("es-MX"), pageLang("ca"), pageLang("en-GB"), pageLang("fr"), pageLang(undefined)]).toEqual(["es", "es", "en", "en", "en"]);
@@ -124,6 +174,50 @@ describe("portal", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Por turnos/ }));
     await screen.findByLabelText("Pasos");
     expect(JSON.parse(sessionStorage.getItem("rz-borrador")!)).toMatchObject({ type: "turnos", mode: "prioridad", members: ["m1", "m2"] });
+  });
+});
+
+describe("ordenar y personalizar un enlace", () => {
+  const Q: BookingLink["questions"] = [{ id: "a", kind: "txt", text: "A", options: [] }, { id: "b", kind: "opt", text: "B", options: [{ text: "uno", rule: "si" }, { text: "dos", rule: "no" }] }, { id: "c", kind: "num", text: "C", options: [] }];
+  function Paso({ onLink }: { onLink: (l: BookingLink) => void }) {
+    const [l, setL] = useState<BookingLink>({ ...newLink("turnos", { members: ["m1"] }), questions: Q });
+    return <Preguntas l={l} by={new Map()} api={{} as AdminApi} set={(p) => setL((x) => { const n = { ...x, ...p }; onLink(n); return n; })} />;
+  }
+  const last = (f: ReturnType<typeof vi.fn>) => f.mock.calls.at(-1)![0] as BookingLink;
+  it("con las flechas del teclado y con los botones", () => {
+    const f = vi.fn(); render(<Paso onLink={f} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Mover la pregunta 1/ }), { key: "ArrowDown" });
+    expect(last(f).questions.map((q) => q.id)).toEqual(["b", "a", "c"]);
+    fireEvent.click(screen.getByRole("button", { name: "Subir la pregunta 3" }));
+    expect(last(f).questions.map((q) => q.id)).toEqual(["b", "c", "a"]);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Mover la respuesta 2/ }), { key: "ArrowUp" });
+    expect(last(f).questions[0].options).toEqual([{ text: "dos", rule: "no" }, { text: "uno", rule: "si" }]);
+  });
+  it("arrastrando: cae donde se suelta y con Escape se queda como estaba", () => {
+    const f = vi.fn(); render(<Paso onLink={f} />);
+    const cards = [...document.querySelectorAll<HTMLElement>("[data-pregunta]")];
+    cards.forEach((c, i) => { c.getBoundingClientRect = () => ({ top: i * 110, height: 100 }) as DOMRect; });
+    const ev = (t: string, y: number) => { const e = new MouseEvent(t, { bubbles: true, clientY: y, button: 0 }); Object.defineProperty(e, "pointerId", { value: 1 }); return e; };
+    const grab = () => act(() => { screen.getByRole("button", { name: /Mover la pregunta 1/ }).dispatchEvent(ev("pointerdown", 50)); });
+    grab(); act(() => { window.dispatchEvent(ev("pointermove", 260)); });
+    expect(cards[0].style.transform).toBe("translateY(210px)"); expect(cards[2].style.transform).toBe("translateY(-110px)");
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(cards[0].style.transform).toBe(""); expect(f).not.toHaveBeenCalled();
+    grab(); act(() => { window.dispatchEvent(ev("pointermove", 260)); }); act(() => { window.dispatchEvent(ev("pointerup", 260)); });
+    expect(last(f).questions.map((q) => q.id)).toEqual(["b", "c", "a"]);
+  });
+  it("una pregunta que decide quién reserva no se puede hacer opcional", () => {
+    const f = vi.fn(); render(<Paso onLink={f} />);
+    expect(screen.queryByRole("switch", { name: "Pregunta 2 obligatoria" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Pregunta 1 obligatoria" }));
+    expect(last(f).questions[0].optional).toBe(true);
+  });
+  it("un enlace nuevo hereda el logo y el color del principal", async () => {
+    sessionStorage.clear();
+    const h = { members: [{ id: "m1", name: "Lucía", photo: null, is_owner: true, week: null, timezone: null, ready: true, bookings: 0, invite: null, calendars: [] }], links: [{ ...newLink("uno", { members: ["m1"] }), id: "l1", is_main: true, active: true, url: "x", bookings: 0, logo: "data:image/png;base64,AAAA", brand: "Brisa", color: "#0B7A55" }], mailboxes: [] } as Home;
+    render(<MemoryRouter initialEntries={["/reuniones?v=tipos"]}><Reuniones api={{ home: async () => h, meetings: async () => ({ books: [], meets: [] }), preview: async () => ({ slots: [], failed: [], busy: {} }) } as unknown as AdminApi} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /Uno a uno/ })); await screen.findByLabelText("Pasos");
+    expect(JSON.parse(sessionStorage.getItem("rz-borrador")!)).toMatchObject({ logo: "data:image/png;base64,AAAA", brand: "Brisa", color: "#0B7A55" });
   });
 });
 

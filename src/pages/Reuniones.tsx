@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Asistente, withIds } from "@/components/reuniones/Asistente";
+import { Asistente } from "@/components/reuniones/Asistente";
+import { withIds } from "@/components/reuniones/Preguntas";
 import { PersonaFicha } from "@/components/reuniones/Equipo";
 import { Ficha } from "@/components/reuniones/Ficha";
 import { Listo, Portada, Tipos } from "@/components/reuniones/Inicio";
@@ -26,11 +27,11 @@ const keep = {
 export default function Reuniones({ api: raw = adminApi }: { api?: AdminApi }) {
   const href = useAppHref();
   const [params, setParams] = useSearchParams();
-  const view = params.get("v") || "", step = Math.min(6, Math.max(1, Number(params.get("paso")) || 1)), tab = params.get("tab") === "pasadas" ? "pasadas" : "proximas";
+  const view = params.get("v") || "", step = Math.min(7, Math.max(1, Number(params.get("paso")) || 1)), tab = params.get("tab") === "pasadas" ? "pasadas" : "proximas";
   const [home, setHome] = useState<Home | null>(null), [homeErr, setHomeErr] = useState("");
   const [list, setList] = useState<MeetItem[] | null>(null), [listErr, setListErr] = useState(false);
   const [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null), [person, setPerson] = useState<string | null | undefined>(undefined);
-  const [draft, setDraftRaw] = useState<BookingLink | null>(() => keep.get<BookingLink>(KEEP));
+  const [draft, setDraftRaw] = useState<BookingLink | null>(() => { const l = keep.get<BookingLink>(KEEP); return l && { ...newLink(l.type, { members: [] }), ...l }; });
   const setDraft = useCallback((l: BookingLink | null) => { setDraftRaw(l); keep.set(KEEP, l); }, []);
   const api = useMemo<AdminApi>(() => ({ ...raw, connect: async (id) => { const url = await raw.connect(id); keep.set(WHO, id); keep.set("rz-vuelta", window.location.search); return url; } }), [raw]);
 
@@ -70,7 +71,9 @@ export default function Reuniones({ api: raw = adminApi }: { api?: AdminApi }) {
   const free = (s: string) => { const used = new Set(home?.links.map((l) => l.slug)); let n = 2, x = s; while (used.has(x)) x = `${s.slice(0, 36)}-${n++}`; return x; };
   const start = (type: LinkType, over: Partial<BookingLink> = {}) => {
     const base = newLink(type, { members: home!.members.filter((m) => m.is_owner).concat(home!.members.filter((m) => !m.is_owner && m.ready)).map((m) => m.id), timezone: tz });
-    const l = { ...base, ...over };
+    // El diseño se hereda del enlace principal (o del último que tenga logo): no hay que subirlo cada vez.
+    const from = home!.links.find((x) => x.is_main && x.logo) || [...home!.links].reverse().find((x) => x.logo) || home!.links.find((x) => x.is_main);
+    const l = { ...base, ...(from ? { logo: from.logo, brand: from.brand, color: from.color, faces: from.faces } : {}), ...over };
     setDraft({ ...l, slug: free(l.slug) }); go({ v: "enlace", paso: "1" });
   };
   const ai = async (text: string) => {

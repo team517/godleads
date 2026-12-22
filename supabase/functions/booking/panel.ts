@@ -215,7 +215,7 @@ export async function panel(admin: Admin, userId: string, action: string, body: 
 
   if (action === "preview") {
     const team = await loadTeam(admin, userId), cfg = await cfgOf(admin);
-    const { link, error, step } = cleanLink({ ...body.link, title: body.link?.title || "Reunión", slug: "vista", questions: [] }, [...team.keys()]);
+    const { link, error, step } = cleanLink({ ...body.link, title: body.link?.title || "Reunión", slug: "vista", questions: [], logo: null }, [...team.keys()]);
     if (!link) throw new Fail("invalid", 400, error || "Revisa los datos.", { step });
     if (!cfg) throw new CalendarDown(NO_CALENDAR);
     const hosts = candidates(link, team, null), a = await availability(admin, cfg, link, hosts, { fresh: false });
@@ -319,7 +319,7 @@ export async function panel(admin: Admin, userId: string, action: string, body: 
 /** Lo que pasa justo después de quedar confirmada: CRM y correo de confirmación. */
 export async function afterBooked(admin: Admin, b: Booking, row: LinkRow, team: Team) {
   const l = linkOf(row), h = team.get(b.member_id || "") || null;
-  const list = (b.answers || []).map((a) => `${a.q} ${a.a}`).join("\n");
+  const list = [...(b.answers || []).map((a) => `${a.q} ${a.a}`), b.guests?.length ? `Invita también a ${b.guests.join(", ")}` : ""].filter(Boolean).join("\n");
   if (l.follow.crm.on) await toCrm(admin, b, [`Ha reservado «${l.title}»${h ? ` con ${h.m.name}` : ""}: ${whenText(b, l.timezone)}`, list, b.notes].filter(Boolean).join("\n"), true);
   if (l.follow.conf.on) await sendStep(admin, b, row, h, "conf").catch((e) => console.error("booking: confirmación", (e as Error)?.message || e));
 }

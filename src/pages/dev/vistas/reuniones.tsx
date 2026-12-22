@@ -8,6 +8,7 @@ import { answers, cleanLink, commonSlots, newLink, pageFor, pickHost, unionSlots
 
 /* Sólo en desarrollo: Reuniones con datos inventados y sin servidor.
    /_diseno/vista/reuniones · el portal (?vacia=1, sin calendario ni enlaces)
+   Con &marca=1, la página lleva logo y color propios, y las preguntas junto a los datos
    /_diseno/vista/reuniones?publica=1 · la página de reservas (con &cita=x, cambiar o cancelar; con &equipo=x, la del trabajador) */
 const H = 3_600_000, now = Date.now(), wait = (ms = 250) => new Promise((r) => setTimeout(r, ms)), P = "/brand/personas";
 const slotAt = (d: number, h: number) => new Date(Math.floor(now / 86_400_000) * 86_400_000 + d * 86_400_000 + h * H).toISOString();
@@ -34,6 +35,8 @@ let links: LinkInfo[] = [
   link(3, newLink("equipo", { members: ids.slice(0, 2) }), { minutes: 45, bookings: 3 }),
   link(4, newLink("grupo", { members: [U(3)] }), { active: false, bookings: 1 }),
 ];
+const LOGO = (() => { const c = document.createElement("canvas"); c.width = 200; c.height = 200; const g = c.getContext("2d")!; g.fillStyle = "#EA580C"; g.beginPath(); g.arc(100, 100, 98, 0, 7); g.fill(); g.strokeStyle = "#FFFFFF"; g.lineWidth = 16; g.lineCap = "round"; for (const y of [70, 100, 130]) { g.beginPath(); g.moveTo(45, y); g.bezierCurveTo(80, y - 30, 120, y + 30, 155, y); g.stroke(); } return c.toDataURL("image/png"); })();
+if (new URLSearchParams(window.location.search).has("marca")) links[0] = { ...links[0], logo: LOGO, brand: "Clínica Brisa", color: "#EA580C", when: "despues", faces: false, questions: Q.map((q) => ({ ...q, options: q.options.map((o) => ({ ...o, rule: "si" })), ...(q.kind === "web" ? { optional: true } : {}) })) };
 if (empty) { links = []; members = [{ ...members[0], ready: false, calendars: [], bookings: 0 }]; }
 // La primera semana Lucía tiene las mañanas ocupadas: a esas horas le toca a Marc, y luego a Clara.
 const busyOf = (id: string): Busy[] => Array.from({ length: 14 }, (_, d) => (id === U(1) ? [[8, 10.5], [15, 16]] : id === U(2) ? [[9, 10]] : [[11, 12]]).map(([a, b]) => ({ start: Date.parse(slotAt(d, a)), end: Date.parse(slotAt(d, b)) }))).flat();
@@ -49,7 +52,7 @@ const G: [string, string, string | null, string | null, string, number, number, 
   ["Tom Bell", "tom@fairway.test", "Fairway", null, "Europe/London", -4, 12, "NEEDS-ACTION", "no_show", 1, null, "confirmed"],
 ];
 let books: BookingRow[] = empty ? [] : G.map(([name, email, company, phone, timezone, d, h, partstat, outcome, m, notes, status], i) => ({
-  id: `b${i}`, event_uid: `u${i}`, link_id: U(101), member_id: U(m), link_type: "turnos", title: "Demo de Funnyleads", place: "meet", name, email, company, phone, notes, timezone, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 30), status, meeting_url: "https://meet.google.com/abc-defg-hij", manage_token: `t${i}`, cancelled_by: null, created_at: slotAt(-6, 9),
+  id: `b${i}`, event_uid: `u${i}`, link_id: U(101), member_id: U(m), link_type: "turnos", title: "Demo de Funnyleads", place: "meet", name, first_name: name.split(" ")[0], email, guests: i === 0 ? ["leo@northgate.test", "ana@northgate.test"] : [], company, phone, notes, timezone, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 30), status, meeting_url: "https://meet.google.com/abc-defg-hij", manage_token: `t${i}`, cancelled_by: null, created_at: slotAt(-6, 9),
   answers: [{ q: Q[0].text, a: i === 2 ? "Estoy solo" : "Más de 10", kind: "opt" }, { q: Q[1].text, a: "Este mes", kind: "opt" }, { q: Q[2].text, a: `${(company || "x").toLowerCase().split(" ")[0]}.test`, kind: "web" }],
   partstat, confirmed_at: i === 0 ? slotAt(-1, 12) : null, outcome, outcome_at: outcome ? plus(slotAt(d, h), 40) : null, follow_state: { conf: { at: plus(slotAt(-6, 9), 3) }, ...(d < 1 ? { r24: { at: slotAt(d - 1, h) } } : {}) }, follow_error: null,
 }));
@@ -95,14 +98,14 @@ const admin: AdminApi = {
 const face = (id: string) => { const m = members.find((x) => x.id === id)!; return { name: m.name, photo: m.photo }; };
 let mine: PublicBooking = { token: "x", name: "Emma Clarke", email: "emma@northgate.test", timezone: "Europe/London", start_at: slotAt(1, 9), end_at: plus(slotAt(1, 9), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", minutes: 30, past: false, confirmed: false, title: "Demo de Funnyleads", type: "turnos", place: "meet", address: null, host_timezone: "Europe/Madrid", hosts: [face(U(1))] };
 const pub: PublicApi = {
-  info: async () => { await wait(); const l = links[0]; return { active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: null, max_days: l.max_days, when: l.when, ask_phone: false, hosts: l.members.map(face), questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => o.text) })) }; },
+  info: async () => { await wait(); const l = links[0]; return { active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: null, max_days: l.max_days, when: l.when, ask_phone: false, hosts: l.faces ? l.members.map(face) : [], questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => o.text) })), logo: l.logo, brand: l.brand, color: l.color, ask_guests: l.ask_guests, ask_company: l.ask_company, ask_notes: l.ask_notes }; },
   slots: async (q) => { await wait(); if ("answers" in q && !answers(links[0], q.answers).fits) return { slots: [], nofit: { kind: "gracias", text: null, url: null } }; return { slots: slotsFor(links[0]) }; },
   book: async (_s, d) => {
     await wait(700);
     if (d.name.trim().length < 2) throw new BookingError("bad_name", "");
     if (!/@.+\./.test(d.email)) throw new BookingError("bad_email", "");
     const t = Date.parse(d.start), free = links[0].members.filter((m) => !busyOf(m).some((b) => b.start < t + 1_800_000 && b.end > t));
-    mine = { ...mine, name: d.name, email: d.email, timezone: d.timezone, start_at: d.start, end_at: plus(d.start, 30), hosts: [face(pickHost({ mode: "prioridad", order: links[0].members, free, weights: {}, stats: {}, load: {} })!)] };
+    mine = { ...mine, name: d.name, first: d.first, email: d.email, guests: d.guests, logo: links[0].logo, brand: links[0].brand, color: links[0].color, timezone: d.timezone, start_at: d.start, end_at: plus(d.start, 30), hosts: [face(pickHost({ mode: "prioridad", order: links[0].members, free, weights: {}, stats: {}, load: {} })!)] };
     return { booking: mine };
   },
   manage: async () => { await wait(); return { booking: mine, can_move: true, slug: "" }; },

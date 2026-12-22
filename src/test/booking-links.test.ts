@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { cleanGuest, freeSlots, type Busy } from "../../supabase/functions/_shared/booking";
+import { addGuests } from "@/components/reuniones/Invitados";
+import { destino, mover } from "@/components/reuniones/useOrden";
+import { accent, cleanColor, contrast, validLogo } from "../../supabase/functions/_shared/booking-look";
+import { withoutGuests } from "../../supabase/functions/_shared/gcal";
+import { cleanGuest, splitEmails, freeSlots, type Busy } from "../../supabase/functions/_shared/booking";
 import {
   answers, cleanLink, commonSlots, defaultFollow, dueStep, fillStep, linkEventTexts, newLink, pageFor, pickHost, simulate, stepAt, unionSlots,
   type BookingLink, type FollowBooking,
@@ -64,6 +68,55 @@ describe("preguntas de filtro", () => {
   });
   it("si una respuesta decide quién atiende, se pregunta antes de las horas", () => {
     expect(cleanLink({ ...link(), questions, when: "despues" }, ALL).link!.when).toBe("antes");
+  });
+});
+
+describe("preguntas opcionales y orden", () => {
+  it("una opcional se puede dejar en blanco, pero si se contesta, bien", () => {
+    const q: BookingLink["questions"] = [{ id: "w", kind: "web", text: "¿Web?", options: [], optional: true }];
+    const a = (r: object) => answers({ questions: q, members: ALL }, r);
+    expect([a({}).missing, a({ w: "no tengo" }).missing, a({ w: "acme.es" }).list.length, a({}).list.length]).toEqual([null, "w", 1, 0]);
+  });
+  it("se guarda el orden, y nunca es opcional la que decide quién reserva", () => {
+    const o = (rule: string) => [{ text: "a", rule }, { text: "b", rule: "si" }];
+    const l = cleanLink({ ...link(), questions: [{ id: "z", kind: "opt", text: "Z", options: o("no"), optional: true }, { id: "a", kind: "opt", text: "A", options: o("si"), optional: true }] }, ALL).link!;
+    expect(l.questions.map((q) => [q.id, !!q.optional])).toEqual([["z", false], ["a", true]]);
+  });
+});
+
+describe("invitados", () => {
+  it("entiende listas pegadas de cualquier forma", () => {
+    expect(splitEmails("Ana Ruiz <Ana@acme.es>; leo@acme.es,\n mailto:eva@acme.es")).toEqual(["ana@acme.es", "leo@acme.es", "eva@acme.es"]);
+    expect(addGuests({ list: ["a@x.es"], text: "A@x.es yo@x.es b@x.es mal" }, "yo@x.es")).toEqual({ next: { list: ["a@x.es", "b@x.es"], text: "mal" }, issue: { kind: "bad", text: "mal" } });
+    const r = addGuests({ list: Array.from({ length: 9 }, (_, i) => `p${i}@x.es`), text: "a@x.es b@x.es" }, "");
+    expect([r.next.list.length, r.next.text, r.issue?.kind]).toEqual([10, "b@x.es", "max"]);
+  });
+  it("Seguimiento no los toma por otra reunión", () => {
+    const rows = [{ event_uid: "u", attendee_email: "emma@x.es" }, { event_uid: "u", attendee_email: "ana@x.es" }, { event_uid: "v", attendee_email: "ana@x.es" }];
+    expect(withoutGuests(rows, [{ event_uid: "u", guests: ["ana@x.es"] }]).map((r) => r.event_uid + r.attendee_email)).toEqual(["uemma@x.es", "vana@x.es"]);
+    expect(withoutGuests(rows, [])).toHaveLength(3);
+  });
+});
+
+describe("colores de la página", () => {
+  it("con cualquier color se lee todo", () => {
+    for (const c of ["#1D33FD", "#EA580C", "#FFE600", "#FFFFFF", "#000000", "#22C55E", "#808080", "#C026D3", "#7FFFD4"]) {
+      const a = accent(c);
+      expect(contrast(a.ink, "#FFFFFF"), c).toBeGreaterThanOrEqual(4.5); expect(contrast(a.ink, a.soft), c).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(a.inkDark, "#161B2A"), c).toBeGreaterThanOrEqual(4.5); expect(contrast(a.on, a.bg), c).toBeGreaterThanOrEqual(4.2);
+    }
+    expect([cleanColor("rojo"), cleanColor("#abcdef")]).toEqual(["#1D33FD", "#ABCDEF"]);
+  });
+  it("solo entran imágenes de verdad y pequeñas", () => {
+    expect([validLogo("data:image/png;base64,AAAA"), validLogo("data:image/svg+xml;base64,AAAA"), validLogo("https://x.es/a.png"), validLogo(`data:image/png;base64,${"A".repeat(90_001)}`), validLogo('data:image/png;base64,A" onerror="x')]).toEqual([true, false, false, false, false]);
+  });
+});
+
+describe("destino al arrastrar", () => {
+  const b = [100, 40, 40, 200].reduce<{ top: number; h: number }[]>((l, h) => [...l, { top: l.length ? l.at(-1)!.top + l.at(-1)!.h + 10 : 0, h }], []);
+  it("cuenta la altura de cada una", () => {
+    expect([destino(b, 0, 0), destino(b, 0, 35), destino(b, 0, 90), destino(b, 0, 999), destino(b, 3, -60), destino(b, 3, -999)]).toEqual([0, 1, 2, 3, 2, 0]);
+    expect(mover(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
   });
 });
 

@@ -4,7 +4,8 @@ import { sendSmtpReply } from "../_shared/smtp.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { bodyHtml, upDateIso } from "../_shared/gcal.ts";
 import { manageUrl } from "../_shared/booking.ts";
-import { dueStep, fillStep, stepText, type BookingLink, type StepId } from "../_shared/booking-links.ts";
+import { dueStep, fillStep, firstOf, stepText, type BookingLink, type StepId } from "../_shared/booking-links.ts";
+import { accent, BRAND_COLOR } from "../_shared/booking-look.ts";
 import { cfgOf, DAY, enc, eventsPath, iso, linkOf, listEvents, LINK_COLS, loadTeam, RECONNECT, type Admin, type Booking, type CalEvent, type Host, type LinkRow, type Team } from "./base.ts";
 import { linkUrl } from "./core.ts";
 
@@ -24,8 +25,9 @@ async function mailboxFor(admin: Admin, userId: string, l: BookingLink, h: Host 
   return boxes.find((b) => b.id === l.mailbox_id) || boxes.find((b) => b.email.toLowerCase() === mail) || boxes.find((b) => b.id === conn?.mailbox_id) || null;
 }
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-export function mailHtml(text: string, cta: { text: string; url: string } | null, signature: string | null): string {
-  const btn = cta ? `<p style="margin:20px 0"><a href="${esc(cta.url)}" style="display:inline-block;background:#1D33FD;color:#ffffff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:9px">${esc(cta.text)}</a></p>` : "";
+export function mailHtml(text: string, cta: { text: string; url: string } | null, signature: string | null, color?: string): string {
+  const c = accent(color || BRAND_COLOR);
+  const btn = cta ? `<p style="margin:20px 0"><a href="${esc(cta.url)}" style="display:inline-block;background:${c.bg};color:${c.on};text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:9px">${esc(cta.text)}</a></p>` : "";
   return bodyHtml(text, null).replace(/<\/div>$/, `${btn}${signature ? `<div>${signature}</div>` : ""}</div>`);
 }
 
@@ -41,11 +43,11 @@ export async function sendStep(admin: Admin, b: Booking, row: LinkRow, h: Host |
   const box = await mailboxFor(admin, b.user_id, l, h);
   if (!box) { await done({ follow_error: "No hay un correo desde el que escribir: elígelo en el paso Seguimiento del enlace.", follow_error_at: now }); return false; }
   const t = stepText(l.follow, id, b.lang);
-  const v = { name: b.name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: b.lang, host: h?.m.name || "", host_tz: l.timezone };
+  const v = { name: b.name, first: b.first_name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: b.lang, host: h?.m.name || "", host_tz: l.timezone };
   const subject = fillStep(t.subject, v), text = fillStep(t.body, v);
   const url = id === "conf" ? manageUrl(b.manage_token) : id === "r24" ? `${manageUrl(b.manage_token)}&ok=1` : id === "r1" ? b.meeting_url : id === "nov" ? linkUrl(row) : null;
   const from = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || h?.m.name || null;
-  const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, b.email, subject, mailHtml(text, t.cta && url ? { text: t.cta, url } : null, box.signature_html), null, null, from);
+  const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, b.email, subject, mailHtml(text, t.cta && url ? { text: t.cta, url } : null, box.signature_html, l.color), null, null, from);
   if (r.ok) { state[id] = { at: iso() }; await done({ follow_state: state, follow_error: null, follow_error_at: null }); }
   else await done({ follow_error: (r.error || "No se pudo enviar").slice(0, 300), follow_error_at: iso() });
   const { data: m } = b.event_uid ? await admin.from("gcal_meetings").select("id").eq("user_id", b.user_id).eq("event_uid", b.event_uid).eq("attendee_email", b.email).maybeSingle() : { data: null };
@@ -161,7 +163,7 @@ export async function sendDecline(admin: Admin, b: Booking, row: LinkRow | null,
   if (!row) return false;
   const box = await mailboxFor(admin, b.user_id, linkOf(row), h);
   if (!box) return false;
-  const en = b.lang === "en", first = b.name.trim().split(/\s+/)[0];
+  const en = b.lang === "en", first = b.first_name || firstOf(b.name);
   const text = en
     ? `Hi ${first},\n\nThank you for your interest. We can't take the meeting you asked for this time.\n\nIf anything changes, just reply to this email.`
     : `Hola ${first},\n\nGracias por tu interés. Esta vez no podemos atender la reunión que pediste.\n\nSi cambia algo, responde a este correo.`;

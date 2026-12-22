@@ -36,7 +36,7 @@ export type Booking = {
   id: string; user_id: string; link_id: string | null; member_id: string | null;
   /** Todos a los que ocupa: quien la atiende o, con «todo el equipo», todos. */
   member_ids: string[]; link_type: LinkType; title: string; place: Place; manage_token: string;
-  name: string; email: string; company: string | null; phone: string | null; notes: string | null; answers: Answer[]; timezone: string; lang: Lang;
+  name: string; first_name: string | null; email: string; guests: string[]; company: string | null; phone: string | null; notes: string | null; answers: Answer[]; timezone: string; lang: Lang;
   start_at: string; end_at: string; status: string; cancelled_by: string | null; moves: number; account_id: string | null; calendar_id: string | null; event_id: string | null; event_uid: string | null; meeting_url: string | null;
   partstat: string; confirmed_at: string | null; outcome: string | null; outcome_at: string | null; follow_state: FollowState; follow_error: string | null; follow_error_at: string | null; created_at: string;
 };

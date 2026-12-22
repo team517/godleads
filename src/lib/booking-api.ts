@@ -21,17 +21,18 @@ export async function bookingCall<T>(body: Record<string, unknown>): Promise<T> 
 /* ---------- Página pública ---------- */
 
 export interface Face { name: string; photo: string | null }
-export interface PublicQuestion { id: string; kind: QKind; text: string; options: string[] }
+export interface PublicQuestion { id: string; kind: QKind; text: string; options: string[]; optional?: boolean }
 export interface PublicInfo {
   active: true; type: LinkType; title: string; description: string | null; timezone: string; minutes: number; place: Place; address: string | null; max_days: number;
   when: "antes" | "despues"; ask_phone: boolean; hosts: Face[]; questions: PublicQuestion[];
+  logo?: string | null; brand?: string | null; color?: string; ask_guests?: boolean; ask_company?: boolean; ask_notes?: boolean;
 }
 export interface NoFit { kind: "gracias" | "web" | "yo"; text: string | null; url: string | null }
 export interface PublicBooking {
-  token: string; name: string; email: string; timezone: string; start_at: string; end_at: string; status: "confirmed" | "review" | "cancelled"; meeting_url: string | null; minutes: number; past: boolean; confirmed: boolean;
-  title: string; type: LinkType; place: Place; address: string | null; host_timezone: string; hosts: Face[];
+  token: string; name: string; first?: string; email: string; guests?: string[]; timezone: string; start_at: string; end_at: string; status: "confirmed" | "review" | "cancelled"; meeting_url: string | null; minutes: number; past: boolean; confirmed: boolean;
+  title: string; type: LinkType; place: Place; address: string | null; host_timezone: string; hosts: Face[]; logo?: string | null; brand?: string | null; color?: string;
 }
-export interface BookInput { start: string; name: string; email: string; company: string; phone: string; notes: string; timezone: string; lang: Lang; website: string; answers: Record<string, string> }
+export interface BookInput { start: string; name: string; first: string; last: string; email: string; guests: string[]; company: string; phone: string; notes: string; timezone: string; lang: Lang; website: string; answers: Record<string, string> }
 export interface PublicApi {
   info(slug: string): Promise<PublicInfo | { active: false }>;
   slots(q: { slug: string; answers: Record<string, string> } | { token: string }): Promise<{ slots: string[]; nofit?: NoFit }>;
@@ -115,7 +116,7 @@ export const adminApi: AdminApi = {
     const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     const [m, b] = await Promise.all([
       db.from("gcal_meetings").select("id, event_uid, attendee_email, attendee_name, start_at, end_at, summary, partstat, event_status, outcome, meeting_url, booking_url").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
-      db.from("bookings").select("id, event_uid, link_id, member_id, link_type, title, place, name, email, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
+      db.from("bookings").select("id, event_uid, link_id, member_id, link_type, title, place, name, first_name, email, guests, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
     ]);
     if (m.error) throw m.error;
     // Sin la tabla de reservas todavía, se ven igualmente las reuniones de Google.
@@ -125,7 +126,8 @@ export const adminApi: AdminApi = {
   toggleLink: (id, active) => run("toggle_link", { id, active }),
   mainLink: (id) => run("main_link", { id }),
   deleteLink: (id) => run("delete_link", { id }),
-  preview: (link) => bookingCall({ action: "preview", link }),
+  // El logo no cambia las horas: no hace falta mandarlo cada vez.
+  preview: (link) => bookingCall({ action: "preview", link: { ...link, logo: null } }),
   aiLink: async (text) => (await bookingCall<{ link: AiLink }>({ action: "ai_link", text })).link,
   aiQuestions: async (title, description) => (await bookingCall<{ questions: Omit<Question, "id">[] }>({ action: "ai_questions", title, description })).questions,
   saveMember: async (m) => (await bookingCall<{ id: string }>({ action: "save_member", ...m })).id,

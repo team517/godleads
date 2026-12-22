@@ -16,7 +16,7 @@ import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts
 import {
   bodyHtml, calendarFromApi, calendarFromUnipile, DEFAULT_STEPS, DEFAULT_TEMPLATES, emailFromIdToken, extraVars, fillTemplate, MAIL_KINDS,
   bookingSource, cleanFlow, cleanStages, defaultFlow, defaultNoShowFlow, DEFAULT_FUNNEL_STAGES, funnelPlace, nextNoShowStep, reachedIndex, type FunnelStage, flowMarks, flowProgress, flowStateOf, nextFlowStep, type FlowState, type FlowStep,
-  manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenForGuest, whenParts, whenWord,
+  manualKinds, meetingsFrom, nextMail, parseIcs, SENT_COL, unipileAccountEmail, whenForGuest, whenParts, whenWord, withoutGuests,
   type IcsCalendar, type MailKind, type MeetingRow, type Steps, type TemplateKey,
 } from "../_shared/gcal.ts";
 import { tzCity } from "../_shared/booking.ts";
@@ -207,7 +207,9 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
     : conn.ics_url ? parseIcs(await fetchIcs(conn.ics_url)) : (() => { throw new Error(RECONNECT); })();
   const { own, boxes, team } = await ownEmails(admin, conn, userEmail);
   for (const e of cal.self || []) own.add(e);
-  const rows = meetingsFrom(cal, own, undefined, undefined, team);
+  // A quien invitó la persona que reservó no se le hace seguimiento: la reunión es de quien la pidió.
+  const { data: booked } = await admin.from("bookings").select("event_uid, guests").eq("user_id", conn.user_id).eq("status", "confirmed").gt("start_at", new Date().toISOString());
+  const rows = withoutGuests(meetingsFrom(cal, own, undefined, undefined, team), booked || []);
   const nowIso = new Date().toISOString();
   const { data: prevData } = await admin.from("gcal_meetings").select("id, event_uid, attendee_email, start_at, created_at, booking_id")
     .eq("user_id", conn.user_id).gte("start_at", new Date(Date.now() - 86_400_000).toISOString());

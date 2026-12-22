@@ -12,7 +12,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
 import { cleanGuest, validTz } from "../_shared/booking.ts";
-import { answers, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
+import { answers, firstOf, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
 import { CalendarDown, cfgOf, cors, DAY, Fail, fail, findLink, hostsOf, iso, json, linkById, linkOf, loadTeam, NO_CALENDAR, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
 import { availability, book, cancel, candidates, minutesOf, move, moveSlots, push, slotsOf, toCrm, whenText } from "./core.ts";
 import { afterBooked, PANEL, panel, removeAccount, setCalendar } from "./panel.ts";
@@ -42,15 +42,18 @@ const face = (h: Host) => ({ name: h.m.name, photo: h.m.photo });
 function publicBooking(b: Booking, l: BookingLink | null, team: Team) {
   const h = team.get(b.member_id || "");
   return {
-    token: b.manage_token, name: b.name, email: b.email, timezone: b.timezone, start_at: b.start_at, end_at: b.end_at, status: b.status, meeting_url: b.meeting_url, minutes: minutesOf(b), past: Date.parse(b.end_at) < Date.now(),
+    token: b.manage_token, name: b.name, first: b.first_name || firstOf(b.name), email: b.email, guests: b.guests || [], timezone: b.timezone, start_at: b.start_at, end_at: b.end_at, status: b.status, meeting_url: b.meeting_url, minutes: minutesOf(b), past: Date.parse(b.end_at) < Date.now(),
     confirmed: !!b.confirmed_at || b.partstat === "ACCEPTED", title: b.title, type: b.link_type, place: b.place, address: b.place === "sitio" ? l?.address || null : null, host_timezone: l?.timezone || b.timezone,
+    logo: l?.logo || null, brand: l?.brand || null, color: l?.color,
     hosts: b.link_type === "equipo" && l ? hostsOf(l, team).map(face) : h ? [face(h)] : [],
   };
 }
+const guestsOn = (l: BookingLink) => l.ask_guests && l.type !== "grupo";
 /** Lo que se enseña del enlace. Las reglas de cada respuesta NO salen: nadie ve qué contestar para pasar. */
 const publicLink = (l: BookingLink, team: Team) => ({
   active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: l.place === "sitio" ? l.address : null, max_days: l.max_days, when: l.when,
-  ask_phone: l.place === "tel" && !l.questions.some((q) => q.kind === "tel"), hosts: hostsOf(l, team).map(face), questions: l.questions.map((q) => ({ id: q.id, kind: q.kind, text: q.text, options: q.options.map((o) => o.text) })),
+  ask_phone: l.place === "tel" && !l.questions.some((q) => q.kind === "tel"), hosts: l.faces ? hostsOf(l, team).map(face) : [],
+  questions: l.questions.map((q) => ({ id: q.id, kind: q.kind, text: q.text, options: q.options.map((o) => o.text), optional: !!q.optional })), logo: l.logo, brand: l.brand, color: l.color, ask_guests: guestsOn(l), ask_company: l.ask_company, ask_notes: l.ask_notes,
 });
 const nofitOf = (l: BookingLink) => ({ kind: l.nofit, text: l.nofit_text, url: l.nofit === "web" ? l.nofit_url : null });
 /** Quien atiende por respuesta, si tiene calendario; si aún no lo ha conectado, le toca a otro. */
@@ -74,7 +77,7 @@ serve(async (req) => {
   // deno-lint-ignore no-explicit-any
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let body: any = {};
-  try { const raw = await req.text(); if (raw.length > 180_000) return fail("too_big", 413); body = JSON.parse(raw || "{}") || {}; if (raw.length > 30_000 && body.action !== "save_member") return fail("too_big", 413); } catch { return fail("bad_request"); }
+  try { const raw = await req.text(); if (raw.length > 180_000) return fail("too_big", 413); body = JSON.parse(raw || "{}") || {}; if (raw.length > 30_000 && !["save_member", "save_link"].includes(body.action)) return fail("too_big", 413); } catch { return fail("bad_request"); }
   const action = String(body.action || "");
 
   try {
@@ -143,7 +146,7 @@ serve(async (req) => {
       const a = answers(l, body.answers);
       if (a.missing) return fail("bad_answer", 400, "bad_answer", { question: a.missing });
       const phone = body.phone || a.list.find((x) => x.kind === "tel")?.a || "";
-      const { guest, error } = cleanGuest({ ...body, phone }, { ask_phone: l.place === "tel" });
+      const { guest, error } = cleanGuest({ ...body, phone, guests: guestsOn(l) ? body.guests : [] }, { ask_phone: l.place === "tel" });
       if (!guest) return fail(`bad_${error}`);
       if (!a.fits && l.nofit !== "yo") return json({ ok: false, nofit: nofitOf(l) });
       const t = Date.parse(String(body.start || ""));
