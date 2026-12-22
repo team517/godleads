@@ -317,3 +317,13 @@
 .dark .rz .rz-own .rz-slot{border-color:var(--ac-ink)!important}
 .dark .rz .rz-swatch{box-shadow:0 0 0 1.5px #59607A}
 .dark .rz .rz-swatch.on{box-shadow:0 0 0 2.5px #A9B4FF}
+
+/* ---- seguimiento: cuándo sale y variables ---- */
+.rz .rz-when{border:1px solid #E4E4EF;background:#FFFFFF;color:#3F3F46;border-radius:999px;min-height:38px;padding:6px 13px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.rz .rz-when:hover{border-color:#1D33FD}
+.rz .rz-when.on{background:#1D33FD;border-color:#1D33FD;color:#FFFFFF}
+.rz .rz-vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px;border:1px solid #DAD5F7;background:#FFFFFF;border-radius:14px;padding:6px;margin-bottom:8px}
+.rz .rz-vars button{display:block;min-width:0;text-align:left;border:0;background:transparent;border-radius:9px;padding:7px 10px;font:inherit;cursor:pointer}
+.rz .rz-vars button:hover,.rz .rz-vars button:focus-visible{background:#F5F3FF}
+.rz .rz-vars b{display:block;font-size:14px;font-weight:600;color:#6A1BFD}
+.rz .rz-vars span{display:block;font-size:13px;color:#71717A;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

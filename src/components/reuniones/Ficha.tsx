@@ -5,12 +5,11 @@ import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import type { AdminApi, Home } from "@/lib/booking-api";
 import { dayIn, differs, hourIn, manageUrl, tzCity, type MeetItem } from "../../../supabase/functions/_shared/booking";
-import { defaultFollow, stepAt, STEP_IDS, type StepId } from "../../../supabase/functions/_shared/booking-links";
+import { defaultFollow, stepAt, stepName, stepUntil, timeText } from "../../../supabase/functions/_shared/booking-links";
 import { STATE } from "./Panel";
 import { SlotPicker } from "./SlotPicker";
 import { copyText, Drawer, errText, FaceImg, Ic, MEET, Spin } from "./ui";
 
-const STEP: Record<StepId, string> = { conf: "Email de confirmación", r24: "Recordatorio del día antes", r1: "Aviso de última hora", gr: "Gracias", toc: "Toque si no contesta", nov: "Propuesta de otra hora" };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Row = { t: string; w: string; on: boolean };
 
@@ -23,13 +22,12 @@ export function timeline(m: MeetItem, home: Home | null, tz: string): Row[] {
   const out: Row[] = [{ t: "Reserva hecha", w: when(b.created_at), on: true }];
   if (b.status !== "confirmed") return out;
   if (b.confirmed_at) out.push({ t: "Confirmó que viene", w: when(b.confirmed_at), on: true });
-  for (const id of STEP_IDS) {
-    const s = b.follow_state?.[id];
-    if (s) { if (!s.skipped) out.push({ t: STEP[id], w: when(s.at), on: true }); continue; }
-    const at = stepAt(f, b, id);
-    if (at !== null) out.push({ t: STEP[id], w: at < Date.now() ? "Ahora" : when(new Date(at).toISOString()), on: false });
-    else if (id === "gr" && f.gr.on && !b.outcome) out.push({ t: "Gracias", w: "Si marcas que vino", on: false });
-  }
+  const sent = Object.entries(b.follow_state || {}).filter((x): x is [string, { at: string }] => !!x[1] && !x[1].skipped).sort((x, y) => x[1].at.localeCompare(y[1].at)), next: [number, string][] = [];
+  const name = (id: string) => { const s = f.steps.find((x) => x.id === id); return id === "conf" ? "Email de confirmación" : s ? stepName(s) : "Correo de seguimiento"; };
+  for (const [id, s] of sent) out.push({ t: name(id), w: when(s.at), on: true });
+  for (const id of ["conf", ...f.steps.map((s) => s.id)]) { const at = stepAt(f, b, id); if (at !== null && Date.now() <= stepUntil(f, b, id)) next.push([at, name(id)]); }
+  for (const [at, t] of next.sort((x, y) => x[0] - y[0])) out.push({ t, w: at < Date.now() ? "Ahora" : when(new Date(at).toISOString()), on: false });
+  if (!b.outcome) for (const s of f.steps) if (s.on && s.when === "despues") out.push({ t: stepName(s), w: "Si marcas que vino", on: false });
   return out;
 }
 
@@ -50,7 +48,8 @@ export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetI
     p.catch((e) => { if (!off) setErr(errText(e)); });
     return () => { off = true; };
   }, [mode, id, api]);
-  const mark = (o: "show" | "no_show" | null) => void go("mark", () => api.outcome({ booking: b?.id || null, meeting: m.meeting_id }, o), o === "show" ? "Apuntado: vino" : o === "no_show" ? "Apuntado: no vino" : "Marca quitada", o === "no_show" && b && link?.follow.nov.on ? "En 15 minutos le proponemos otra hora." : undefined);
+  const other = link?.follow.steps.find((s) => s.on && s.when === "novino");
+  const mark = (o: "show" | "no_show" | null) => void go("mark", () => api.outcome({ booking: b?.id || null, meeting: m.meeting_id }, o), o === "show" ? "Apuntado: vino" : o === "no_show" ? "Apuntado: no vino" : "Marca quitada", o === "no_show" && b && other ? `En ${timeText(other.mins)} le escribimos para proponerle otra hora.` : undefined);
   const two = !!m.guest_tz && differs(m.start_at, m.guest_tz, tz), rows = timeline(m, home, tz);
   const ghost = { justifyContent: "center", minHeight: 46 } as const;
 

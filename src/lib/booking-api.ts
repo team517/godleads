@@ -1,6 +1,7 @@
 /* Reuniones propias: llamadas a la función `booking` (página pública /reunion y Portal › Reuniones). */
 import { supabase } from "@/integrations/supabase/client";
 import type { BookingRow, Busy, CalMeeting, Lang, Week } from "../../supabase/functions/_shared/booking";
+import { readFollow } from "../../supabase/functions/_shared/booking-follow";
 import type { BookingLink, LinkType, Place, QKind, Question } from "../../supabase/functions/_shared/booking-links";
 
 export class BookingError extends Error {
@@ -75,6 +76,7 @@ export const inviteApi: InviteApi = {
 
 export interface MemberInfo { id: string; name: string; photo: string | null; is_owner: boolean; week: Week | null; timezone: string | null; ready: boolean; bookings: number; invite: { url: string; expires_at: string } | null; calendars: CalInfo[] }
 export type LinkInfo = BookingLink & { id: string; url: string; bookings: number };
+const tidyLink = (l: LinkInfo): LinkInfo => ({ ...l, follow: readFollow(l.follow) });
 export interface Home { members: MemberInfo[]; links: LinkInfo[]; mailboxes: { id: string; email: string }[] }
 export interface Preview { slots: string[]; failed: string[]; busy: Record<string, Busy[]> }
 export type AiLink = { type?: string; title: string; slug: string; description: string; minutes: number; place: Place; questions: Omit<Question, "id">[] };
@@ -107,7 +109,7 @@ export interface AdminApi {
 }
 const run = async (action: string, body: Record<string, unknown> = {}) => { await bookingCall({ action, ...body }); };
 export const adminApi: AdminApi = {
-  home: () => bookingCall({ action: "home" }),
+  home: async () => { const h = await bookingCall<Home>({ action: "home" }); return { ...h, links: h.links.map(tidyLink) }; },
   meetings: async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { meets: [], books: [] };
@@ -122,7 +124,7 @@ export const adminApi: AdminApi = {
     // Sin la tabla de reservas todavía, se ven igualmente las reuniones de Google.
     return { meets: m.data || [], books: b.error ? [] : b.data || [] };
   },
-  saveLink: async (link) => (await bookingCall<{ link: LinkInfo }>({ action: "save_link", link })).link,
+  saveLink: async (link) => tidyLink((await bookingCall<{ link: LinkInfo }>({ action: "save_link", link })).link),
   toggleLink: (id, active) => run("toggle_link", { id, active }),
   mainLink: (id) => run("main_link", { id }),
   deleteLink: (id) => run("delete_link", { id }),

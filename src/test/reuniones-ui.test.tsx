@@ -15,6 +15,7 @@ vi.mock("@/contexts/ProfileContext", () => ({ useProfile: () => ({ profile: { al
 vi.mock("@/hooks/useWelcomeGate", () => ({ useWelcomeGate: () => "done" }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: vi.fn() }, auth: { signUp: vi.fn() }, from: vi.fn() } }));
 
+import { PasoCorreo, Pasos } from "@/components/reuniones/Seguimiento";
 import { Preguntas } from "@/components/reuniones/Preguntas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Reunion, { pageLang } from "@/pages/Reunion";
@@ -218,6 +219,44 @@ describe("ordenar y personalizar un enlace", () => {
     render(<MemoryRouter initialEntries={["/reuniones?v=tipos"]}><Reuniones api={{ home: async () => h, meetings: async () => ({ books: [], meets: [] }), preview: async () => ({ slots: [], failed: [], busy: {} }) } as unknown as AdminApi} /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: /Uno a uno/ })); await screen.findByLabelText("Pasos");
     expect(JSON.parse(sessionStorage.getItem("rz-borrador")!)).toMatchObject({ logo: "data:image/png;base64,AAAA", brand: "Brisa", color: "#0B7A55" });
+  });
+});
+
+describe("editor del seguimiento", () => {
+  const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: "2027-01-12T16:00:00Z", timezone: "Europe/Madrid", lang: "es" as const, host: "Lucía", host_tz: "Europe/Madrid", title: "Demo", minutes: 30, link: "https://meet.google.com/x" };
+  let now: BookingLink;
+  function Todo() {
+    const [l, setL] = useState<BookingLink>(newLink("turnos", { members: ["m1"] })), [sel, setSel] = useState("r24"); now = l;
+    const set = (follow: BookingLink["follow"]) => setL((x) => ({ ...x, follow }));
+    return <><Pasos l={l} sel={sel} onSel={setSel} set={set} demo={demo} />{sel !== "inv" && sel !== "crm" && <PasoCorreo key={sel} l={l} id={sel} set={set} demo={demo} host={{ name: "Lucía", photo: null }} />}</>;
+  }
+  const box = () => screen.getByLabelText("Mensaje") as HTMLTextAreaElement;
+  it("borrar todo el texto lo deja vacío, no vuelve el original", () => {
+    render(<Todo />);
+    fireEvent.change(box(), { target: { value: "" } });
+    expect(box().value).toBe(""); expect(screen.getAllByText("Escribe el mensaje.").length).toBeGreaterThan(0);
+    fireEvent.change(box(), { target: { value: "Mío" } }); expect(box().value).toBe("Mío");
+    fireEvent.click(screen.getByRole("button", { name: "Volver al texto original" })); expect(box().value).toContain("Mañana a las {hora}");
+  });
+  it("la variable entra donde está el cursor", () => {
+    render(<Todo />);
+    fireEvent.change(box(), { target: { value: "Hola , nos vemos" } }); fireEvent.focus(box()); box().setSelectionRange(5, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Variables para mensaje" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Su nombre ?Álvaro$/ }));
+    expect(box().value).toBe("Hola {nombre}, nos vemos");
+    expect(screen.queryByRole("group", { name: "Elige una variable" })).toBeNull();
+  });
+  it("añade, cambia el momento y quita recordatorios", () => {
+    render(<Todo />);
+    fireEvent.click(screen.getByRole("button", { name: "Añadir recordatorio" })); fireEvent.click(screen.getByRole("button", { name: "Añadir recordatorio" }));
+    const mins = () => now.follow.steps.filter((s) => s.when === "antes").map((s) => s.mins);
+    expect(mins()).toEqual([2880, 1440, 60, 30]);
+    fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "3" } }); expect(mins()).toEqual([4320, 1440, 60, 30]);
+    fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "1" } }); expect(screen.getAllByText(/Ya tienes otro/).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Unidad"), { target: { value: "60" } });
+    fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "5" } }); expect(mins()).toEqual([1440, 300, 60, 30]);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar: 5 horas antes" })); expect(mins()).toEqual([1440, 60, 30]);
+    fireEvent.click(screen.getByRole("switch", { name: "Activar: 30 minutos antes" })); expect(now.follow.steps.find((s) => s.mins === 30)!.on).toBe(false);
   });
 });
 

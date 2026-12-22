@@ -492,6 +492,25 @@ describe("seguimiento del enlace", () => {
     await cron(); expect(mails[3].subject).toBe("Thank you for your time, Emma");
     await cron(); expect(mails).toHaveLength(4);
   });
+  it("tus recordatorios salen con tu mensaje, tus variables y tu botón", async () => {
+    db.booking_links = []; day("2027-01-05T09:00:00Z");
+    const st = (id: string, mins: number, o: Row = {}) => ({ id, when: "antes", mins, on: true, subject: null, body: null, ...o });
+    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, follow: { conf: { on: false }, crm: { on: true }, steps: [
+      st("a1", 2880, { subject: "En 2 días, {nombre}", body: "Hola {nombre completo}: {reunión}, {duración}.", btn: "no" }), st("a2", 30, { subject: "Ya casi", body: "Entra aquí: {enlace}" }),
+      { ...st("d1", 1440, { subject: "¿Qué tal?", body: "Cuéntame", quiet: true }), when: "despues" }] } };
+    const saved = (await adm({ action: "save_link", link: l })).link;
+    expect(saved.follow.steps.map((s: Row) => [s.id, s.mins])).toEqual([["a1", 2880], ["a2", 30], ["d1", 1440]]);
+    expect(saved.follow.r24.on).toBe(false);
+    await call({ action: "book", ...emma, start: START }); expect(mails).toHaveLength(0);
+    day("2027-01-10T16:01:00Z"); await cron(); await cron();
+    expect(mails).toHaveLength(1); expect(mails[0].subject).toBe("En 2 días, Emma"); expect(mails[0].html).toContain("Demo, 30 min"); expect(mails[0].html).not.toContain("?cita=");
+    day("2027-01-12T15:31:00Z"); await cron(); expect(mails[1].subject).toBe("Ya casi"); expect(mails[1].html).toContain("Entra aquí: https://meet.google.com");
+    day("2027-01-12T16:31:00Z"); await adm({ action: "outcome", id: db.bookings[0].id, outcome: "show" });
+    (db.inbox_messages ||= []).push({ id: "m", user_id: HOST, from_email: emma.email, is_sent: false, received_at: "2027-01-13T09:00:00Z" });
+    day("2027-01-13T16:35:00Z"); await cron(); expect(mails).toHaveLength(2);
+    expect(db.bookings[0].follow_state.d1.skipped).toBe(true);
+    expect(await adm({ action: "save_link", link: { ...l, slug: "b", follow: { ...l.follow, steps: [st("a1", 60, { body: "" })] } } })).toMatchObject({ code: "invalid", step: 6 });
+  });
   it("si no vino, se le propone otra hora; si ya ha vuelto a reservar, no", async () => {
     await call({ action: "book", ...emma, start: START });
     day("2027-01-12T17:00:00Z"); await adm({ action: "outcome", id: db.bookings[0].id, outcome: "no_show" });

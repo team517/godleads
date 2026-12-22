@@ -4,7 +4,7 @@
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { MAIL_KINDS, SENT_COL } from "../_shared/gcal.ts";
 import { bothHours, dayIn, freeSlots, inZone, mergeBusy, pageUrl, type Busy, type Guest } from "../_shared/booking.ts";
-import { busyMinutes, commonSlots, linkEventTexts, pageFor, pickHost, unionSlots, type Answer, type BookingLink, type HostStat } from "../_shared/booking-links.ts";
+import { afterMove, busyMinutes, commonSlots, linkEventTexts, pageFor, pickHost, unionSlots, type Answer, type BookingLink, type HostStat } from "../_shared/booking-links.ts";
 import { cfgOf, CalendarDown, DAY, enc, eventsPath, Fail, forgetBusy, hostsOf, iso, linkById, linkOf, listEvents, memberBusy, NO_CALENDAR, RECONNECT, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type CalEvent, type CalRow, type Host, type LinkRow, type Team } from "./base.ts";
 
 export interface Avail { by: Record<string, string[]>; busy: Record<string, Busy[]>; failed: string[]; sessions: Record<string, { count: number; b: Booking }> }
@@ -460,8 +460,7 @@ async function putBack(admin: Admin, old: Booking, next: Booking) {
 }
 async function moved(admin: Admin, old: Booking, next: Booking, h: Host, row: LinkRow): Promise<Booking> {
   // Los avisos de antes de la reunión vuelven a empezar con la hora nueva.
-  const follow_state = { ...(next.follow_state || {}) };
-  if (old.start_at !== next.start_at) { delete follow_state.r24; delete follow_state.r1; }
+  const follow_state = old.start_at !== next.start_at ? afterMove(next.follow_state) : { ...(next.follow_state || {}) };
   const patch = { start_at: next.start_at, end_at: next.end_at, timezone: next.timezone, moves: old.moves + (old.start_at === next.start_at ? 0 : 1), partstat: "NEEDS-ACTION", confirmed_at: null, follow_state, outcome: null, outcome_at: null, follow_error: null };
   await admin.from("bookings").update({ ...patch, updated_at: iso() }).eq("id", next.id);
   await dropHolds(admin, old.member_id, old.start_at);

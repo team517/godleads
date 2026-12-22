@@ -4,8 +4,10 @@
 // Regla del reparto: una hora se ofrece mientras quede ALGUIEN libre. A quién le toca lo decide `pickHost`;
 // con «prioridad» (la de fábrica) va siempre al primero de la lista que esté libre, y solo desaparece la
 // hora cuando están ocupados todos.
-import { DEFAULT_PAGE, bothHours, cleanPage, dayIn, differs, hourIn, inZone, manageUrl, tzCity, type BookingPage, type Busy, type Guest, type Lang, type Week } from "./booking.ts";
+import { DEFAULT_PAGE, bothHours, cleanPage, dayIn, manageUrl, type BookingPage, type Busy, type Guest, type Week } from "./booking.ts";
+import { cleanFollow, defaultFollow, type Follow } from "./booking-follow.ts";
 import { BRAND_COLOR, cleanColor, validLogo } from "./booking-look.ts";
+export * from "./booking-follow.ts";
 
 export type LinkType = "turnos" | "uno" | "resp" | "equipo" | "grupo";
 export type Mode = "prioridad" | "igual" | "libre" | "peso";
@@ -15,9 +17,6 @@ export type QKind = "opt" | "txt" | "tel" | "web" | "num";
 export type Rule = string;
 export interface QOption { text: string; rule: Rule }
 export interface Question { id: string; kind: QKind; text: string; options: QOption[]; /** Se puede dejar en blanco. Nunca si alguna respuesta decide algo. */ optional?: boolean }
-export type StepId = "conf" | "r24" | "r1" | "gr" | "toc" | "nov";
-export interface FollowText { on: boolean; subject: string | null; body: string | null }
-export type Follow = Record<StepId, FollowText> & { crm: { on: boolean } };
 
 export interface LinkConfig {
   title: string; description: string | null; minutes: number; place: Place; address: string | null;
@@ -55,81 +54,7 @@ export const MODES: Record<Mode, { name: string; text: string }> = {
   peso: { name: "Unos más que otros", text: "Tú decides cuántas le tocan" },
 };
 
-/* ---------- Seguimiento ---------- */
-
-export const STEP_IDS: StepId[] = ["conf", "r24", "r1", "gr", "toc", "nov"];
-export const STEP_VARS = ["{nombre}", "{empresa}", "{día}", "{hora}", "{tu nombre}"];
-type Txt = { subject: string; body: string; cta: string | null };
-export const STEP_TEXT: Record<Lang, Record<StepId, Txt>> = {
-  es: {
-    conf: { subject: "Nos vemos el {día}", body: "Hola {nombre},\n\nTu reunión está reservada para el {día} a las {hora}.\n\nSi te surge algo, puedes cambiarla desde aquí.", cta: "Ver mi reunión" },
-    r24: { subject: "Mañana hablamos, {nombre}", body: "Hola {nombre},\n\nMañana a las {hora} tenemos la reunión.\n\n¿Te sigue viniendo bien?", cta: "Sí, allí estaré" },
-    r1: { subject: "Empezamos en una hora", body: "Hola {nombre},\n\nEn una hora nos vemos.", cta: "Entrar en la reunión" },
-    gr: { subject: "Gracias por tu tiempo, {nombre}", body: "Hola {nombre},\n\nGracias por la reunión de hoy. Si te queda cualquier duda, responde a este correo y la vemos.", cta: null },
-    toc: { subject: "¿Lo vemos, {nombre}?", body: "Hola {nombre},\n\n¿Has podido pensarlo? Si tienes dudas, te llamo cinco minutos.", cta: null },
-    nov: { subject: "¿Buscamos otro momento?", body: "Hola {nombre},\n\nHoy no hemos podido coincidir. No pasa nada, elige otra hora que te venga mejor.", cta: "Elegir otra hora" },
-  },
-  en: {
-    conf: { subject: "See you on {día}", body: "Hi {nombre},\n\nYour meeting is booked for {día} at {hora}.\n\nIf something comes up, you can change it here.", cta: "View my meeting" },
-    r24: { subject: "We talk tomorrow, {nombre}", body: "Hi {nombre},\n\nOur meeting is tomorrow at {hora}.\n\nDoes it still work for you?", cta: "Yes, I'll be there" },
-    r1: { subject: "We start in one hour", body: "Hi {nombre},\n\nWe meet in one hour.", cta: "Join the meeting" },
-    gr: { subject: "Thank you for your time, {nombre}", body: "Hi {nombre},\n\nThank you for today's meeting. If you have any questions, just reply to this email.", cta: null },
-    toc: { subject: "Any thoughts, {nombre}?", body: "Hi {nombre},\n\nHave you had a chance to think about it? If you have questions, I can call you for five minutes.", cta: null },
-    nov: { subject: "Shall we find another time?", body: "Hi {nombre},\n\nWe missed each other today. No problem, pick another time that suits you better.", cta: "Pick another time" },
-  },
-};
-export const defaultFollow = (): Follow => ({
-  conf: { on: true, subject: null, body: null }, crm: { on: true }, r24: { on: true, subject: null, body: null }, r1: { on: true, subject: null, body: null },
-  gr: { on: true, subject: null, body: null }, toc: { on: false, subject: null, body: null }, nov: { on: true, subject: null, body: null },
-});
-/** Lo que se manda: el texto que haya escrito el dueño o el de fábrica en el idioma de quien reservó. */
-export function stepText(f: Follow, id: StepId, lang: Lang): Txt {
-  const d = STEP_TEXT[lang][id], own = f[id];
-  return { subject: own?.subject || d.subject, body: own?.body || d.body, cta: d.cta };
-}
-export interface Vars { name: string; first?: string | null; company: string | null; start_at: string; timezone: string; lang: Lang; host: string; host_tz: string }
-export const firstOf = (name: string) => name.trim().split(/\s+/)[0] || "";
-export function fillStep(t: string, v: Vars): string {
-  const first = v.first || firstOf(v.name);
-  const hour = differs(v.start_at, v.timezone, v.host_tz) ? `${hourIn(v.start_at, v.timezone)} (${v.lang === "en" ? `${tzCity(v.timezone, "en")} time` : `hora de ${tzCity(v.timezone)}`})` : hourIn(v.start_at, v.timezone);
-  return t.replace(/\{nombre\}/gi, first).replace(/\{empresa\}/gi, v.company || "").replace(/\{d[ií]a\}/gi, dayIn(v.start_at, v.timezone, v.lang)).replace(/\{hora\}/gi, hour).replace(/\{tu nombre\}/gi, v.host)
-    .replace(/[ \t]+([,.!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
-}
-
-const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
-export type FollowState = Partial<Record<StepId, { at: string; skipped?: boolean }>>;
-export interface FollowBooking { status: string; start_at: string; end_at: string; created_at: string; outcome: string | null; outcome_at: string | null; follow_state: FollowState | null; partstat?: string | null; timezone?: string }
-/** Cuándo sale cada paso, o null si no va a salir (apagado, ya salió, o no tiene sentido en esta cita). */
-export function stepAt(f: Follow, b: FollowBooking, id: StepId): number | null {
-  const st = b.follow_state || {};
-  if (!f[id]?.on || st[id] || b.status !== "confirmed" || b.partstat === "DECLINED") return null;
-  const start = Date.parse(b.start_at), end = Date.parse(b.end_at), made = Date.parse(b.created_at);
-  switch (id) {
-    case "conf": return made;
-    // Quien reserva para dentro de un rato no necesita el recordatorio del día antes.
-    case "r24": return start - DAY > made + 6 * HOUR ? start - DAY : null;
-    case "r1": return start - HOUR > made + 30 * MIN ? start - HOUR : null;
-    // Las gracias, solo a quien vino: por eso esperan a que se marque.
-    case "gr": return b.outcome === "show" ? Math.max(end + HOUR, Date.parse(b.outcome_at || b.end_at)) : null;
-    case "toc": return b.outcome === "show" && st.gr && !st.gr.skipped ? Date.parse(st.gr.at) + 3 * DAY : null;
-    case "nov": return b.outcome === "no_show" ? Date.parse(b.outcome_at || b.end_at) + 15 * MIN : null;
-  }
-}
-/** El último momento en que aún tiene sentido mandarlo: pasado ese margen, se salta. */
-function stepUntil(b: FollowBooking, id: StepId): number {
-  const start = Date.parse(b.start_at), end = Date.parse(b.end_at);
-  if (id === "conf") return Math.min(Date.parse(b.created_at) + 3 * HOUR, start);
-  if (id === "r24") return start - 3 * HOUR;
-  // Dice «en una hora»: a falta de veinte minutos ya no es verdad.
-  if (id === "r1") return start - 30 * MIN;
-  return Math.max(end, Date.parse(b.outcome_at || b.end_at)) + 14 * DAY;
-}
-export function dueStep(f: Follow, b: FollowBooking, now: number): StepId | null {
-  // «Mañana a las…» solo si de verdad es mañana para quien lo recibe (la cita pudo cambiarse a hoy mismo).
-  const tz = b.timezone || DEFAULT_PAGE.timezone, today = inZone(now, tz).day === inZone(Date.parse(b.start_at), tz).day;
-  for (const id of STEP_IDS) { if (id === "r24" && today) continue; const at = stepAt(f, b, id); if (at !== null && at <= now && now <= stepUntil(b, id)) return id; }
-  return null;
-}
+const MIN = 60_000;
 
 /* ---------- Reparto ---------- */
 
@@ -275,10 +200,8 @@ export function cleanLink(raw: unknown, known: string[]): { link: BookingLink | 
     try { const p = new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`); if (!p.hostname.includes(".")) throw 0; nofit_url = p.toString(); } catch { if (questions.length) return bad(4, "Escribe la web a la que llevamos a quien no encaja."); }
   }
   if (r.logo && !validLogo(r.logo)) return bad(5, "Ese logo no sirve. Prueba con otra imagen.");
-  const src = (r.follow && typeof r.follow === "object" ? r.follow : {}) as Record<string, Record<string, unknown>>;
-  const follow = defaultFollow();
-  for (const id of STEP_IDS) if (src[id]) follow[id] = { on: src[id].on === undefined ? follow[id].on : src[id].on === true, subject: line(src[id].subject, 160) || null, body: para(src[id].body, 3000) || null };
-  if (src.crm) follow.crm = { on: src.crm.on !== false };
+  const { follow, error: noFollow } = cleanFollow(r.follow);
+  if (noFollow) return bad(6, noFollow);
   const weights: Record<string, number> = {};
   const w = (r.weights && typeof r.weights === "object" ? r.weights : {}) as Record<string, unknown>;
   for (const m of members) { const n = Math.round(Number(w[m])); if (n > 1) weights[m] = Math.min(5, n); }

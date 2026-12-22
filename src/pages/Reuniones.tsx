@@ -14,7 +14,7 @@ import { errText, GCAL, Ic, Spin } from "@/components/reuniones/ui";
 import { adminApi, BookingError, type AdminApi, type Home, type LinkInfo } from "@/lib/booking-api";
 import { useAppHref } from "@/components/leads/LeadsChrome";
 import { DEFAULT_PAGE, mergeMeetings, type MeetItem } from "../../supabase/functions/_shared/booking";
-import { LINK_TYPES, newLink, slugify, type BookingLink, type LinkType } from "../../supabase/functions/_shared/booking-links";
+import { LINK_TYPES, newLink, readFollow, slugify, type BookingLink, type LinkType } from "../../supabase/functions/_shared/booking-links";
 export { splitMeetings } from "@/components/reuniones/Panel";
 
 // Conectar un calendario sale a Google y vuelve: lo que estabas creando y la ficha abierta se guardan aquí.
@@ -31,7 +31,7 @@ export default function Reuniones({ api: raw = adminApi }: { api?: AdminApi }) {
   const [home, setHome] = useState<Home | null>(null), [homeErr, setHomeErr] = useState("");
   const [list, setList] = useState<MeetItem[] | null>(null), [listErr, setListErr] = useState(false);
   const [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState<string | null>(null), [person, setPerson] = useState<string | null | undefined>(undefined);
-  const [draft, setDraftRaw] = useState<BookingLink | null>(() => { const l = keep.get<BookingLink>(KEEP); return l && { ...newLink(l.type, { members: [] }), ...l }; });
+  const [draft, setDraftRaw] = useState<BookingLink | null>(() => { const l = keep.get<BookingLink>(KEEP); return l && { ...newLink(l.type, { members: [] }), ...l, follow: readFollow(l.follow) }; });
   const setDraft = useCallback((l: BookingLink | null) => { setDraftRaw(l); keep.set(KEEP, l); }, []);
   const api = useMemo<AdminApi>(() => ({ ...raw, connect: async (id) => { const url = await raw.connect(id); keep.set(WHO, id); keep.set("rz-vuelta", window.location.search); return url; } }), [raw]);
 

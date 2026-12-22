@@ -1,6 +1,6 @@
 // Lo que hace un administrador desde Portal › Reuniones: enlaces, equipo, calendarios y reuniones.
 import { DEFAULT_PAGE, addDays, inZone, validTz, cleanPage } from "../_shared/booking.ts";
-import { cleanLink, isShared, type BookingLink } from "../_shared/booking-links.ts";
+import { cleanLink, isShared, withOld, type BookingLink } from "../_shared/booking-links.ts";
 import { resolveAiKeyOrPlatform } from "../_shared/ai-key.ts";
 import { CalendarDown, cfgOf, DAY, Fail, forgetBusy, hostsOf, iso, json, linkById, linkOf, LINK_COLS, loadTeam, NO_CALENDAR, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
 import { approve, availability, cancel, candidates, freeAt, linkUrl, move, moveSlots, slotsOf, toCrm, transfer, whenText } from "./core.ts";
@@ -46,7 +46,7 @@ const publicMember = (h: Host, count: Record<string, number>) => ({
   calendars: h.cals.map((c) => ({ id: c.id, account_id: c.account_id, email: c.account_email, name: c.name, writable: c.writable, check_busy: c.check_busy, is_target: c.is_target, last_error: c.last_error })),
 });
 const inviteUrl = (t: string) => `${APP}/reunion?equipo=${t}`;
-const outLink = (r: LinkRow, n: number) => ({ ...linkOf(r), url: linkUrl(r), bookings: n });
+const outLink = (r: LinkRow, n: number) => ({ ...linkOf(r), follow: withOld(linkOf(r).follow), url: linkUrl(r), bookings: n });
 
 async function home(admin: Admin, userId: string) {
   await ensureOwner(admin, userId);

@@ -2,8 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookingError, type AdminApi, type Face, type Home, type LinkInfo, type Preview } from "@/lib/booking-api";
 import { dayIn, differs, hourIn, inZone, tzCity } from "../../../supabase/functions/_shared/booking";
-import { fillStep, isShared, LINK_TYPES, MODES, simulate, slugify, STEP_TEXT, STEP_VARS, stepText, type BookingLink, type Mode, type StepId } from "../../../supabase/functions/_shared/booking-links";
-import { accent } from "../../../supabase/functions/_shared/booking-look";
+import { isShared, LINK_TYPES, MODES, simulate, slugify, type BookingLink, type Follow, type Mode } from "../../../supabase/functions/_shared/booking-links";
 import { Diseno } from "./Diseno";
 import { FILM, FILM_FILTER, FILM_FOLLOW } from "./films";
 import type { Icon } from "./icons";
@@ -11,6 +10,7 @@ import { calText } from "./Equipo";
 import { Horario, PRESETS } from "./Horario";
 import { look, Marca } from "./marca";
 import { Preguntas, PreguntasVista } from "./Preguntas";
+import { activeSteps, PasoCorreo, Pasos, stepHead } from "./Seguimiento";
 import { SlotPreview } from "./SlotPreview";
 import { TzSelect } from "./SlotPicker";
 import { errText, FaceImg, Faces, Film, GCAL, GMAIL, Ic, MEET, names, Pill, Spin, Stp, Sw } from "./ui";
@@ -18,22 +18,14 @@ import { errText, FaceImg, Faces, Film, GCAL, GMAIL, Ic, MEET, names, Pill, Spin
 const STEPS = ["Reunión", "Quién atiende", "Horario", "Preguntas", "Diseño", "Seguimiento", "Revisar"];
 const PLACE = { meet: "Google Meet", tel: "Por teléfono", sitio: "En persona" } as const;
 const MODE_IC: Record<Mode, Icon> = { prioridad: "user", igual: "turn", libre: "clock", peso: "star" };
-const FU: { id: StepId | "inv" | "crm"; g: number; t: string; w: string }[] = [
-  { id: "inv", g: 0, t: "Invitación de Google Calendar", w: "Al momento, a los dos" }, { id: "conf", g: 0, t: "Email de confirmación", w: "Al momento" }, { id: "crm", g: 0, t: "Ficha en el CRM", w: "Pasa a «Reunión agendada»" },
-  { id: "r24", g: 1, t: "Recordatorio", w: "1 día antes" }, { id: "r1", g: 1, t: "Último aviso con el enlace", w: "1 hora antes" },
-  { id: "gr", g: 2, t: "Gracias", w: "1 hora después, si marcas que vino" }, { id: "toc", g: 2, t: "Toque si no contesta", w: "3 días después de las gracias" },
-  { id: "nov", g: 3, t: "Proponer otra hora", w: "15 minutos después de marcar que no vino" },
-];
-const GR: [string, Icon, string][] = [["Al reservar", "cal", "#1D33FD"], ["Antes", "bell", "#4A27FD"], ["Después", "star", "#6A1BFD"], ["Si no aparece", "turn", "#A21CC4"]];
 const hours = (n: number) => (n === 0 ? "Ninguna" : n < 24 ? `${n} ${n === 1 ? "hora" : "horas"}` : n % 24 ? `${n} horas` : `${n / 24} ${n === 24 ? "día" : "días"}`);
 
 export interface AsistenteProps { api: AdminApi; home: Home; draft: BookingLink; step: number; onStep: (n: number) => void; onDraft: (l: BookingLink) => void; onBack: () => void; onSaved: (l: LinkInfo, isNew: boolean) => void; onPerson: (id: string | null) => void }
 
 export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, onSaved, onPerson }: AsistenteProps) {
   const [pv, setPv] = useState<Preview | null>(null), [pvErr, setPvErr] = useState(""), [saving, setSaving] = useState(false), [err, setErr] = useState<{ step: number; text: string } | null>(null);
-  const [fs, setFs] = useState<(typeof FU)[number]["id"]>("r24"), [day, setDay] = useState("");
+  const [fs, setFs] = useState(l.follow.steps[0]?.id || "conf"), [day, setDay] = useState("");
   const slugMine = useRef(!!l.id || l.slug !== LINK_TYPES[l.type].slug);
-  const area = useRef<HTMLTextAreaElement>(null);
   const set = (p: Partial<BookingLink>) => { setErr(null); onDraft({ ...l, ...p }); };
   const by = useMemo(() => new Map(home.members.map((m) => [m.id, m])), [home.members]);
   const team = l.members.map((id) => by.get(id)).filter((m): m is NonNullable<typeof m> => !!m), ready = team.filter((m) => m.ready);
@@ -83,13 +75,10 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
   };
 
   /* ---- Seguimiento ---- */
-  const mailStep = fs !== "inv" && fs !== "crm" ? fs : null, sel = FU.find((f) => f.id === fs)!;
-  const T = mailStep ? stepText(l.follow, mailStep, "es") : null;
-  const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: pv?.slots[0] || new Date(Date.now() + 3 * 86_400_000).toISOString(), timezone: l.timezone, lang: "es" as const, host: team[0]?.name || "Tú", host_tz: l.timezone };
-  const isOn = (id: (typeof FU)[number]["id"]) => id === "inv" || l.follow[id].on;
-  const setF = (id: StepId | "crm", p: object) => set({ follow: { ...l.follow, [id]: { ...l.follow[id], ...p } } });
-  const own = (k: "subject" | "body", v: string) => setF(mailStep!, { [k]: v === STEP_TEXT.es[mailStep!][k] ? null : v });
-  const ins = (v: string) => { const a = area.current, s = a?.selectionStart ?? T!.body.length, e = a?.selectionEnd ?? s; own("body", T!.body.slice(0, s) + v + T!.body.slice(e)); requestAnimationFrame(() => { a?.focus(); a?.setSelectionRange(s + v.length, s + v.length); }); };
+  // Uno quitado ya no se puede enseñar.
+  const cur = ["inv", "crm", "conf"].includes(fs) || l.follow.steps.some((x) => x.id === fs) ? fs : "conf", head = stepHead(l.follow, cur);
+  const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: pv?.slots[0] || new Date(Date.now() + 3 * 86_400_000).toISOString(), timezone: l.timezone, lang: "es" as const, host: team[0]?.name || "Tú", host_tz: l.timezone, title: l.title, minutes: l.minutes, link: "https://meet.google.com/abc-defg-hij" };
+  const setF = (follow: Follow) => set({ follow });
   const box = home.mailboxes.find((b) => b.id === l.mailbox_id) || home.mailboxes.find((b) => team.some((m) => m.calendars.some((c) => c.is_target && c.email === b.email.toLowerCase())));
 
   const example = demo.start_at, zones = ["Europe/Madrid", "Europe/London", "America/New_York", "America/Mexico_City"].filter((z) => z === l.timezone || differs(example, z, l.timezone)).slice(0, 3);
@@ -120,7 +109,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
       {err && err.step === step && <p className="rz-note warn" role="alert" style={{ marginTop: 16 }}>{err.text}</p>}
 
       <div style={{ display: "flex", gap: 28, marginTop: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <div style={{ flex: `1.45 1 min(${step === 4 || step === 5 ? 480 : 540}px,100%)`, minWidth: 0 }}>
+        <div style={{ flex: `1.45 1 min(${step >= 4 && step <= 6 ? 480 : 540}px,100%)`, minWidth: 0 }}>
 
           {step === 1 && <>
             <label style={{ display: "block" }}><span className="rz-lb">Nombre</span><input className="rz-in1" value={l.title} maxLength={90} onChange={(e) => set({ title: e.target.value, ...(slugMine.current ? {} : { slug: slugify(e.target.value) }) })} /></label>
@@ -206,34 +195,20 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
           {step === 5 && <Diseno l={l} set={set} />}
 
           {step === 6 && <>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h2 className="rz-h2">Seguimiento de la reunión</h2><span className="rz-mu" style={{ marginLeft: "auto", fontSize: 14 }}>{FU.filter((f) => isOn(f.id)).length} pasos activos</span></div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h2 className="rz-h2">Seguimiento de la reunión</h2><span className="rz-mu" style={{ marginLeft: "auto", fontSize: 14 }}>{activeSteps(l.follow)} pasos activos</span></div>
             <div className="ag-row" style={{ marginTop: 14, flexWrap: "wrap", padding: "12px 16px" }}>
               <img src={GMAIL} alt="" width={24} style={{ objectFit: "contain" }} /><label htmlFor="rz-box" style={{ fontWeight: 600, flex: "1 1 120px" }}>Los correos salen desde</label>
               {home.mailboxes.length ? <select id="rz-box" className="rz-sel" value={l.mailbox_id || ""} onChange={(e) => set({ mailbox_id: e.target.value || null })}><option value="">{box && !l.mailbox_id ? box.email : "El correo de quien atiende"}</option>{home.mailboxes.filter((b) => l.mailbox_id || b.id !== box?.id).map((b) => <option key={b.id} value={b.id}>{b.email}</option>)}</select> : <span className="rz-warn" style={{ fontWeight: 600 }}>No tienes ningún correo conectado</span>}
             </div>
             {home.mailboxes.length > 0 && !box && <p className="rz-note warn" style={{ marginTop: 10 }}>Elige desde qué correo se escribe: ninguno coincide con el calendario de quien atiende. Sin eso no sale ningún recordatorio.</p>}
-            {GR.map(([t, ic, bg], g) => (
-              <div key={t} style={{ display: "flex", gap: 16, marginTop: 16 }}>
-                <div style={{ width: 34, flex: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}><span style={{ width: 34, height: 34, borderRadius: "50%", background: bg, color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic n={ic} w={2.3} /></span><span style={{ flex: 1, borderLeft: "2px dashed #B9B2EE" }} /></div>
-                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15.5, fontWeight: 700, lineHeight: "34px" }}>{t}</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 6 }}>{FU.filter((f) => f.g === g).map((f) => (
-                    <div key={f.id} className={`rz-fu${f.id === fs ? " on" : ""}`} style={{ padding: "0 14px 0 0" }}>
-                      <button type="button" className="rz-bare" aria-pressed={f.id === fs} onClick={() => setFs(f.id)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 13, padding: "12px 0 12px 14px", opacity: isOn(f.id) ? 1 : .6 }}>
-                        <span className="rz-c-blue" style={{ width: 36, height: 36, borderRadius: 11, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{f.id === "crm" ? <Ic n="users" s={18} /> : <img src={f.id === "inv" ? GCAL : GMAIL} alt="" style={{ width: 20, height: 20, objectFit: "contain" }} />}</span>
-                        <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{f.t}</b><span className="rz-mu" style={{ fontSize: 13.5 }}>{f.w}</span></span>
-                      </button>
-                      {f.id === "inv" ? <span className="ag-chip rz-c-ok">Siempre</span> : <Sw on={isOn(f.id)} label={`Activar: ${f.t}`} onChange={(on) => { setF(f.id as StepId | "crm", { on }); setFs(f.id); }} />}
-                    </div>
-                  ))}</div></div>
-              </div>
-            ))}
+            <Pasos l={l} sel={cur} onSel={setFs} set={setF} demo={demo} />
           </>}
 
           {step === 7 && <>
             <h2 className="rz-h2">Revisa y activa</h2>
             <div className="rz-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(230px,100%),1fr))", gap: 12, marginTop: 14 }}>
               {([["Reunión", `${l.minutes} min · ${PLACE[l.place]}`, "video", 1], ["Quién atiende", `${names(team.map((m) => m.name)) || "Nadie todavía"}${shared && team.length > 1 ? `, ${{ prioridad: `primero ${team[0]?.is_owner ? "tú" : team[0]?.name}`, igual: "a partes iguales", libre: "quien esté más libre", peso: "unos más que otros" }[l.mode]}` : ""}`, "users", 2], ["Horario", (() => { const n = Object.values(l.week).filter((r) => r.length).length; return `${n} ${n === 1 ? "día" : "días"} a la semana`; })(), "clock", 3],
-                ["Preguntas", l.questions.length ? `${l.questions.length} ${l.questions.length === 1 ? "pregunta" : "preguntas"} ${l.when === "antes" ? "antes de ver las horas" : "junto a sus datos"}` : "Sin preguntas", "filter", 4], ["Diseño", [l.logo && "Con tu logo", l.brand, !l.logo && !l.brand && "El de Funnyleads"].filter(Boolean).join(" · "), "star", 5], ["Seguimiento", `${FU.filter((f) => isOn(f.id)).length} pasos automáticos`, "bell", 6], ["Enlace", `/reunion/${l.slug}`, "link", 1]] as [string, string, Icon, number][]).map(([k, v, ic, n]) => <button key={k} type="button" className="ag-card" onClick={() => onStep(n)} style={{ padding: "16px 18px", borderRadius: 18 }}><span className="rz-mu" style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, fontWeight: 600 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n={ic} s={17} /></span>{k}</span><b style={{ fontSize: 16.5, marginTop: 8, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v}</b></button>)}
+                ["Preguntas", l.questions.length ? `${l.questions.length} ${l.questions.length === 1 ? "pregunta" : "preguntas"} ${l.when === "antes" ? "antes de ver las horas" : "junto a sus datos"}` : "Sin preguntas", "filter", 4], ["Diseño", [l.logo && "Con tu logo", l.brand, !l.logo && !l.brand && "El de Funnyleads"].filter(Boolean).join(" · "), "star", 5], ["Seguimiento", `${activeSteps(l.follow)} pasos automáticos`, "bell", 6], ["Enlace", `/reunion/${l.slug}`, "link", 1]] as [string, string, Icon, number][]).map(([k, v, ic, n]) => <button key={k} type="button" className="ag-card" onClick={() => onStep(n)} style={{ padding: "16px 18px", borderRadius: 18 }}><span className="rz-mu" style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, fontWeight: 600 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n={ic} s={17} /></span>{k}</span><b style={{ fontSize: 16.5, marginTop: 8, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v}</b></button>)}
             </div>
             {!ready.length ? <div className="rz-card" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: "18px 20px", flexWrap: "wrap" }}><img src={GCAL} alt="" width={44} height={44} /><span style={{ flex: "1 1 220px" }}><b style={{ display: "block", fontSize: 17 }}>Conecta Google Calendar para activarlo</b><span className="rz-t2" style={{ fontSize: 14.5 }}>Es lo último. Un clic y tu enlace empieza a funcionar.</span></span><button type="button" className="ag-btn" style={{ minHeight: 48 }} onClick={() => onPerson(team[0]?.id || null)}>Conectar</button></div>
               : <p className="rz-note ok" style={{ marginTop: 16, alignItems: "center" }}><img src={GCAL} alt="" width={32} height={32} /><span><b>Google Calendar conectado.</b> Cada reserva crea el evento{l.place === "meet" && " con su Meet"} y os llega a los dos.{ready.length < team.length && ` Falta el calendario de ${names(team.filter((m) => !m.ready).map((m) => m.name))}: mientras tanto no le toca ninguna.`}</span></p>}
@@ -264,18 +239,10 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
             </div>
           </div>}
           {step === 6 && card(<>
-            <div className="rz-lineb" style={{ display: "flex", alignItems: "center", gap: 11, padding: "15px 18px" }}>{fs === "crm" ? <span className="rz-blue"><Ic n="users" s={24} /></span> : <img src={fs === "inv" ? GCAL : GMAIL} alt="" style={{ width: 26, height: 26, objectFit: "contain" }} />}<span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{sel.t}</b><span className="rz-mu" style={{ fontSize: 13 }}>{sel.w}</span></span></div>
-            {fs === "inv" && invite}
-            {fs === "crm" && <div style={{ padding: "20px 18px" }}><div style={{ display: "flex", gap: 10 }}><div className="rz-gray" style={{ flex: 1, borderRadius: 14, padding: 12 }}><span className="rz-t2" style={{ fontSize: 13, fontWeight: 700 }}>Interesado</span><div className="rz-dash" style={{ height: 58, borderRadius: 12, marginTop: 10 }} /></div><div className="rz-c-blue" style={{ flex: 1.25, borderRadius: 14, padding: 12 }}><span style={{ fontSize: 13, fontWeight: 700 }}>Reunión agendada</span><div className="rz-card" style={{ borderRadius: 12, padding: 10, marginTop: 10, display: "flex", alignItems: "center", gap: 9 }}><FaceImg f={{ name: "Álvaro", photo: "/brand/personas/alvaro.webp" }} size={34} /><b style={{ fontSize: 14 }}>Álvaro Méndez</b></div></div></div><p className="rz-t2" style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.5 }}>Su ficha se mueve sola en el CRM y guarda lo que contestó.</p></div>}
-            {T && mailStep && <>
-              <div style={{ padding: 18 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={faces[0]} size={42} /><span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{faces[0].name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div><div style={{ fontSize: 17, fontWeight: 700, marginTop: 14 }}>{fillStep(T.subject, demo)}</div><div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, demo)}</div>{T.cta && (mailStep !== "r1" || l.place === "meet") && <span style={{ display: "inline-flex", background: accent(l.color).bg, color: accent(l.color).on, borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{T.cta}</span>}</div>
-              <div className="rz-line rz-sub" style={{ padding: "16px 18px 18px", borderRadius: 0 }}>
-                <label style={{ display: "block" }}><span className="rz-lb">Asunto</span><input className="rz-in1" value={T.subject} maxLength={160} onChange={(e) => own("subject", e.target.value)} /></label>
-                <label style={{ display: "block", marginTop: 14 }}><span className="rz-lb">Texto</span><textarea ref={area} className="rz-in1" rows={6} maxLength={3000} value={T.body} onChange={(e) => own("body", e.target.value)} style={{ fontSize: 15, lineHeight: 1.5, resize: "vertical" }} /></label>
-                <span style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>{STEP_VARS.map((v) => <button key={v} type="button" className="li-var" style={{ minHeight: 34 }} onClick={() => ins(v)}>{v}</button>)}{(l.follow[mailStep].body || l.follow[mailStep].subject) && <button type="button" className="rz-bare rz-mu" style={{ fontSize: 13.5, fontWeight: 600, minHeight: 34, marginLeft: "auto" }} onClick={() => setF(mailStep, { subject: null, body: null })}>Volver al texto original</button>}</span>
-                <p className="rz-mu" style={{ fontSize: 13.5, marginTop: 10, lineHeight: 1.45 }}>{l.follow[mailStep].body ? "Con tu texto, sale igual para todos. " : "A quien reserva en inglés le llega en inglés. "}La hora va siempre en la suya.</p>
-              </div>
-            </>}
+            <div className="rz-lineb" style={{ display: "flex", alignItems: "center", gap: 11, padding: "15px 18px" }}>{cur === "crm" ? <span className="rz-blue"><Ic n="users" s={24} /></span> : <img src={cur === "inv" ? GCAL : GMAIL} alt="" style={{ width: 26, height: 26, objectFit: "contain" }} />}<span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{head[0]}</b><span className="rz-mu" style={{ fontSize: 13 }}>{head[1]}</span></span></div>
+            {cur === "inv" && invite}
+            {cur === "crm" && <div style={{ padding: "20px 18px" }}><div style={{ display: "flex", gap: 10 }}><div className="rz-gray" style={{ flex: 1, borderRadius: 14, padding: 12 }}><span className="rz-t2" style={{ fontSize: 13, fontWeight: 700 }}>Interesado</span><div className="rz-dash" style={{ height: 58, borderRadius: 12, marginTop: 10 }} /></div><div className="rz-c-blue" style={{ flex: 1.25, borderRadius: 14, padding: 12 }}><span style={{ fontSize: 13, fontWeight: 700 }}>Reunión agendada</span><div className="rz-card" style={{ borderRadius: 12, padding: 10, marginTop: 10, display: "flex", alignItems: "center", gap: 9 }}><FaceImg f={{ name: "Álvaro", photo: "/brand/personas/alvaro.webp" }} size={34} /><b style={{ fontSize: 14 }}>Álvaro Méndez</b></div></div></div><p className="rz-t2" style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.5 }}>Su ficha se mueve sola en el CRM y guarda lo que contestó.</p></div>}
+            {cur !== "inv" && cur !== "crm" && <PasoCorreo key={cur} l={l} id={cur} set={setF} demo={demo} host={faces[0]} />}
           </>)}
           {step === 7 && card(<><div className="rz-lineb" style={{ padding: "15px 18px", fontSize: 15, fontWeight: 700 }}>La invitación que os llega</div>{invite}</>)}
           {step === 4 && <Film svg={FILM_FILTER} className="rz-stage" style={{ marginTop: 16, padding: "8px 14px" }} />}

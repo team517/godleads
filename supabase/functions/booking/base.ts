@@ -2,7 +2,7 @@
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { type UpEvent } from "../_shared/gcal.ts";
 import { busyFrom, cleanPage, DEFAULT_PAGE, mergeBusy, type Busy, type Lang, type Week } from "../_shared/booking.ts";
-import { defaultFollow, newLink, type Answer, type BookingLink, type FollowState, type LinkType, type Place } from "../_shared/booking-links.ts";
+import { readFollow, newLink, type Answer, type BookingLink, type FollowState, type LinkType, type Place } from "../_shared/booking-links.ts";
 
 export const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +52,7 @@ export const LINK_COLS = "id, user_id, slug, type, is_main, active, config";
 export function linkOf(r: LinkRow): BookingLink {
   const base = newLink(r.type, { members: [] }), c = r.config || {};
   const sched = cleanPage({ ...DEFAULT_PAGE, ...c, slug: r.slug, durations: [Number((c as { minutes?: number }).minutes) || base.minutes] }).page;
-  return { ...base, ...(c as Partial<BookingLink>), ...(sched ? { week: sched.week, timezone: sched.timezone } : {}), follow: { ...defaultFollow(), ...((c as Partial<BookingLink>).follow || {}) }, id: r.id, slug: r.slug, type: r.type, active: r.active && !!sched, is_main: r.is_main };
+  return { ...base, ...(c as Partial<BookingLink>), ...(sched ? { week: sched.week, timezone: sched.timezone } : {}), follow: readFollow((c as Partial<BookingLink>).follow), id: r.id, slug: r.slug, type: r.type, active: r.active && !!sched, is_main: r.is_main };
 }
 /** El enlace de una dirección: /reunion/<slug>, o el principal si no lleva nada. */
 export async function findLink(admin: Admin, slug: string): Promise<LinkRow | null> {
