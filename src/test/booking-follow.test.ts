@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterMove, badVars, cleanFollow, defaultFollow, dueStep, fillStep, newStep, readFollow, stepAt, stepIssue, stepText, whenText, withOld, type Follow, type FollowBooking, type FollowStep, type When } from "../../supabase/functions/_shared/booking-follow";
+import { afterMove, aiText, badVars, cleanFollow, defaultFollow, dueStep, fillStep, mergeAi, needEnglish, newStep, readFollow, stepAt, stepIssue, stepText, whenText, withEnglish, withOld, type Follow, type FollowBooking, type FollowStep, type When } from "../../supabase/functions/_shared/booking-follow";
 
 const s = (id: string, when: When, mins: number, o: Partial<FollowStep> = {}): FollowStep => ({ id, when, mins, on: true, subject: null, body: null, ...o });
 const F = (...steps: FollowStep[]): Follow => ({ ...defaultFollow(), conf: { on: false, subject: null, body: null }, steps });
@@ -46,7 +46,7 @@ describe("mensajes", () => {
   });
   it("el texto de fábrica va con el momento elegido", () => {
     const t = (m: number) => stepText(F(s("d", "antes", m)), "d", "es");
-    expect([t(1440).subject, t(60).subject, t(4320).subject, t(30).subject]).toEqual(["Mañana hablamos, {nombre}", "Empezamos en una hora", "Nos vemos el {día}", "Nos vemos a las {hora}"]);
+    expect([t(1440).subject, t(60).subject, t(4320).subject, t(30).subject]).toEqual(["Recuerda: mañana tenemos reunión", "Recuerda: empezamos en una hora", "Recuerda: tenemos reunión el {día}", "Recuerda: nos vemos a las {hora}"]);
     expect([t(30).btn, t(2880).btn]).toEqual(["entrar", "confirmar"]);
   });
   it("todas las variables se rellenan, y una mal escrita se avisa", () => {
@@ -61,6 +61,41 @@ describe("mensajes", () => {
     let f = F(); for (let i = 0; i < 10; i++) f = { ...f, steps: [...f.steps, newStep(f, "antes")] };
     expect(new Set(f.steps.map((x) => x.mins)).size).toBe(10); expect(cleanFollow(f).error).toBeNull();
     expect(whenText(f.steps[2])).toBe("30 minutos antes");
+  });
+});
+
+describe("español e inglés", () => {
+  const T = (x: string) => ({ subject: `S ${x}`, body: `B ${x}` });
+  it("cada uno recibe su idioma; sin traducción, el texto del dueño", () => {
+    const f = F(s("a", "antes", 60, { ...T("es") }), s("b", "antes", 30, { ...T("es"), en: T("en") }), s("c", "antes", 1440));
+    expect(["a", "b", "c"].map((id) => stepText(f, id, "en").subject)).toEqual(["S es", "S en", "Reminder: we meet tomorrow"]);
+    expect(stepText(f, "b", "es").subject).toBe("S es");
+    expect([stepText(f, "a", "en"), stepText(f, "b", "en")].map((t) => [t.lang, t.cta])).toEqual([["es", "Entrar en la reunión"], ["en", "Join the meeting"]]);
+    expect(needEnglish(f)).toEqual(["a"]);
+    expect(needEnglish(withEnglish(f, { a: T("x") }))).toEqual([]);
+    expect(readFollow(JSON.parse(JSON.stringify(withEnglish(f, { a: T("x") })))).steps.find((x) => x.id === "a")!.en).toEqual({ ...T("x"), auto: true });
+  });
+  it("el inglés también se revisa", () => {
+    expect(cleanFollow(F(s("a", "antes", 60, { ...T("es"), en: { subject: "Hi", body: "" } }))).error).toBe("Recordatorio de 1 hora antes: en inglés: escribe el mensaje.");
+    expect(cleanFollow(F(s("a", "antes", 60, { subject: "Mira {cambiar}", body: "x" }))).error).toContain("los enlaces van en el mensaje");
+  });
+});
+
+describe("lo que escribe Funny", () => {
+  const ok = (x = "") => ({ subject: `Recuerda ${x}`, body: "El {día} a las {hora}. {cambiar}" });
+  it("cambia solo los apartados que ha escrito y arregla los nombres de las variables", () => {
+    const f = mergeAi(defaultFollow(), { steps: [{ when: "antes", mins: 2880, es: ok(), en: { subject: "Reminder", body: "On {day} at {time}. {reschedule}" } }, { when: "antes", mins: 2880, es: ok(), en: ok() }, { when: "luego", mins: 60 }, { when: "antes", mins: 5 }] })!;
+    expect(f.steps.map((x) => [x.when, x.mins])).toEqual([["antes", 2880], ["despues", 60], ["despues", 4320], ["novino", 15]]);
+    expect(f.steps[0].en).toEqual({ subject: "Reminder", body: "On {día} at {hora}. {cambiar}", auto: true });
+    expect(cleanFollow(f).error).toBeNull();
+    expect(mergeAi(defaultFollow(), { steps: [] })).toBeNull(); expect(mergeAi(defaultFollow(), null)).toBeNull();
+  });
+  it("lo que no se puede mandar tal cual no se usa: sale el texto de fábrica", () => {
+    for (const bad of [{ subject: "", body: "x" }, { subject: "x", body: "Hola {cliente}" }, { subject: "Nos vemos mañana", body: "x" }, { subject: "x", body: "See you tomorrow" }, { subject: "{enlace}", body: "x" }, { subject: "x", body: "https://otro.com" }]) expect(aiText(bad)).toBeNull();
+    expect(aiText({ subject: "x", body: "A las 10 de la mañana" })).not.toBeNull();
+    expect(aiText({ subject: "x", body: "See you tomorrow, https://mio.com" }, true)).not.toBeNull();
+    const f = mergeAi(defaultFollow(), { steps: [{ when: "antes", mins: 2880, es: { subject: "Mañana", body: "x" }, en: ok() }] })!;
+    expect(f.steps[0]).toMatchObject({ subject: null, body: null }); expect(f.steps[0].en).toBeUndefined();
   });
 });
 

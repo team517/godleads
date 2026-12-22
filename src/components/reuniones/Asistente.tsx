@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookingError, type AdminApi, type Face, type Home, type LinkInfo, type Preview } from "@/lib/booking-api";
 import { dayIn, differs, hourIn, inZone, tzCity } from "../../../supabase/functions/_shared/booking";
-import { isShared, LINK_TYPES, MODES, simulate, slugify, type BookingLink, type Follow, type Mode } from "../../../supabase/functions/_shared/booking-links";
+import { isShared, LINK_TYPES, MODES, simulate, slugify, type BookingLink, type Mode } from "../../../supabase/functions/_shared/booking-links";
 import { Diseno } from "./Diseno";
 import { FILM, FILM_FILTER, FILM_FOLLOW } from "./films";
 import type { Icon } from "./icons";
@@ -10,7 +10,7 @@ import { calText } from "./Equipo";
 import { Horario, PRESETS } from "./Horario";
 import { look, Marca } from "./marca";
 import { Preguntas, PreguntasVista } from "./Preguntas";
-import { activeSteps, PasoCorreo, Pasos, stepHead } from "./Seguimiento";
+import { activeSteps, FunnySecuencia, PasoCorreo, Pasos, stepHead, type SetFollow } from "./Seguimiento";
 import { SlotPreview } from "./SlotPreview";
 import { TzSelect } from "./SlotPicker";
 import { errText, FaceImg, Faces, Film, GCAL, GMAIL, Ic, MEET, names, Pill, Spin, Stp, Sw } from "./ui";
@@ -26,7 +26,10 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
   const [pv, setPv] = useState<Preview | null>(null), [pvErr, setPvErr] = useState(""), [saving, setSaving] = useState(false), [err, setErr] = useState<{ step: number; text: string } | null>(null);
   const [fs, setFs] = useState(l.follow.steps[0]?.id || "conf"), [day, setDay] = useState("");
   const slugMine = useRef(!!l.id || l.slug !== LINK_TYPES[l.type].slug);
-  const set = (p: Partial<BookingLink>) => { setErr(null); onDraft({ ...l, ...p }); };
+  // Siempre sobre lo último: lo que escribe Funny llega segundos después y no puede pisar lo que cambies mientras.
+  const last = useRef(l), alive = useRef(true); last.current = l;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const set = (p: Partial<BookingLink>) => { if (!alive.current) return; setErr(null); onDraft(last.current = { ...last.current, ...p }); };
   const by = useMemo(() => new Map(home.members.map((m) => [m.id, m])), [home.members]);
   const team = l.members.map((id) => by.get(id)).filter((m): m is NonNullable<typeof m> => !!m), ready = team.filter((m) => m.ready);
   const solo = l.type === "uno" || l.type === "grupo", shared = isShared(l.type);
@@ -78,7 +81,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
   // Uno quitado ya no se puede enseñar.
   const cur = ["inv", "crm", "conf"].includes(fs) || l.follow.steps.some((x) => x.id === fs) ? fs : "conf", head = stepHead(l.follow, cur);
   const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: pv?.slots[0] || new Date(Date.now() + 3 * 86_400_000).toISOString(), timezone: l.timezone, lang: "es" as const, host: team[0]?.name || "Tú", host_tz: l.timezone, title: l.title, minutes: l.minutes, link: "https://meet.google.com/abc-defg-hij" };
-  const setF = (follow: Follow) => set({ follow });
+  const setF: SetFollow = (f) => set({ follow: typeof f === "function" ? f(last.current.follow) : f });
   const box = home.mailboxes.find((b) => b.id === l.mailbox_id) || home.mailboxes.find((b) => team.some((m) => m.calendars.some((c) => c.is_target && c.email === b.email.toLowerCase())));
 
   const example = demo.start_at, zones = ["Europe/Madrid", "Europe/London", "America/New_York", "America/Mexico_City"].filter((z) => z === l.timezone || differs(example, z, l.timezone)).slice(0, 3);
@@ -201,6 +204,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
               {home.mailboxes.length ? <select id="rz-box" className="rz-sel" value={l.mailbox_id || ""} onChange={(e) => set({ mailbox_id: e.target.value || null })}><option value="">{box && !l.mailbox_id ? box.email : "El correo de quien atiende"}</option>{home.mailboxes.filter((b) => l.mailbox_id || b.id !== box?.id).map((b) => <option key={b.id} value={b.id}>{b.email}</option>)}</select> : <span className="rz-warn" style={{ fontWeight: 600 }}>No tienes ningún correo conectado</span>}
             </div>
             {home.mailboxes.length > 0 && !box && <p className="rz-note warn" style={{ marginTop: 10 }}>Elige desde qué correo se escribe: ninguno coincide con el calendario de quien atiende. Sin eso no sale ningún recordatorio.</p>}
+            <FunnySecuencia l={l} api={api} set={setF} onSel={setFs} />
             <Pasos l={l} sel={cur} onSel={setFs} set={setF} demo={demo} />
           </>}
 
@@ -242,7 +246,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
             <div className="rz-lineb" style={{ display: "flex", alignItems: "center", gap: 11, padding: "15px 18px" }}>{cur === "crm" ? <span className="rz-blue"><Ic n="users" s={24} /></span> : <img src={cur === "inv" ? GCAL : GMAIL} alt="" style={{ width: 26, height: 26, objectFit: "contain" }} />}<span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{head[0]}</b><span className="rz-mu" style={{ fontSize: 13 }}>{head[1]}</span></span></div>
             {cur === "inv" && invite}
             {cur === "crm" && <div style={{ padding: "20px 18px" }}><div style={{ display: "flex", gap: 10 }}><div className="rz-gray" style={{ flex: 1, borderRadius: 14, padding: 12 }}><span className="rz-t2" style={{ fontSize: 13, fontWeight: 700 }}>Interesado</span><div className="rz-dash" style={{ height: 58, borderRadius: 12, marginTop: 10 }} /></div><div className="rz-c-blue" style={{ flex: 1.25, borderRadius: 14, padding: 12 }}><span style={{ fontSize: 13, fontWeight: 700 }}>Reunión agendada</span><div className="rz-card" style={{ borderRadius: 12, padding: 10, marginTop: 10, display: "flex", alignItems: "center", gap: 9 }}><FaceImg f={{ name: "Álvaro", photo: "/brand/personas/alvaro.webp" }} size={34} /><b style={{ fontSize: 14 }}>Álvaro Méndez</b></div></div></div><p className="rz-t2" style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.5 }}>Su ficha se mueve sola en el CRM y guarda lo que contestó.</p></div>}
-            {cur !== "inv" && cur !== "crm" && <PasoCorreo key={cur} l={l} id={cur} set={setF} demo={demo} host={faces[0]} />}
+            {cur !== "inv" && cur !== "crm" && <PasoCorreo key={cur} l={l} id={cur} set={setF} demo={demo} host={faces[0]} api={api} />}
           </>)}
           {step === 7 && card(<><div className="rz-lineb" style={{ padding: "15px 18px", fontSize: 15, fontWeight: 700 }}>La invitación que os llega</div>{invite}</>)}
           {step === 4 && <Film svg={FILM_FILTER} className="rz-stage" style={{ marginTop: 16, padding: "8px 14px" }} />}

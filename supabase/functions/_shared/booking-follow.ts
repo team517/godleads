@@ -3,7 +3,8 @@
 import { DEFAULT_PAGE, dayIn, differs, hourIn, inZone, tzCity, type Lang } from "./booking.ts";
 
 /** null = el texto de fábrica, en el idioma de quien reserva. "" = lo ha borrado el dueño: no se rellena solo. */
-export interface FollowText { on: boolean; subject: string | null; body: string | null; btn?: Btn }
+export interface FollowText { on: boolean; subject: string | null; body: string | null; /** Lo mismo en inglés, para quien reserva en inglés. `auto`: traducido solo; si cambia el español, se vuelve a traducir. */ en?: English; btn?: Btn }
+export interface English { subject: string | null; body: string | null; auto?: true }
 export type When = "antes" | "despues" | "novino";
 /** Adónde lleva el botón del correo. Sin elegir, el que pega con el momento. */
 export type Btn = "no" | "confirmar" | "entrar" | "cita" | "reservar";
@@ -25,21 +26,21 @@ export const stepName = (s: Pick<FollowStep, "when" | "mins">) => (s.when === "a
 type Txt = { subject: string; body: string };
 const TEXT: Record<Lang, Record<"conf" | "dia" | "hora" | "lejos" | "cerca" | "gracias" | "toque" | "otra", Txt>> = {
   es: {
-    conf: { subject: "Nos vemos el {día}", body: "Hola {nombre},\n\nTu reunión está reservada para el {día} a las {hora}.\n\nSi te surge algo, puedes cambiarla desde aquí." },
-    dia: { subject: "Mañana hablamos, {nombre}", body: "Hola {nombre},\n\nMañana a las {hora} tenemos la reunión.\n\n¿Te sigue viniendo bien?" },
-    hora: { subject: "Empezamos en una hora", body: "Hola {nombre},\n\nEn una hora nos vemos." },
-    lejos: { subject: "Nos vemos el {día}", body: "Hola {nombre},\n\nTe recuerdo que tenemos la reunión el {día} a las {hora}.\n\n¿Te sigue viniendo bien?" },
-    cerca: { subject: "Nos vemos a las {hora}", body: "Hola {nombre},\n\nNuestra reunión empieza a las {hora}." },
+    conf: { subject: "Nos vemos el {día}", body: "Hola {nombre},\n\nTu reunión está reservada para el {día} a las {hora}.\n\nSi no te va bien, elige otra hora aquí: {cambiar}" },
+    dia: { subject: "Recuerda: mañana tenemos reunión", body: "Hola {nombre},\n\nTe recuerdo que mañana a las {hora} tenemos la reunión. ¡No te olvides!\n\nSi no te va bien, elige otra hora aquí: {cambiar}" },
+    hora: { subject: "Recuerda: empezamos en una hora", body: "Hola {nombre},\n\nEn una hora tenemos la reunión. ¡Nos vemos ahora!\n\nSi te ha surgido algo, elige otra hora aquí: {cambiar}" },
+    lejos: { subject: "Recuerda: tenemos reunión el {día}", body: "Hola {nombre},\n\nTe recuerdo que tenemos la reunión el {día} a las {hora}. ¡No te olvides!\n\nSi no te va bien, elige otra hora aquí: {cambiar}" },
+    cerca: { subject: "Recuerda: nos vemos a las {hora}", body: "Hola {nombre},\n\nTe recuerdo que hoy tenemos la reunión a las {hora}. ¡Nos vemos ahora!\n\nSi te ha surgido algo, elige otra hora aquí: {cambiar}" },
     gracias: { subject: "Gracias por tu tiempo, {nombre}", body: "Hola {nombre},\n\nGracias por la reunión. Si te queda cualquier duda, responde a este correo y la vemos." },
     toque: { subject: "¿Lo vemos, {nombre}?", body: "Hola {nombre},\n\n¿Has podido pensarlo? Si tienes dudas, te llamo cinco minutos." },
     otra: { subject: "¿Buscamos otro momento?", body: "Hola {nombre},\n\nNo hemos podido coincidir. No pasa nada, elige otra hora que te venga mejor." },
   },
   en: {
-    conf: { subject: "See you on {día}", body: "Hi {nombre},\n\nYour meeting is booked for {día} at {hora}.\n\nIf something comes up, you can change it here." },
-    dia: { subject: "We talk tomorrow, {nombre}", body: "Hi {nombre},\n\nOur meeting is tomorrow at {hora}.\n\nDoes it still work for you?" },
-    hora: { subject: "We start in one hour", body: "Hi {nombre},\n\nWe meet in one hour." },
-    lejos: { subject: "See you on {día}", body: "Hi {nombre},\n\nA quick reminder of our meeting on {día} at {hora}.\n\nDoes it still work for you?" },
-    cerca: { subject: "See you at {hora}", body: "Hi {nombre},\n\nOur meeting starts at {hora}." },
+    conf: { subject: "See you on {día}", body: "Hi {nombre},\n\nYour meeting is booked for {día} at {hora}.\n\nIf it doesn't suit you, pick another time here: {cambiar}" },
+    dia: { subject: "Reminder: we meet tomorrow", body: "Hi {nombre},\n\nJust a reminder that we have our meeting tomorrow at {hora}. Don't forget!\n\nIf it doesn't suit you, pick another time here: {cambiar}" },
+    hora: { subject: "Reminder: we start in one hour", body: "Hi {nombre},\n\nOur meeting is in one hour. See you soon!\n\nIf something came up, pick another time here: {cambiar}" },
+    lejos: { subject: "Reminder: we meet on {día}", body: "Hi {nombre},\n\nJust a reminder that we have our meeting on {día} at {hora}. Don't forget!\n\nIf it doesn't suit you, pick another time here: {cambiar}" },
+    cerca: { subject: "Reminder: see you at {hora}", body: "Hi {nombre},\n\nJust a reminder that we have our meeting today at {hora}. See you soon!\n\nIf something came up, pick another time here: {cambiar}" },
     gracias: { subject: "Thank you for your time, {nombre}", body: "Hi {nombre},\n\nThank you for the meeting. If you have any questions, just reply to this email." },
     toque: { subject: "Any thoughts, {nombre}?", body: "Hi {nombre},\n\nHave you had a chance to think about it? If you have questions, I can call you for five minutes." },
     otra: { subject: "Shall we find another time?", body: "Hi {nombre},\n\nWe missed each other. No problem, pick another time that suits you better." },
@@ -65,18 +66,24 @@ export function btnOf(f: Follow, id: string): Btn {
   return s.when === "novino" ? "reservar" : s.when === "despues" ? "no" : s.mins <= 180 ? "entrar" : "confirmar";
 }
 /** Lo que se manda: lo que haya escrito el dueño o, si no lo ha tocado, el de fábrica. */
-export function stepText(f: Follow, id: string, lang: Lang): Txt & { btn: Btn; cta: string | null } {
-  const s = f.steps.find((x) => x.id === id) || null, own = id === "conf" ? f.conf : s, d = defaultText(s, lang), btn = btnOf(f, id);
-  return { subject: own?.subject ?? d.subject, body: own?.body ?? d.body, btn, cta: btn === "no" ? null : btn === "reservar" && s?.when === "despues" ? (lang === "en" ? "Book another meeting" : "Reservar otra reunión") : CTA[lang][btn] };
+export function stepText(f: Follow, id: string, want: Lang): Txt & { btn: Btn; cta: string | null; /** En qué idioma va de verdad. */ lang: Lang } {
+  const s = f.steps.find((x) => x.id === id) || null, own = id === "conf" ? f.conf : s, btn = btnOf(f, id);
+  // Con texto propio aún sin traducir, el correo entero va en español: nunca mezclado.
+  const lang: Lang = want === "en" && own && !own.en && (own.subject !== null || own.body !== null) ? "es" : want;
+  const d = defaultText(s, lang), en = lang === "en" ? own?.en : undefined;
+  return { lang, subject: en?.subject ?? own?.subject ?? d.subject, body: en?.body ?? own?.body ?? d.body, btn, cta: btn === "no" ? null : btn === "reservar" && s?.when === "despues" ? (lang === "en" ? "Book another meeting" : "Reservar otra reunión") : CTA[lang][btn] };
 }
 
 /* ---------- Variables ---------- */
 
-export interface Vars { name: string; first?: string | null; company: string | null; start_at: string; timezone: string; lang: Lang; host: string; host_tz: string; title?: string; minutes?: number; link?: string | null }
+export interface Vars { name: string; first?: string | null; company: string | null; start_at: string; timezone: string; lang: Lang; host: string; host_tz: string; title?: string; minutes?: number; link?: string | null; /** Para cambiar su cita (la de antes se quita sola) y para reservar otra. */ change?: string; book?: string }
 export const VARS: { v: string; t: string }[] = [
   { v: "{nombre}", t: "Su nombre" }, { v: "{nombre completo}", t: "Su nombre completo" }, { v: "{empresa}", t: "Su empresa" }, { v: "{día}", t: "Día de la reunión" }, { v: "{hora}", t: "Hora, en la suya" },
-  { v: "{duración}", t: "Cuánto dura" }, { v: "{reunión}", t: "Nombre de la reunión" }, { v: "{enlace}", t: "Enlace de la llamada" }, { v: "{tu nombre}", t: "Quien atiende" },
+  { v: "{duración}", t: "Cuánto dura" }, { v: "{reunión}", t: "Nombre de la reunión" }, { v: "{enlace}", t: "Enlace de la llamada" }, { v: "{cambiar}", t: "Enlace para cambiar la hora" }, { v: "{reservar}", t: "Enlace para reservar otra" }, { v: "{tu nombre}", t: "Quien atiende" },
 ];
+/** Lo que se lee en el correo en vez de la dirección larga. */
+export const LINK_TEXT: Record<Lang, { change: string; book: string }> = { es: { change: "Cambiar la hora", book: "Elegir otra hora" }, en: { change: "Change the time", book: "Pick another time" } };
+export const LINK_VARS = ["{enlace}", "{cambiar}", "{reservar}"];
 export const firstOf = (name: string) => name.trim().split(/\s+/)[0] || "";
 const plain = (s: string) => s.replace(/[{}]/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const VAR = /\{[^{}\n]{1,40}\}/g, KNOWN = new Set(VARS.map((x) => plain(x.v)));
@@ -88,7 +95,7 @@ export function fillStep(t: string, v: Vars): string {
     nombre: v.first || firstOf(v.name), "nombre completo": v.name, empresa: v.company || "", dia: dayIn(v.start_at, v.timezone, v.lang),
     hora: differs(v.start_at, v.timezone, v.host_tz) ? `${hour} (${v.lang === "en" ? `${tzCity(v.timezone, "en")} time` : `hora de ${tzCity(v.timezone)}`})` : hour,
     duracion: n ? (n % 60 ? `${n} ${v.lang === "en" ? "minutes" : "minutos"}` : `${n / 60} ${v.lang === "en" ? (n === 60 ? "hour" : "hours") : n === 60 ? "hora" : "horas"}`) : "",
-    reunion: v.title || "", enlace: v.link || "", "tu nombre": v.host,
+    reunion: v.title || "", enlace: v.link || "", cambiar: v.change || "", reservar: v.book || "", "tu nombre": v.host,
   };
   return t.replace(VAR, (x) => val[plain(x)] ?? x).replace(/[ \t]+([,.!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
 }
@@ -113,6 +120,7 @@ export function newStep(f: Follow, when: When): FollowStep {
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw => (v && typeof v === "object" ? (v as Raw) : {});
 const text = (v: unknown) => (typeof v === "string" ? v : null);
+const english = (v: unknown): { en?: English } => { const o = obj(v), subject = text(o.subject), body = text(o.body); return subject === null && body === null ? {} : { en: { subject, body, ...(o.auto === true ? { auto: true as const } : {}) } }; };
 const btn = (v: unknown, g: When | "conf") => (BTNS[g].includes(v as Btn) ? { btn: v as Btn } : {});
 const OLD = ["r24", "r1", "gr", "toc", "nov"];
 /** Lo guardado, venga como venga. Los enlaces de antes llevaban cinco pasos fijos, con nombre. */
@@ -126,31 +134,70 @@ export function readFollow(raw: unknown): Follow {
       const when: When = x.when === "despues" || x.when === "novino" ? x.when : "antes", mins = Math.round(Number(x.mins));
       if (!Number.isFinite(mins) || steps.filter((s) => s.when === when).length >= MAX_STEPS) continue;
       const id = /^[a-z0-9]{1,24}$/.test(String(x.id)) && !["conf", "crm", "inv"].includes(String(x.id)) && !ids.has(String(x.id)) ? String(x.id) : `p${steps.length + 1}${when[0]}`;
-      ids.add(id); steps.push(step(id, when, Math.min(MAX_MINS, Math.max(MIN_MINS, mins)), { on: x.on !== false, subject: text(x.subject), body: text(x.body), ...btn(x.btn, when), ...(x.quiet === true && when !== "antes" ? { quiet: true } : {}) }));
+      ids.add(id); steps.push(step(id, when, Math.min(MAX_MINS, Math.max(MIN_MINS, mins)), { on: x.on !== false, subject: text(x.subject), body: text(x.body), ...english(x.en), ...btn(x.btn, when), ...(x.quiet === true && when !== "antes" ? { quiet: true } : {}) }));
     }
   }
   // Un panel sin recargar guarda aún con los nombres de antes: su cambio cuenta.
   steps = steps.map((s) => (OLD.includes(s.id) && r[s.id] ? merge(s, obj(r[s.id])) : s));
-  return { conf: { ...merge(d.conf, c), ...btn(c.btn, "conf") }, crm: { on: obj(r.crm).on !== false }, steps: sortSteps(steps) };
+  return { conf: { ...merge(d.conf, c), ...english(c.en), ...btn(c.btn, "conf") }, crm: { on: obj(r.crm).on !== false }, steps: sortSteps(steps) };
 }
 /** Lo mismo, con los nombres de antes además: para un panel que aún no se ha recargado. */
 export function withOld(f: Follow): Follow {
   return { ...f, ...Object.fromEntries(OLD.map((id) => { const s = f.steps.find((x) => x.id === id); return [id, { on: !!s?.on, subject: s?.subject ?? null, body: s?.body ?? null }]; })) };
 }
+const textOf = (f: Follow, id: string): FollowText | undefined => (id === "conf" ? f.conf : f.steps.find((x) => x.id === id));
+export interface Issue { field: "subject" | "body" | "mins"; text: string; lang: Lang }
 /** Qué le falta a un paso para poder salir, o null. */
-export function stepIssue(f: Follow, id: string): { field: "subject" | "body" | "mins"; text: string } | null {
-  const s = f.steps.find((x) => x.id === id), t = stepText(f, id, "es");
-  if (s?.on && f.steps.some((x) => x.id !== id && x.on && x.when === s.when && x.mins === s.mins)) return { field: "mins", text: "Ya tienes otro a esa hora. Cambia uno de los dos." };
-  if (!t.subject.trim()) return { field: "subject", text: "Escribe el asunto." };
-  if (!t.body.trim()) return { field: "body", text: "Escribe el mensaje." };
-  for (const field of ["subject", "body"] as const) { const x = badVars(t[field])[0]; if (x) return { field, text: `La variable ${x} no existe. Bórrala o elige una de la lista.` }; }
+export function stepIssue(f: Follow, id: string): Issue | null {
+  const s = f.steps.find((x) => x.id === id);
+  if (s?.on && f.steps.some((x) => x.id !== id && x.on && x.when === s.when && x.mins === s.mins)) return { field: "mins", text: "Ya tienes otro a esa hora. Cambia uno de los dos.", lang: "es" };
+  for (const lang of textOf(f, id)?.en ? ["es", "en"] as const : ["es"] as const) {
+    const t = stepText(f, id, lang), say = (field: Issue["field"], m: string): Issue => ({ field, lang, text: lang === "en" ? `En inglés: ${m.charAt(0).toLowerCase()}${m.slice(1)}` : m });
+    if (!t.subject.trim()) return say("subject", "Escribe el asunto.");
+    if (!t.body.trim()) return say("body", "Escribe el mensaje.");
+    for (const field of ["subject", "body"] as const) { const x = badVars(t[field])[0]; if (x) return say(field, `La variable ${x} no existe. Bórrala o elige una de la lista.`); }
+    if (hasLink(t.subject)) return say("subject", "Los enlaces van en el mensaje, no en el asunto.");
+  }
   return null;
+}
+const hasLink = (t: string) => (t.match(VAR) || []).some((x) => LINK_VARS.includes(`{${plain(x)}}`));
+
+/* ---------- Funny: escribir y traducir ---------- */
+
+/** Los que tienen texto propio en español y aún no en inglés. */
+export const needEnglish = (f: Follow): string[] => ["conf", ...f.steps.map((s) => s.id)].filter((id) => { const t = textOf(f, id)!; return t.on && !t.en && (t.subject !== null || t.body !== null); });
+export function withEnglish(f: Follow, by: Record<string, { subject: string; body: string }>): Follow {
+  const put = <T extends FollowText>(t: T, id: string): T => (by[id] ? { ...t, en: { ...by[id], auto: true } } : t);
+  return { ...f, conf: put(f.conf, "conf"), steps: f.steps.map((s) => put(s, s.id)) };
+}
+const ALIAS: Record<string, string> = { name: "nombre", "first name": "nombre", "full name": "nombre completo", company: "empresa", day: "día", date: "día", fecha: "día", time: "hora", duration: "duración", meeting: "reunión", link: "enlace", change: "cambiar", reschedule: "cambiar", "cambiar hora": "cambiar", book: "reservar", "your name": "tu nombre" };
+/** Un texto de la IA, o null si no se puede mandar tal cual: con variables que no existen, vacío o con «mañana», que deja de ser verdad al cambiar el día. */
+export function aiText(raw: unknown, asWritten = false): { subject: string; body: string } | null {
+  const fix = (v: unknown) => String(v ?? "").replace(/\r/g, "").replace(VAR, (x) => { const a = ALIAS[plain(x)]; return a ? `{${a}}` : x; }).trim();
+  const o = obj(raw), subject = fix(o.subject).replace(/\s+/g, " ").slice(0, 160), body = fix(o.body).slice(0, 3000), all = `${subject}\n${body}`;
+  if (!subject || !body || badVars(all).length || hasLink(subject) || (!asWritten && /https?:|www\./i.test(all))) return null;
+  if (asWritten) return { subject, body };
+  return /\btomorrow\b/i.test(all) || /mañana/i.test(all.replace(/(?:por|de|esta) la mañana|esta mañana/gi, "")) ? null : { subject, body };
+}
+/** La secuencia de la IA, puesta sobre la que hay: solo cambia los apartados que haya escrito. */
+export function mergeAi(f: Follow, raw: unknown): Follow | null {
+  const r = obj(raw), steps: FollowStep[] = [], ids = new Set(f.steps.map((s) => s.id));
+  const both = (o: Raw) => { const es = aiText(o.es), en = aiText(o.en); return { subject: es?.subject ?? null, body: es?.body ?? null, ...(es && en ? { en: { ...en, auto: true as const } } : {}) }; };
+  for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 3 * MAX_STEPS).map(obj)) {
+    const when = x.when as When, mins = Math.round(Number(x.mins));
+    if (!["antes", "despues", "novino"].includes(when) || !Number.isFinite(mins) || mins < MIN_MINS || mins > MAX_MINS || steps.filter((s) => s.when === when).length >= MAX_STEPS || steps.some((s) => s.when === when && s.mins === mins)) continue;
+    let id = ""; do id = `s${Math.random().toString(36).slice(2, 8)}`; while (ids.has(id)); ids.add(id);
+    steps.push(step(id, when, mins, both(x)));
+  }
+  if (!steps.length) return null;
+  const conf = obj(r.conf), mine = both(conf);
+  return { ...f, conf: mine.subject !== null ? { ...f.conf, en: undefined, ...mine, on: true } : f.conf, steps: sortSteps([...f.steps.filter((s) => !steps.some((x) => x.when === s.when)), ...steps]) };
 }
 /** Revisa lo que llega del panel. */
 export function cleanFollow(raw: unknown): { follow: Follow; error: string | null } {
   const f = readFollow(raw), line = (v: string | null) => (v === null ? null : v.replace(/\s+/g, " ").trim().slice(0, 160)), para = (v: string | null) => (v === null ? null : v.replace(/\r/g, "").trim().slice(0, 3000));
   // Lo que está apagado y vacío vuelve al texto de fábrica: no estorba para guardar.
-  const tidy = <T extends FollowText>(s: T): T => { const subject = line(s.subject), body = para(s.body); return { ...s, subject: s.on ? subject : subject || null, body: s.on ? body : body || null }; };
+  const tidy = <T extends FollowText>(s: T): T => { const subject = line(s.subject), body = para(s.body); return { ...s, subject: s.on ? subject : subject || null, body: s.on ? body : body || null, en: s.en && (s.en.subject || s.en.body || s.on) ? { ...s.en, subject: line(s.en.subject), body: para(s.en.body) } : undefined }; };
   const follow: Follow = { conf: tidy(f.conf), crm: f.crm, steps: f.steps.map(tidy) };
   for (const [id, on, name] of [["conf", follow.conf.on, "Email de confirmación"] as const, ...follow.steps.map((s) => [s.id, s.on, stepName(s)] as const)]) {
     const e = on && stepIssue(follow, id);

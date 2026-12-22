@@ -243,11 +243,11 @@ function Ticket({ b, lang, title, sub, tone = "ok", actions }: { b: PublicBookin
 }
 
 /* ---------- Cambiar, cancelar o confirmar ---------- */
-function Manage({ token, api, lang, ask, onMark }: { token: string; api: PublicApi; lang: Lang; ask: boolean; onMark: (m: PublicBooking) => void }) {
+function Manage({ token, api, lang, ask, change, onMark }: { token: string; api: PublicApi; lang: Lang; ask: boolean; /** Viene a cambiar la hora: se le enseñan ya las libres. */ change: boolean; onMark: (m: PublicBooking) => void }) {
   const t = T[lang];
   const [data, setData] = useState<{ booking: PublicBooking; can_move: boolean; slug: string } | null>(null), [error, setError] = useState<unknown>(null);
   const [mode, setMode] = useState<"view" | "move" | "sure" | "moved">("view"), [busy, setBusy] = useState(false);
-  useEffect(() => { api.manage(token).then((d) => { setData(d); onMark(d.booking); }, setError); }, [api, token, onMark]);
+  useEffect(() => { api.manage(token).then((d) => { setData(d); onMark(d.booking); if (change && d.can_move) setMode("move"); }, setError); }, [api, token, change, onMark]);
   if (!data) return error ? <section className="pb-one" style={{ display: "grid", gap: 16 }}><Err>{errText(error, lang)}</Err><a className="ag-ghost" style={ACT} href="/reunion">{t.again}</a></section> : <Loading text={t.loading} />;
   const b = data.booking, again = <a className="ag-btn pb-cta" href={`/reunion${data.slug ? `/${data.slug}` : ""}`}>{t.again}</a>;
   const run = async (f: () => Promise<PublicBooking>) => { setBusy(true); setError(null); try { const booking = await f(); setData({ ...data, booking }); setMode("view"); } catch (e) { setError(e); } finally { setBusy(false); } };
@@ -328,7 +328,8 @@ export default function Reunion({ api = publicApi, invite = inviteApi }: { api?:
   const { slug = "" } = useParams();
   const [q] = useSearchParams();
   const token = q.get("cita"), worker = q.get("equipo"), web = q.get("web") === "1";
-  const [lang, setLang] = useState<Lang>(() => pageLang(typeof navigator === "undefined" ? undefined : navigator.language));
+  // Desde un correo se abre en el idioma en el que reservó; si no, en el de su navegador.
+  const [lang, setLang] = useState<Lang>(() => (q.get("l") === "es" || q.get("l") === "en" ? (q.get("l") as Lang) : pageLang(typeof navigator === "undefined" ? undefined : navigator.language)));
   const [info, setInfo] = useState<PublicInfo | { active: false; down?: boolean } | null>(null);
   // La marca del enlace: la trae la propia página o, al abrir una cita ya hecha, la cita.
   const [mark, setMark] = useState<{ color?: string; brand?: string | null; title?: string } | null>(null), skin = look(mark?.color);
@@ -350,7 +351,7 @@ export default function Reunion({ api = publicApi, invite = inviteApi }: { api?:
   return (
     <main className={`rz pb${web ? " web" : ""}${skin.className}`} style={{ colorScheme: "light", ...skin.style }} lang={worker ? "es" : lang}>
       {worker ? <Suspense fallback={<Loading text={t.loading} />}><Invitado token={worker} api={invite} /></Suspense>
-        : token ? <Manage token={token} api={api} lang={lang} ask={q.get("ok") === "1"} onMark={setMark} />
+        : token ? <Manage token={token} api={api} lang={lang} ask={q.get("ok") === "1"} change={q.get("cambiar") === "1"} onMark={setMark} />
         : !info ? <Loading text={t.loading} />
         : info.active ? <Book info={info} slug={slug} api={api} lang={lang} />
         : calendly ? <CalendlyEmbed lang={lang} />

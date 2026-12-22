@@ -14,7 +14,7 @@ import { errText, GCAL, Ic, Spin } from "@/components/reuniones/ui";
 import { adminApi, BookingError, type AdminApi, type Home, type LinkInfo } from "@/lib/booking-api";
 import { useAppHref } from "@/components/leads/LeadsChrome";
 import { DEFAULT_PAGE, mergeMeetings, type MeetItem } from "../../supabase/functions/_shared/booking";
-import { LINK_TYPES, newLink, readFollow, slugify, type BookingLink, type LinkType } from "../../supabase/functions/_shared/booking-links";
+import { LINK_TYPES, needEnglish, newLink, readFollow, slugify, type BookingLink, type LinkType } from "../../supabase/functions/_shared/booking-links";
 export { splitMeetings } from "@/components/reuniones/Panel";
 
 // Conectar un calendario sale a Google y vuelve: lo que estabas creando y la ficha abierta se guardan aquí.
@@ -86,6 +86,7 @@ export default function Reuniones({ api: raw = adminApi }: { api?: AdminApi }) {
   const saved = async (l: LinkInfo, isNew: boolean) => {
     const was = home?.links.find((x) => x.id === l.id)?.active;
     setDraft(null); await loadHome();
+    if (needEnglish(l.follow).length) toast.warning("Falta la versión en inglés", { description: "Funny no ha podido traducir algún correo. Vuelve a guardar en un rato; mientras, saldrá en español." });
     if (l.active && (isNew || !was)) go({ v: "listo", id: l.id }); else { toast.success(isNew ? "Guardado. Actívalo cuando quieras" : "Cambios guardados"); go({}); }
   };
   const connectMe = async () => { if (!owner) return; setBusy("connect"); try { window.location.assign(await api.connect(owner.id)); } catch (e) { toast.error(errText(e)); setBusy(null); } };

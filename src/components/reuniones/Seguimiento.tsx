@@ -1,12 +1,13 @@
 /* Paso «Seguimiento»: la lista de lo que sale solo y el editor de cada correo (cuándo, qué dice y su botón). */
-import { useId, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { Face } from "@/lib/booking-api";
+import type { AdminApi, Face } from "@/lib/booking-api";
+import type { Lang } from "../../../supabase/functions/_shared/booking";
 import type { BookingLink } from "../../../supabase/functions/_shared/booking-links";
 import { accent } from "../../../supabase/functions/_shared/booking-look";
-import { BTNS, DAY_MIN, defaultText, fillStep, MAX_MINS, MAX_STEPS, MIN_MINS, newStep, sortSteps, stepIssue, stepText, timeText, VARS, whenText, type Btn, type Follow, type FollowStep, type Vars, type When } from "../../../supabase/functions/_shared/booking-follow";
+import { BTNS, DAY_MIN, defaultText, fillStep, LINK_TEXT, LINK_VARS, MAX_MINS, MAX_STEPS, MIN_MINS, needEnglish, newStep, sortSteps, stepIssue, stepText, timeText, VARS, whenText, type Btn, type Follow, type FollowStep, type Vars, type When } from "../../../supabase/functions/_shared/booking-follow";
 import type { Icon } from "./icons";
-import { FaceImg, GCAL, GMAIL, Ic, Sw } from "./ui";
+import { errText, FaceImg, FUNNY, GCAL, GMAIL, Ic, Spin, Sw } from "./ui";
 
 const GR: { k: "conf" | When; t: string; ic: Icon; bg: string; add?: string }[] = [
   { k: "conf", t: "Al reservar", ic: "cal", bg: "#1D33FD" }, { k: "antes", t: "Antes", ic: "bell", bg: "#4A27FD", add: "Añadir recordatorio" },
@@ -23,11 +24,12 @@ export function stepHead(f: Follow, id: string): [string, string] {
   if (!s) return ["Email de confirmación", "Al momento"];
   return [s.when === "antes" ? "Recordatorio" : s.when === "despues" ? "Correo de después" : "Correo si no vino", s.when === "novino" ? `${timeText(s.mins)} después de marcar que no vino` : whenText(s)];
 }
+/** Cambia el seguimiento: con una función, sobre lo que haya en ese momento. */
+export type SetFollow = (f: Follow | ((now: Follow) => Follow)) => void;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: string; onSel: (id: string) => void; set: (f: Follow) => void; demo: Vars }) {
+export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: string; onSel: (id: string) => void; set: SetFollow; demo: Vars }) {
   const f = l.follow;
-  const now = useRef(f); now.current = f;
   // En el móvil el editor queda debajo de la lista: se baja hasta él.
   const show = (id: string) => { onSel(id); setTimeout(() => { const el = document.getElementById("rz-paso"); if (el && el.getBoundingClientRect().top > window.innerHeight * .7) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); };
   const flip = (id: string, on: boolean) => { onSel(id); set(id === "conf" ? { ...f, conf: { ...f.conf, on } } : id === "crm" ? { ...f, crm: { on } } : { ...f, steps: f.steps.map((s) => (s.id === id ? { ...s, on } : s)) }); };
@@ -35,7 +37,7 @@ export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: strin
   const drop = (s: FollowStep) => {
     if (sel === s.id) onSel("conf");
     set({ ...f, steps: f.steps.filter((x) => x.id !== s.id) });
-    toast(`Quitado: ${whenText(s)}`, { action: { label: "Deshacer", onClick: () => { const c = now.current; if (!c.steps.some((x) => x.id === s.id)) set({ ...c, steps: sortSteps([...c.steps, s]) }); onSel(s.id); } } });
+    toast(`Quitado: ${whenText(s)}`, { action: { label: "Deshacer", onClick: () => { set((c) => (c.steps.some((x) => x.id === s.id) ? c : { ...c, steps: sortSteps([...c.steps, s]) })); onSel(s.id); } } });
   };
   const row = (id: string, t: string, w: string, on: boolean, s?: FollowStep) => {
     const bad = on && id !== "inv" && id !== "crm" && stepIssue(f, id);
@@ -65,6 +67,32 @@ export function Pasos({ l, sel, onSel, set, demo }: { l: BookingLink; sel: strin
   );
 }
 
+/** Funny escribe la secuencia entera, en los dos idiomas. Se puede pedir a medida o dejarlo en blanco. */
+export function FunnySecuencia({ l, api, set, onSel }: { l: BookingLink; api: Pick<AdminApi, "aiFollow">; set: SetFollow; onSel: (id: string) => void }) {
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (busy) return;
+    const was = l.follow; setBusy(true);
+    try {
+      const f = await api.aiFollow(l, text.trim());
+      // Solo los apartados que ha escrito; lo demás se queda como esté ahora.
+      const old = new Set(was.steps.map((s) => s.id)), fresh = f.steps.filter((s) => !old.has(s.id)), conf = JSON.stringify(f.conf) !== JSON.stringify(was.conf);
+      const put = (steps: FollowStep[], c: Follow["conf"]) => (x: Follow): Follow => ({ ...x, conf: conf ? c : x.conf, steps: sortSteps([...x.steps.filter((s) => !fresh.some((n) => n.when === s.when)), ...steps]) });
+      set(put(fresh, f.conf)); onSel(fresh[0]?.id || "conf"); setText("");
+      toast.success(needEnglish(f).length ? "Secuencia lista" : "Secuencia lista, en español y en inglés", { description: "Revísala y cambia lo que quieras.", action: { label: "Deshacer", onClick: () => { set(put(was.steps.filter((s) => fresh.some((n) => n.when === s.when)), was.conf)); onSel("conf"); } } });
+    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <form className="rz-grad rz-funny" style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void go(); }}>
+      <div className="rz-in2">
+        <img src={FUNNY} alt="" style={{ width: 34, height: 34, borderRadius: 10 }} />
+        <input className="rz-bare" aria-label="Cómo quieres la secuencia" maxLength={500} disabled={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder="Opcional: «3 días y 1 hora antes»" style={{ flex: "1 1 200px", fontSize: 15, minHeight: 40 }} />
+        <button type="submit" className="ag-btn" disabled={busy} style={{ minHeight: 44 }}>{busy ? <Spin /> : <Ic n="spark" />}{busy ? "Funny está escribiendo…" : "Que la escriba Funny"}</button>
+      </div>
+    </form>
+  );
+}
+
 const UNITS = [["minutos", 1], ["horas", 60], ["días", DAY_MIN]] as const;
 const unitOf = (m: number) => (m % DAY_MIN === 0 ? DAY_MIN : m % 60 === 0 ? 60 : 1);
 function Cuando({ s, bad, onMins }: { s: FollowStep; bad: string; onMins: (m: number) => void }) {
@@ -87,6 +115,9 @@ function Cuando({ s, bad, onMins }: { s: FollowStep; bad: string; onMins: (m: nu
 }
 
 /** Un campo de texto con su botón de variables. Se escribe normal; la variable entra donde esté el cursor. */
+const MARK = "\u0001";
+/** El mensaje como se verá: los enlaces, con sus palabras. */
+const Rico = ({ t }: { t: string }) => <>{t.split(MARK).map((x, i) => (i % 2 ? <span key={i} className="rz-blue" style={{ fontWeight: 600, textDecoration: "underline" }}>{x}</span> : <Fragment key={i}>{x}</Fragment>))}</>;
 function Campo({ label, value, max, area, bad, vars, demo, onChange }: { label: string; value: string; max: number; area?: boolean; bad: string; vars: typeof VARS; demo: Vars; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false), box = useRef<HTMLInputElement & HTMLTextAreaElement>(null), touched = useRef(false), btn = useRef<HTMLButtonElement>(null), id = useId();
   const put = (v: string) => {
@@ -111,28 +142,52 @@ function Campo({ label, value, max, area, bad, vars, demo, onChange }: { label: 
   );
 }
 
-export function PasoCorreo({ l, id, set, demo, host }: { l: BookingLink; id: string; set: (f: Follow) => void; demo: Vars; host: Face }) {
-  const f = l.follow, s = f.steps.find((x) => x.id === id), own = id === "conf" ? f.conf : s!, T = stepText(f, id, "es"), c = accent(l.color), g = s?.when || "conf";
+export function PasoCorreo({ l, id, set, demo: base, host, api }: { l: BookingLink; id: string; set: SetFollow; demo: Vars; host: Face; api: Pick<AdminApi, "aiEnglish"> }) {
+  const f = l.follow, s = f.steps.find((x) => x.id === id), own = id === "conf" ? f.conf : s!, issue = stepIssue(f, id), c = accent(l.color), g = s?.when || "conf";
+  const [lang, setLang] = useState<Lang>(issue?.lang || "es"), [busy, setBusy] = useState(false), en = lang === "en";
+  const T = stepText(f, id, lang), link = (t: string) => `${MARK}${t}${MARK}`;
+  const demo: Vars = { ...base, lang: T.lang, change: LINK_TEXT[T.lang].change, book: LINK_TEXT[T.lang].book }, seen: Vars = { ...demo, change: link(demo.change!), book: link(demo.book!), link: base.link ? link(base.link.replace(/^https?:\/\//, "")) : null };
   const up = (p: Partial<FollowStep>) => set(id === "conf" ? { ...f, conf: { ...f.conf, ...p } } : { ...f, steps: sortSteps(f.steps.map((x) => (x.id === id ? { ...x, ...p } : x))) });
-  const issue = stepIssue(f, id), bad = (k: string) => (issue?.field === k ? issue.text : ""), d = defaultText(s || null, "es");
+  const bad = (k: string) => (issue?.field === k && (k === "mins" || issue.lang === lang) ? issue.text.replace(/^En inglés: (.)/, (_, x: string) => x.toUpperCase()) : ""), d = defaultText(s || null, lang);
   // Igual que el de fábrica = sin tocar. Vacío = vacío: no vuelve a salir solo.
-  const write = (k: "subject" | "body", v: string) => up({ [k]: v === d[k] ? null : v });
-  const mine = own.subject !== null || own.body !== null, meet = l.place === "meet", vars = VARS.filter((v) => meet || v.v !== "{enlace}");
+  // Si cambia el español, la traducción que hizo Funny ya no vale: se vuelve a hacer. La escrita a mano se respeta.
+  const write = (k: "subject" | "body", v: string) => {
+    if (en) return up({ en: { subject: own.en?.subject ?? (own.subject === null ? null : T.subject), body: own.en?.body ?? (own.body === null ? null : T.body), [k]: v === d[k] && own[k] === null ? null : v } });
+    up({ [k]: v === d[k] ? null : v, ...(own.en?.auto ? { en: undefined } : {}) });
+  };
+  const waiting = en && !own.en && (own.subject !== null || own.body !== null);
+  const translate = async () => {
+    setBusy(true);
+    try {
+      const pick = (x: Follow) => (id === "conf" ? x.conf : x.steps.find((y) => y.id === id)), r = pick(await api.aiEnglish({ ...f, conf: { ...f.conf, on: id === "conf" }, steps: f.steps.map((x) => ({ ...x, on: x.id === id })) }));
+      // Si ha cambiado el español mientras tanto, esa traducción ya no sirve.
+      set((x) => { const t = pick(x); return !t || t.subject !== own.subject || t.body !== own.body ? x : id === "conf" ? { ...x, conf: { ...x.conf, en: r?.en } } : { ...x, steps: x.steps.map((y) => (y.id === id ? { ...y, en: r?.en } : y)) }; });
+    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
+  };
+  const mine = own.subject !== null || own.body !== null || !!own.en, meet = l.place === "meet", vars = VARS.filter((v) => (meet || v.v !== "{enlace}") && v.v !== (g === "conf" || g === "antes" ? "{reservar}" : "{cambiar}"));
   return (
     <>
-      <div id="rz-paso" style={{ padding: 18, scrollMarginTop: 130 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={host} size={42} /><span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{host.name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div>
+      <div className="rz-lineb" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 18px" }}>
+        <span className="ag-seg" role="group" aria-label="Idioma del correo" style={{ flexWrap: "nowrap" }}>{(["es", "en"] as const).map((x) => <button key={x} type="button" aria-pressed={lang === x} className={lang === x ? "on" : ""} style={{ minHeight: 38 }} onClick={() => setLang(x)}>{x === "es" ? "Español" : "Inglés"}</button>)}</span>
+        <span className="rz-mu" style={{ fontSize: 13, flex: "1 1 130px", lineHeight: 1.35 }}>Cada uno lo recibe en su idioma</span>
+      </div>
+      <div id="rz-paso" style={{ padding: 18, scrollMarginTop: 190 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={host} size={42} /><span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{host.name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div>
         <div style={{ fontSize: 17, fontWeight: 700, marginTop: 14, overflowWrap: "anywhere" }}>{fillStep(T.subject, demo) || <span className="rz-mu">Sin asunto</span>}</div>
-        <div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, demo) || <span className="rz-mu">Aquí verás tu mensaje</span>}</div>
+        <div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, seen) ? <Rico t={fillStep(T.body, seen)} /> : <span className="rz-mu">Aquí verás tu mensaje</span>}</div>
         {T.cta && (T.btn !== "entrar" || meet) && <span style={{ display: "inline-flex", background: c.bg, color: c.on, borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{T.cta}</span>}</div>
       <div className="rz-line rz-sub" style={{ padding: "16px 18px 18px", borderRadius: 0 }}>
         {s && <Cuando s={s} bad={bad("mins")} onMins={(mins) => up({ mins })} />}
-        <Campo label="Asunto" value={T.subject} max={160} bad={bad("subject")} vars={vars} demo={demo} onChange={(v) => write("subject", v)} />
-        <Campo label="Mensaje" area value={T.body} max={3000} bad={bad("body")} vars={vars} demo={demo} onChange={(v) => write("body", v)} />
+        {waiting ? <div className="rz-note" style={{ display: "block", marginTop: s ? 16 : 0 }}>
+          <p style={{ fontSize: 14.5, lineHeight: 1.45 }}>Al guardar, Funny traduce tu texto al inglés.</p>
+          <button type="button" className="li-add" disabled={busy} style={{ marginTop: 10, minHeight: 42 }} onClick={() => void translate()}>{busy ? <Spin /> : <img src={FUNNY} alt="" style={{ width: 22, height: 22, borderRadius: 6 }} />}{busy ? "Traduciendo…" : "Traducir ahora"}</button>
+        </div> : <>
+        <Campo key={`a-${lang}`} label="Asunto" value={T.subject} max={160} bad={bad("subject")} vars={vars.filter((v) => !LINK_VARS.includes(v.v))} demo={demo} onChange={(v) => write("subject", v)} />
+        <Campo key={`m-${lang}`} label="Mensaje" area value={T.body} max={3000} bad={bad("body")} vars={vars} demo={demo} onChange={(v) => write("body", v)} /></>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}><label htmlFor="rz-btn" style={{ fontSize: 14, fontWeight: 600 }}>Botón</label>
           <select id="rz-btn" className="rz-sel" value={T.btn} onChange={(e) => up({ btn: e.target.value as Btn })} style={{ flex: "1 1 180px" }}>{BTNS[g].filter((b) => meet || b !== "entrar" || T.btn === b).map((b) => <option key={b} value={b}>{b === "entrar" && !meet ? "Sin botón (no hay videollamada)" : BTN[b]}</option>)}</select></div>
         {s && s.when !== "antes" && <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, minHeight: 44 }}><span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>Solo si no ha contestado</span><Sw on={!!s.quiet} label="Solo si no ha contestado" onChange={(v) => up({ quiet: v || undefined })} /></div>}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}><p className="rz-mu" style={{ fontSize: 13.5, lineHeight: 1.45, flex: "1 1 200px" }}>{own.body !== null ? "Con tu texto, sale igual para todos." : "A quien reserva en inglés le llega en inglés."}</p>
-          {mine && <button type="button" className="rz-bare rz-mu" style={{ fontSize: 13.5, fontWeight: 600, minHeight: 34 }} onClick={() => up({ subject: null, body: null })}>Volver al texto original</button>}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}><span style={{ flex: 1 }} />
+          {mine && <button type="button" className="rz-bare rz-mu" style={{ fontSize: 13.5, fontWeight: 600, minHeight: 34 }} onClick={() => up({ subject: null, body: null, en: undefined })}>Volver al texto original</button>}</div>
       </div>
     </>
   );

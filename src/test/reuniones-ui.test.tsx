@@ -15,7 +15,7 @@ vi.mock("@/contexts/ProfileContext", () => ({ useProfile: () => ({ profile: { al
 vi.mock("@/hooks/useWelcomeGate", () => ({ useWelcomeGate: () => "done" }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: vi.fn() }, auth: { signUp: vi.fn() }, from: vi.fn() } }));
 
-import { PasoCorreo, Pasos } from "@/components/reuniones/Seguimiento";
+import { FunnySecuencia, PasoCorreo, Pasos, type SetFollow } from "@/components/reuniones/Seguimiento";
 import { Preguntas } from "@/components/reuniones/Preguntas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Reunion, { pageLang } from "@/pages/Reunion";
@@ -24,7 +24,7 @@ import { BookingError, type AdminApi, type Home, type PublicApi, type PublicBook
 import { type MeetItem } from "../../supabase/functions/_shared/booking";
 import { bookingLink, bookingSource, whenForGuest } from "../../supabase/functions/_shared/gcal";
 import { tzCity } from "../../supabase/functions/_shared/booking";
-import { type BookingLink, newLink } from "../../supabase/functions/_shared/booking-links";
+import { type BookingLink, mergeAi, needEnglish, newLink, withEnglish } from "../../supabase/functions/_shared/booking-links";
 
 const SLOT = "2027-01-12T16:00:00.000Z";
 const info: PublicInfo = { active: true, type: "turnos", title: "Demo", description: "Hola", timezone: "Europe/Madrid", minutes: 30, place: "meet", address: null, max_days: 30, when: "antes", ask_phone: false, hosts: [{ name: "Marc", photo: null }], questions: [] };
@@ -222,13 +222,23 @@ describe("ordenar y personalizar un enlace", () => {
   });
 });
 
+describe("cambiar la hora desde un correo", () => {
+  it("se abre en su idioma y con las horas libres ya a la vista", async () => {
+    open(api(), "/reunion?cita=abc&l=es&cambiar=1"); expect(await screen.findByText("Elige la nueva hora")).toBeTruthy();
+  });
+});
+
 describe("editor del seguimiento", () => {
   const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: "2027-01-12T16:00:00Z", timezone: "Europe/Madrid", lang: "es" as const, host: "Lucía", host_tz: "Europe/Madrid", title: "Demo", minutes: 30, link: "https://meet.google.com/x" };
-  let now: BookingLink;
+  let now: BookingLink, wake: () => void = () => {};
+  const ai = {
+    aiFollow: async (l: BookingLink) => { await new Promise<void>((r) => { wake = r; }); return mergeAi(l.follow, { steps: [{ when: "antes", mins: 2880, es: { subject: "Recuerda", body: "El {día}" }, en: { subject: "Remember", body: "On {day}" } }] })!; },
+    aiEnglish: async (f: BookingLink["follow"]) => withEnglish(f, Object.fromEntries(needEnglish(f).map((id) => [id, { subject: "Hello", body: "Hi {nombre}" }]))),
+  };
   function Todo() {
     const [l, setL] = useState<BookingLink>(newLink("turnos", { members: ["m1"] })), [sel, setSel] = useState("r24"); now = l;
-    const set = (follow: BookingLink["follow"]) => setL((x) => ({ ...x, follow }));
-    return <><Pasos l={l} sel={sel} onSel={setSel} set={set} demo={demo} />{sel !== "inv" && sel !== "crm" && <PasoCorreo key={sel} l={l} id={sel} set={set} demo={demo} host={{ name: "Lucía", photo: null }} />}</>;
+    const set: SetFollow = (f) => setL((x) => ({ ...x, follow: typeof f === "function" ? f(x.follow) : f }));
+    return <><Pasos l={l} sel={sel} onSel={setSel} set={set} demo={demo} />{sel !== "inv" && sel !== "crm" && <PasoCorreo key={sel} l={l} id={sel} set={set} demo={demo} host={{ name: "Lucía", photo: null }} api={ai} />}<FunnySecuencia l={l} api={ai} set={set} onSel={setSel} /></>;
   }
   const box = () => screen.getByLabelText("Mensaje") as HTMLTextAreaElement;
   it("borrar todo el texto lo deja vacío, no vuelve el original", () => {
@@ -236,7 +246,31 @@ describe("editor del seguimiento", () => {
     fireEvent.change(box(), { target: { value: "" } });
     expect(box().value).toBe(""); expect(screen.getAllByText("Escribe el mensaje.").length).toBeGreaterThan(0);
     fireEvent.change(box(), { target: { value: "Mío" } }); expect(box().value).toBe("Mío");
-    fireEvent.click(screen.getByRole("button", { name: "Volver al texto original" })); expect(box().value).toContain("Mañana a las {hora}");
+    fireEvent.click(screen.getByRole("button", { name: "Volver al texto original" })); expect(box().value).toContain("mañana a las {hora}");
+  });
+  it("Funny escribe la secuencia sin pisar lo que cambias mientras, y se puede deshacer", async () => {
+    render(<Todo />);
+    fireEvent.click(screen.getByRole("button", { name: "Que la escriba Funny" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Activar: 1 hora después" }));
+    await act(async () => { wake(); });
+    expect(now.follow.steps.map((s) => [s.when, s.mins, s.on])).toEqual([["antes", 2880, true], ["despues", 60, false], ["despues", 4320, false], ["novino", 15, true]]);
+    expect(box().value).toBe("El {día}");
+    fireEvent.click(screen.getByRole("button", { name: "Inglés" })); expect(box().value).toBe("On {día}");
+  });
+  it("cada idioma tiene su texto; si cambias el español, el inglés se vuelve a traducir", async () => {
+    render(<Todo />);
+    fireEvent.click(screen.getByRole("button", { name: "Inglés" })); expect(box().value).toContain("tomorrow at {hora}");
+    fireEvent.click(screen.getByRole("button", { name: "Español" })); fireEvent.change(box(), { target: { value: "Mi texto" } });
+    fireEvent.click(screen.getByRole("button", { name: "Inglés" })); expect(screen.queryByLabelText("Mensaje")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Traducir ahora" })); });
+    expect(box().value).toBe("Hi {nombre}");
+    fireEvent.click(screen.getByRole("button", { name: "Español" })); fireEvent.change(box(), { target: { value: "Otro" } });
+    expect(now.follow.steps[0].en).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Inglés" })); await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Traducir ahora" })); });
+    fireEvent.change(box(), { target: { value: "" } }); expect(box().value).toBe("");
+    fireEvent.change(box(), { target: { value: "By hand" } });
+    fireEvent.click(screen.getByRole("button", { name: "Español" })); fireEvent.change(box(), { target: { value: "Tercero" } });
+    expect(now.follow.steps[0].en!.body).toBe("By hand");
   });
   it("la variable entra donde está el cursor", () => {
     render(<Todo />);

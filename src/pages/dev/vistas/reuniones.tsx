@@ -4,7 +4,7 @@ import Reunion from "@/pages/Reunion";
 import Reuniones from "@/pages/Reuniones";
 import { BookingError, type AdminApi, type CalInfo, type Home, type InviteApi, type LinkInfo, type MemberInfo, type PublicApi, type PublicBooking } from "@/lib/booking-api";
 import { freeSlots, type BookingRow, type Busy, type CalMeeting } from "../../../../supabase/functions/_shared/booking";
-import { answers, cleanLink, commonSlots, newLink, pageFor, pickHost, unionSlots, type BookingLink } from "../../../../supabase/functions/_shared/booking-links";
+import { answers, cleanLink, mergeAi, needEnglish, stepText, withEnglish, commonSlots, newLink, pageFor, pickHost, unionSlots, type BookingLink } from "../../../../supabase/functions/_shared/booking-links";
 
 /* Sólo en desarrollo: Reuniones con datos inventados y sin servidor.
    /_diseno/vista/reuniones · el portal (?vacia=1, sin calendario ni enlaces)
@@ -78,6 +78,12 @@ const admin: AdminApi = {
   deleteLink: async (id) => { await wait(); links = links.filter((l) => l.id !== id); },
   preview: async (l) => { await wait(); return { slots: slotsFor(l), failed: [], busy: Object.fromEntries(l.members.map((m) => [m, busyOf(m)])) }; },
   aiLink: async () => { await wait(900); return { title: "Demo de 30 minutos", slug: "demo-30", description: "Media hora para enseñarte el producto con tus propios datos.", minutes: 30, place: "meet", questions: Q.map(({ id: _i, ...q }) => q) }; },
+  aiFollow: async (l) => { await wait(1200); return mergeAi(l.follow, { conf: { es: { subject: "Reunión reservada para el {día}", body: "Hola {nombre},\n\nYa tienes tu reunión el {día} a las {hora}. ¡Nos vemos!\n\nSi no te va bien, elige otra hora aquí: {cambiar}" }, en: { subject: "You're booked for {day}", body: "Hi {name},\n\nYour meeting is on {day} at {time}. See you then!\n\nIf it doesn't suit you, pick another time here: {cambiar}" } }, steps: [
+    { when: "antes", mins: 4320, es: { subject: "Recuerda que nos vemos el {día}", body: "Hola {nombre},\n\nRecuerda que tenemos reunión el {día} a las {hora}. ¡No te olvides!\n\nSi no te va bien, elige otra hora aquí: {cambiar}" }, en: { subject: "Remember, we meet on {day}", body: "Hi {name},\n\nRemember we have a meeting on {day} at {time}. Don't forget!\n\nIf it doesn't suit you, pick another time here: {cambiar}" } },
+    { when: "antes", mins: 60, es: { subject: "Hoy a las {hora} nos vemos", body: "Hola {nombre},\n\nOye, que hoy a las {hora} tenemos la reunión. Entra por aquí: {enlace}\n\nSi te ha surgido algo, elige otra hora: {cambiar}" }, en: { subject: "See you today at {time}", body: "Hi {name},\n\nJust a nudge: we meet today at {time}. Join here: {link}\n\nIf something came up, pick another time: {cambiar}" } },
+    { when: "despues", mins: 60, es: { subject: "Gracias, {nombre}", body: "Hola {nombre},\n\nMuchas gracias por la reunión de hoy. Si te queda alguna duda, responde a este correo." }, en: { subject: "Thank you, {name}", body: "Hi {name},\n\nThank you for today's meeting. If you have any questions, just reply to this email." } },
+  ] })!; },
+  aiEnglish: async (f) => { await wait(900); return withEnglish(f, Object.fromEntries(needEnglish(f).map((id) => { const t = stepText(f, id, "es"); return [id, { subject: `[EN] ${t.subject}`, body: `[EN] ${t.body}` }]; }))); },
   aiQuestions: async () => { await wait(900); return Q.map(({ id: _i, ...q }) => q); },
   saveMember: async (m) => { await wait(); if (m.id) { upM(m.id, (x) => ({ name: m.name, week: m.week || null, timezone: m.timezone || null, photo: m.photo === undefined ? x.photo : m.photo })); return m.id; } const id = U(10 + members.length); members = [...members, { id, name: m.name, photo: m.photo || null, is_owner: false, week: null, timezone: null, ready: false, bookings: 0, invite: null, calendars: [] }]; return id; },
   removeMember: async (id) => { await wait(); members = members.filter((m) => m.id !== id); },

@@ -1,7 +1,7 @@
 /* Reuniones propias: llamadas a la función `booking` (página pública /reunion y Portal › Reuniones). */
 import { supabase } from "@/integrations/supabase/client";
 import type { BookingRow, Busy, CalMeeting, Lang, Week } from "../../supabase/functions/_shared/booking";
-import { readFollow } from "../../supabase/functions/_shared/booking-follow";
+import { readFollow, type Follow } from "../../supabase/functions/_shared/booking-follow";
 import type { BookingLink, LinkType, Place, QKind, Question } from "../../supabase/functions/_shared/booking-links";
 
 export class BookingError extends Error {
@@ -91,6 +91,9 @@ export interface AdminApi {
   preview(l: BookingLink): Promise<Preview>;
   aiLink(text: string): Promise<AiLink>;
   aiQuestions(title: string, description: string | null): Promise<Omit<Question, "id">[]>;
+  /** La secuencia entera, en los dos idiomas. */
+  aiFollow(l: BookingLink, text: string): Promise<Follow>;
+  aiEnglish(f: Follow): Promise<Follow>;
   saveMember(m: MemberInput): Promise<string>;
   removeMember(id: string): Promise<void>;
   invite(id: string): Promise<{ url: string; expires_at: string }>;
@@ -132,6 +135,8 @@ export const adminApi: AdminApi = {
   preview: (link) => bookingCall({ action: "preview", link: { ...link, logo: null } }),
   aiLink: async (text) => (await bookingCall<{ link: AiLink }>({ action: "ai_link", text })).link,
   aiQuestions: async (title, description) => (await bookingCall<{ questions: Omit<Question, "id">[] }>({ action: "ai_questions", title, description })).questions,
+  aiFollow: async (l, text) => readFollow((await bookingCall<{ follow: unknown }>({ action: "ai_follow", text, link: { title: l.title, minutes: l.minutes, place: l.place, follow: l.follow } })).follow),
+  aiEnglish: async (follow) => readFollow((await bookingCall<{ follow: unknown }>({ action: "ai_english", follow })).follow),
   saveMember: async (m) => (await bookingCall<{ id: string }>({ action: "save_member", ...m })).id,
   removeMember: (member_id) => run("remove_member", { member_id }),
   invite: (member_id) => bookingCall({ action: "invite", member_id }),
