@@ -175,8 +175,10 @@ export interface MeetingRow {
   created_on_calendar: string | null; meeting_url: string | null; booking_url: string | null;
 }
 
-/** Reuniones con gente de fuera que organiza el usuario, en la ventana [ahora, ahora + días]. */
-export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(), days = 60): MeetingRow[] {
+/** Reuniones con gente de fuera que organiza el usuario, en la ventana [ahora, ahora + días]. `team`: compañeros;
+ *  no se les escribe, pero las reuniones que organizan ELLOS no son del usuario. */
+export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(), days = 60, team: Iterable<string> = []): MeetingRow[] {
+  const inside = new Set([...own, ...team]);
   const rows: MeetingRow[] = [];
   for (const e of cal.events) {
     if (!e.start || e.allDay || e.recurring || !e.organizer) continue;
@@ -184,7 +186,7 @@ export function meetingsFrom(cal: IcsCalendar, own: Set<string>, now = Date.now(
     const t = Date.parse(e.start);
     if (!(t > now) || t > now + days * 86_400_000) continue;
     for (const a of e.attendees) {
-      if (!isExternalAttendee(a, own)) continue;
+      if (!isExternalAttendee(a, inside)) continue;
       rows.push({
         event_uid: e.uid, attendee_email: a.email, attendee_name: a.name && !a.name.includes("@") ? a.name : null,
         partstat: a.partstat, start_at: e.start, end_at: e.end, summary: e.summary, organizer_email: e.organizer.email,

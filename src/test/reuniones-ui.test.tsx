@@ -17,18 +17,20 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invo
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Reunion, { pageLang } from "@/pages/Reunion";
 import Reuniones, { splitMeetings } from "@/pages/Reuniones";
-import { BookingError, type AdminApi, type PublicApi } from "@/lib/booking-api";
-import { DEFAULT_PAGE, type MeetItem } from "../../supabase/functions/_shared/booking";
+import { BookingError, type AdminApi, type Home, type PublicApi, type PublicBooking, type PublicInfo } from "@/lib/booking-api";
+import { type MeetItem } from "../../supabase/functions/_shared/booking";
 import { bookingLink, bookingSource, whenForGuest } from "../../supabase/functions/_shared/gcal";
 import { tzCity } from "../../supabase/functions/_shared/booking";
+import { newLink } from "../../supabase/functions/_shared/booking-links";
 
 const SLOT = "2027-01-12T16:00:00.000Z";
-const booking = { token: "t", name: "Emma", email: "emma@example.com", timezone: "Europe/London", start_at: SLOT, end_at: "2027-01-12T16:30:00.000Z", status: "confirmed" as const, meeting_url: "https://meet.google.com/x", minutes: 30, past: false, host_name: "Funnyleads", host_timezone: "Europe/Madrid", title: "Reunión", title_en: "Meeting" };
+const info: PublicInfo = { active: true, type: "turnos", title: "Demo", description: "Hola", timezone: "Europe/Madrid", minutes: 30, place: "meet", address: null, max_days: 30, when: "antes", ask_phone: false, hosts: [{ name: "Marc", photo: null }], questions: [] };
+const booking: PublicBooking = { token: "t", name: "Emma Clarke", email: "emma@example.com", timezone: "Europe/London", start_at: SLOT, end_at: "2027-01-12T16:30:00.000Z", status: "confirmed", meeting_url: "https://meet.google.com/x", minutes: 30, past: false, confirmed: false, title: "Demo", type: "turnos", place: "meet", address: null, host_timezone: "Europe/Madrid", hosts: [{ name: "Marc", photo: null }] };
 const api = (o: Partial<PublicApi> = {}): PublicApi => ({
-  info: async () => ({ active: true, title: "Reunión", title_en: "Meeting", host_name: "Funnyleads", description: "Hola", description_en: null, timezone: "Europe/Madrid", durations: [30], ask_phone: false, max_days: 30 }),
-  slots: async () => [SLOT], book: async () => booking, manage: async () => ({ booking, can_move: true }), move: async () => booking, cancel: async () => ({ ...booking, status: "cancelled" }), ...o,
+  info: async () => info, slots: async () => ({ slots: [SLOT] }), book: async () => ({ booking }), manage: async () => ({ booking, can_move: true, slug: "" }), confirm: async () => ({ ...booking, confirmed: true }), move: async () => booking, cancel: async () => ({ ...booking, status: "cancelled" }), ...o,
 });
 const open = (a: PublicApi, url = "/reunion") => render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/reunion/:slug?" element={<Reunion api={a} />} /></Routes></MemoryRouter>);
+const es = async () => { fireEvent.click(await screen.findByRole("button", { name: "Español" })); };
 beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00Z"), toFake: ["Date"] }); });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -54,26 +56,38 @@ describe("página pública", () => {
     open(api({ info: async () => { throw new BookingError("network", "x"); } }));
     await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
   });
+  it("un enlace propio cerrado lo dice, sin mandar a Calendly", async () => {
+    open(api({ info: async () => ({ active: false }) }), "/reunion/demo"); await es();
+    expect(await screen.findByText(/está cerrado/)).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
   it("quien está en Londres ve su hora y la de Madrid, y reserva el hueco en UTC", async () => {
-    const book = vi.fn(async () => booking);
-    open(api({ book }));
-    fireEvent.click(await screen.findByRole("button", { name: "Español" }));
+    const book = vi.fn(async () => ({ booking }));
+    open(api({ book })); await es();
     fireEvent.change(await screen.findByLabelText("Tu zona horaria"), { target: { value: "Europe/London" } });
     const slot = await screen.findByRole("button", { name: /16:00/ });
     expect(slot.textContent).toContain("17:00 en Madrid");
     fireEvent.click(slot);
     fireEvent.change(screen.getByLabelText("Nombre y apellidos"), { target: { value: "Emma Clarke" } });
-    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "emma@example.com" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "emma@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
-    await screen.findByText("Reunión reservada");
-    expect(book).toHaveBeenCalledWith("", expect.objectContaining({ start: SLOT, timezone: "Europe/London", minutes: 30, email: "emma@example.com" }));
+    await screen.findByText("¡Reservado, Emma!");
+    expect(book).toHaveBeenCalledWith("", expect.objectContaining({ start: SLOT, timezone: "Europe/London", email: "emma@example.com" }));
   });
   it("si le quitan el hueco mientras escribe, vuelve a elegir", async () => {
-    open(api({ book: async () => { throw new BookingError("slot_taken", ""); } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Español" }));
+    open(api({ book: async () => { throw new BookingError("slot_taken", ""); } })); await es();
     fireEvent.click(await screen.findByRole("button", { name: /^\d\d:00/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Alguien acaba de coger esa hora");
+  });
+  it("con preguntas, contesta antes de ver las horas y quien no encaja no reserva", async () => {
+    const slots = vi.fn(async () => ({ slots: [], nofit: { kind: "gracias" as const, text: "Ahora no podemos ayudarte.", url: null } }));
+    open(api({ info: async () => ({ ...info, questions: [{ id: "q1", kind: "opt", text: "¿Cuántos sois?", options: ["Más de 10", "Solo yo"] }] }), slots })); await es();
+    const go = await screen.findByRole("button", { name: "Ver horas libres" });
+    expect(slots).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Solo yo" })); fireEvent.click(go);
+    expect(await screen.findByText("Ahora no podemos ayudarte.")).toBeTruthy();
+    expect(slots).toHaveBeenCalledWith({ slug: "", answers: { q1: "Solo yo" } });
   });
   it("idioma según el navegador", () => {
     expect([pageLang("es-MX"), pageLang("ca"), pageLang("en-GB"), pageLang("fr"), pageLang(undefined)]).toEqual(["es", "es", "en", "en", "en"]);
@@ -81,25 +95,35 @@ describe("página pública", () => {
 });
 
 describe("portal", () => {
-  const item = (x: Partial<MeetItem>): MeetItem => ({ key: "k", booking_id: null, meeting_id: null, name: "A", email: "a@a.es", company: null, phone: null, notes: null, guest_tz: null, start_at: "2027-01-12T10:00:00Z", end_at: "2027-01-12T10:30:00Z", meeting_url: null, manage_token: null, state: "pending", own: true, title: null, ...x });
+  const item = (x: Partial<MeetItem>): MeetItem => ({ key: "k", meeting_id: null, name: "A", email: "a@a.es", company: null, phone: null, notes: null, guest_tz: null, start_at: "2027-01-12T10:00:00Z", end_at: "2027-01-12T10:30:00Z", meeting_url: null, state: "pending", title: null, booking: null, ...x });
   it("separa lo que viene de lo pasado", () => {
     const l = [item({ key: "p1", start_at: "2027-01-09T10:00:00Z", end_at: "2027-01-09T10:30:00Z", state: "show" }), item({ key: "p2", start_at: "2027-01-10T10:00:00Z", end_at: "2027-01-10T10:30:00Z", state: "to_mark" }), item({ key: "n" }), item({ key: "c", state: "cancelled" })];
     const r = splitMeetings(l, Date.now());
     expect([r.next.map((m) => m.key), r.past.map((m) => m.key)]).toEqual([["n"], ["c", "p2", "p1"]]);
   });
   it("con el servidor sin activar, lo dice y enseña igual las reuniones de Google", async () => {
-    const a = { settings: async () => { throw new BookingError("network", "x"); }, meetings: async () => ({ books: [], meets: [{ id: "m", event_uid: "u", attendee_email: "ana@acme.es", attendee_name: "Ana Ruiz", start_at: SLOT, end_at: null, summary: null, partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }] }) } as unknown as AdminApi;
+    const a = { home: async () => { throw new BookingError("network", "x"); }, meetings: async () => ({ books: [], meets: [{ id: "m", event_uid: "u", attendee_email: "ana@acme.es", attendee_name: "Ana Ruiz", start_at: SLOT, end_at: null, summary: null, partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }] }) } as unknown as AdminApi;
     render(<MemoryRouter><Reuniones api={a} /></MemoryRouter>);
     expect(await screen.findByText("Ana Ruiz")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("todavía no está activado");
   });
+  const M = (id: string, name: string, is_owner: boolean): Home["members"][number] => ({ id, name, photo: null, is_owner, week: null, timezone: null, ready: true, bookings: 0, invite: null, calendars: [] });
+  const home: Home = { members: [M("m2", "Marc", false), M("m1", "Lucía", true)], links: [{ ...newLink("turnos", { members: ["m1", "m2"], title: "Demo" }), id: "l1", active: true, is_main: true, url: "https://www.funnyleads.com/reunion", bookings: 3 }], mailboxes: [] };
+  const admin = (o: Partial<AdminApi>) => ({ home: async () => home, meetings: async () => ({ books: [], meets: [] }), preview: async () => ({ slots: [SLOT], failed: [], busy: {} }), ...o }) as unknown as AdminApi;
   it("«No vino» lo apunta en el seguimiento", async () => {
     const outcome = vi.fn(async () => undefined);
-    const a = { settings: async () => ({ page: DEFAULT_PAGE, saved: true, is_main: true, url: "https://www.funnyleads.com/reunion", calendar: { connected: true, can_create: true, name: null, last_error: null } }), outcome,
-      meetings: async () => ({ books: [], meets: [{ id: "m", event_uid: "u", attendee_email: "ana@acme.es", attendee_name: "Ana Ruiz", start_at: "2027-01-10T10:00:00Z", end_at: "2027-01-10T10:30:00Z", summary: null, partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }] }) } as unknown as AdminApi;
+    const a = admin({ outcome, meetings: async () => ({ books: [], meets: [{ id: "m", event_uid: "u", attendee_email: "ana@acme.es", attendee_name: "Ana Ruiz", start_at: "2027-01-10T10:00:00Z", end_at: "2027-01-10T10:30:00Z", summary: null, partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }] }) });
     render(<MemoryRouter initialEntries={["/reuniones?tab=pasadas"]}><Reuniones api={a} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /Ana Ruiz/ }));
     fireEvent.click(await screen.findByRole("button", { name: "No vino" }));
-    await waitFor(() => expect(outcome).toHaveBeenCalledWith("m", "no_show"));
+    await waitFor(() => expect(outcome).toHaveBeenCalledWith({ booking: null, meeting: "m" }, "no_show"));
+  });
+  it("un enlace por turnos nuevo te pone a ti primero", async () => {
+    sessionStorage.clear();
+    render(<MemoryRouter initialEntries={["/reuniones?v=tipos"]}><Reuniones api={admin({})} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /Por turnos/ }));
+    await screen.findByLabelText("Pasos");
+    expect(JSON.parse(sessionStorage.getItem("rz-borrador")!)).toMatchObject({ type: "turnos", mode: "prioridad", members: ["m1", "m2"] });
   });
 });
 

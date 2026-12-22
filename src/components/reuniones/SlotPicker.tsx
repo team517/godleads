@@ -1,8 +1,8 @@
 /* Elegir día y hora, como en Calendly: un mes, las horas del día y la zona de quien mira. Lo usan la reserva
    nueva y «Cambiar la hora». Los huecos llegan en UTC y aquí se enseñan en la zona elegida. */
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Globe2 } from "lucide-react";
 import { addDays, dayIn, differs, gmtLabel, hourIn, inZone, isoWeekday, slotsByDay, tzCity, type Lang } from "../../../supabase/functions/_shared/booking";
+import { Ic } from "./ui";
 
 export const PICK_T = {
   es: { week: ["L", "M", "X", "J", "V", "S", "D"], prev: "Mes anterior", next: "Mes siguiente", tz: "Tu zona horaria", now: "ahora son las", none: "No quedan huecos libres por ahora.", free: "con huecos", hours: "Horas libres", host: (h: string, c: string) => `${h} en ${c}`, mine: (c: string) => `Las horas salen en la hora de ${c}` },
@@ -33,22 +33,23 @@ export function TzSelect({ tz, onTz, lang, label }: { tz: string; onTz: (t: stri
   const groups = useMemo(() => tzGroups(tz, lang), [tz, lang]);
   const now = Date.now();
   return (
-    <label className="relative inline-flex min-h-[44px] max-w-full cursor-pointer items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-3 text-[14px] font-semibold text-[#18181B] focus-within:border-[#1D33FD] focus-within:ring-2 focus-within:ring-[#1D33FD]/20 hover:border-[#C9CBF5]">
-      <Globe2 className="h-4 w-4 shrink-0 text-[#1D33FD]" aria-hidden="true" />
-      <span className="truncate">{tzCity(tz, lang)} <span className="font-medium text-[#71717A]">({gmtLabel(now, tz)}) · {PICK_T[lang].now} {inZone(now, tz).time}</span></span>
-      <ChevronRight className="h-4 w-4 shrink-0 rotate-90 text-[#71717A]" aria-hidden="true" />
-      <select value={tz} onChange={(e) => onTz(e.target.value)} aria-label={label} className="absolute inset-0 w-full cursor-pointer opacity-0" style={{ fontSize: 16 }}>
+    <label className="sp-tz">
+      <span className="rz-blue" style={{ display: "flex" }}><Ic n="globe" /></span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tzCity(tz, lang)} <span className="rz-mu" style={{ fontWeight: 500 }}>({gmtLabel(now, tz)}), {PICK_T[lang].now} {inZone(now, tz).time}</span></span>
+      <span className="rz-mu" style={{ display: "flex" }}><Ic n="down" s={15} /></span>
+      <select value={tz} onChange={(e) => onTz(e.target.value)} aria-label={label}>
         {groups.map((g) => <optgroup key={g.region} label={g.region}>{g.zones.map((z) => <option key={z.id} value={z.id}>{z.city} ({gmtLabel(now, z.id)})</option>)}</optgroup>)}
       </select>
     </label>
   );
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const monthOf = (day: string) => day.slice(0, 7);
 const shiftMonth = (m: string, n: number) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7); };
-const monthName = (m: string, lang: Lang) => { const s = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T12:00:00Z`)); return s.charAt(0).toUpperCase() + s.slice(1); };
+const monthName = (m: string, lang: Lang) => { const s = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T12:00:00Z`)); return cap(s); };
 
-export function SlotPicker({ slots, tz, onTz, hostTz, lang, value, onPick }: { slots: string[]; tz: string; onTz: (t: string) => void; hostTz: string; lang: Lang; value: string | null; onPick: (iso: string) => void }) {
+export function SlotPicker({ slots, tz, onTz, hostTz, lang, value, onPick, stack = false }: { slots: string[]; tz: string; onTz: (t: string) => void; hostTz: string; lang: Lang; value: string | null; onPick: (iso: string) => void; /** En un sitio estrecho: las horas, debajo del mes. */ stack?: boolean }) {
   const t = PICK_T[lang];
   const days = useMemo(() => slotsByDay(slots, tz), [slots, tz]);
   const keys = useMemo(() => [...days.keys()], [days]);
@@ -71,51 +72,38 @@ export function SlotPicker({ slots, tz, onTz, hostTz, lang, value, onPick }: { s
   const minM = monthOf(keys[0] || today), maxM = monthOf(keys[keys.length - 1] || today);
   const list = (day && days.get(day)) || [];
   const other = list[0] && differs(list[0], tz, hostTz);
-  const nav = "grid h-11 w-11 place-items-center rounded-full text-[#18181B] transition hover:bg-[#F1F2FF] disabled:opacity-25 disabled:hover:bg-transparent";
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_216px]">
+    <div className={`sp${stack ? "" : " wide"}`}>
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <b className="pl-1 text-[17px] font-bold tracking-[-0.01em]" aria-live="polite">{monthName(month, lang)}</b>
-          <span className="flex">
-            <button type="button" className={nav} disabled={month <= minM} onClick={() => setMonth(shiftMonth(month, -1))} aria-label={t.prev}><ChevronLeft className="h-5 w-5" /></button>
-            <button type="button" className={nav} disabled={month >= maxM} onClick={() => setMonth(shiftMonth(month, 1))} aria-label={t.next}><ChevronRight className="h-5 w-5" /></button>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <b style={{ fontSize: 17 }} aria-live="polite">{monthName(month, lang)}</b>
+          <span style={{ display: "flex" }}>
+            <button type="button" className="sp-nav" disabled={month <= minM} onClick={() => setMonth(shiftMonth(month, -1))} aria-label={t.prev}><Ic n="back" s={20} /></button>
+            <button type="button" className="sp-nav" disabled={month >= maxM} onClick={() => setMonth(shiftMonth(month, 1))} aria-label={t.next}><Ic n="next" s={20} /></button>
           </span>
         </div>
-        <div className="grid grid-cols-7 gap-y-1 text-center">
-          {t.week.map((w, i) => <span key={i} className="pb-1 text-[12px] font-bold text-[#71717A]" aria-hidden="true">{w}</span>)}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: "4px 0" }}>
+          {t.week.map((w, i) => <span key={i} className="rz-mu" style={{ textAlign: "center", fontSize: 13, fontWeight: 700, lineHeight: "28px" }} aria-hidden="true">{w}</span>)}
           {cells.map((d, i) => {
             if (!d) return <span key={`x${i}`} />;
             const n = days.get(d)?.length || 0, on = d === day;
             return (
-              <button key={d} type="button" disabled={!n} onClick={() => setDay(d)} aria-pressed={on}
-                aria-label={`${dayIn(`${d}T12:00:00Z`, "UTC", lang)}${n ? `, ${t.free}` : ""}`}
-                className={`relative mx-auto grid aspect-square w-full max-w-[48px] place-items-center rounded-full text-[15px] transition ${on ? "bg-[#1D33FD] font-bold text-white" : n ? "bg-[#EEF0FF] font-bold text-[#1D33FD] hover:bg-[#DDE1FF]" : "text-[#A1A1AA]"}`}>
-                {Number(d.slice(8))}
-                {d === today && <i className={`absolute bottom-[6px] h-1 w-1 rounded-full ${on ? "bg-white" : "bg-current"}`} />}
+              <button key={d} type="button" disabled={!n} onClick={() => setDay(d)} aria-pressed={on} aria-label={`${dayIn(`${d}T12:00:00Z`, "UTC", lang)}${n ? `, ${t.free}` : ""}`} className={`rz-day sp-day${on ? " on" : n ? " av" : ""}`} style={{ opacity: 1 }}>
+                {Number(d.slice(8))}{d === today && <i />}
               </button>
             );
           })}
         </div>
-        <div className="mt-4"><TzSelect tz={tz} onTz={onTz} lang={lang} label={t.tz} /></div>
+        <div style={{ marginTop: 16 }}><TzSelect tz={tz} onTz={onTz} lang={lang} label={t.tz} /></div>
       </div>
 
-      <div className="min-w-0" aria-live="polite">
-        {!keys.length ? <p className="rounded-xl bg-[#F6F6FA] px-4 py-6 text-center text-[14px] text-[#52525B]">{t.none}</p> : day && <>
-          <p className="text-[15px] font-bold first-letter:uppercase">{dayIn(list[0] || `${day}T12:00:00Z`, tz, lang)}</p>
-          <p className="mb-3 mt-0.5 text-[12.5px] leading-snug text-[#71717A]">{t.mine(tzCity(tz, lang))}</p>
-          <div role="group" aria-label={t.hours} className="grid grid-cols-3 gap-2 md:max-h-[336px] md:grid-cols-1 md:overflow-y-auto md:pr-1">
-            {list.map((s) => {
-              const on = s === value;
-              return (
-                <button key={s} type="button" onClick={() => onPick(s)} aria-pressed={on}
-                  className={`min-h-[46px] shrink-0 rounded-xl border px-1 py-1.5 text-center transition ${on ? "border-[#1D33FD] bg-[#1D33FD] text-white" : "border-[#C9CEFF] bg-white text-[#1D33FD] hover:border-[#1D33FD] hover:bg-[#F6F7FF]"}`}>
-                  <b className="block text-[15.5px] tabular-nums">{hourIn(s, tz)}</b>
-                  {other && <span className={`block text-[11.5px] leading-tight ${on ? "text-white/85" : "text-[#71717A]"}`}>{t.host(hourIn(s, hostTz), tzCity(hostTz, lang))}</span>}
-                </button>
-              );
-            })}
+      <div style={{ minWidth: 0 }} aria-live="polite">
+        {!keys.length ? <p className="rz-sub rz-t2" style={{ padding: "22px 16px", textAlign: "center", fontSize: 14.5 }}>{t.none}</p> : day && <>
+          <b style={{ display: "block", fontSize: 17, lineHeight: 1.25 }}>{cap(dayIn(list[0] || `${day}T12:00:00Z`, tz, lang))}</b>
+          <p className="rz-mu" style={{ fontSize: 13.5, margin: "3px 0 12px", lineHeight: 1.35 }}>{t.mine(tzCity(tz, lang))}</p>
+          <div role="group" aria-label={t.hours} className="sp-hours">
+            {list.map((s) => <button key={s} type="button" onClick={() => onPick(s)} aria-pressed={s === value} className={`rz-slot${s === value ? " on" : ""}`}>{hourIn(s, tz)}{other && <small>{t.host(hourIn(s, hostTz), tzCity(hostTz, lang))}</small>}</button>)}
           </div>
         </>}
       </div>

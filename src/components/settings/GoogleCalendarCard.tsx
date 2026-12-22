@@ -30,6 +30,8 @@ export const GCAL_STEPS: { kind: GcalKind; title: string; when: string; step?: k
   { kind: "r30", title: "Empezamos en 30 minutos", when: "30 minutos antes, con el enlace de la videollamada si lo hay.", step: "r30" },
 ];
 export interface GcalStatus {
+  /** Al desconectar: la cuenta sigue conectada en Reuniones. */
+  kept?: boolean;
   connected: boolean;
   calendar?: string | null;
   timezone?: string | null;
@@ -161,7 +163,7 @@ export function GoogleCalendarCard() {
   const disconnect = async () => {
     if (!window.confirm("¿Desconectar Google Calendar? Se le quita el permiso a Funnyleads y dejan de enviarse los correos de confirmación.")) return;
     setBusy("off");
-    try { setSt(await gcalCall({ action: "disconnect" })); toast.success("Google Calendar desconectado"); }
+    try { const r = await gcalCall({ action: "disconnect" }); setSt(r); toast.success("Google Calendar desconectado", r.kept ? { description: "Tu calendario sigue conectado en Reuniones. Para quitarlo del todo, hazlo desde allí." } : undefined); }
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(null); }
   };

@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CalendarCheck2, CalendarDays, CalendarX2, Clock3, ExternalLink, Loader2, Video } from "lucide-react";
-import { BookingError, publicApi, type PublicApi, type PublicBooking, type PublicInfo } from "@/lib/booking-api";
+import { BookingError, inviteApi, publicApi, type Face, type InviteApi, type NoFit, type PublicApi, type PublicBooking, type PublicInfo, type PublicQuestion } from "@/lib/booking-api";
 import { SlotPicker, browserTz } from "@/components/reuniones/SlotPicker";
+import { FaceImg, Faces, GCAL, Ic, MEET, names, Spin } from "@/components/reuniones/ui";
 import { dayIn, differs, hourIn, tzCity, type Lang } from "../../supabase/functions/_shared/booking";
+import { answers as check, type Place } from "../../supabase/functions/_shared/booking-links";
 
-/* /reunion (22-12-2026): nuestra página de reservas. Quien entra ve los huecos en SU hora, reserva y le
-   llega la invitación de Google con el enlace de la videollamada. Con ?cita=<código> (va en la invitación)
-   puede cambiar la hora o cancelar. El horario se pone en Portal › Reuniones.
-   Mientras la página no esté abierta allí, sale la agenda de Calendly de siempre: el enlace nunca se queda
+const Invitado = lazy(() => import("@/components/reuniones/Invitado"));
+
+/* /reunion (22-12-2026): nuestra página de reservas, con el diseño «Reuniones» del canvas. Quien entra contesta
+   las preguntas de filtro, ve las horas en SU zona, reserva y le llega la invitación de Google con el enlace de
+   la videollamada. Otras entradas: ?cita=<código> para cambiar o cancelar (&ok=1, para confirmar que viene),
+   ?equipo=<código> para que un trabajador conecte su calendario y ?web=1 dentro de otra web. Los enlaces se
+   hacen en Portal › Reuniones.
+   Mientras la principal no esté abierta allí, sale la agenda de Calendly de siempre: el enlace nunca se queda
    vacío. En el correo va siempre este dominio y no el de Calendly, que IONOS saca por un servidor en lista
    negra (ver supabase/functions/_shared/link-guard.ts). */
 
@@ -34,247 +39,236 @@ export function calendlyHeight(origin: string, data: unknown): number | null {
 
 const T = {
   es: {
-    doc: "Reserva una reunión · Funnyleads", home: "Funnyleads, ir a la web", loading: "Cargando la agenda…", h1: "Reserva una reunión", sub: "Elige día y hora. La invitación te llega al correo.",
-    min: (n: number) => `${n} minutos`, video: "Videollamada por Google Meet", length: "Duración", back: "Cambiar día u hora", details: "Tus datos",
-    name: "Nombre y apellidos", email: "Correo", company: "Empresa", phone: "Teléfono", notes: "¿Qué quieres que veamos?", optional: "opcional", book: "Reservar", booking: "Reservando…",
-    done: "Reunión reservada", doneSub: (e: string) => `Te hemos enviado la invitación a ${e}. Acéptala para guardarla en tu calendario.`, moved: "Hora cambiada", movedSub: (e: string) => `Hemos enviado la invitación actualizada a ${e}.`,
-    your: (c: string) => `tu hora, ${c}`, his: (c: string) => `en ${c}`, join: "Enlace de la videollamada", noMeet: "El enlace de la videollamada va en la invitación.", change: "Cambiar la hora", cancel: "Cancelar la reunión",
-    yours: "Tu reunión", sure: "¿Seguro que quieres cancelarla?", yes: "Sí, cancelar", no: "No, la mantengo", cancelled: "Reunión cancelada", cancelledSub: "Si quieres, puedes reservar otro momento.", past: "Esta reunión ya ha pasado.", again: "Reservar otra reunión",
-    newTime: "Elige la nueva hora", confirmMove: "Confirmar la nueva hora", keep: "Volver sin cambiar nada", retry: "Volver a intentarlo", withHost: (h: string) => `con ${h}`,
-    err: { slot_taken: "Alguien acaba de coger esa hora. Elige otra, por favor.", calendar: "Ahora mismo no podemos leer la agenda. Inténtalo en un par de minutos.", bad_name: "Escribe tu nombre y apellidos.", bad_email: "Revisa el correo: ahí te llega la invitación.", bad_phone: "Escribe un teléfono de contacto.", too_many_email: "Ya tienes varias reuniones reservadas con este correo. Cancela una para reservar otra.", too_many: "Has hecho muchas reservas seguidas. Inténtalo mañana.", not_found: "No encontramos esa reunión. Comprueba que el enlace esté completo.", cancelled: "Esta reunión ya estaba cancelada.", past: "Esta reunión ya ha empezado y no se puede cambiar.", closed: "La agenda está cerrada ahora mismo.", other: "Algo ha fallado. Inténtalo otra vez." } as Record<string, string>,
+    doc: "Reserva una reunión · Funnyleads", loading: "Cargando la agenda…", h1: "Reserva una reunión", sub: "Elige día y hora. La invitación te llega al correo.", made: "Hecho con", step: (n: number, t: number) => `Paso ${n} de ${t}`,
+    min: (n: number) => `${n} min`, place: { meet: "Google Meet", tel: "Por teléfono", sitio: "En persona" } as Record<Place, string>, q: "Cuéntanos un poco", see: "Ver horas libres", next: "Siguiente", pick: "Elige día y hora", back: "Cambiar hora", backQ: "Cambiar mis respuestas",
+    who: "¿A quién le mandamos la invitación?", name: "Nombre y apellidos", email: "Email", company: "Empresa", phone: "Teléfono", notes: "¿Algo que debamos saber?", optional: "opcional", book: "Reservar", ask: "Pedir la reunión", booking: "Reservando…", ph: { txt: "Escribe aquí", tel: "+34 600 000 000", web: "tuempresa.com", num: "12", opt: "" },
+    done: (n: string) => `¡Reservado, ${n}!`, doneSub: "Te hemos mandado la invitación a tu correo.", review: (n: string) => `Petición enviada, ${n}`, reviewSub: "La miramos y te escribimos para confirmarla. Aún no está reservada.", moved: "Hora cambiada", movedSub: "Te hemos mandado la invitación con la hora nueva.",
+    zone: (c: string) => `Hora de ${c}`, talk: "Hablarás con", meetIn: "El enlace de la videollamada va en la invitación", join: "Entrar en la videollamada", call: "Te llamamos por teléfono", change: "Cambiar hora", cancel: "Cancelar",
+    yours: "Tu reunión", sure: "¿Seguro que quieres cancelarla?", yes: "Sí, cancelar", no: "No, la mantengo", cancelled: "Reunión cancelada", cancelledSub: "Si quieres, puedes reservar otro momento.", past: "Esta reunión ya ha pasado.", again: "Reservar otra reunión", coming: "¿Vas a venir?", come: "Sí, voy", came: "Confirmado. ¡Nos vemos!",
+    newTime: "Elige la nueva hora", confirmMove: "Confirmar la nueva hora", keep: "Volver sin cambiar nada", retry: "Volver a intentarlo", closed: "Este enlace está cerrado", closedSub: "Ahora mismo no se puede reservar por aquí. Pide otro enlace a quien te lo mandó.",
+    thanks: "Gracias por contárnoslo", thanksSub: "Ahora mismo no somos lo que necesitas. Guardamos tus respuestas por si cambia.", web: "Esto te puede servir", webGo: "Verlo ahora",
+    err: { slot_taken: "Alguien acaba de coger esa hora. Elige otra, por favor.", already: "Ya tienes esta reunión reservada con ese correo.", calendar: "Ahora mismo no podemos leer la agenda. Inténtalo en un par de minutos.", bad_answer: "Revisa esta respuesta.", bad_name: "Escribe tu nombre y apellidos.", bad_email: "Revisa el correo: ahí te llega la invitación.", bad_phone: "Escribe un teléfono de contacto.", too_many_email: "Ya tienes varias reuniones reservadas con este correo. Cancela una para reservar otra.", too_many: "Has hecho muchas reservas seguidas. Inténtalo mañana.", not_found: "No encontramos esa reunión. Comprueba que el enlace esté completo.", cancelled: "Esta reunión ya estaba cancelada.", past: "Esta reunión ya ha empezado y no se puede cambiar.", closed: "La agenda está cerrada ahora mismo.", other: "Algo ha fallado. Inténtalo otra vez." } as Record<string, string>,
   },
   en: {
-    doc: "Book a meeting · Funnyleads", home: "Funnyleads, go to the website", loading: "Loading the calendar…", h1: "Book a meeting", sub: "Pick a day and time. The invitation arrives by email.",
-    min: (n: number) => `${n} minutes`, video: "Video call on Google Meet", length: "Length", back: "Change day or time", details: "Your details",
-    name: "Full name", email: "Email", company: "Company", phone: "Phone", notes: "What would you like to cover?", optional: "optional", book: "Book", booking: "Booking…",
-    done: "Meeting booked", doneSub: (e: string) => `We have sent the invitation to ${e}. Accept it to save it in your calendar.`, moved: "Time changed", movedSub: (e: string) => `We have sent the updated invitation to ${e}.`,
-    your: (c: string) => `your time, ${c}`, his: (c: string) => `in ${c}`, join: "Video call link", noMeet: "The video call link is in the invitation.", change: "Change the time", cancel: "Cancel the meeting",
-    yours: "Your meeting", sure: "Are you sure you want to cancel it?", yes: "Yes, cancel", no: "No, keep it", cancelled: "Meeting cancelled", cancelledSub: "You can book another time if you like.", past: "This meeting has already taken place.", again: "Book another meeting",
-    newTime: "Pick the new time", confirmMove: "Confirm the new time", keep: "Go back without changes", retry: "Try again", withHost: (h: string) => `with ${h}`,
-    err: { slot_taken: "Someone has just taken that time. Please pick another one.", calendar: "We can't read the calendar right now. Please try again in a couple of minutes.", bad_name: "Enter your full name.", bad_email: "Check your email address: the invitation goes there.", bad_phone: "Enter a contact phone number.", too_many_email: "You already have several meetings booked with this email. Cancel one to book another.", too_many: "You have made many bookings in a row. Please try tomorrow.", not_found: "We can't find that meeting. Check that the link is complete.", cancelled: "This meeting was already cancelled.", past: "This meeting has already started and can't be changed.", closed: "The calendar is closed right now.", other: "Something went wrong. Please try again." } as Record<string, string>,
+    doc: "Book a meeting · Funnyleads", loading: "Loading the calendar…", h1: "Book a meeting", sub: "Pick a day and time. The invitation arrives by email.", made: "Made with", step: (n: number, t: number) => `Step ${n} of ${t}`,
+    min: (n: number) => `${n} min`, place: { meet: "Google Meet", tel: "By phone", sitio: "In person" } as Record<Place, string>, q: "Tell us a bit", see: "See free times", next: "Next", pick: "Pick a day and time", back: "Change time", backQ: "Change my answers",
+    who: "Who should we send the invitation to?", name: "Full name", email: "Email", company: "Company", phone: "Phone", notes: "Anything we should know?", optional: "optional", book: "Book", ask: "Request the meeting", booking: "Booking…", ph: { txt: "Write here", tel: "+44 20 0000 0000", web: "yourcompany.com", num: "12", opt: "" },
+    done: (n: string) => `You're booked, ${n}!`, doneSub: "We have sent the invitation to your email.", review: (n: string) => `Request sent, ${n}`, reviewSub: "We'll take a look and email you to confirm. It isn't booked yet.", moved: "Time changed", movedSub: "We have sent you the invitation with the new time.",
+    zone: (c: string) => `${c} time`, talk: "You'll be talking to", meetIn: "The video call link is in the invitation", join: "Join the video call", call: "We'll call you on the phone", change: "Change time", cancel: "Cancel",
+    yours: "Your meeting", sure: "Are you sure you want to cancel it?", yes: "Yes, cancel", no: "No, keep it", cancelled: "Meeting cancelled", cancelledSub: "You can book another time if you like.", past: "This meeting has already taken place.", again: "Book another meeting", coming: "Are you coming?", come: "Yes, I'll be there", came: "Confirmed. See you there!",
+    newTime: "Pick the new time", confirmMove: "Confirm the new time", keep: "Go back without changes", retry: "Try again", closed: "This link is closed", closedSub: "It isn't taking bookings right now. Ask the person who sent it for another one.",
+    thanks: "Thanks for telling us", thanksSub: "We aren't what you need right now. We'll keep your answers in case that changes.", web: "This might help you", webGo: "See it now",
+    err: { slot_taken: "Someone has just taken that time. Please pick another one.", already: "You already have this meeting booked with that email.", calendar: "We can't read the calendar right now. Please try again in a couple of minutes.", bad_answer: "Please check this answer.", bad_name: "Enter your full name.", bad_email: "Check your email address: the invitation goes there.", bad_phone: "Enter a contact phone number.", too_many_email: "You already have several meetings booked with this email. Cancel one to book another.", too_many: "You have made many bookings in a row. Please try tomorrow.", not_found: "We can't find that meeting. Check that the link is complete.", cancelled: "This meeting was already cancelled.", past: "This meeting has already started and can't be changed.", closed: "The calendar is closed right now.", other: "Something went wrong. Please try again." } as Record<string, string>,
   },
 } as const;
 const errText = (e: unknown, lang: Lang) => T[lang].err[e instanceof BookingError ? e.code : "other"] || T[lang].err.other;
 /** Español para quien navega en español (o en catalán, gallego o euskera); para el resto, inglés. Pura. */
 export const pageLang = (nav: string | undefined): Lang => (/^(es|ca|gl|eu)\b/i.test(nav || "") ? "es" : "en");
 
-const PRIMARY = "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#1D33FD] px-6 text-[15.5px] font-bold text-white transition hover:bg-[#1527D6] disabled:opacity-60";
-const GHOST = "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-5 text-[15px] font-semibold text-[#18181B] transition hover:border-[#C9CBF5]";
-const INPUT = "mt-1.5 w-full rounded-xl border border-[#D9D9E0] bg-white px-3.5 py-3 text-[16px] text-[#18181B] outline-none transition focus:border-[#1D33FD] focus:ring-2 focus:ring-[#1D33FD]/20 aria-[invalid=true]:border-[#C8321F]";
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const Err = ({ children }: { children: ReactNode }) => <p role="alert" className="rz-note warn" style={{ margin: 0 }}>{children}</p>;
+const Loading = ({ text }: { text: string }) => <div className="rz-t2" role="status" style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center", justifyContent: "center", minHeight: 300, fontSize: 15 }}><span className="rz-blue"><Spin s={26} /></span>{text}</div>;
+const PlaceIc = ({ p, s = 20 }: { p: Place; s?: number }) => (p === "meet" ? <img src={MEET} alt="" style={{ width: s + 2, height: s - 2 }} /> : <Ic n={p === "tel" ? "phone" : "pin"} s={s} />);
+const Hidden = { position: "absolute", left: -9999, width: 1, height: 1 } as const;
 
-function Shell({ lang, onLang, children }: { lang: Lang; onLang?: (l: Lang) => void; children: ReactNode }) {
-  return (
-    <main className="min-h-dvh bg-[#FAFAFC] px-3 pb-10 pt-5 text-[#18181B] sm:px-6 sm:pt-8" style={{ colorScheme: "light" }}>
-      <div className="mx-auto w-full max-w-5xl">
-        <header className="flex items-center justify-between gap-3 px-1">
-          <a href="/" className="flex items-center gap-2.5" aria-label={T[lang].home}>
-            <img src="/brand/funnyleads-mark.svg" alt="" width={34} height={30} className="h-[30px] w-auto" />
-            <span className="font-display text-[20px] font-bold tracking-[-0.02em]">Funnyleads</span>
-          </a>
-          {onLang && (
-            <div className="flex rounded-full bg-[#EFEFF4] p-1 text-[13px] font-bold" role="group" aria-label="Idioma / Language">
-              {(["es", "en"] as const).map((l) => <button key={l} type="button" onClick={() => onLang(l)} aria-pressed={lang === l} className={`min-h-[34px] rounded-full px-3 ${lang === l ? "bg-white text-[#18181B] shadow-sm" : "text-[#52525B]"}`}>{l === "es" ? "Español" : "English"}</button>)}
-            </div>
-          )}
-        </header>
-        {children}
-      </div>
-    </main>
-  );
-}
-
-/** La cita con las dos horas: la de quien reserva, en grande; la nuestra, solo si es distinta. */
-function When({ start, minutes, tz, hostTz, lang }: { start: string; minutes: number; tz: string; hostTz: string; lang: Lang }) {
-  const t = T[lang], end = new Date(Date.parse(start) + minutes * 60_000).toISOString(), two = differs(start, tz, hostTz);
-  const otherDay = dayIn(start, tz, lang) !== dayIn(start, hostTz, lang);
-  return (
-    <div>
-      <p className="text-[17px] font-bold first-letter:uppercase">{dayIn(start, tz, lang)}</p>
-      <p className="mt-0.5 text-[17px] tabular-nums"><b>{hourIn(start, tz)} – {hourIn(end, tz)}</b> <span className="text-[15px] text-[#52525B]">({two ? t.your(tzCity(tz, lang)) : tzCity(tz, lang)})</span></p>
-      {two && <p className="mt-0.5 text-[14px] tabular-nums text-[#71717A]">{hourIn(start, hostTz)} {t.his(tzCity(hostTz, lang))}{otherDay ? `, ${dayIn(start, hostTz, lang)}` : ""}</p>}
-    </div>
-  );
-}
-const Err = ({ children }: { children: ReactNode }) => <p role="alert" className="rounded-xl bg-[#FDECEC] px-4 py-3 text-[14.5px] font-medium text-[#9F1D1D]">{children}</p>;
-const Busy = ({ text }: { text: string }) => <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-[14px] text-[#52525B]" role="status"><Loader2 className="h-6 w-6 animate-spin text-[#1D33FD]" aria-hidden="true" />{text}</div>;
-
-function useSlots(load: () => Promise<string[]>, lang: Lang) {
-  const [slots, setSlots] = useState<string[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
+function useSlots(load: () => Promise<{ slots: string[]; nofit?: NoFit }>, lang: Lang, on = true) {
+  const [data, setData] = useState<{ slots: string[]; nofit?: NoFit } | null>(null), [error, setError] = useState<unknown>(null);
   const seq = useRef(0);
   const reload = useCallback(async () => {
     const n = ++seq.current;
     setError(null);
-    try { const s = await load(); if (n === seq.current) setSlots(s); }
-    catch (e) { if (n === seq.current) { setSlots(null); setError(e); } }
+    try { const s = await load(); if (n === seq.current) setData(s); } catch (e) { if (n === seq.current) { setData(null); setError(e); } }
   }, [load]);
-  useEffect(() => { setSlots(null); void reload(); }, [reload]);
-  return { slots, error: error ? errText(error, lang) : null, reload };
+  useEffect(() => { if (!on) return; setData(null); void reload(); }, [reload, on]);
+  return { slots: data?.slots || null, nofit: data?.nofit || null, error: error ? errText(error, lang) : null, reload };
+}
+function Pick({ s, ...p }: { s: ReturnType<typeof useSlots>; tz: string; onTz: (t: string) => void; hostTz: string; lang: Lang; value: string | null; onPick: (iso: string) => void }) {
+  if (s.error) return <div style={{ display: "grid", gap: 14, justifyItems: "start" }}><Err>{s.error}</Err><button type="button" className="ag-ghost" style={{ minHeight: 48 }} onClick={() => void s.reload()}>{T[p.lang].retry}</button></div>;
+  return s.slots ? <SlotPicker slots={s.slots} {...p} /> : <Loading text={T[p.lang].loading} />;
 }
 
 /* ---------- Reservar ---------- */
+type View = "q" | "cal" | "form";
 function Book({ info, slug, api, lang }: { info: PublicInfo; slug: string; api: PublicApi; lang: Lang }) {
-  const t = T[lang];
-  const [minutes, setMinutes] = useState(info.durations[0]);
-  const [tz, setTz] = useState(browserTz);
-  const [slot, setSlot] = useState<string | null>(null);
+  const t = T[lang], hasQ = info.questions.length > 0;
+  const steps = useMemo<View[]>(() => (!hasQ ? ["cal", "form"] : info.when === "antes" ? ["q", "cal", "form"] : ["cal", "q", "form"]), [hasQ, info.when]);
+  const [view, setView] = useState<View>(steps[0]), [tz, setTz] = useState(browserTz), [slot, setSlot] = useState<string | null>(null);
+  const [ans, setAns] = useState<Record<string, string>>({}), [sent, setSent] = useState<Record<string, string>>({}), [badQ, setBadQ] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", company: "", phone: "", notes: "", website: "" });
-  const [err, setErr] = useState<{ code: string; text: string } | null>(null);
-  const [sending, setSending] = useState(false);
-  const [done, setDone] = useState<PublicBooking | null>(null);
-  const load = useCallback(() => api.slots({ slug, minutes }), [api, slug, minutes]);
-  const { slots, error, reload } = useSlots(load, lang);
-  const top = useRef<HTMLDivElement>(null);
-  const go = (s: string | null) => { setSlot(s); setErr(null); requestAnimationFrame(() => top.current?.scrollIntoView?.({ block: "nearest" })); };
+  const [err, setErr] = useState<{ code: string; text: string } | null>(null), [sending, setSending] = useState(false), [done, setDone] = useState<PublicBooking | null>(null), [no, setNo] = useState<NoFit | null>(null);
+  const load = useCallback(() => api.slots({ slug, answers: sent }), [api, slug, sent]);
+  const s = useSlots(load, lang, view === "cal" || !!slot);
+  const top = useRef<HTMLElement>(null);
+  const to = (v: View) => { setView(v); setErr(null); requestAnimationFrame(() => { if ((top.current?.getBoundingClientRect?.().top ?? 0) < 0) top.current?.scrollIntoView?.({ block: "start" }); }); };
+  const nofit = no || (view === "cal" ? s.nofit : null);
+  const after = (v: View) => steps[steps.indexOf(v) + 1];
 
+  const okQ = () => {
+    // Las reglas no llegan al navegador: aquí solo se mira que esté todo contestado.
+    const r = check({ members: [], questions: info.questions.map((q) => ({ ...q, options: q.options.map((text) => ({ text, rule: "si" })) })) }, ans);
+    if (r.missing) { setBadQ(r.missing); requestAnimationFrame(() => document.getElementById(`q-${r.missing}`)?.scrollIntoView?.({ block: "center", behavior: "smooth" })); return; }
+    setBadQ(null); if (info.when === "antes") { setSent({ ...ans }); setSlot(null); } to(after("q"));
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!slot || sending) return;
     setSending(true); setErr(null);
-    try { setDone(await api.book(slug, { minutes, start: slot, timezone: tz, lang, ...form })); window.scrollTo?.(0, 0); }
-    catch (x) {
-      const code = x instanceof BookingError ? x.code : "other";
-      setErr({ code, text: errText(x, lang) });
-      if (code === "slot_taken") { setSlot(null); void reload(); }
+    try {
+      const r = await api.book(slug, { start: slot, timezone: tz, lang, answers: ans, ...form });
+      if (r.nofit) setNo(r.nofit); else if (r.booking) setDone(r.booking);
+      window.scrollTo?.(0, 0);
+    } catch (x) {
+      const code = x instanceof BookingError ? x.code : "other", text = errText(x, lang);
+      if (code === "slot_taken") { setSlot(null); setView("cal"); void s.reload(); }
+      if (code === "bad_answer") { setBadQ((x as BookingError).extra.question || null); setView("q"); }
+      setErr({ code, text });
     } finally { setSending(false); }
   };
-  if (done) return <Ticket b={done} lang={lang} title={t.done} sub={t.doneSub(done.email)} actions={<a className={GHOST} href={`/reunion?cita=${done.token}`}>{t.change}</a>} />;
 
-  const text = lang === "en" ? info.description_en : info.description;
-  const field = (k: "name" | "email" | "company" | "phone", o: { type?: string; auto: string; required?: boolean }) => (
-    <label className="block text-[14px] font-bold">{t[k]}{!o.required && <span className="font-medium text-[#71717A]"> ({t.optional})</span>}
-      <input className={INPUT} type={o.type || "text"} autoComplete={o.auto} required={o.required} value={form[k]} aria-invalid={err?.code === `bad_${k}`} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-    </label>
+  if (done) return <section className="pb-one"><Ticket b={done} lang={lang} title={done.status === "review" ? t.review(done.name.split(" ")[0]) : t.done(done.name.split(" ")[0])} sub={done.status === "review" ? t.reviewSub : t.doneSub} actions={done.status === "review" ? null : <><a className="ag-ghost" style={ACT} href={`/reunion?cita=${done.token}`}>{t.change}</a><a className="ag-ghost rz-danger" style={ACT} href={`/reunion?cita=${done.token}`}>{t.cancel}</a></>} /></section>;
+  if (nofit) return <section className="pb-one"><No n={nofit} lang={lang} onRedo={() => { setNo(null); setSent({}); setSlot(null); to("q"); }} /></section>;
+
+  const i = steps.indexOf(view);
+  const input = (k: "name" | "email" | "company" | "phone", o: { type?: string; auto: string; must?: boolean }) => (
+    <label style={{ display: "block" }}><span className="rz-lb" style={{ fontSize: 15 }}>{t[k]}{!o.must && <span className="rz-mu" style={{ fontWeight: 500 }}> ({t.optional})</span>}</span>
+      <input className={`rz-in1${err?.code === `bad_${k}` ? " rz-inv" : ""}`} type={o.type || "text"} autoComplete={o.auto} required={o.must} value={form[k]} aria-invalid={err?.code === `bad_${k}`} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>
   );
   return (
-    <div ref={top} className="mt-5 grid scroll-mt-4 overflow-hidden rounded-2xl border border-[#E8E8EE] bg-white shadow-sm lg:grid-cols-[288px_minmax(0,1fr)]">
-      <div className="border-b border-[#EEEEF3] p-5 sm:p-7 lg:border-b-0 lg:border-r">
-        <h1 className="font-display text-[25px] font-semibold leading-[1.15] tracking-[-0.03em] [text-wrap:balance]">{lang === "en" ? info.title_en : info.title}</h1>
-        {text && <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#52525B]">{text}</p>}
-        <ul className="mt-4 space-y-2 text-[14.5px] font-medium text-[#3F3F46]">
-          <li className="flex items-center gap-2.5"><Clock3 className="h-[18px] w-[18px] text-[#1D33FD]" aria-hidden="true" />{t.min(minutes)}</li>
-          <li className="flex items-center gap-2.5"><Video className="h-[18px] w-[18px] text-[#1D33FD]" aria-hidden="true" />{t.video}</li>
-        </ul>
-        {slot && <div className="mt-5 border-t border-[#EEEEF3] pt-5"><When start={slot} minutes={minutes} tz={tz} hostTz={info.timezone} lang={lang} /></div>}
+    <section ref={top} className="pb-box">
+      <div className="pb-side">
+        {info.hosts.length > 0 && <Faces list={info.hosts} size={60} max={4} />}
+        <h1 style={{ marginTop: 18, fontSize: "clamp(25px,3vw,31px)", fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1.12, overflowWrap: "anywhere" }}>{info.title}</h1>
+        <div className="rz-t3" style={{ display: "flex", flexWrap: "wrap", gap: "10px 18px", marginTop: 14, fontSize: 15.5 }}><span style={{ display: "flex", alignItems: "center", gap: 8 }}><Ic n="clock" s={18} />{t.min(info.minutes)}</span><span style={{ display: "flex", alignItems: "center", gap: 8 }}><PlaceIc p={info.place} />{(info.place === "sitio" && info.address) || t.place[info.place]}</span></div>
+        {info.description && <p className="rz-t3" style={{ marginTop: 16, fontSize: 16, lineHeight: 1.55, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{info.description}</p>}
+        {slot && view !== "cal" && <div className="rz-note" style={{ display: "block", marginTop: 20 }}><b className="rz-blue" style={{ display: "block", fontSize: 17 }}>{cap(dayIn(slot, tz, lang))}, {hourIn(slot, tz)}</b>{t.zone(tzCity(tz, lang))}</div>}
       </div>
-      <div className="p-5 sm:p-7">
-        {!slot ? <>
-          {info.durations.length > 1 && (
-            <div className="mb-5" role="group" aria-label={t.length}>
-              <div className="inline-flex flex-wrap gap-2">{info.durations.map((n) => <button key={n} type="button" onClick={() => setMinutes(n)} aria-pressed={minutes === n} className={`min-h-[42px] rounded-full border px-4 text-[14.5px] font-bold transition ${minutes === n ? "border-[#1D33FD] bg-[#1D33FD] text-white" : "border-[#E4E4E7] hover:border-[#C9CBF5]"}`}>{n} min</button>)}</div>
-            </div>
-          )}
-          {err && <div className="mb-4"><Err>{err.text}</Err></div>}
-          {error ? <div className="space-y-4"><Err>{error}</Err><button type="button" className={GHOST} onClick={() => void reload()}>{t.retry}</button></div>
-            : !slots ? <Busy text={t.loading} />
-            : <SlotPicker slots={slots} tz={tz} onTz={setTz} hostTz={info.timezone} lang={lang} value={slot} onPick={go} />}
-        </> : (
-          <form onSubmit={submit} noValidate className="max-w-[520px]">
-            <button type="button" onClick={() => go(null)} className="-ml-1 mb-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-1 text-[14.5px] font-semibold text-[#1D33FD]"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t.back}</button>
-            <h2 className="text-[19px] font-bold tracking-[-0.01em]">{t.details}</h2>
-            <div className="mt-4 space-y-4">
-              {field("name", { auto: "name", required: true })}
-              {field("email", { auto: "email", type: "email", required: true })}
-              {field("company", { auto: "organization" })}
-              {info.ask_phone && field("phone", { auto: "tel", type: "tel", required: true })}
-              <label className="block text-[14px] font-bold">{t.notes}<span className="font-medium text-[#71717A]"> ({t.optional})</span>
-                <textarea className={`${INPUT} min-h-[92px] resize-y`} maxLength={800} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-              </label>
-              {/* Trampa para robots: una persona no la ve ni llega con el teclado. */}
-              <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-px w-px" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
-              {err && <Err>{err.text}</Err>}
-              <button type="submit" disabled={sending} className={`${PRIMARY} w-full sm:w-auto`}>{sending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{sending ? t.booking : t.book}</button>
-            </div>
+      <div className="pb-main">
+        {steps.length > 1 && <div style={{ display: "flex", gap: 6, marginBottom: 24 }} role="img" aria-label={t.step(i + 1, steps.length)}>{steps.map((k, j) => <span key={k} style={{ flex: 1, height: 5, borderRadius: 9 }} className={j <= i ? "pb-bar on" : "pb-bar"} />)}</div>}
+        {err && view !== "form" && <div style={{ marginBottom: 16 }}><Err>{err.text}</Err></div>}
+
+        {view === "q" && <div className="rz-in">
+          {info.when === "despues" && <Back onClick={() => to("cal")}>{t.back}</Back>}
+          <h2 className="pb-h">{t.q}</h2>
+          <form noValidate onSubmit={(e) => { e.preventDefault(); okQ(); }} style={{ display: "grid", gap: 26, marginTop: 22 }}>
+            {info.questions.map((q) => <Pregunta key={q.id} q={q} lang={lang} value={ans[q.id] || ""} bad={badQ === q.id} onChange={(v) => { setAns((a) => ({ ...a, [q.id]: v })); if (badQ === q.id) setBadQ(null); }} />)}
+            <button type="submit" className="ag-btn pb-cta">{info.when === "antes" ? t.see : t.next}<Ic n="next" s={18} w={2.6} /></button>
           </form>
-        )}
+        </div>}
+
+        {view === "cal" && <div className="rz-in">
+          {info.when === "antes" && hasQ && <Back onClick={() => to("q")}>{t.backQ}</Back>}
+          <h2 className="pb-h" style={{ marginBottom: 18 }}>{t.pick}</h2>
+          <Pick s={s} tz={tz} onTz={setTz} hostTz={info.timezone} lang={lang} value={slot} onPick={(x) => { setSlot(x); to(after("cal")); }} />
+        </div>}
+
+        {view === "form" && slot && <div className="rz-in">
+          <Back onClick={() => to("cal")}>{t.back}</Back>
+          <h2 className="pb-h">{t.who}</h2>
+          <form onSubmit={submit} noValidate style={{ display: "grid", gap: 16, marginTop: 20 }}>
+            {input("name", { auto: "name", must: true })}
+            {input("email", { auto: "email", type: "email", must: true })}
+            {input("company", { auto: "organization" })}
+            {info.ask_phone && input("phone", { auto: "tel", type: "tel", must: true })}
+            <label style={{ display: "block" }}><span className="rz-lb" style={{ fontSize: 15 }}>{t.notes}<span className="rz-mu" style={{ fontWeight: 500 }}> ({t.optional})</span></span><textarea className="rz-in1" rows={2} maxLength={800} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={{ resize: "vertical", lineHeight: 1.5 }} /></label>
+            {/* Trampa para robots: una persona no la ve ni llega con el teclado. */}
+            <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={Hidden} value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
+            {err && <Err>{err.text}</Err>}
+            <button type="submit" className="ag-btn pb-cta" disabled={sending} style={{ marginTop: 8 }}>{sending && <Spin s={18} />}{sending ? t.booking : t.book}</button>
+          </form>
+        </div>}
       </div>
+    </section>
+  );
+}
+const ACT = { flex: "1 1 150px", justifyContent: "center", minHeight: 50, boxSizing: "border-box", textDecoration: "none", color: "inherit" } as const;
+const Back = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" className="rz-bare rz-blue" onClick={onClick} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, fontSize: 15, fontWeight: 700 }}><Ic n="back" w={2.4} />{children}</button>;
+
+function Pregunta({ q, lang, value, bad, onChange }: { q: PublicQuestion; lang: Lang; value: string; bad: boolean; onChange: (v: string) => void }) {
+  const t = T[lang], warn = bad && <p className="rz-err" role="alert" style={{ marginTop: 8 }}>{t.err.bad_answer}</p>;
+  if (q.kind === "opt") return <div id={`q-${q.id}`} role="group" aria-label={q.text}><span className="pb-l">{q.text}</span><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{q.options.map((o) => <button key={o} type="button" aria-pressed={value === o} className={`pb-opt${value === o ? " on" : ""}`} onClick={() => onChange(o)}>{o}</button>)}</div>{warn}</div>;
+  return <label id={`q-${q.id}`} style={{ display: "block" }}><span className="pb-l">{q.text}</span><input className={`rz-in1${bad ? " rz-inv" : ""}`} maxLength={300} aria-invalid={bad} inputMode={({ tel: "tel", web: "url", num: "numeric", txt: "text" } as const)[q.kind]} autoComplete={q.kind === "tel" ? "tel" : q.kind === "web" ? "url" : "off"} placeholder={t.ph[q.kind]} value={value} onChange={(e) => onChange(q.kind === "num" ? e.target.value.replace(/\D/g, "") : e.target.value)} />{warn}</label>;
+}
+
+function No({ n, lang, onRedo }: { n: NoFit; lang: Lang; onRedo: () => void }) {
+  const t = T[lang], web = n.kind === "web" && n.url && /^https?:/.test(n.url) ? n.url : null;
+  return (
+    <div className="rz-in" style={{ textAlign: "center", padding: "20px 0" }}>
+      <img src="/brand/funny-icono-app.webp" alt="" className="rz-float" style={{ width: 84, height: 84, borderRadius: 24, margin: "0 auto" }} />
+      <h1 className="pb-h" style={{ marginTop: 20, fontSize: 28 }}>{web ? t.web : t.thanks}</h1>
+      <p className="rz-t2" style={{ margin: "10px auto 0", maxWidth: 400, fontSize: 16.5, lineHeight: 1.55, whiteSpace: "pre-line" }}>{n.text || t.thanksSub}</p>
+      {web && <a className="ag-btn pb-cta" href={web} target="_top" rel="noreferrer" style={{ marginTop: 22 }}>{t.webGo}<Ic n="next" s={18} w={2.6} /></a>}
+      <button type="button" className="ag-ghost" onClick={onRedo} style={{ marginTop: web ? 12 : 22, minHeight: 50 }}>{t.backQ}</button>
     </div>
   );
 }
 
+/** La cita: cuándo (en su hora), con quién y dónde. */
 function Ticket({ b, lang, title, sub, tone = "ok", actions }: { b: PublicBooking; lang: Lang; title: string; sub?: string; tone?: "ok" | "off" | "info"; actions?: ReactNode }) {
-  const t = T[lang], live = tone !== "off" && !b.past;
-  const Icon = tone === "off" ? CalendarX2 : tone === "ok" ? CalendarCheck2 : CalendarDays;
+  const t = T[lang], live = tone !== "off" && !b.past && b.status === "confirmed", two = differs(b.start_at, b.timezone, b.host_timezone);
   return (
-    <section className="mx-auto mt-8 max-w-[560px] rounded-2xl border border-[#E8E8EE] bg-white p-6 shadow-sm sm:p-8">
-      <Icon className={`h-9 w-9 ${tone === "off" ? "text-[#71717A]" : tone === "ok" ? "text-[#0C7A4B]" : "text-[#1D33FD]"}`} aria-hidden="true" />
-      <h1 className="mt-3 font-display text-[27px] font-semibold leading-tight tracking-[-0.03em]" tabIndex={-1}>{title}</h1>
-      {sub && <p className="mt-2 text-[15px] leading-relaxed text-[#52525B]">{sub}</p>}
-      <div className={`mt-5 rounded-xl bg-[#F6F7FF] p-4 sm:p-5 ${tone === "off" ? "opacity-70" : ""}`}>
-        <p className="mb-2 text-[14.5px] font-medium text-[#52525B]">{lang === "en" ? b.title_en : b.title}, {t.min(b.minutes)}</p>
-        <When start={b.start_at} minutes={b.minutes} tz={b.timezone} hostTz={b.host_timezone} lang={lang} />
-        {live && (b.meeting_url
-          ? <a href={b.meeting_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-[44px] items-center gap-2 text-[15px] font-bold text-[#1D33FD] underline-offset-4 hover:underline"><Video className="h-[18px] w-[18px]" aria-hidden="true" />{t.join}</a>
-          : <p className="mt-3 text-[14px] text-[#52525B]">{t.noMeet}</p>)}
+    <div className="rz-in" style={{ textAlign: "center" }}>
+      <span className={tone === "off" ? "rz-c-no" : tone === "ok" && b.status !== "review" ? "rz-c-ok" : "rz-c-blue"} style={{ display: "inline-flex", width: 74, height: 74, borderRadius: "50%", alignItems: "center", justifyContent: "center" }}><Ic n={tone === "off" ? "x" : b.status === "review" ? "clock" : tone === "ok" ? "check" : "cal"} s={34} w={tone === "info" || b.status === "review" ? 2 : 3} /></span>
+      <h1 style={{ marginTop: 16, fontSize: "clamp(26px,4vw,30px)", fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1.15 }}>{title}</h1>
+      {sub && <p className="rz-t2" style={{ marginTop: 8, fontSize: 16.5, lineHeight: 1.5 }}>{sub}</p>}
+      <div className="pb-rows" style={{ opacity: tone === "off" ? .7 : 1 }}>
+        <span><img src={GCAL} alt="" width={32} height={32} /><span><b style={{ display: "block" }}>{cap(dayIn(b.start_at, b.timezone, lang))}, {hourIn(b.start_at, b.timezone)}</b><span className="rz-mu" style={{ fontSize: 14.5 }}>{t.zone(tzCity(b.timezone, lang))}{two && ` (${hourIn(b.start_at, b.host_timezone)} ${lang === "es" ? "en" : "in"} ${tzCity(b.host_timezone, lang)})`}</span></span></span>
+        {b.hosts.length > 0 && <span>{b.hosts.length > 1 ? <Faces list={b.hosts} size={32} max={3} /> : <FaceImg f={b.hosts[0]} size={32} />}<span>{t.talk} <b>{names(b.hosts.map((h: Face) => h.name))}</b></span></span>}
+        <span><span style={{ width: 32, display: "flex", justifyContent: "center", flex: "none" }}><PlaceIc p={b.place} s={24} /></span><span style={{ overflowWrap: "anywhere" }}>{b.place === "tel" ? t.call : b.place === "sitio" ? b.address || t.place.sitio : live && b.meeting_url ? <a className="rz-blue" style={{ fontWeight: 700 }} href={b.meeting_url} target="_blank" rel="noreferrer">{t.join}</a> : t.meetIn}</span></span>
       </div>
-      {actions && <div className="mt-5 flex flex-wrap gap-3">{actions}</div>}
-    </section>
+      {actions && <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>{actions}</div>}
+    </div>
   );
 }
 
-/* ---------- Cambiar o cancelar ---------- */
-function Manage({ token, api, lang }: { token: string; api: PublicApi; lang: Lang }) {
+/* ---------- Cambiar, cancelar o confirmar ---------- */
+function Manage({ token, api, lang, ask }: { token: string; api: PublicApi; lang: Lang; ask: boolean }) {
   const t = T[lang];
-  const [data, setData] = useState<{ booking: PublicBooking; can_move: boolean } | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [mode, setMode] = useState<"view" | "move" | "sure" | "moved">("view");
-  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState<{ booking: PublicBooking; can_move: boolean; slug: string } | null>(null), [error, setError] = useState<unknown>(null);
+  const [mode, setMode] = useState<"view" | "move" | "sure" | "moved">("view"), [busy, setBusy] = useState(false);
   useEffect(() => { api.manage(token).then(setData, setError); }, [api, token]);
-  if (!data) return error ? <div className="mx-auto mt-8 max-w-[560px] space-y-4"><Err>{errText(error, lang)}</Err><a className={GHOST} href="/reunion">{t.again}</a></div> : <Busy text={t.loading} />;
-  const b = data.booking;
-  const again = <a className={PRIMARY} href="/reunion">{t.again}</a>;
-  if (b.status === "cancelled") return <Ticket b={b} lang={lang} tone="off" title={t.cancelled} sub={t.cancelledSub} actions={again} />;
-  if (b.past) return <Ticket b={b} lang={lang} tone="off" title={t.yours} sub={t.past} actions={again} />;
+  if (!data) return error ? <section className="pb-one" style={{ display: "grid", gap: 16 }}><Err>{errText(error, lang)}</Err><a className="ag-ghost" style={ACT} href="/reunion">{t.again}</a></section> : <Loading text={t.loading} />;
+  const b = data.booking, again = <a className="ag-btn pb-cta" href={`/reunion${data.slug ? `/${data.slug}` : ""}`}>{t.again}</a>;
+  const run = async (f: () => Promise<PublicBooking>) => { setBusy(true); setError(null); try { const booking = await f(); setData({ ...data, booking }); setMode("view"); } catch (e) { setError(e); } finally { setBusy(false); } };
+  if (b.status === "cancelled") return <section className="pb-one"><Ticket b={b} lang={lang} tone="off" title={t.cancelled} sub={t.cancelledSub} actions={again} /></section>;
+  if (b.past) return <section className="pb-one"><Ticket b={b} lang={lang} tone="off" title={t.yours} sub={t.past} actions={again} /></section>;
   if (mode === "move") return <Move b={b} api={api} lang={lang} onBack={() => setMode("view")} onDone={(n) => { setData({ ...data, booking: n }); setMode("moved"); }} />;
-  const cancel = async () => {
-    setBusy(true); setError(null);
-    try { setData({ ...data, booking: await api.cancel(token) }); } catch (e) { setError(e); } finally { setBusy(false); }
-  };
+  const review = b.status === "review";
   return (
-    <Ticket b={b} lang={lang} tone={mode === "moved" ? "ok" : "info"} title={mode === "moved" ? t.moved : t.yours} sub={mode === "moved" ? t.movedSub(b.email) : undefined}
+    <section className="pb-one"><Ticket b={b} lang={lang} tone={mode === "moved" || (ask && b.confirmed) ? "ok" : "info"} title={review ? t.review(b.name.split(" ")[0]) : mode === "moved" ? t.moved : ask && b.confirmed ? t.came : t.yours} sub={review ? t.reviewSub : mode === "moved" ? t.movedSub : undefined}
       actions={<>
-        {error !== null && <div className="w-full"><Err>{errText(error, lang)}</Err></div>}
+        {error !== null && <div style={{ width: "100%" }}><Err>{errText(error, lang)}</Err></div>}
         {mode === "sure" ? <>
-          <p className="w-full text-[15px] font-bold">{t.sure}</p>
-          <button type="button" disabled={busy} onClick={() => void cancel()} className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#C8321F] px-5 text-[15px] font-bold text-white disabled:opacity-60">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t.yes}</button>
-          <button type="button" className={GHOST} onClick={() => setMode("view")}>{t.no}</button>
+          <p style={{ width: "100%", fontSize: 16, fontWeight: 700 }}>{t.sure}</p>
+          <button type="button" disabled={busy} className="ag-ghost rz-danger" style={{ ...ACT, color: undefined }} onClick={() => void run(() => api.cancel(token))}>{busy && <Spin />}{t.yes}</button>
+          <button type="button" className="ag-ghost" style={ACT} onClick={() => setMode("view")}>{t.no}</button>
         </> : <>
-          {data.can_move && <button type="button" className={PRIMARY} onClick={() => setMode("move")}>{t.change}</button>}
-          <button type="button" className={GHOST} onClick={() => setMode("sure")}>{t.cancel}</button>
+          {!review && !b.confirmed && <button type="button" className="ag-btn pb-cta" disabled={busy} onClick={() => void run(() => api.confirm(token))}>{busy ? <Spin /> : <Ic n="check" s={18} w={2.8} />}{t.come}</button>}
+          {data.can_move && <button type="button" className="ag-ghost" style={ACT} onClick={() => setMode("move")}>{t.change}</button>}
+          <button type="button" className="ag-ghost rz-danger" style={{ ...ACT, color: undefined }} onClick={() => setMode("sure")}>{t.cancel}</button>
         </>}
-      </>} />
+      </>} /></section>
   );
 }
 
 function Move({ b, api, lang, onBack, onDone }: { b: PublicBooking; api: PublicApi; lang: Lang; onBack: () => void; onDone: (b: PublicBooking) => void }) {
   const t = T[lang];
-  const [tz, setTz] = useState(b.timezone);
-  const [slot, setSlot] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [tz, setTz] = useState(b.timezone), [slot, setSlot] = useState<string | null>(null), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const load = useCallback(() => api.slots({ token: b.token }), [api, b.token]);
-  const { slots, error, reload } = useSlots(load, lang);
+  const s = useSlots(load, lang);
   const save = async () => {
     if (!slot) return;
     setBusy(true); setErr(null);
     try { onDone(await api.move(b.token, slot, tz)); }
-    catch (e) { setErr(errText(e, lang)); if (e instanceof BookingError && e.code === "slot_taken") { setSlot(null); void reload(); } }
+    catch (e) { setErr(errText(e, lang)); if (e instanceof BookingError && e.code === "slot_taken") { setSlot(null); void s.reload(); } }
     finally { setBusy(false); }
   };
   return (
-    <section className="mx-auto mt-5 max-w-[760px] rounded-2xl border border-[#E8E8EE] bg-white p-5 shadow-sm sm:p-7">
-      <button type="button" onClick={onBack} className="-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1.5 px-1 text-[14.5px] font-semibold text-[#1D33FD]"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t.keep}</button>
-      <h1 className="mb-5 font-display text-[24px] font-semibold tracking-[-0.03em]">{t.newTime}</h1>
-      {err && <div className="mb-4"><Err>{err}</Err></div>}
-      {error ? <div className="space-y-4"><Err>{error}</Err><button type="button" className={GHOST} onClick={() => void reload()}>{t.retry}</button></div>
-        : !slots ? <Busy text={t.loading} />
-        : <SlotPicker slots={slots} tz={tz} onTz={setTz} hostTz={b.host_timezone} lang={lang} value={slot} onPick={setSlot} />}
-      {slot && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#EEEEF3] pt-5">
-          <When start={slot} minutes={b.minutes} tz={tz} hostTz={b.host_timezone} lang={lang} />
-          <button type="button" className={PRIMARY} disabled={busy} onClick={() => void save()}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t.confirmMove}</button>
-        </div>
-      )}
+    <section className="pb-one" style={{ maxWidth: 740 }}>
+      <Back onClick={onBack}>{t.keep}</Back>
+      <h1 className="pb-h" style={{ margin: "4px 0 18px" }}>{t.newTime}</h1>
+      {err && <div style={{ marginBottom: 16 }}><Err>{err}</Err></div>}
+      <Pick s={s} tz={tz} onTz={setTz} hostTz={b.host_timezone} lang={lang} value={slot} onPick={setSlot} />
+      {slot && <div className="rz-line" style={{ marginTop: 22, paddingTop: 18, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}><span style={{ flex: "1 1 200px" }}><b style={{ display: "block", fontSize: 17 }}>{cap(dayIn(slot, tz, lang))}, {hourIn(slot, tz)}</b><span className="rz-mu" style={{ fontSize: 14.5 }}>{t.zone(tzCity(tz, lang))}</span></span><button type="button" className="ag-btn" style={{ minHeight: 50 }} disabled={busy} onClick={() => void save()}>{busy && <Spin />}{t.confirmMove}</button></div>}
     </section>
   );
 }
@@ -295,44 +289,52 @@ function CalendlyEmbed({ lang }: { lang: Lang }) {
     return () => window.removeEventListener("message", onMessage);
   }, []);
   return (
-    <>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-1 px-1">
-        <div>
-          <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.03em] sm:text-[32px]">{t.h1}</h1>
-          <p className="mt-1.5 text-[15px] leading-relaxed text-[#52525B]">{t.sub}</p>
-        </div>
-        <a href={REUNION_CALENDLY_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-1.5 text-[13px] font-medium text-[#52525B] hover:text-[#18181B]">Calendly <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
+    <div style={{ width: "100%", maxWidth: 1020 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: "4px 24px" }}>
+        <div><h1 style={{ fontSize: "clamp(26px,4vw,32px)", fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1.15 }}>{t.h1}</h1><p className="rz-t2" style={{ marginTop: 6, fontSize: 15.5 }}>{t.sub}</p></div>
+        <a className="rz-t2" href={REUNION_CALENDLY_URL} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, fontSize: 14 }}>Calendly<Ic n="ext" s={14} /></a>
       </div>
-      <section aria-label={t.h1} className="relative mt-5 overflow-hidden rounded-2xl border border-[#E8E8EE] bg-white shadow-sm">
-        {!loaded && <div className="absolute inset-0"><Busy text={t.loading} /></div>}
-        {/* Colores fijos en claro: la agenda de Calendly siempre es blanca. */}
-        <iframe ref={frame} src={reunionEmbedUrl(window.location.hostname)} title={t.h1} onLoad={() => setLoaded(true)} className="relative block w-full border-0" style={{ height }} />
-      </section>
-    </>
+      <div style={{ position: "relative", marginTop: 16, overflow: "hidden", borderRadius: 22, background: "#FFFFFF" }}>
+        {!loaded && <div style={{ position: "absolute", inset: 0 }}><Loading text={t.loading} /></div>}
+        <iframe ref={frame} src={reunionEmbedUrl(window.location.hostname)} title={t.h1} onLoad={() => setLoaded(true)} style={{ position: "relative", display: "block", width: "100%", border: 0, height }} />
+      </div>
+    </div>
   );
 }
 
-export default function Reunion({ api = publicApi }: { api?: PublicApi }) {
+export default function Reunion({ api = publicApi, invite = inviteApi }: { api?: PublicApi; invite?: InviteApi }) {
   const { slug = "" } = useParams();
   const [q] = useSearchParams();
-  const token = q.get("cita");
+  const token = q.get("cita"), worker = q.get("equipo"), web = q.get("web") === "1";
   const [lang, setLang] = useState<Lang>(() => pageLang(typeof navigator === "undefined" ? undefined : navigator.language));
-  const [info, setInfo] = useState<PublicInfo | { active: false } | null>(null);
+  const [info, setInfo] = useState<PublicInfo | { active: false; down?: boolean } | null>(null);
   useEffect(() => { const prev = document.title; document.title = T[lang].doc; return () => { document.title = prev; }; }, [lang]);
+  // Quien reserva la ve siempre en claro (la agenda de Calendly solo existe así).
   useEffect(() => {
-    if (token) return;
+    const root = document.documentElement, dark = root.classList.contains("dark");
+    root.classList.remove("dark");
+    return () => { if (dark) root.classList.add("dark"); };
+  }, []);
+  useEffect(() => {
+    if (token || worker) return;
     let off = false;
     // Si nuestra agenda no contesta, sale la de Calendly: el enlace siempre sirve para reservar.
-    api.info(slug).catch(() => ({ active: false as const })).then((i) => { if (!off) setInfo(i); });
+    api.info(slug).catch(() => ({ active: false as const, down: true })).then((i) => { if (!off) setInfo(i); });
     return () => { off = true; };
-  }, [api, slug, token]);
-  const own = !!token || !!info?.active;
+  }, [api, slug, token, worker]);
+  const t = T[lang], calendly = !token && !worker && !!info && !info.active && (!slug || (info as { down?: boolean }).down);
   return (
-    <Shell lang={lang} onLang={own ? setLang : undefined}>
-      {token ? <Manage token={token} api={api} lang={lang} />
-        : !info ? <Busy text={T[lang].loading} />
-        : info.active ? <Book info={info as PublicInfo} slug={slug} api={api} lang={lang} />
-        : <CalendlyEmbed lang={lang} />}
-    </Shell>
+    <main className={`rz pb${web ? " web" : ""}`} style={{ colorScheme: "light" }} lang={worker ? "es" : lang}>
+      {worker ? <Suspense fallback={<Loading text={t.loading} />}><Invitado token={worker} api={invite} /></Suspense>
+        : token ? <Manage token={token} api={api} lang={lang} ask={q.get("ok") === "1"} />
+        : !info ? <Loading text={t.loading} />
+        : info.active ? <Book info={info} slug={slug} api={api} lang={lang} />
+        : calendly ? <CalendlyEmbed lang={lang} />
+        : <section className="pb-one" style={{ textAlign: "center" }}><h1 className="pb-h">{t.closed}</h1><p className="rz-t2" style={{ marginTop: 10, fontSize: 16.5, lineHeight: 1.5 }}>{t.closedSub}</p></section>}
+      <footer className="pb-foot">
+        <a href="/" target={web ? "_blank" : undefined} rel="noreferrer"><img src="/brand/funnyleads-mark.svg" alt="" style={{ width: 20, height: "auto" }} />{t.made} <b className="rz-t3">Funnyleads</b></a>
+        {!worker && !calendly && <span className="ag-seg" role="group" aria-label="Idioma / Language" style={{ flexWrap: "nowrap", background: "transparent" }}>{(["es", "en"] as const).map((l) => <button key={l} type="button" aria-pressed={lang === l} className={lang === l ? "on" : ""} style={{ minHeight: 40, flex: "none" }} onClick={() => setLang(l)}>{l === "es" ? "Español" : "English"}</button>)}</span>}
+      </footer>
+    </main>
   );
 }

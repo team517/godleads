@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_PAGE, bothHours, busyFrom, cleanGuest, cleanPage, differs, eventTexts, freeSlots, gmtLabel, hourIn, mergeMeetings, slotsByDay, tzCity,
+  DEFAULT_PAGE, bothHours, busyFrom, cleanGuest, cleanPage, differs, freeSlots, gmtLabel, hourIn, mergeMeetings, slotsByDay, tzCity,
   type BookingPage, type BookingRow, type CalMeeting,
 } from "../../supabase/functions/_shared/booking";
 
@@ -72,14 +72,6 @@ describe("textos con las dos horas", () => {
     expect([tzCity("Europe/London"), tzCity("Europe/London", "en"), tzCity("America/Argentina/Buenos_Aires")]).toEqual(["Londres", "London", "Buenos Aires"]);
     expect([gmtLabel(at("2027-01-12T12:00:00Z"), "Europe/London"), gmtLabel(at("2027-07-12T12:00:00Z"), "Europe/London"), gmtLabel(at("2027-01-12T12:00:00Z"), "Asia/Kolkata")]).toEqual(["GMT+0", "GMT+1", "GMT+5:30"]);
   });
-  it("el evento lleva el enlace para cambiarlo y va en el idioma de quien reserva", () => {
-    const { guest } = cleanGuest({ name: "Emma Clarke", email: "Emma@Example.com", company: "Acme", timezone: "Europe/London", lang: "en" }, { ask_phone: false });
-    const t = eventTexts(guest!, { host_name: "Funnyleads", timezone: "Europe/Madrid" }, "2027-01-12T16:00:00Z", "tok");
-    expect(guest!.email).toBe("emma@example.com");
-    expect(t.title).toBe("Emma Clarke · Funnyleads");
-    expect(t.body).toContain("Tuesday 12 January, 16:00 (London) · 17:00 (Madrid)");
-    expect(t.body).toContain("https://www.funnyleads.com/reunion?cita=tok");
-  });
 });
 
 describe("validación", () => {
@@ -100,20 +92,20 @@ describe("validación", () => {
 
 describe("lista del portal", () => {
   const m = (x: Partial<CalMeeting>): CalMeeting => ({ id: "m1", event_uid: "u1", attendee_email: "emma@example.com", attendee_name: null, start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", summary: null, partstat: "NEEDS-ACTION", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null, ...x });
-  const b = (x: Partial<BookingRow>): BookingRow => ({ id: "b1", event_uid: "u1", name: "Emma", email: "emma@example.com", company: "Acme", phone: null, notes: null, timezone: "Europe/London", start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", status: "confirmed", meeting_url: "https://meet.google.com/x", manage_token: "t", cancelled_by: null, created_at: "2027-01-01T00:00:00Z", ...x });
+  const b = (x: Partial<BookingRow>): BookingRow => ({ id: "b1", event_uid: "u1", link_id: "l1", member_id: "p1", link_type: "turnos", title: "Demo", place: "meet", name: "Emma", email: "Emma@example.com", company: "Acme", phone: null, notes: null, answers: [], timezone: "Europe/London", start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", status: "confirmed", meeting_url: "https://meet.google.com/x", manage_token: "t", cancelled_by: null, created_at: "2027-01-01T00:00:00Z", partstat: "NEEDS-ACTION", confirmed_at: null, outcome: null, outcome_at: null, follow_state: null, follow_error: null, ...x });
   const before = at("2027-01-12T10:00:00Z"), after = at("2027-01-13T10:00:00Z");
-  it("una reserva y su evento son una sola fila, y manda la hora de Google", () => {
-    const r = mergeMeetings([m({ start_at: "2027-01-12T18:00:00Z", end_at: "2027-01-12T18:30:00Z", partstat: "ACCEPTED" })], [b({})], before);
+  it("una reserva y su evento son una sola fila", () => {
+    const r = mergeMeetings([m({})], [b({})], before);
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ start_at: "2027-01-12T18:00:00Z", guest_tz: "Europe/London", state: "accepted", meeting_id: "m1", own: true });
+    expect(r[0]).toMatchObject({ key: "b:b1", guest_tz: "Europe/London", title: "Demo", state: "pending" });
   });
-  it("estados", () => {
-    const st = (mm: Partial<CalMeeting>, bb: Partial<BookingRow>, now: number) => mergeMeetings([m(mm)], [b(bb)], now)[0].state;
-    expect([st({}, {}, before), st({}, {}, after), st({ outcome: "no_show" }, {}, after), st({ event_status: "cancelled" }, {}, before), st({}, { status: "cancelled" }, before), st({ partstat: "DECLINED" }, {}, before)])
-      .toEqual(["pending", "to_mark", "no_show", "cancelled", "cancelled", "declined"]);
+  it("estados de una reserva", () => {
+    const st = (x: Partial<BookingRow>, now: number) => mergeMeetings([], [b(x)], now)[0].state;
+    expect([st({}, before), st({ partstat: "ACCEPTED" }, before), st({ confirmed_at: "2027-01-11T10:00:00Z" }, before), st({ partstat: "DECLINED" }, before), st({}, after), st({ outcome: "no_show" }, after), st({ status: "cancelled" }, before), st({ status: "review" }, before), st({ status: "review" }, after)])
+      .toEqual(["pending", "accepted", "accepted", "declined", "to_mark", "no_show", "cancelled", "review", "cancelled"]);
     expect(mergeMeetings([], [b({ status: "failed" }), b({ status: "pending" })], before)).toEqual([]);
   });
   it("las que vienen de otro sitio también salen", () => {
-    expect(mergeMeetings([m({ event_uid: "otro" })], [], before)[0]).toMatchObject({ own: false, guest_tz: null, name: "emma" });
+    expect(mergeMeetings([m({ event_uid: "otro", partstat: "ACCEPTED" })], [b({})], before).map((x) => [x.key, x.name, x.state, !!x.booking])).toEqual([["b:b1", "Emma", "pending", true], ["m:m1", "emma", "accepted", false]]);
   });
 });

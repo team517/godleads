@@ -121,6 +121,13 @@ describe("a quién se escribe", () => {
     expect(rows[0].attendee_name).toBe("Martín, Laura");
   });
 
+  it("lo que organiza un trabajador con sus clientes no es tuyo; y a él, si le invitas, no se le escribe", () => {
+    const cal = parseIcs(ICS), base = meetingsFrom(cal, own, NOW).length;
+    const other = { ...cal, events: cal.events.map((e) => ({ ...e, organizer: { ...e.organizer!, email: "marc@equipo.test" } })) };
+    expect(meetingsFrom(other, own, NOW, 60, ["marc@equipo.test"])).toEqual([]);
+    expect(meetingsFrom(cal, own, NOW, 60, ["pepe.gil@gmail.com"])).toHaveLength(base - 1);
+  });
+
   it("compañeros del mismo dominio, salas y no-reply no son «de fuera»; gmail sí", () => {
     const a = (email: string, cutype: string | null = "INDIVIDUAL") => ({ email, name: null, partstat: "NEEDS-ACTION", cutype, role: null });
     expect(isExternalAttendee(a("compi@miempresa.test"), own)).toBe(false);

@@ -19,7 +19,7 @@ function table(name: string) {
   const cmp = (a: any, b: any) => (typeof a === "string" && /^\d{4}-/.test(a) ? Date.parse(a) - Date.parse(b) : a > b ? 1 : a < b ? -1 : 0);
   const run = () => {
     const hit = () => rows.filter((r) => f.every((x) => x(r)));
-    if (op === "insert") { const r = { id: uuid(), created_at: new Date().toISOString(), ...(name === "bookings" ? { manage_token: uuid(), status: "pending", moves: 0 } : {}), ...payload }; rows.push(r); return [r]; }
+    if (op === "insert") return (Array.isArray(payload) ? payload : [payload]).map((x: Row) => { const r = { id: uuid(), created_at: new Date().toISOString(), ...(name === "bookings" ? { manage_token: uuid(), status: "pending", moves: 0, follow_state: {}, partstat: "NEEDS-ACTION", outcome: null, confirmed_at: null } : name === "booking_members" ? { removed: false, week: null, timezone: null, photo: null, invite_token: null } : name === "booking_calendars" ? { last_error: null } : {}), ...x }; rows.push(r); return r; });
     if (op === "upsert") {
       const k = conflict.split(","), old = rows.find((r) => k.every((c) => r[c] === payload[c]));
       if (old) { Object.assign(old, payload); return [old]; }
@@ -30,15 +30,20 @@ function table(name: string) {
     if (op === "delete") db[name] = rows.filter((r) => !h.includes(r));
     return h.slice(0, lim);
   };
+  const copy = (r?: Row) => (r ? { ...r } : null);
+  const res = () => (dbDown === name && op === "select" ? { data: null, count: null, error: { message: "timeout" } } : null);
   const q: any = {
     select: (_c?: string, o?: { head?: boolean }) => { head = !!o?.head; return q; },
     insert: (p: any) => { op = "insert"; payload = p; return q; }, update: (p: any) => { op = "update"; payload = p; return q; }, delete: () => { op = "delete"; return q; },
     upsert: (p: any, o?: { onConflict: string }) => { op = "upsert"; payload = p; conflict = o?.onConflict || "user_id"; return q; },
     eq: (c: string, v: any) => { f.push((r) => (/_at$/.test(c) ? cmp(r[c], v) === 0 : r[c] === v)); return q; },
+    neq: (c: string, v: any) => { f.push((r) => r[c] !== v); return q; }, in: (c: string, v: any[]) => { f.push((r) => v.includes(r[c])); return q; },
+    or: () => { f.push((r) => !r.sending_at || Date.parse(r.sending_at) < Date.now() - 600_000); return q; },
+    overlaps: (c: string, v: any[]) => { f.push((r) => (r[c] || []).some((x: any) => v.includes(x))); return q; }, lt: (c: string, v: any) => { f.push((r) => cmp(r[c], v) < 0); return q; },
     gt: (c: string, v: any) => { f.push((r) => cmp(r[c], v) > 0); return q; },
     order: () => q, limit: (n: number) => { lim = n; return q; },
-    maybeSingle: async () => ({ data: run()[0] || null, error: null }), single: async () => ({ data: run()[0] || null, error: null }),
-    then: (ok: any, ko: any) => { const d = run(); return Promise.resolve({ data: head ? null : d.map((x) => ({ ...x })), count: d.length, error: null }).then(ok, ko); },
+    maybeSingle: async () => ({ data: copy(run()[0]), error: null }), single: async () => ({ data: copy(run()[0]), error: null }),
+    then: (ok: any, ko: any) => { const bad = res(); if (bad) return Promise.resolve(bad).then(ok, ko); const d = run(); return Promise.resolve({ data: head ? null : d.map((x) => ({ ...x })), count: d.length, error: null }).then(ok, ko); },
   };
   return q;
 }
@@ -47,8 +52,8 @@ const client = {
   from: table,
   rpc: async (_n: string, p: Row) => {   // misma regla que public.booking_hold
     const holds = (db.booking_holds ||= []), buf = p.p_buffer_min * 60_000;
-    if (holds.some((h) => h.user_id === p.p_user && Date.parse(h.start_at) < Date.parse(p.p_end) + buf && Date.parse(h.end_at) > Date.parse(p.p_start) - buf)) return { data: null, error: null };
-    const id = uuid(); holds.push({ id, user_id: p.p_user, start_at: p.p_start, end_at: p.p_end, expires_at: new Date(Date.now() + 180_000).toISOString() });
+    if (holds.some((h) => h.member_id === p.p_member && Date.parse(h.start_at) < Date.parse(p.p_end) + buf && Date.parse(h.end_at) > Date.parse(p.p_start) - buf)) return { data: null, error: null };
+    const id = uuid(); holds.push({ id, member_id: p.p_member, start_at: p.p_start, end_at: p.p_end, expires_at: new Date(Date.now() + 180_000).toISOString() });
     return { data: id, error: null };
   },
   auth: { getUser: async () => ({ data: { user: session ? { id: session, email: "x@x.es" } : null } }) },
@@ -58,25 +63,31 @@ let session: string | null = null;
 /* ---- Google Calendar de mentira ---- */
 let events: Row[] = [];
 let calls: { method: string; path: string; json: any }[] = [];
-let down = false, dropAfterCreate = false;
+let down = false, dropAfterCreate = false, downAcc = "", dbDown = "", noCancel = false;
+let onSeat: (() => Promise<void>) | null = null;
+let onRead: ((acc: string) => Promise<void> | void) | null = null;
+let mails: { from: string; to: string; subject: string; html: string }[] = [];
 const fakeFetch = async (u: any, o: any = {}) => {
   const url = new URL(String(u)), method = o.method || "GET", body = o.body ? JSON.parse(o.body) : null;
-  const path = url.pathname.replace("/v2/acc_1", "");
-  calls.push({ method, path, json: body });
+  if (url.hostname === "x.supabase.co") return new Response("{}");
+  const [, acc, path] = /^\/v2\/(acc_\w+)(\/.*)$/.exec(url.pathname) || [null, "", url.pathname];
+  calls.push({ method, path: `${acc}${path}`, json: body });
   const res = (b: any, s = 200) => new Response(s === 204 ? null : JSON.stringify(b), { status: s });
-  if (down) return res({ title: "caído" }, 503);
+  if (down || acc === downAcc) return res({ title: "caído" }, 503);
   if (path === "/calendars") return res({ data: [{ id: "main", is_owned_by_user: true, is_default: true, timezone: "Europe/Madrid" }, { id: "personal", is_owned_by_user: true, timezone: "Europe/Madrid" }, { id: "festivos", is_owned_by_user: false }] });
+  if (/accounts\/acc_/.test(path)) return method === "DELETE" ? res(null, 204) : res({ created_at: new Date().toISOString(), email: "nuevo@equipo.es" });
   const m = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?(\/cancel)?$/.exec(path)!;
-  if (method === "GET") return m[2] ? res(events.find((e) => e.id === m[2])) : res({ data: events.filter((e) => e.calendar === m[1]) });
+  if (method === "GET" && !m[2]) { await onRead?.(acc); return res({ data: events.filter((e) => e.calendar === m[1] && (e.acc || "acc_1") === acc && !e.is_cancelled) }); }
+  if (method === "GET") return m[2] ? (events.some((e) => e.id === m[2]) ? await (async () => { const r = res(events.find((e) => e.id === m[2])); await onSeat?.(); return r; })() : res({ title: "no" }, 404)) : res({ data: events.filter((e) => e.calendar === m[1] && (e.acc || "acc_1") === acc && !e.is_cancelled) });
   if (method === "POST" && !m[2]) {
-    const e = { ...body, calendar: m[1], id: `ev${events.length + 1}`, ical_uid: `uid${events.length + 1}@google.com`, conference: { provider: "google_meet", url: "https://meet.google.com/abc-defg-hij" } };
+    const e = { ...body, acc, calendar: m[1], id: `ev${events.length + 1}`, ical_uid: `uid${events.length + 1}@google.com`, conference: body.conference ? { provider: "google_meet", url: "https://meet.google.com/abc-defg-hij" } : null };
     events.push(e);
     if (dropAfterCreate) throw new TypeError("network");
     return res(e, 201);
   }
   const e = events.find((x) => x.id === m[2]);
   if (!e) return res({ title: "no existe" }, 404);
-  if (m[3]) { e.is_cancelled = true; return res(null, 204); }
+  if (m[3]) { if (noCancel && acc === "acc_1") return res({ title: "no" }, 403); e.is_cancelled = true; return res(null, 204); }
   Object.assign(e, body); return res(e);
 };
 
@@ -88,10 +99,12 @@ function load() {
   ], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
     .replace(/import \{ serve \} from "https:[^"]+";/, "const serve = globalThis.__serve;")
     .replace(/import \{ createClient[^}]*\} from "npm:[^"]+";/g, (_s) => "")
-    .replace(/createClient\d?\(/g, "globalThis.__client(");
+    .replace(/createClient\d?\(/g, "globalThis.__client(")
+    .replace(/async function sendSmtpReply\(/, "const sendSmtpReply = (...a) => globalThis.__mail(...a);\nasync function __smtp(");
   Object.assign(globalThis, {
     __serve: (h: any) => { handler = h; }, __client: () => client,
-    Deno: { env: { get: (k: string) => ({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "svc", SUPABASE_ANON_KEY: "anon" } as Row)[k] } },
+    __mail: async (_h: any, _p: any, _u: any, _w: any, from: string, to: string, subject: string, html: string) => { mails.push({ from, to, subject, html }); return { ok: true }; },
+    Deno: { env: { get: (k: string) => ({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "svc", SUPABASE_ANON_KEY: "anon", REPORTS_CRON_SECRET: "cron" } as Row)[k] } },
   });
   new Function(out)();   // el paquete no exporta nada: solo llama a serve()
 }
@@ -99,53 +112,94 @@ const call = async (body: Row, o: { ip?: string; auth?: string } = {}) => {
   const r = await handler(new Request("https://x/booking", { method: "POST", body: JSON.stringify(body), headers: { "x-forwarded-for": o.ip || "1.1.1.1", ...(o.auth ? { Authorization: `Bearer ${o.auth}` } : {}) } }));
   return { status: r.status, ...(await r.json()) } as any;
 };
-const emma = { name: "Emma Clarke", email: "emma@example.com", company: "Acme Ltd", timezone: "Europe/London", lang: "en", minutes: 30 };
+const emma = { name: "Emma Clarke", email: "emma@example.com", company: "Acme Ltd", timezone: "Europe/London", lang: "en" };
+const ME = "aaaaaaaa-0000-4000-8000-000000000001", MARC = "aaaaaaaa-0000-4000-8000-000000000002", CLARA = "aaaaaaaa-0000-4000-8000-000000000003";
+const LINK = "bbbbbbbb-0000-4000-8000-000000000001";
+const cal = (member_id: string, account_id: string, calendar_id: string, o: Row = {}) => ({ id: uuid(), user_id: HOST, member_id, account_id, account_email: `${account_id}@equipo.es`, calendar_id, name: calendar_id, timezone: "Europe/Madrid", writable: true, check_busy: true, is_target: calendar_id === "main", last_error: null, ...o });
+const busy = (acc: string, from: string, to: string, calendar = "main") => events.push({ id: `b${events.length}`, acc, calendar, transparency: "opaque", start: { type: "datetime", date_time: from, timezone: "UTC" }, end: { type: "datetime", date_time: to, timezone: "UTC" } });
+const link = (o: Row = {}, row: Row = {}) => { db.booking_links = [{ id: LINK, user_id: HOST, slug: "demo", type: "turnos", is_main: true, active: true, ...row, config: { title: "Demo", minutes: 30, place: "meet", members: [ME, MARC], mode: "prioridad", buffer_min: 0, notice_hours: 1, max_days: 20, timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, questions: [], follow: { conf: { on: false } }, ...o } }]; };
+const adm = (body: Row) => { session = HOST; return call(body, { auth: "jwt" }); };
 const START = "2027-01-12T16:00:00.000Z";   // 17:00 en Madrid, 16:00 en Londres
 
 beforeEach(() => {
+  vi.useRealTimers();
   vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00Z"), toFake: ["Date"] });
   for (const k of Object.keys(db)) delete db[k];
-  seq = 0; events = []; calls = []; down = false; dropAfterCreate = false; session = null;
+  seq = 0; events = []; calls = []; down = false; dropAfterCreate = false; downAcc = ""; dbDown = ""; noCancel = false; onRead = null; onSeat = null; mails = []; session = null;
   vi.stubGlobal("fetch", fakeFetch);
   db.user_roles = [{ user_id: HOST, role: "admin" }];
   db.linkedin_platform = [{ id: true, api_key: "k" }];
   db.gcal_connections = [{ user_id: HOST, auth_type: "unipile", unipile_account_id: "acc_1", unipile_calendar_id: "main", timezone: "Europe/Madrid", calendar_email: "Yo@Mio.es" }];
-  db.booking_pages = [{ user_id: HOST, slug: "funnyleads", is_main: true, active: true, config: { buffer_min: 0, week: { "2": [["16:00", "19:00"]] } } }];
+  db.booking_members = [
+    { id: ME, user_id: HOST, name: "Yo", photo: null, is_owner: true, removed: false, position: 0, week: null, timezone: null, invite_token: null },
+    { id: MARC, user_id: HOST, name: "Marc", photo: null, is_owner: false, removed: false, position: 1, week: null, timezone: null, invite_token: null },
+  ];
+  db.booking_calendars = [cal(ME, "acc_1", "main", { account_email: "yo@mio.es" }), cal(ME, "acc_1", "personal"), cal(MARC, "acc_2", "main")];
+  db.email_accounts = [{ id: "cccccccc-0000-4000-8000-000000000001", user_id: HOST, email: "yo@mio.es", status: "connected", signature_html: "<b>Firma</b>" }];
+  link();
   if (!handler) load();
 });
 
-describe("reservar", () => {
-  it("crea el evento con Meet, avisa al invitado y deja todo listo para el seguimiento", async () => {
-    const s = await call({ action: "slots", minutes: 30 });
-    expect(s.slots).toContain(START);
+describe("reparto: tú primero y, si estás ocupado, un trabajador", () => {
+  it("si estás libre, la reunión es tuya: evento con Meet en tu calendario y aviso al invitado", async () => {
+    expect((await call({ action: "slots" })).slots).toContain(START);
     const r = await call({ action: "book", ...emma, start: START });
-    expect(r.booking).toMatchObject({ status: "confirmed", start_at: START, meeting_url: "https://meet.google.com/abc-defg-hij", timezone: "Europe/London", host_timezone: "Europe/Madrid" });
+    expect(r.booking).toMatchObject({ status: "confirmed", start_at: START, meeting_url: "https://meet.google.com/abc-defg-hij", timezone: "Europe/London", host_timezone: "Europe/Madrid", hosts: [{ name: "Yo" }] });
     const post = calls.find((c) => c.method === "POST")!;
-    expect(post.path).toBe("/calendars/main/events");
+    expect(post.path).toBe("acc_1/calendars/main/events");
     expect(post.json).toMatchObject({ attendees: [{ email: "emma@example.com" }], conference: { provider: "google_meet" }, notify: "all", transparency: "opaque", start: { date_time: START, timezone: "UTC" } });
     expect(post.json.body).toContain("16:00 (London) · 17:00 (Madrid)");
-    expect(db.gcal_meetings[0]).toMatchObject({ event_uid: "uid1@google.com", attendee_email: "emma@example.com", attendee_name: "Emma Clarke", attendee_timezone: "Europe/London", organizer_email: "yo@mio.es", booking_url: "https://www.funnyleads.com/reunion" });
+    expect(db.gcal_meetings[0]).toMatchObject({ event_uid: "uid1@google.com", attendee_email: "emma@example.com", attendee_timezone: "Europe/London", organizer_email: "yo@mio.es", skip: true, booking_url: "https://www.funnyleads.com/reunion" });
     expect(db.crm_contacts[0]).toMatchObject({ email: "emma@example.com", stage: "reunion", company: "Acme Ltd" });
-    expect(db.crm_activities[0].text).toContain("16:00 (Londres) · 17:00 (Madrid)");
-    expect((await call({ action: "slots", minutes: 30 })).slots).not.toContain(START);
+    expect(db.crm_activities[0].text).toContain("con Yo");
   });
-  it("dos personas a la vez en el mismo hueco: solo una se lo queda", async () => {
-    const r = await Promise.all([call({ action: "book", ...emma, start: START }), call({ action: "book", ...emma, email: "otro@example.com", start: START }, { ip: "2.2.2.2" })]);
-    expect(r.map((x) => x.status).sort()).toEqual([200, 409]);
-    expect(events).toHaveLength(1);
+  it("tú ocupado: la hora sigue saliendo y va a Marc", async () => {
+    busy("acc_1", "2027-01-12T16:00:00Z", "2027-01-12T17:00:00Z");
+    expect((await call({ action: "slots" })).slots).toContain(START);
+    const r = await call({ action: "book", ...emma, start: START });
+    expect(r.booking.hosts).toEqual([{ name: "Marc", photo: null }]);
+    expect(calls.find((c) => c.method === "POST")!.path).toBe("acc_2/calendars/main/events");
   });
-  it("no deja reservar encima de una cita personal ni fuera del horario", async () => {
-    events.push({ id: "dentista", calendar: "personal", transparency: "opaque", start: { type: "datetime", date_time: "2027-01-12T17:00:00", timezone: "Europe/Madrid" }, end: { type: "datetime", date_time: "2027-01-12T18:00:00", timezone: "Europe/Madrid" } });
+  it("cualquiera de tus calendarios te ocupa (también el personal), y uno apagado no", async () => {
+    busy("acc_1", "2027-01-12T16:00:00Z", "2027-01-12T17:00:00Z", "personal");
+    expect((await call({ action: "book", ...emma, start: START })).booking.hosts[0].name).toBe("Marc");
+    db.booking_calendars[1].check_busy = false; db.booking_busy_cache = [];
+    expect((await call({ action: "book", ...emma, email: "b@example.com", start: START })).booking.hosts[0].name).toBe("Yo");
+  });
+  it("solo desaparece la hora cuando estáis ocupados todos", async () => {
+    busy("acc_1", "2027-01-12T16:00:00Z", "2027-01-12T17:00:00Z"); busy("acc_2", "2027-01-12T16:00:00Z", "2027-01-12T16:30:00Z");
+    const { slots } = await call({ action: "slots" });
+    expect(slots).not.toContain(START);
+    expect(slots).toContain("2027-01-12T16:30:00.000Z");
     expect((await call({ action: "book", ...emma, start: START })).code).toBe("slot_taken");
-    expect((await call({ action: "book", ...emma, start: "2027-01-12T08:00:00.000Z" })).code).toBe("slot_taken");
-    expect(events).toHaveLength(1);
   });
-  it("si Google no contesta no enseña huecos ni reserva", async () => {
-    down = true;
-    expect(await call({ action: "slots", minutes: 30 })).toMatchObject({ status: 503, code: "calendar" });
-    expect((await call({ action: "book", ...emma, start: START })).code).toBe("calendar");
-    expect(db.bookings || []).toHaveLength(0);
+  it("tres a la vez a la misma hora: una para ti, otra para Marc y la tercera se queda sin sitio", async () => {
+    const r = await Promise.all(["a", "b", "c"].map((x) => call({ action: "book", ...emma, email: `${x}@example.com`, start: START }, { ip: x })));
+    expect(r.map((x) => x.status).sort()).toEqual([200, 200, 409]);
+    expect(events.map((e) => e.acc).sort()).toEqual(["acc_1", "acc_2"]);
+    expect((await call({ action: "slots" })).slots).not.toContain(START);
   });
+  it("si el calendario de uno no responde, siguen saliendo las horas del otro; si fallan todos, ninguna", async () => {
+    downAcc = "acc_1";
+    expect((await call({ action: "slots" })).slots).toContain(START);
+    expect((await call({ action: "book", ...emma, start: START })).booking.hosts[0].name).toBe("Marc");
+    down = true; db.booking_busy_cache = [];
+    expect(await call({ action: "slots" })).toMatchObject({ status: 503, code: "calendar" });
+  });
+  it("horario propio: Marc solo atiende a partir de las 18", async () => {
+    db.booking_members[1].week = { "2": [["18:00", "19:00"]] }; db.booking_members[1].timezone = "Europe/Madrid";
+    busy("acc_1", "2027-01-12T15:00:00Z", "2027-01-12T18:00:00Z");
+    expect((await call({ action: "slots" })).slots.filter((x: string) => x.startsWith("2027-01-12"))).toEqual(["2027-01-12T17:00:00.000Z", "2027-01-12T17:30:00.000Z"]);
+  });
+  it("a partes iguales: se van alternando", async () => {
+    link({ mode: "igual" });
+    const who: string[] = [];
+    for (const [i, h] of ["15:00", "15:30", "16:00", "16:30"].entries()) { vi.setSystemTime(Date.now() + 1000); who.push((await call({ action: "book", ...emma, email: `p${i}@example.com`, start: `2027-01-12T${h}:00.000Z` }, { ip: `9.${i}` })).booking.hosts[0].name); }
+    expect(who).toEqual(["Yo", "Marc", "Yo", "Marc"]);
+  });
+});
+
+describe("reservar", () => {
   it("si se corta la red justo al crearlo, encuentra el evento y no lo duplica", async () => {
     dropAfterCreate = true;
     const r = await call({ action: "book", ...emma, start: START });
@@ -153,10 +207,11 @@ describe("reservar", () => {
     expect(events).toHaveLength(1);
     expect(db.bookings[0].event_id).toBe("ev1");
   });
+  it("fuera del horario no se puede", async () => { expect((await call({ action: "book", ...emma, start: "2027-01-12T08:00:00.000Z" })).code).toBe("slot_taken"); });
   it("frena los abusos", async () => {
     expect((await call({ action: "book", ...emma, start: START, website: "x" })).ok).toBe(true);
     expect(events).toHaveLength(0);
-    db.bookings = [1, 2, 3].map((i) => ({ id: `b${i}`, user_id: HOST, email: emma.email, status: "confirmed", start_at: `2027-01-1${i + 4}T10:00:00Z`, created_at: "2027-01-01T00:00:00Z" }));
+    db.bookings = [1, 2, 3].map((i) => ({ id: `b${i}`, user_id: HOST, email: emma.email, status: "confirmed", start_at: `2027-01-1${i + 4}T10:00:00Z`, end_at: `2027-01-1${i + 4}T10:30:00Z`, created_at: "2027-01-01T00:00:00Z" }));
     expect((await call({ action: "book", ...emma, start: START })).code).toBe("too_many_email");
   });
   it("no retrocede en el CRM a quien ya es cliente", async () => {
@@ -167,53 +222,288 @@ describe("reservar", () => {
   });
 });
 
-describe("cambiar y cancelar", () => {
+describe("preguntas antes de reservar", () => {
+  const Q = [{ id: "a", kind: "opt", text: "¿Cuántos sois?", options: [{ text: "Más de 10", rule: "si" }, { text: "Solo yo", rule: "no" }] }];
+  it("la página no enseña qué respuesta descarta", async () => {
+    link({ questions: Q });
+    const i = await call({ action: "info" });
+    expect(i.questions).toEqual([{ id: "a", kind: "opt", text: "¿Cuántos sois?", options: ["Más de 10", "Solo yo"] }]);
+    expect(JSON.stringify(i)).not.toContain("rule");
+  });
+  it("quien no encaja no ve horas ni puede saltárselo", async () => {
+    link({ questions: Q, nofit: "gracias", nofit_text: "Gracias" });
+    expect((await call({ action: "slots" })).code).toBe("bad_answer");
+    expect(await call({ action: "slots", answers: { a: "Solo yo" } })).toMatchObject({ slots: [], nofit: { kind: "gracias", text: "Gracias" } });
+    expect((await call({ action: "book", ...emma, start: START, answers: { a: "Solo yo" } })).nofit).toBeTruthy();
+    expect(events).toHaveLength(0);
+    expect((await call({ action: "slots", answers: { a: "Más de 10" } })).slots).toContain(START);
+  });
+  it("«lo decides tú»: aparta la hora sin crear nada en Google hasta que aceptas", async () => {
+    link({ questions: Q, nofit: "yo", members: [ME] });
+    const r = await call({ action: "book", ...emma, start: START, answers: { a: "Solo yo" } });
+    expect(r.booking.status).toBe("review");
+    expect(events).toHaveLength(0);
+    expect((await call({ action: "slots", answers: { a: "Más de 10" } })).slots).not.toContain(START);
+    expect((await adm({ action: "approve", id: db.bookings[0].id })).ok).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(db.bookings[0]).toMatchObject({ status: "confirmed", event_id: "ev1" });
+  });
+  it("si la rechazas, se le escribe con educación y la hora vuelve a salir", async () => {
+    link({ questions: Q, nofit: "yo", members: [ME] });
+    await call({ action: "book", ...emma, start: START, answers: { a: "Solo yo" } });
+    expect(await adm({ action: "decline", id: db.bookings[0].id })).toMatchObject({ ok: true, mailed: true });
+    expect(mails[0]).toMatchObject({ to: emma.email, subject: "About your meeting request" });
+    expect((await call({ action: "slots", answers: { a: "Más de 10" } })).slots).toContain(START);
+  });
+  it("una respuesta puede decidir quién atiende", async () => {
+    link({ questions: [{ id: "a", kind: "opt", text: "¿Qué buscas?", options: [{ text: "Ventas", rule: `m:${MARC}` }, { text: "Otra cosa", rule: "si" }] }] }, { type: "resp" });
+    expect((await call({ action: "book", ...emma, start: START, answers: { a: "Ventas" } })).booking.hosts[0].name).toBe("Marc");
+    expect((await call({ action: "slots", answers: { a: "Ventas" } })).slots).not.toContain(START);
+    expect((await call({ action: "slots", answers: { a: "Otra cosa" } })).slots).toContain(START);
+  });
+});
+
+describe("todo el equipo y en grupo", () => {
+  it("todo el equipo: solo salen horas en las que podéis todos, y van todos invitados", async () => {
+    link({}, { type: "equipo" });
+    busy("acc_2", "2027-01-12T16:00:00Z", "2027-01-12T16:30:00Z");
+    const { slots } = await call({ action: "slots" });
+    expect(slots).not.toContain(START);
+    const r = await call({ action: "book", ...emma, start: "2027-01-12T17:00:00.000Z" });
+    expect(r.booking.hosts).toHaveLength(2);
+    expect(events.at(-1)!.attendees.map((a: Row) => a.email)).toEqual([emma.email, "acc_2@equipo.es"]);
+  });
+  it("en grupo: una sola reunión, todos dentro, sin verse, y se cierra al llenarse", async () => {
+    link({ seats: 2, members: [ME] }, { type: "grupo" });
+    const a = await call({ action: "book", ...emma, start: START });
+    expect((await call({ action: "slots" })).slots).toContain(START);
+    expect((await call({ action: "book", ...emma, start: START })).code).toBe("already");
+    await call({ action: "book", ...emma, email: "leo@example.com", name: "Leo", start: START }, { ip: "2" });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ is_attendees_list_hidden: true, title: "Demo" });
+    expect(events[0].body).not.toContain("cita=");
+    expect(events[0].attendees.map((x: Row) => x.email)).toEqual([emma.email, "leo@example.com"]);
+    expect((await call({ action: "slots" })).slots).not.toContain(START);
+    // Uno se va: su plaza vuelve a salir y la reunión sigue. Se va el último: se cancela.
+    await call({ action: "cancel", token: a.booking.token });
+    expect(events[0].is_cancelled).toBeFalsy();
+    expect(events[0].attendees.map((x: Row) => x.email)).toEqual(["leo@example.com"]);
+    expect((await call({ action: "slots" })).slots).toContain(START);
+    await call({ action: "cancel", token: db.bookings.find((b) => b.email === "leo@example.com")!.manage_token });
+    expect(events[0].is_cancelled).toBe(true);
+  });
+});
+
+describe("cambiar, pasar y cancelar", () => {
   const OTHER = "2027-01-12T17:00:00.000Z";
-  it("quien reservó la mueve: cambia el mismo evento y los recordatorios empiezan de cero", async () => {
+  it("quien reservó la mueve: cambia el mismo evento", async () => {
     const { booking } = await call({ action: "book", ...emma, start: START });
-    Object.assign(db.gcal_meetings[0], { r1d_sent_at: "2027-01-11T09:00:00Z", flow_state: { s1: { at: "x" } } });
     const r = await call({ action: "reschedule", token: booking.token, start: OTHER, timezone: "Europe/London" });
     expect(r.booking.start_at).toBe(OTHER);
     expect(events).toHaveLength(1);
     expect(events[0].start.date_time).toBe(OTHER);
     expect(events[0].body).toContain("17:00 (London) · 18:00 (Madrid)");
     expect(db.gcal_meetings).toHaveLength(1);
-    expect(db.gcal_meetings[0]).toMatchObject({ start_at: OTHER, r1d_sent_at: null, flow_state: {} });
-    expect((await call({ action: "slots", minutes: 30 })).slots).toContain(START);   // el hueco viejo vuelve a estar libre
+    expect(db.gcal_meetings[0]).toMatchObject({ start_at: OTHER, flow_state: {} });
+    expect((await call({ action: "slots" })).slots).toContain(START);
+  });
+  it("si a la hora nueva solo está libre otra persona, la reunión pasa a su calendario", async () => {
+    const { booking } = await call({ action: "book", ...emma, start: START });
+    busy("acc_1", "2027-01-12T17:00:00Z", "2027-01-12T18:00:00Z"); db.booking_busy_cache = [];
+    const r = await call({ action: "reschedule", token: booking.token, start: OTHER });
+    expect(r.booking.start_at).toBe(OTHER);
+    expect(events[0].is_cancelled).toBe(true);
+    expect(events.at(-1)).toMatchObject({ acc: "acc_2", start: { date_time: OTHER } });
+    expect(db.bookings[0]).toMatchObject({ member_id: MARC, account_id: "acc_2", start_at: OTHER, status: "confirmed" });
+    expect(db.gcal_meetings.map((m) => m.event_status)).toEqual(["cancelled", "confirmed"]);
+  });
+  it("el dueño la pasa a otra persona libre", async () => {
+    await call({ action: "book", ...emma, start: START });
+    const id = db.bookings[0].id;
+    expect((await adm({ action: "free_hosts", id })).free).toEqual([MARC]);
+    expect((await adm({ action: "transfer", id, member_id: MARC })).ok).toBe(true);
+    expect(events.map((e) => [e.acc, !!e.is_cancelled])).toEqual([["acc_1", true], ["acc_2", false]]);
+    expect(db.bookings[0].member_id).toBe(MARC);
   });
   it("cancela en Google y libera el hueco", async () => {
     const { booking } = await call({ action: "book", ...emma, start: START });
     expect((await call({ action: "cancel", token: booking.token })).booking.status).toBe("cancelled");
     expect(events[0].is_cancelled).toBe(true);
     expect(db.gcal_meetings[0].event_status).toBe("cancelled");
-    expect((await call({ action: "slots", minutes: 30 })).slots).toContain(START);
+    expect((await call({ action: "slots" })).slots).toContain(START);
     expect((await call({ action: "cancel", token: booking.token })).code).toBe("cancelled");
-  });
-  it("si tú la mueves en Google, quien reservó ve la hora nueva", async () => {
-    const { booking } = await call({ action: "book", ...emma, start: START });
-    db.gcal_meetings[0].start_at = OTHER;
-    expect((await call({ action: "manage", token: booking.token })).booking.start_at).toBe(OTHER);
     expect((await call({ action: "manage", token: "nada" })).status).toBe(404);
   });
 });
 
-describe("portal: solo admins", () => {
+describe("lo que no puede pasar", () => {
+  const OTHER = "2027-01-12T17:00:00.000Z", Q = [{ id: "a", kind: "opt", text: "¿Cuántos sois?", options: [{ text: "Más de 10", rule: "si" }, { text: "Solo yo", rule: "no" }] }];
+  it("una petición por decidir y una reserva a la vez no caen en la misma persona a la misma hora", async () => {
+    link({ questions: Q, nofit: "yo", members: [ME] });
+    // La segunda termina entera mientras la primera está leyendo Google.
+    let once = true, second: any = null;
+    onRead = async () => { if (!once) return; once = false; second = await call({ action: "book", ...emma, email: "b@example.com", start: START, answers: { a: "Solo yo" } }, { ip: "2" }); };
+    const first = await call({ action: "book", ...emma, start: START, answers: { a: "Más de 10" } });
+    expect(second.booking.status).toBe("review");
+    expect(first.code).toBe("slot_taken");
+    expect(events).toHaveLength(0);
+  });
+  it("todo el equipo por decidir: la hora queda apartada para todos", async () => {
+    link({ questions: Q, nofit: "yo" }, { type: "equipo" });
+    await call({ action: "book", ...emma, start: START, answers: { a: "Solo yo" } });
+    link({ members: [MARC] }, { slug: "marc" });
+    expect((await call({ action: "slots" })).slots).not.toContain(START);
+  });
+  it("si no se puede leer lo reservado, no se ofrece ni se reserva nada", async () => {
+    dbDown = "bookings";
+    expect((await call({ action: "slots" })).status).toBe(500);
+    dbDown = "";
+    const { booking } = await call({ action: "book", ...emma, start: START });
+    expect(booking.status).toBe("confirmed");
+  });
+  it("retrasarla media hora no te la quita: tu propia reunión no te ocupa", async () => {
+    link({ buffer_min: 10 });
+    const { booking } = await call({ action: "book", ...emma, start: START });
+    expect((await call({ action: "slots", token: booking.token })).slots).toContain("2027-01-12T16:30:00.000Z");
+    const r = await call({ action: "reschedule", token: booking.token, start: "2027-01-12T16:30:00.000Z" });
+    expect(r.booking.hosts[0].name).toBe("Yo");
+    expect(events).toHaveLength(1);
+  });
+  it("sin el calendario de quien la atiende, no se mueve ni se duplica", async () => {
+    const { booking } = await call({ action: "book", ...emma, start: START });
+    downAcc = "acc_1"; db.booking_busy_cache = [];
+    expect((await call({ action: "reschedule", token: booking.token, start: OTHER })).code).toBe("calendar");
+    expect(events).toHaveLength(1);
+  });
+  it("si la reunión de antes no se deja quitar, se deshace la nueva y todo queda como estaba", async () => {
+    await call({ action: "book", ...emma, start: START });
+    noCancel = true;
+    expect((await adm({ action: "transfer", id: db.bookings[0].id, member_id: MARC })).code).toBe("calendar");
+    expect(events.map((e) => [e.acc, !!e.is_cancelled])).toEqual([["acc_1", false], ["acc_2", true]]);
+    expect(db.bookings[0]).toMatchObject({ member_id: ME, member_ids: [ME], account_id: "acc_1", event_id: "ev1", status: "confirmed" });
+    expect(db.gcal_meetings.filter((m) => m.event_status === "confirmed")).toHaveLength(1);
+  });
+  it("en grupo, irse y apuntarse a la vez no borra a nadie", async () => {
+    link({ seats: 5, members: [ME] }, { type: "grupo" });
+    const a = await call({ action: "book", ...emma, start: START });
+    await call({ action: "book", ...emma, email: "leo@example.com", name: "Leo", start: START }, { ip: "2" });
+    // Justo cuando Emma se va (ya se ha leído la lista de invitados) se apunta Nora.
+    let join: Promise<any> | null = null;
+    onSeat = async () => { if (join) return; join = call({ action: "book", ...emma, email: "nora@example.com", name: "Nora", start: START }, { ip: "3" }); await new Promise((r) => setTimeout(r, 60)); };
+    await call({ action: "cancel", token: a.booking.token });
+    expect((await join!).booking.status).toBe("confirmed");
+    expect(events).toHaveLength(1);
+    expect(events[0].attendees.map((x: Row) => x.email)).toEqual(["leo@example.com", "nora@example.com"]);
+  });
+  it("si pasa a otra persona mientras el repaso lee Google, el repaso no la da por cancelada", async () => {
+    await call({ action: "book", ...emma, start: START });
+    let once = true;
+    onRead = async () => { if (!once) return; once = false; await adm({ action: "transfer", id: db.bookings[0].id, member_id: MARC }); session = null; };
+    await call({ secret: "cron" });
+    expect(events[0].is_cancelled).toBe(true);
+    expect(db.bookings[0]).toMatchObject({ status: "confirmed", member_id: MARC });
+  });
+  it("los enlaces de un desconocido no salen en la invitación de Google", async () => {
+    await call({ action: "book", ...emma, company: "https://spam.example/x", phone: "www.spam.com 600", start: START });
+    expect(events[0].body).not.toContain("spam");
+    expect((await call({ action: "book", ...emma, name: "Gana en spam.com", start: OTHER })).code).toBe("bad_name");
+  });
+  it("volver a conectar tu Google aquí no repite los calendarios", async () => {
+    db.gcal_connections[0].unipile_account_id = "acc_9";
+    expect((await adm({ action: "home" })).members[0].calendars).toHaveLength(2);
+  });
+});
+
+describe("seguimiento del enlace", () => {
+  const cron = () => call({ secret: "cron" });
+  const day = (d: string) => vi.setSystemTime(Date.parse(d));
+  it("confirmación al momento, un día antes, una hora antes, y gracias solo si vino", async () => {
+    link({ follow: {} });
+    await call({ action: "book", ...emma, start: START });
+    expect(mails.map((m) => m.subject)).toEqual(["See you on Tuesday 12 January"]);
+    expect(mails[0].html).toContain("?cita="); expect(mails[0].html).toContain("Firma");
+    await cron(); expect(mails).toHaveLength(1);
+    day("2027-01-11T16:01:00Z"); await cron(); await cron();
+    expect(mails.map((m) => m.subject)).toEqual(["See you on Tuesday 12 January", "We talk tomorrow, Emma"]);
+    expect(mails[1].html).toContain("ok=1"); expect(mails[1].html).toContain("16:00 (London time)");
+    expect((await call({ action: "confirm", token: db.bookings[0].manage_token })).booking.confirmed).toBe(true);
+    day("2027-01-12T15:01:00Z"); await cron();
+    expect(mails[2]).toMatchObject({ subject: "We start in one hour" }); expect(mails[2].html).toContain("meet.google.com");
+    day("2027-01-12T18:00:00Z"); await cron(); expect(mails).toHaveLength(3);
+    await adm({ action: "outcome", id: db.bookings[0].id, outcome: "show" });
+    await cron(); expect(mails[3].subject).toBe("Thank you for your time, Emma");
+    await cron(); expect(mails).toHaveLength(4);
+  });
+  it("si no vino, se le propone otra hora; si ya ha vuelto a reservar, no", async () => {
+    await call({ action: "book", ...emma, start: START });
+    day("2027-01-12T17:00:00Z"); await adm({ action: "outcome", id: db.bookings[0].id, outcome: "no_show" });
+    await cron(); expect(mails).toHaveLength(0);
+    day("2027-01-12T17:16:00Z"); await call({ action: "book", ...emma, start: "2027-01-19T16:00:00.000Z" });
+    await cron(); expect(mails).toHaveLength(0);
+    db.bookings.pop(); delete db.bookings[0].follow_state.nov;
+    await cron(); expect(mails[0].subject).toBe("Shall we find another time?");
+  });
+  it("lo que muevas, canceles o acepten en Google se apunta solo", async () => {
+    await call({ action: "book", ...emma, start: START });
+    Object.assign(events[0], { start: { type: "datetime", date_time: "2027-01-12T17:30:00Z" }, end: { type: "datetime", date_time: "2027-01-12T18:00:00Z" }, attendees: [{ email: emma.email, response_status: "yes" }] });
+    await cron();
+    expect(db.bookings[0]).toMatchObject({ start_at: "2027-01-12T17:30:00.000Z", partstat: "ACCEPTED", status: "confirmed" });
+    expect(db.gcal_meetings[0]).toMatchObject({ start_at: "2027-01-12T17:30:00.000Z", partstat: "ACCEPTED" });
+    events[0].is_cancelled = true;
+    await cron();
+    expect(db.bookings[0].status).toBe("cancelled");
+  });
+  it("sin el secreto, el repaso no se puede lanzar", async () => { expect((await call({})).status).toBe(401); });
+});
+
+describe("panel: solo admins", () => {
   it("sin sesión, 401; con sesión de cliente, 403", async () => {
-    expect((await call({ action: "settings" })).status).toBe(401);
+    expect((await call({ action: "home" })).status).toBe(401);
     session = "22222222-2222-4222-8222-222222222222";
-    for (const action of ["settings", "save", "preview", "host_cancel"]) expect((await call({ action }, { auth: "jwt" })).status).toBe(403);
+    for (const action of ["home", "save_link", "preview", "host_cancel", "connect", "approve", "transfer"]) expect((await call({ action }, { auth: "jwt" })).status).toBe(403);
   });
-  it("guarda el horario y no abre la página sin un calendario donde crear eventos", async () => {
-    session = HOST;
-    const { page } = await call({ action: "settings" }, { auth: "jwt" });
-    expect((await call({ action: "save", page: { ...page, week: { "3": [["08:00", "10:00"]] } } }, { auth: "jwt" })).url).toBe("https://www.funnyleads.com/reunion");
-    expect(db.booking_pages[0].config.week["3"]).toEqual([["08:00", "10:00"]]);
-    db.gcal_connections[0].auth_type = "ics";
-    expect((await call({ action: "save", page }, { auth: "jwt" })).code).toBe("no_calendar");
+  it("la primera vez aprovecha el Google Calendar que ya estaba conectado, con todos sus calendarios", async () => {
+    db.booking_members = []; db.booking_calendars = []; db.booking_links = []; db.profiles = [{ user_id: HOST, full_name: "Lucía Gómez" }];
+    const h = await adm({ action: "home" });
+    expect(h.members).toHaveLength(1);
+    expect(h.members[0]).toMatchObject({ name: "Lucía Gómez", is_owner: true, ready: true });
+    expect(h.members[0].calendars.map((c: Row) => [c.name, c.is_target])).toEqual([["yo@mio.es", true], ["Calendario", false]]);
   });
-  it("cerrada, la página pública no da huecos", async () => {
-    db.booking_pages[0].active = false;
+  it("crea el enlace, y no lo abre si nadie tiene calendario", async () => {
+    db.booking_links = [];
+    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME, MARC], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true };
+    expect((await adm({ action: "save_link", link: l })).link).toMatchObject({ url: "https://www.funnyleads.com/reunion", mode: "prioridad", active: true });
+    expect((await adm({ action: "save_link", link: { ...l, slug: "otra" } })).link.url).toBe("https://www.funnyleads.com/reunion/otra");
+    db.booking_calendars = []; db.gcal_connections = [];
+    expect((await adm({ action: "save_link", link: { ...l, slug: "tres" } })).code).toBe("no_calendar");
+  });
+  it("nadie toca los enlaces ni el equipo de otro administrador", async () => {
+    const o = "33333333-3333-4333-8333-333333333333"; db.user_roles.push({ user_id: o, role: "admin" }); session = o;
+    for (const b of [{ action: "delete_link", id: LINK }, { action: "remove_member", member_id: MARC }, { action: "connect", member_id: MARC }]) expect((await call(b, { auth: "jwt" })).status).toBe(404);
+  });
+  it("no deja quitar a quien tiene reuniones pendientes", async () => {
+    link({ members: [MARC] });
+    await call({ action: "book", ...emma, start: START });
+    expect((await adm({ action: "remove_member", member_id: MARC })).code).toBe("busy");
+    await adm({ action: "host_cancel", id: db.bookings[0].id });
+    expect((await adm({ action: "remove_member", member_id: MARC })).ok).toBe(true);
+    expect(db.booking_links[0]).toMatchObject({ active: false });
+    expect(calls.some((c) => c.method === "DELETE" && c.path.includes("acc_2"))).toBe(true);
+  });
+  it("un trabajador entra con su enlace, ve solo lo suyo y elige dónde le caen las reuniones", async () => {
+    const { url } = await adm({ action: "invite", member_id: MARC });
+    const token = url.split("equipo=")[1];
+    db.booking_calendars.push(cal(MARC, "acc_3", "otro", { is_target: false }));
+    const i = await call({ action: "invite_info", token });
+    expect(i.calendars).toHaveLength(2);
+    expect(await call({ action: "invite_calendar", token, id: db.booking_calendars[0].id, check_busy: false })).toMatchObject({ status: 404 });
+    expect((await call({ action: "invite_calendar", token, id: i.calendars[1].id, is_target: true })).calendars.map((c: Row) => c.is_target)).toEqual([false, true]);
+    await adm({ action: "invite_off", member_id: MARC });
+    expect((await call({ action: "invite_info", token })).status).toBe(404);
+  });
+  it("apagado, la página pública no da huecos", async () => {
+    db.booking_links[0].active = false;
     expect(await call({ action: "info" })).toMatchObject({ active: false });
-    expect((await call({ action: "slots", minutes: 30 })).code).toBe("closed");
+    expect((await call({ action: "slots" })).code).toBe("closed");
   });
 });

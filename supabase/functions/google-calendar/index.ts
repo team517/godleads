@@ -185,13 +185,18 @@ async function fetchUnipileCalendar(admin: Admin, conn: Conn): Promise<IcsCalend
 }
 
 /** Correos «míos»: el del usuario, sus buzones y el del calendario. */
-async function ownEmails(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ own: Set<string>; boxes: Mailbox[] }> {
-  const { data } = await admin.from("email_accounts")
-    .select("id, email, first_name, last_name, smtp_host, smtp_port, smtp_username, smtp_password, signature_html, status").eq("user_id", conn.user_id);
+async function ownEmails(admin: Admin, conn: Conn, userEmail: string | null): Promise<{ own: Set<string>; boxes: Mailbox[]; team: string[] }> {
+  const [{ data }, { data: cals }] = await Promise.all([
+    admin.from("email_accounts")
+      .select("id, email, first_name, last_name, smtp_host, smtp_port, smtp_username, smtp_password, signature_html, status").eq("user_id", conn.user_id),
+    // El equipo de Reuniones: a un compañero invitado no se le hace seguimiento. Aparte de los míos, porque las
+    // reuniones que organiza él con sus clientes no son mías.
+    admin.from("booking_calendars").select("account_email").eq("user_id", conn.user_id),
+  ]);
   const boxes = (data || []) as Mailbox[];
   const own = new Set<string>(boxes.map((b) => b.email.toLowerCase()));
   for (const e of [userEmail, conn.calendar_email, conn.calendar_name, conn.google_email]) if (e && e.includes("@")) own.add(e.toLowerCase());
-  return { own, boxes };
+  return { own, boxes, team: ((cals || []) as { account_email: string | null }[]).flatMap((c) => (c.account_email ? [c.account_email.toLowerCase()] : [])) };
 }
 
 /** Lee el calendario y pone al día la tabla de reuniones. Devuelve cuántas hay. */
@@ -200,13 +205,13 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
   const cal: IcsCalendar & { self?: string[] } = conn.auth_type === "unipile" ? await fetchUnipileCalendar(admin, conn)
     : conn.auth_type === "oauth" ? await fetchApiCalendar(admin, conn)
     : conn.ics_url ? parseIcs(await fetchIcs(conn.ics_url)) : (() => { throw new Error(RECONNECT); })();
-  const { own, boxes } = await ownEmails(admin, conn, userEmail);
+  const { own, boxes, team } = await ownEmails(admin, conn, userEmail);
   for (const e of cal.self || []) own.add(e);
-  const rows = meetingsFrom(cal, own);
+  const rows = meetingsFrom(cal, own, undefined, undefined, team);
   const nowIso = new Date().toISOString();
-  const { data: prevData } = await admin.from("gcal_meetings").select("id, event_uid, attendee_email, start_at, created_at")
+  const { data: prevData } = await admin.from("gcal_meetings").select("id, event_uid, attendee_email, start_at, created_at, booking_id")
     .eq("user_id", conn.user_id).gte("start_at", new Date(Date.now() - 86_400_000).toISOString());
-  const prev = new Map(((prevData || []) as { id: string; event_uid: string; attendee_email: string; start_at: string; created_at: string }[]).map((p) => [`${p.event_uid}|${p.attendee_email}`, p]));
+  const prev = new Map(((prevData || []) as { id: string; event_uid: string; attendee_email: string; start_at: string; created_at: string; booking_id: string | null }[]).map((p) => [`${p.event_uid}|${p.attendee_email}`, p]));
   const seen = new Set<string>();
   for (const r of rows) {
     const key = `${r.event_uid}|${r.attendee_email}`;
@@ -220,7 +225,8 @@ async function syncUser(admin: Admin, conn: Conn, userEmail: string | null): Pro
     await admin.from("gcal_meetings").upsert(patch, { onConflict: "user_id,event_uid,attendee_email" });
   }
   // Las que ya no están en el calendario (borradas o ya sin ese invitado): quedan como canceladas.
-  const gone = [...prev.entries()].filter(([k, p]) => !seen.has(k) && Date.parse(p.created_at) < readAt).map(([, p]) => p.id);
+  // Las de Reuniones no: pueden estar en el calendario de otra persona y las pone al día la función `booking`.
+  const gone = [...prev.entries()].filter(([k, p]) => !seen.has(k) && !p.booking_id && Date.parse(p.created_at) < readAt).map(([, p]) => p.id);
   if (gone.length) await admin.from("gcal_meetings").update({ event_status: "cancelled", updated_at: nowIso }).in("id", gone).gt("start_at", nowIso);
   const patch: Record<string, unknown> = { last_sync_at: nowIso, last_error: null, updated_at: nowIso };
   if (cal.timezone && cal.timezone !== conn.timezone) patch.timezone = cal.timezone;
@@ -380,7 +386,8 @@ async function unipileCallback(admin: Admin, url: URL): Promise<Response> {
     const created = Date.parse(String(a?.created_at || ""));
     if (Number.isFinite(created) && Date.now() - created > 60 * 60_000) return back(false, "enlace");
     const { data: taken } = await admin.from("gcal_connections").select("user_id").eq("unipile_account_id", accountId).neq("user_id", userId).maybeSingle();
-    if (taken) return back(false, "enlace");
+    const { data: used } = await admin.from("booking_calendars").select("user_id").eq("account_id", accountId).neq("user_id", userId).limit(1);
+    if (taken || used?.length) return back(false, "enlace");
     const cals = await unipileCalendars(cfg, accountId);
     const main = mainCalendar(cals);
     if (!main) return back(false, "permiso");
@@ -395,7 +402,16 @@ async function unipileCallback(admin: Admin, url: URL): Promise<Response> {
     }, { onConflict: "user_id" });
     if (error) return back(false, "guardar");
     // Si antes tenía otra cuenta conectada, esa se quita (no ocupa sitio en Unipile).
-    if (old && old !== accountId) { try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(old)}`); } catch { /* ya no estaba */ } }
+    // Si la usa Reuniones: con el mismo correo, la nueva ocupa su sitio; con otro, sigue como un calendario más.
+    let keep = false;
+    if (old && old !== accountId) {
+      const { data: cal } = await admin.from("booking_calendars").select("account_email").eq("account_id", old).limit(1);
+      if (cal?.length && cal[0].account_email === email) {
+        await admin.from("booking_calendars").update({ account_id: accountId, last_error: null }).eq("account_id", old);
+        await admin.from("bookings").update({ account_id: accountId }).eq("account_id", old);
+      } else keep = !!cal?.length;
+    }
+    if (old && old !== accountId && !keep) { try { await unipile(cfg, "DELETE", `/accounts/${encodeURIComponent(old)}`); } catch { /* ya no estaba */ } }
     try {
       const { data: fresh } = await admin.from("gcal_connections").select("*").eq("user_id", userId).single();
       const { data: u } = await admin.auth.admin.getUserById(userId);
@@ -592,14 +608,18 @@ serve(async (req) => {
 
     if (action === "disconnect") {
       // Se le devuelve el permiso a Google (si falla, da igual: se borra igualmente).
+      let kept = false;
       if (conn.unipile_account_id) {
-        const up = await unipileCfg(admin);
+        // Si la usa Reuniones, allí sigue (con sus citas pendientes) y se quita desde allí.
+        const { data: used, error } = await admin.from("booking_calendars").select("id").eq("account_id", conn.unipile_account_id).limit(1);
+        kept = !!used?.length || (!!error && error.code !== "42P01" && error.code !== "PGRST205");
+        const up = kept ? null : await unipileCfg(admin);
         if (up) { try { await unipile(up, "DELETE", `/accounts/${encodeURIComponent(conn.unipile_account_id)}`); } catch { /* ya no estaba */ } }
       }
       const tok = conn.refresh_token || conn.access_token;
       if (tok) { try { await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: tok }) }); } catch { /* nada */ } }
       await admin.from("gcal_connections").delete().eq("user_id", user.id);
-      return json({ connected: false });
+      return json({ connected: false, kept });
     }
 
     if (action === "sync") {
@@ -681,7 +701,7 @@ serve(async (req) => {
 
     // Show / no-show de una reunión (null = sin marcar).
     if (action === "outcome") {
-      const { data: m } = await admin.from("gcal_meetings").select("id, start_at, outcome").eq("id", String(body.id || "")).eq("user_id", user.id).maybeSingle();
+      const { data: m } = await admin.from("gcal_meetings").select("id, start_at, outcome, booking_id").eq("id", String(body.id || "")).eq("user_id", user.id).maybeSingle();
       if (!m) return json({ error: "Reunión no encontrada." }, 404);
       const o = body.outcome === "show" || body.outcome === "no_show" ? body.outcome : null;
       if (o && Date.parse((m as { start_at: string }).start_at) > Date.now()) return json({ error: "La reunión todavía no ha empezado." }, 400);
@@ -689,6 +709,9 @@ serve(async (req) => {
       await admin.from("gcal_meetings").update({
         outcome: o, outcome_at: o ? new Date().toISOString() : null, ...(changed ? { noshow_state: {}, last_error: null, error_at: null } : {}), updated_at: new Date().toISOString(),
       }).eq("id", (m as { id: string }).id);
+      // Si vino de Reuniones, su seguimiento (gracias o proponer otra hora) sale de ahí.
+      const bid = (m as { booking_id: string | null }).booking_id;
+      if (bid) await admin.from("bookings").update({ outcome: o, outcome_at: o ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", bid).eq("user_id", user.id);
       return json({ ok: true, outcome: o });
     }
 

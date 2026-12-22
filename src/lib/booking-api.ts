@@ -1,66 +1,112 @@
-/* Reservas propias: llamadas a la función `booking` (página pública /reunion y Portal › Reuniones). */
+/* Reuniones propias: llamadas a la función `booking` (página pública /reunion y Portal › Reuniones). */
 import { supabase } from "@/integrations/supabase/client";
-import type { BookingPage, BookingRow, CalMeeting, Lang } from "../../supabase/functions/_shared/booking";
+import type { BookingRow, Busy, CalMeeting, Lang, Week } from "../../supabase/functions/_shared/booking";
+import type { BookingLink, LinkType, Place, QKind, Question } from "../../supabase/functions/_shared/booking-links";
 
 export class BookingError extends Error {
-  constructor(public code: string, message: string) { super(message); }
+  constructor(public code: string, message: string, public extra: { step?: number; question?: string } = {}) { super(message); }
 }
 
 export async function bookingCall<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("booking", { body });
   if (error) {
-    let code = "network", msg = error.message;
+    let code = "network", msg = "No hay conexión con el servidor. Inténtalo otra vez.", extra = {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    try { const j = await (error as any).context?.json?.(); if (j?.code) { code = j.code; msg = j.error || j.code; } } catch { /* sin cuerpo */ }
-    throw new BookingError(code, msg);
+    try { const j = await (error as any).context?.json?.(); if (j?.code) { code = j.code; msg = j.error || j.code; extra = j; } } catch { /* sin cuerpo */ }
+    throw new BookingError(code, msg, extra);
   }
   return data as T;
 }
 
-export interface PublicInfo { active: boolean; title: string; title_en: string; host_name: string; description: string | null; description_en: string | null; timezone: string; durations: number[]; ask_phone: boolean; max_days: number }
-export interface PublicBooking {
-  token: string; name: string; email: string; timezone: string; start_at: string; end_at: string; status: "confirmed" | "cancelled"; meeting_url: string | null;
-  minutes: number; past: boolean; host_name: string; host_timezone: string; title: string; title_en: string;
-}
-export interface BookInput { minutes: number; start: string; name: string; email: string; company: string; phone: string; notes: string; timezone: string; lang: Lang; website: string }
+/* ---------- Página pública ---------- */
 
+export interface Face { name: string; photo: string | null }
+export interface PublicQuestion { id: string; kind: QKind; text: string; options: string[] }
+export interface PublicInfo {
+  active: true; type: LinkType; title: string; description: string | null; timezone: string; minutes: number; place: Place; address: string | null; max_days: number;
+  when: "antes" | "despues"; ask_phone: boolean; hosts: Face[]; questions: PublicQuestion[];
+}
+export interface NoFit { kind: "gracias" | "web" | "yo"; text: string | null; url: string | null }
+export interface PublicBooking {
+  token: string; name: string; email: string; timezone: string; start_at: string; end_at: string; status: "confirmed" | "review" | "cancelled"; meeting_url: string | null; minutes: number; past: boolean; confirmed: boolean;
+  title: string; type: LinkType; place: Place; address: string | null; host_timezone: string; hosts: Face[];
+}
+export interface BookInput { start: string; name: string; email: string; company: string; phone: string; notes: string; timezone: string; lang: Lang; website: string; answers: Record<string, string> }
 export interface PublicApi {
   info(slug: string): Promise<PublicInfo | { active: false }>;
-  slots(q: { slug: string; minutes: number } | { token: string }): Promise<string[]>;
-  book(slug: string, d: BookInput): Promise<PublicBooking>;
-  manage(token: string): Promise<{ booking: PublicBooking; can_move: boolean }>;
+  slots(q: { slug: string; answers: Record<string, string> } | { token: string }): Promise<{ slots: string[]; nofit?: NoFit }>;
+  book(slug: string, d: BookInput): Promise<{ booking?: PublicBooking; nofit?: NoFit }>;
+  manage(token: string): Promise<{ booking: PublicBooking; can_move: boolean; slug: string }>;
+  confirm(token: string): Promise<PublicBooking>;
   move(token: string, start: string, timezone: string): Promise<PublicBooking>;
   cancel(token: string): Promise<PublicBooking>;
 }
+const one = async (body: Record<string, unknown>) => (await bookingCall<{ booking: PublicBooking }>(body)).booking;
 export const publicApi: PublicApi = {
   info: (slug) => bookingCall({ action: "info", slug }),
-  slots: async (q) => (await bookingCall<{ slots: string[] }>({ action: "slots", ...q })).slots,
-  book: async (slug, d) => (await bookingCall<{ booking: PublicBooking }>({ action: "book", slug, ...d })).booking,
+  slots: (q) => bookingCall({ action: "slots", ...q }),
+  book: (slug, d) => bookingCall({ action: "book", slug, ...d }),
   manage: (token) => bookingCall({ action: "manage", token }),
-  move: async (token, start, timezone) => (await bookingCall<{ booking: PublicBooking }>({ action: "reschedule", token, start, timezone })).booking,
-  cancel: async (token) => (await bookingCall<{ booking: PublicBooking }>({ action: "cancel", token })).booking,
+  confirm: (token) => one({ action: "confirm", token }),
+  move: (token, start, timezone) => one({ action: "reschedule", token, start, timezone }),
+  cancel: (token) => one({ action: "cancel", token }),
+};
+
+/* ---------- El enlace de un trabajador ---------- */
+
+export interface CalInfo { id: string; account_id: string; email: string | null; name: string; writable: boolean; check_busy: boolean; is_target: boolean; last_error: string | null }
+export interface InviteInfo { name: string; photo: string | null; calendars: CalInfo[] }
+export type CalPatch = { check_busy?: boolean; is_target?: true };
+export interface InviteApi {
+  info(token: string): Promise<InviteInfo>;
+  connect(token: string): Promise<string>;
+  calendar(token: string, id: string, p: CalPatch): Promise<InviteInfo>;
+  remove(token: string, account: string): Promise<InviteInfo>;
+}
+export const inviteApi: InviteApi = {
+  info: (token) => bookingCall({ action: "invite_info", token }),
+  connect: async (token) => (await bookingCall<{ url: string }>({ action: "invite_connect", token })).url,
+  calendar: (token, id, p) => bookingCall({ action: "invite_calendar", token, id, ...p }),
+  remove: (token, account_id) => bookingCall({ action: "invite_remove", token, account_id }),
 };
 
 /* ---------- Portal ---------- */
 
-export interface AdminSettings {
-  page: BookingPage; saved: boolean; is_main: boolean; url: string;
-  calendar: { connected: boolean; can_create: boolean; name: string | null; last_error: string | null };
-}
+export interface MemberInfo { id: string; name: string; photo: string | null; is_owner: boolean; week: Week | null; timezone: string | null; ready: boolean; bookings: number; invite: { url: string; expires_at: string } | null; calendars: CalInfo[] }
+export type LinkInfo = BookingLink & { id: string; url: string; bookings: number };
+export interface Home { members: MemberInfo[]; links: LinkInfo[]; mailboxes: { id: string; email: string }[] }
+export interface Preview { slots: string[]; failed: string[]; busy: Record<string, Busy[]> }
+export type AiLink = { type?: string; title: string; slug: string; description: string; minutes: number; place: Place; questions: Omit<Question, "id">[] };
+export interface MemberInput { id?: string; name: string; photo?: string | null; week?: Week | null; timezone?: string | null }
 export interface AdminApi {
-  settings(): Promise<AdminSettings>;
-  save(page: BookingPage): Promise<{ page: BookingPage; is_main: boolean; url: string }>;
-  preview(): Promise<{ slots: string[]; minutes: number; timezone: string }>;
-  hostCancel(id: string): Promise<void>;
+  home(): Promise<Home>;
   meetings(): Promise<{ meets: CalMeeting[]; books: BookingRow[] }>;
-  outcome(meetingId: string, outcome: "show" | "no_show" | null): Promise<void>;
-  connect(): Promise<string>;
+  saveLink(l: BookingLink): Promise<LinkInfo>;
+  toggleLink(id: string, active: boolean): Promise<void>;
+  mainLink(id: string): Promise<void>;
+  deleteLink(id: string): Promise<void>;
+  preview(l: BookingLink): Promise<Preview>;
+  aiLink(text: string): Promise<AiLink>;
+  aiQuestions(title: string, description: string | null): Promise<Omit<Question, "id">[]>;
+  saveMember(m: MemberInput): Promise<string>;
+  removeMember(id: string): Promise<void>;
+  invite(id: string): Promise<{ url: string; expires_at: string }>;
+  inviteOff(id: string): Promise<void>;
+  connect(member: string): Promise<string>;
+  setCalendar(member: string, id: string, p: CalPatch): Promise<void>;
+  removeAccount(member: string, account: string): Promise<void>;
+  outcome(m: { booking: string | null; meeting: string | null }, o: "show" | "no_show" | null): Promise<void>;
+  approve(id: string): Promise<void>;
+  decline(id: string): Promise<{ mailed: boolean }>;
+  hostCancel(id: string): Promise<void>;
+  moveSlots(id: string): Promise<{ slots: string[]; timezone: string }>;
+  hostMove(id: string, start: string): Promise<void>;
+  freeHosts(id: string): Promise<string[]>;
+  transfer(id: string, member: string): Promise<void>;
 }
+const run = async (action: string, body: Record<string, unknown> = {}) => { await bookingCall({ action, ...body }); };
 export const adminApi: AdminApi = {
-  settings: () => bookingCall({ action: "settings" }),
-  save: (page) => bookingCall({ action: "save", page }),
-  preview: () => bookingCall({ action: "preview" }),
-  hostCancel: async (id) => { await bookingCall({ action: "host_cancel", id }); },
+  home: () => bookingCall({ action: "home" }),
   meetings: async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { meets: [], books: [] };
@@ -69,18 +115,36 @@ export const adminApi: AdminApi = {
     const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     const [m, b] = await Promise.all([
       db.from("gcal_meetings").select("id, event_uid, attendee_email, attendee_name, start_at, end_at, summary, partstat, event_status, outcome, meeting_url, booking_url").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
-      db.from("bookings").select("id, event_uid, name, email, company, phone, notes, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
+      db.from("bookings").select("id, event_uid, link_id, member_id, link_type, title, place, name, email, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error").eq("user_id", user.id).gte("start_at", from).order("start_at").limit(1000),
     ]);
     if (m.error) throw m.error;
     // Sin la tabla de reservas todavía, se ven igualmente las reuniones de Google.
     return { meets: m.data || [], books: b.error ? [] : b.data || [] };
   },
-  outcome: async (id, outcome) => {
+  saveLink: async (link) => (await bookingCall<{ link: LinkInfo }>({ action: "save_link", link })).link,
+  toggleLink: (id, active) => run("toggle_link", { id, active }),
+  mainLink: (id) => run("main_link", { id }),
+  deleteLink: (id) => run("delete_link", { id }),
+  preview: (link) => bookingCall({ action: "preview", link }),
+  aiLink: async (text) => (await bookingCall<{ link: AiLink }>({ action: "ai_link", text })).link,
+  aiQuestions: async (title, description) => (await bookingCall<{ questions: Omit<Question, "id">[] }>({ action: "ai_questions", title, description })).questions,
+  saveMember: async (m) => (await bookingCall<{ id: string }>({ action: "save_member", ...m })).id,
+  removeMember: (member_id) => run("remove_member", { member_id }),
+  invite: (member_id) => bookingCall({ action: "invite", member_id }),
+  inviteOff: (member_id) => run("invite_off", { member_id }),
+  connect: async (member_id) => (await bookingCall<{ url: string }>({ action: "connect", member_id })).url,
+  setCalendar: (member_id, id, p) => run("set_calendar", { member_id, id, ...p }),
+  removeAccount: (member_id, account_id) => run("remove_account", { member_id, account_id }),
+  outcome: async (m, outcome) => {
+    if (m.booking) return run("outcome", { id: m.booking, outcome });
     const { gcalCall } = await import("@/components/settings/GoogleCalendarCard");
-    await gcalCall({ action: "outcome", id, outcome });
+    await gcalCall({ action: "outcome", id: m.meeting, outcome });
   },
-  connect: async () => {
-    const { gcalCall } = await import("@/components/settings/GoogleCalendarCard");
-    return (await gcalCall<{ url: string }>({ action: "connect_url" })).url;
-  },
+  approve: (id) => run("approve", { id }),
+  decline: (id) => bookingCall({ action: "decline", id }),
+  hostCancel: (id) => run("host_cancel", { id }),
+  moveSlots: (id) => bookingCall({ action: "move_slots", id }),
+  hostMove: (id, start) => run("host_move", { id, start }),
+  freeHosts: async (id) => (await bookingCall<{ free: string[] }>({ action: "free_hosts", id })).free,
+  transfer: (id, member_id) => run("transfer", { id, member_id }),
 };

@@ -2,59 +2,124 @@ import { Route, Routes, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import Reunion from "@/pages/Reunion";
 import Reuniones from "@/pages/Reuniones";
-import { BookingError, type AdminApi, type PublicApi, type PublicBooking } from "@/lib/booking-api";
-import { DEFAULT_PAGE, cleanPage, freeSlots, type BookingPage, type BookingRow, type CalMeeting } from "../../../../supabase/functions/_shared/booking";
+import { BookingError, type AdminApi, type CalInfo, type Home, type InviteApi, type LinkInfo, type MemberInfo, type PublicApi, type PublicBooking } from "@/lib/booking-api";
+import { freeSlots, type BookingRow, type Busy, type CalMeeting } from "../../../../supabase/functions/_shared/booking";
+import { answers, cleanLink, commonSlots, newLink, pageFor, pickHost, unionSlots, type BookingLink } from "../../../../supabase/functions/_shared/booking-links";
 
 /* Sólo en desarrollo: Reuniones con datos inventados y sin servidor.
-   /_diseno/vista/reuniones · el portal (?tab=pasadas|horario)
-   /_diseno/vista/reuniones?publica=1 · la página de reservas (con &cita=x, cambiar o cancelar) */
-const H = 3_600_000, now = Date.now(), wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+   /_diseno/vista/reuniones · el portal (?vacia=1, sin calendario ni enlaces)
+   /_diseno/vista/reuniones?publica=1 · la página de reservas (con &cita=x, cambiar o cancelar; con &equipo=x, la del trabajador) */
+const H = 3_600_000, now = Date.now(), wait = (ms = 250) => new Promise((r) => setTimeout(r, ms)), P = "/brand/personas";
 const slotAt = (d: number, h: number) => new Date(Math.floor(now / 86_400_000) * 86_400_000 + d * 86_400_000 + h * H).toISOString();
 const plus = (iso: string, m: number) => new Date(Date.parse(iso) + m * 60_000).toISOString();
-let page: BookingPage = { ...DEFAULT_PAGE, active: true, host_name: "Funnyleads", description: "Media hora para ver cómo captas clientes hoy y qué montaríamos contigo.", durations: [30, 45], blocked: ["2026-12-25", "2027-01-01"], notice_hours: 4 };
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const cal = (id: string, email: string, name: string, o: Partial<CalInfo> = {}): CalInfo => ({ id, account_id: `a-${email}`, email, name, writable: true, check_busy: true, is_target: false, last_error: null, ...o });
+const empty = new URLSearchParams(window.location.search).has("vacia");
+let members: MemberInfo[] = [
+  { id: U(1), name: "Lucía Romero", photo: `${P}/lucia.webp`, is_owner: true, week: null, timezone: null, ready: true, bookings: 14, invite: null, calendars: [cal("c1", "lucia@ejemplo.test", "lucia@ejemplo.test", { is_target: true }), cal("c2", "lucia@ejemplo.test", "Familia"), cal("c3", "lucia@ejemplo.test", "Festivos en España", { writable: false, check_busy: false }), cal("c4", "lucia.personal@ejemplo.test", "lucia.personal@ejemplo.test")] },
+  { id: U(2), name: "Marc", photo: `${P}/marc.webp`, is_owner: false, week: null, timezone: null, ready: true, bookings: 7, invite: null, calendars: [cal("c5", "marc@ejemplo.test", "marc@ejemplo.test", { is_target: true })] },
+  { id: U(3), name: "Clara", photo: `${P}/clara.webp`, is_owner: false, week: null, timezone: null, ready: true, bookings: 3, invite: null, calendars: [cal("c6", "clara@ejemplo.test", "Trabajo", { is_target: true }), cal("c7", "clara@ejemplo.test", "Clases")] },
+  { id: U(4), name: "Pablo", photo: `${P}/pablo.webp`, is_owner: false, week: null, timezone: null, ready: false, bookings: 0, invite: null, calendars: [] },
+];
+const link = (n: number, l: BookingLink, o: Partial<LinkInfo>): LinkInfo => ({ ...l, active: true, ...o, id: U(100 + n), url: `https://www.funnyleads.com/reunion${o.is_main ? "" : `/${l.slug}`}`, bookings: o.bookings || 0 });
+const Q: BookingLink["questions"] = [
+  { id: "q1", kind: "opt", text: "¿Cuántas personas sois en ventas?", options: [{ text: "Más de 10", rule: "si" }, { text: "Entre 2 y 10", rule: "si" }, { text: "Estoy solo", rule: "no" }] },
+  { id: "q2", kind: "opt", text: "¿Cuándo quieres empezar?", options: [{ text: "Este mes", rule: "si" }, { text: "En 2 o 3 meses", rule: "si" }, { text: "Solo estoy mirando", rule: "no" }] },
+  { id: "q3", kind: "web", text: "¿Cuál es la web de tu empresa?", options: [] },
+];
+const ids = [U(1), U(2), U(3)];
+let links: LinkInfo[] = [
+  link(1, newLink("turnos", { members: ids, title: "Demo de Funnyleads" }), { is_main: true, bookings: 14, questions: Q, description: "Te enseñamos cómo conseguir reuniones con tu cliente ideal y resolvemos tus dudas." }),
+  link(2, newLink("uno", { members: ids, title: "Llamada con Lucía" }), { minutes: 15, bookings: 6 }),
+  link(3, newLink("equipo", { members: ids.slice(0, 2) }), { minutes: 45, bookings: 3 }),
+  link(4, newLink("grupo", { members: [U(3)] }), { active: false, bookings: 1 }),
+];
+if (empty) { links = []; members = [{ ...members[0], ready: false, calendars: [], bookings: 0 }]; }
+// La primera semana Lucía tiene las mañanas ocupadas: a esas horas le toca a Marc, y luego a Clara.
+const busyOf = (id: string): Busy[] => Array.from({ length: 14 }, (_, d) => (id === U(1) ? [[8, 10.5], [15, 16]] : id === U(2) ? [[9, 10]] : [[11, 12]]).map(([a, b]) => ({ start: Date.parse(slotAt(d, a)), end: Date.parse(slotAt(d, b)) }))).flat();
+const slotsFor = (l: BookingLink) => { const by = Object.fromEntries(l.members.filter((m) => members.find((x) => x.id === m)?.ready).map((m) => [m, freeSlots(pageFor(l, members.find((x) => x.id === m)), l.minutes, busyOf(m), Date.now())])); return l.type === "equipo" ? commonSlots(by, l.members) : unionSlots(by); };
 
-const P: [string, string, string, string | null, string, number, number, CalMeeting["partstat"], CalMeeting["outcome"], string | null][] = [
-  ["Emma Clarke", "emma@northgate.test", "Northgate Studio", null, "Europe/London", 1, 9, "ACCEPTED", null, "Queremos llegar a clínicas dentales en Mánchester."],
-  ["Marta Ruiz", "marta@quadrant.test", "Quadrant", "+34 600 000 111", "Europe/Madrid", 1, 11, "NEEDS-ACTION", null, null],
-  ["Diego Paredes", "diego@andina.test", "Andina SaaS", null, "America/Bogota", 3, 16, "NEEDS-ACTION", null, null],
-  ["Hana Mori", "hana@kitsune.test", "Kitsune", null, "Asia/Tokyo", 6, 16, "ACCEPTED", null, null],
-  ["Pablo Navarro", "pablo@ritmo.test", "Ritmo", null, "Europe/Madrid", -1, 10, "ACCEPTED", null, "Venimos de otra herramienta."],
-  ["Sara Prieto", "sara@lumbra.test", "Lumbra", null, "Europe/Madrid", -3, 15, "ACCEPTED", "show", null],
-  ["Tom Bell", "tom@fairway.test", "Fairway", null, "Europe/London", -4, 12, "NEEDS-ACTION", "no_show", null],
+const G: [string, string, string | null, string | null, string, number, number, string, string | null, number, string | null, string][] = [
+  ["Emma Clarke", "emma@northgate.test", "Northgate Studio", null, "Europe/London", 0, 21, "ACCEPTED", null, 1, "Queremos llegar a clínicas dentales en Mánchester.", "confirmed"],
+  ["Marta Ruiz", "marta@quadrant.test", "Quadrant", "+34 600 000 111", "Europe/Madrid", 1, 11, "NEEDS-ACTION", null, 2, null, "confirmed"],
+  ["Nora Vidal", "nora@brisa.test", "Brisa", null, "Europe/Madrid", 2, 10, "NEEDS-ACTION", null, 1, null, "review"],
+  ["Diego Paredes", "diego@andina.test", "Andina SaaS", null, "America/Bogota", 3, 16, "NEEDS-ACTION", null, 3, null, "confirmed"],
+  ["Pablo Navarro", "pablo@ritmo.test", "Ritmo", null, "Europe/Madrid", -1, 10, "ACCEPTED", null, 1, "Venimos de otra herramienta.", "confirmed"],
+  ["Sara Prieto", "sara@lumbra.test", "Lumbra", null, "Europe/Madrid", -3, 15, "ACCEPTED", "show", 2, null, "confirmed"],
+  ["Tom Bell", "tom@fairway.test", "Fairway", null, "Europe/London", -4, 12, "NEEDS-ACTION", "no_show", 1, null, "confirmed"],
 ];
-let books: BookingRow[] = P.map(([name, email, company, phone, timezone, d, h, , , notes], i) => ({ id: `b${i}`, event_uid: `u${i}`, name, email, company, phone, notes, timezone, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", manage_token: `t${i}`, cancelled_by: null, created_at: slotAt(-6, 9) }));
-let meets: CalMeeting[] = [
-  ...P.map(([, email, , , , d, h, partstat, outcome], i) => ({ id: `m${i}`, event_uid: `u${i}`, attendee_email: email, attendee_name: null, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 30), summary: null, partstat, event_status: "confirmed", outcome, meeting_url: "https://meet.google.com/abc-defg-hij", booking_url: null })),
-  { id: "mx", event_uid: "ux", attendee_email: "javier@tallio.test", attendee_name: "Javier Gil", start_at: slotAt(3, 9), end_at: slotAt(3, 9.5), summary: "Precios", partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null },
-];
-const busy = () => books.filter((b) => b.status === "confirmed").map((b) => ({ start: Date.parse(b.start_at), end: Date.parse(b.end_at) }));
+let books: BookingRow[] = empty ? [] : G.map(([name, email, company, phone, timezone, d, h, partstat, outcome, m, notes, status], i) => ({
+  id: `b${i}`, event_uid: `u${i}`, link_id: U(101), member_id: U(m), link_type: "turnos", title: "Demo de Funnyleads", place: "meet", name, email, company, phone, notes, timezone, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 30), status, meeting_url: "https://meet.google.com/abc-defg-hij", manage_token: `t${i}`, cancelled_by: null, created_at: slotAt(-6, 9),
+  answers: [{ q: Q[0].text, a: i === 2 ? "Estoy solo" : "Más de 10", kind: "opt" }, { q: Q[1].text, a: "Este mes", kind: "opt" }, { q: Q[2].text, a: `${(company || "x").toLowerCase().split(" ")[0]}.test`, kind: "web" }],
+  partstat, confirmed_at: i === 0 ? slotAt(-1, 12) : null, outcome, outcome_at: outcome ? plus(slotAt(d, h), 40) : null, follow_state: { conf: { at: plus(slotAt(-6, 9), 3) }, ...(d < 1 ? { r24: { at: slotAt(d - 1, h) } } : {}) }, follow_error: null,
+}));
+const meets: CalMeeting[] = empty ? [] : [{ id: "mx", event_uid: "ux", attendee_email: "javier@tallio.test", attendee_name: "Javier Gil", start_at: slotAt(3, 9), end_at: slotAt(3, 9.5), summary: "Precios", partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }];
+const upB = (id: string, o: Partial<BookingRow>) => { books = books.map((b) => (b.id === id ? { ...b, ...o } : b)); };
+const upM = (id: string, f: (m: MemberInfo) => Partial<MemberInfo>) => { members = members.map((m) => (m.id === id ? { ...m, ...f(m) } : m)); };
+const setCal = (l: CalInfo[], id: string, p: { check_busy?: boolean; is_target?: true }) => l.map((c) => ({ ...c, ...(c.id === id ? p : p.is_target ? { is_target: false } : {}) }));
+const sample = async (): Promise<never> => { await wait(); throw new Error("Solo en la vista de ejemplo"); };
 
 const admin: AdminApi = {
-  settings: async () => { await wait(); return { page, saved: true, is_main: true, url: "https://www.funnyleads.com/reunion", calendar: { connected: true, can_create: true, name: "yo@ejemplo.test", last_error: null } }; },
-  save: async (p) => { await wait(); const r = cleanPage(p); if (!r.page) throw new BookingError("invalid", r.error!); page = r.page; return { page, is_main: true, url: "https://www.funnyleads.com/reunion" }; },
-  preview: async () => { await wait(); return { slots: freeSlots(page, page.durations[0], busy(), Date.now()), minutes: page.durations[0], timezone: page.timezone }; },
-  hostCancel: async (id) => { await wait(); books = books.map((b) => (b.id === id ? { ...b, status: "cancelled" } : b)); },
+  home: async (): Promise<Home> => { await wait(); return structuredClone({ members, links, mailboxes: [{ id: "e1", email: "lucia@ejemplo.test" }, { id: "e2", email: "hola@ejemplo.test" }] }); },
   meetings: async () => { await wait(); return { meets, books }; },
-  outcome: async (id, outcome) => { await wait(); meets = meets.map((m) => (m.id === id ? { ...m, outcome } : m)); },
-  connect: async () => { throw new Error("Solo en la vista de ejemplo"); },
+  saveLink: async (raw) => {
+    await wait(500);
+    const c = cleanLink(raw, members.map((m) => m.id));
+    if (!c.link) throw new BookingError("invalid", c.error!, { step: c.step });
+    if (links.some((x) => x.slug === c.link!.slug && x.id !== raw.id)) throw new BookingError("slug", "Ya tienes otro enlace con ese final. Prueba otro.", { step: 1 });
+    const old = links.find((x) => x.id === raw.id), id = old?.id || U(100 + links.length + 1), r: LinkInfo = { ...c.link, id, is_main: old?.is_main || !links.length, url: `https://www.funnyleads.com/reunion/${c.link.slug}`, bookings: old?.bookings || 0 };
+    links = old ? links.map((x) => (x.id === id ? r : x)) : [...links, r]; return r;
+  },
+  toggleLink: async (id, active) => { await wait(); links = links.map((l) => (l.id === id ? { ...l, active } : l)); },
+  mainLink: async (id) => { await wait(); links = links.map((l) => ({ ...l, is_main: l.id === id })); },
+  deleteLink: async (id) => { await wait(); links = links.filter((l) => l.id !== id); },
+  preview: async (l) => { await wait(); return { slots: slotsFor(l), failed: [], busy: Object.fromEntries(l.members.map((m) => [m, busyOf(m)])) }; },
+  aiLink: async () => { await wait(900); return { title: "Demo de 30 minutos", slug: "demo-30", description: "Media hora para enseñarte el producto con tus propios datos.", minutes: 30, place: "meet", questions: Q.map(({ id: _i, ...q }) => q) }; },
+  aiQuestions: async () => { await wait(900); return Q.map(({ id: _i, ...q }) => q); },
+  saveMember: async (m) => { await wait(); if (m.id) { upM(m.id, (x) => ({ name: m.name, week: m.week || null, timezone: m.timezone || null, photo: m.photo === undefined ? x.photo : m.photo })); return m.id; } const id = U(10 + members.length); members = [...members, { id, name: m.name, photo: m.photo || null, is_owner: false, week: null, timezone: null, ready: false, bookings: 0, invite: null, calendars: [] }]; return id; },
+  removeMember: async (id) => { await wait(); members = members.filter((m) => m.id !== id); },
+  invite: async (id) => { await wait(); const invite = { url: "https://www.funnyleads.com/reunion?equipo=ejemplo", expires_at: slotAt(7, 9) }; upM(id, () => ({ invite })); return invite; },
+  inviteOff: async (id) => { await wait(); upM(id, () => ({ invite: null })); },
+  connect: sample,
+  setCalendar: async (m, id, p) => { await wait(); upM(m, (x) => ({ calendars: setCal(x.calendars, id, p) })); },
+  removeAccount: async (m, a) => { await wait(); upM(m, (x) => { const calendars = x.calendars.filter((c) => c.account_id !== a); return { calendars, ready: calendars.some((c) => c.is_target) }; }); },
+  outcome: async (m, outcome) => { await wait(); if (m.booking) upB(m.booking, { outcome, outcome_at: outcome ? new Date().toISOString() : null }); },
+  approve: async (id) => { await wait(); upB(id, { status: "confirmed" }); },
+  decline: async (id) => { await wait(); upB(id, { status: "cancelled" }); return { mailed: true }; },
+  hostCancel: async (id) => { await wait(); upB(id, { status: "cancelled" }); },
+  moveSlots: async () => { await wait(); return { slots: slotsFor(links[0]), timezone: "Europe/Madrid" }; },
+  hostMove: async (id, s) => { await wait(); upB(id, { start_at: s, end_at: plus(s, 30) }); },
+  freeHosts: async () => { await wait(); return [U(1), U(3)]; },
+  transfer: async (id, member_id) => { await wait(); upB(id, { member_id }); },
 };
-let mine: PublicBooking = { token: "x", name: "Emma Clarke", email: "emma@northgate.test", timezone: "Europe/London", start_at: slotAt(1, 9), end_at: plus(slotAt(1, 9), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", minutes: 30, past: false, host_name: "Funnyleads", host_timezone: "Europe/Madrid", title: page.title, title_en: "Meeting with Funnyleads" };
+const face = (id: string) => { const m = members.find((x) => x.id === id)!; return { name: m.name, photo: m.photo }; };
+let mine: PublicBooking = { token: "x", name: "Emma Clarke", email: "emma@northgate.test", timezone: "Europe/London", start_at: slotAt(1, 9), end_at: plus(slotAt(1, 9), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", minutes: 30, past: false, confirmed: false, title: "Demo de Funnyleads", type: "turnos", place: "meet", address: null, host_timezone: "Europe/Madrid", hosts: [face(U(1))] };
 const pub: PublicApi = {
-  info: async () => { await wait(); return { active: true, title: page.title, title_en: page.title_en || "Meeting with Funnyleads", host_name: page.host_name, description: page.description, description_en: page.description_en, timezone: page.timezone, durations: page.durations, ask_phone: page.ask_phone, max_days: page.max_days }; },
-  slots: async (q) => { await wait(); return freeSlots(page, "minutes" in q ? q.minutes : 30, busy(), Date.now()); },
+  info: async () => { await wait(); const l = links[0]; return { active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: null, max_days: l.max_days, when: l.when, ask_phone: false, hosts: l.members.map(face), questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => o.text) })) }; },
+  slots: async (q) => { await wait(); if ("answers" in q && !answers(links[0], q.answers).fits) return { slots: [], nofit: { kind: "gracias", text: null, url: null } }; return { slots: slotsFor(links[0]) }; },
   book: async (_s, d) => {
     await wait(700);
     if (d.name.trim().length < 2) throw new BookingError("bad_name", "");
     if (!/@.+\./.test(d.email)) throw new BookingError("bad_email", "");
-    mine = { ...mine, name: d.name, email: d.email, timezone: d.timezone, start_at: d.start, end_at: plus(d.start, d.minutes), minutes: d.minutes }; return mine;
+    const t = Date.parse(d.start), free = links[0].members.filter((m) => !busyOf(m).some((b) => b.start < t + 1_800_000 && b.end > t));
+    mine = { ...mine, name: d.name, email: d.email, timezone: d.timezone, start_at: d.start, end_at: plus(d.start, 30), hosts: [face(pickHost({ mode: "prioridad", order: links[0].members, free, weights: {}, stats: {}, load: {} })!)] };
+    return { booking: mine };
   },
-  manage: async () => { await wait(); return { booking: mine, can_move: true }; },
-  move: async (_t, s, tz) => { await wait(); mine = { ...mine, start_at: s, end_at: plus(s, mine.minutes), timezone: tz }; return mine; },
+  manage: async () => { await wait(); return { booking: mine, can_move: true, slug: "" }; },
+  confirm: async () => { await wait(); mine = { ...mine, confirmed: true }; return mine; },
+  move: async (_t, s, tz) => { await wait(); mine = { ...mine, start_at: s, end_at: plus(s, 30), timezone: tz }; return mine; },
   cancel: async () => { await wait(); mine = { ...mine, status: "cancelled" }; return mine; },
+};
+let guest = { name: "Marc", photo: `${P}/marc.webp`, calendars: [] as CalInfo[] };
+const inv: InviteApi = {
+  info: async () => { await wait(); return guest; },
+  connect: async () => { await wait(); guest = { ...guest, calendars: structuredClone(members[1]?.calendars || []) }; return `${window.location.pathname}?publica=1&equipo=x&gcal=ok#ejemplo`; },
+  calendar: async (_t, id, p) => { await wait(); guest = { ...guest, calendars: setCal(guest.calendars, id, p) }; return guest; },
+  remove: async (_t, a) => { await wait(); guest = { ...guest, calendars: guest.calendars.filter((c) => c.account_id !== a) }; return guest; },
 };
 
 export default function VistaReuniones() {
   const [q] = useSearchParams();
-  if (q.get("publica")) return <Reunion api={pub} />;
+  if (q.get("publica")) return <Reunion api={pub} invite={inv} />;
   return <Routes><Route element={<AppLayout />}><Route path="*" element={<Reuniones api={admin} />} /></Route></Routes>;
 }
