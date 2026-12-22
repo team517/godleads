@@ -1,7 +1,7 @@
 // Piezas comunes de la función `booking`: respuestas, tipos y lectura de equipo, enlaces y calendarios.
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { type UpEvent } from "../_shared/gcal.ts";
-import { busyFrom, cleanPage, DEFAULT_PAGE, mergeBusy, type Busy, type Lang, type Week } from "../_shared/booking.ts";
+import { busyFrom, cleanPage, DEFAULT_PAGE, mergeBusy, unfold, type Busy, type Lang, type Week } from "../_shared/booking.ts";
 import { readFollow, newLink, type Answer, type BookingLink, type FollowState, type LinkType, type Place } from "../_shared/booking-links.ts";
 
 export const cors = {
@@ -84,18 +84,33 @@ export const hostsOf = (l: BookingLink, team: Team): Host[] => l.members.map((id
 
 export const eventsPath = (c: { account_id: string; calendar_id: string }) => `/${enc(c.account_id)}/calendars/${enc(c.calendar_id)}/events`;
 
-export async function listEvents(cfg: UnipileConfig, c: { account_id: string; calendar_id: string }, from: number, to: number): Promise<CalEvent[]> {
-  const out: CalEvent[] = [];
-  let cursor = "";
-  for (let i = 0; i < 20; i++) {
-    const r = await unipile<{ data?: CalEvent[]; next_cursor?: string | null }>(cfg, "GET", eventsPath(c), {
-      query: { start: iso(from), end: iso(to), is_cancelled: false, expand_recurring: true, limit: 250, cursor: cursor || undefined },
-    });
-    out.push(...(r?.data || []));
-    cursor = r?.next_cursor || "";
-    if (!cursor || !(r?.data || []).length) return out;
+/** Google rechaza la lista si un filtro no le gusta: se prueba de más a menos. Las reuniones que se repiten y
+ *  no vengan desplegadas se despliegan aquí: si no, sus horas parecerían libres. */
+const LISTS = [{ expand_recurring: true, limit: 50 }, { expand_recurring: true }, { limit: 50 }];
+export async function listEvents(cfg: UnipileConfig, c: { account_id: string; calendar_id: string }, from: number, to: number, tz: string | null = null): Promise<CalEvent[]> {
+  const get = (query: Record<string, string | number | boolean>) => unipile<{ data?: CalEvent[]; next_cursor?: string | null }>(cfg, "GET", eventsPath(c), { query });
+  const refused = (e: unknown, what: string) => {
+    if (!(e instanceof UnipileError && (e.status === 400 || e.status === 422))) throw e;
+    console.error("booking: lista rechazada", what, e.status, e.type, e.message);
+    return e;
+  };
+  let last: unknown;
+  for (const o of LISTS) {
+    const q = { start: iso(from), end: iso(to), ...o }, out: CalEvent[] = [];
+    try {
+      let cursor = "";
+      for (let i = 0; i < 40; i++) {
+        const r = cursor ? await get({ ...q, cursor }).catch((e) => { refused(e, "página"); return get({ cursor }); }) : await get(q);
+        const page = r?.data || [];
+        out.push(...page);
+        cursor = r?.next_cursor || "";
+        if (cursor && page.length) continue;
+        return out.filter((e) => !e.is_cancelled).flatMap((e) => unfold(e, tz, from, to));
+      }
+      throw new CalendarDown("demasiados eventos");
+    } catch (e) { last = refused(e, JSON.stringify(o)); }
   }
-  throw new CalendarDown("demasiados eventos");
+  throw last;
 }
 
 /** Lo ocupado de una persona en TODOS sus calendarios marcados. Si uno no se puede leer, no se sabe si está
@@ -110,14 +125,14 @@ export async function memberBusy(admin: Admin, cfg: UnipileConfig, h: Host, days
   const lists = await Promise.all(h.cals.filter((c) => c.check_busy || c.is_target).map(async (c) => {
     try {
       // Margen a los lados: así entran también unas vacaciones que empezaron la semana pasada.
-      const all = await listEvents(cfg, c, now - 14 * DAY, now + (days + 14) * DAY);
+      const all = await listEvents(cfg, c, now - 14 * DAY, now + (days + 14) * DAY, c.timezone);
       const l = busyFrom(skip?.event_id ? all.filter((e) => e.id !== skip.event_id && (!e.ical_uid || e.ical_uid !== skip.event_uid)) : all, c.timezone);
       if (c.last_error) await admin.from("booking_calendars").update({ last_error: null }).eq("id", c.id);
       return c.check_busy ? l : [];
     } catch (e) {
       const gone = e instanceof UnipileError && (e.status === 401 || e.status === 404);
       const msg = gone ? RECONNECT : "Google Calendar no responde ahora mismo.";
-      console.error("booking: no se puede leer un calendario", e instanceof UnipileError ? e.status : (e as Error).message);
+      console.error("booking: no se puede leer un calendario", e instanceof UnipileError ? `${e.status} ${e.type || ""} ${e.message}` : (e as Error).message);
       await admin.from("booking_calendars").update({ last_error: msg }).eq("id", c.id);
       throw new CalendarDown(msg);
     }

@@ -35,7 +35,7 @@ const api = (o: Partial<PublicApi> = {}): PublicApi => ({
 const open = (a: PublicApi, url = "/reunion") => render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/reunion/:slug?" element={<Reunion api={a} />} /></Routes></MemoryRouter>);
 const es = async () => { fireEvent.click(await screen.findByRole("button", { name: "Español" })); };
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const fill = () => { type(/^Nombre/, "Emma"); type(/^Apellidos/, "Clarke"); type(/^Email \*/, "emma@example.com"); };
+const fill = () => { type(/^Nombre/, "Emma"); type(/^Apellidos/, "Clarke"); type(/^Email$/, "emma@example.com"); };
 beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00Z"), toFake: ["Date"] }); });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -66,16 +66,17 @@ describe("página pública", () => {
     expect(await screen.findByText(/está cerrado/)).toBeTruthy();
     expect(document.querySelector("iframe")).toBeNull();
   });
-  it("quien está en Londres ve su hora y la de Madrid, y reserva el hueco en UTC", async () => {
+  it("quien está en Londres ve su hora y reserva el hueco en UTC", async () => {
     const book = vi.fn(async () => ({ booking }));
     open(api({ book })); await es();
     fireEvent.change(await screen.findByLabelText("Tu zona horaria"), { target: { value: "Europe/London" } });
     const slot = await screen.findByRole("button", { name: /16:00/ });
-    expect(slot.textContent).toContain("17:00 en Madrid");
+    expect(screen.queryByRole("button", { name: /17:00/ })).toBeNull();
     fireEvent.click(slot);
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
-    await screen.findByText("¡Reservado, Emma!");
+    await screen.findByText("Nos vemos, Emma");
+    expect(screen.getByText(/16:00/).parentElement!.textContent).toContain("Hora de Londres (17:00 en Madrid)");
     expect(book).toHaveBeenCalledWith("", expect.objectContaining({ start: SLOT, timezone: "Europe/London", first: "Emma", last: "Clarke", name: "Emma Clarke", email: "emma@example.com", guests: [] }));
   });
   it("si le quitan el hueco mientras escribe, vuelve a elegir", async () => {
@@ -88,11 +89,13 @@ describe("página pública", () => {
   it("con preguntas, contesta antes de ver las horas y quien no encaja no reserva", async () => {
     const slots = vi.fn(async () => ({ slots: [], nofit: { kind: "gracias" as const, text: "Ahora no podemos ayudarte.", url: null } }));
     open(api({ info: async () => ({ ...info, questions: [{ id: "q1", kind: "opt", text: "¿Cuántos sois?", options: ["Más de 10", "Solo yo"] }] }), slots })); await es();
-    const go = await screen.findByRole("button", { name: "Ver horas libres" });
+    const no = await screen.findByRole("button", { name: "Solo yo" });
     expect(slots).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("radio", { name: "Solo yo" })); fireEvent.click(go);
+    fireEvent.click(no);
     expect(await screen.findByText("Ahora no podemos ayudarte.")).toBeTruthy();
     expect(slots).toHaveBeenCalledWith({ slug: "", answers: { q1: "Solo yo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar mis respuestas" }));
+    expect(screen.getByRole("button", { name: "Solo yo" }).getAttribute("aria-pressed")).toBe("true");
   });
   const toForm = async (o: Partial<PublicInfo>, a: Partial<PublicApi> = {}) => { const r = open(api({ info: async () => ({ ...info, ...o }), ...a })); await es(); fireEvent.click(await screen.findByRole("button", { name: /^\d\d:00/ })); return r; };
   it("nombre, apellidos y email: si falta algo lo marca todo y no molesta al servidor", async () => {
@@ -125,20 +128,53 @@ describe("página pública", () => {
     expect(screen.queryByRole("button", { name: "Añadir invitados" })).toBeNull();
     expect(document.querySelectorAll("form input:not([aria-hidden])")).toHaveLength(3); expect(document.querySelector("textarea")).toBeNull();
   });
-  it("con las preguntas junto a los datos: en su orden, y la obligatoria hay que contestarla", async () => {
+  const DOS: Partial<PublicInfo> = { when: "despues", questions: [{ id: "b", kind: "opt", text: "¿Qué buscas?", options: ["Clientes", "Ahorrar"] }, { id: "a", kind: "txt", text: "¿Algo más?", options: [], optional: true }, { id: "c", kind: "opt", text: "¿Cuándo?", options: ["Ya", "Luego"] }] };
+  const boton = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  it("preguntas de una en una: tocar contesta y sigue, y la última se confirma con «Reservar»", async () => {
     const book = vi.fn(async () => ({ booking }));
-    await toForm({ when: "despues", questions: [{ id: "b", kind: "opt", text: "¿Qué buscas?", options: ["Clientes", "Ahorrar"] }, { id: "a", kind: "txt", text: "¿Algo más?", options: [], optional: true }] }, { book }); fill();
-    expect([...document.querySelectorAll(".pb-l")].map((x) => x.textContent)).toEqual(["¿Qué buscas? *", "¿Algo más? (opcional)"]);
-    fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+    await toForm(DOS, { book }); fill();
+    expect(screen.queryByText("¿Qué buscas?")).toBeNull();
+    boton("Continuar"); expect(screen.getByText("1 de 3")).toBeTruthy(); expect(screen.queryByText("¿Algo más?")).toBeNull();
+    boton("Clientes"); expect(screen.getByText("2 de 3")).toBeTruthy();
+    boton("Saltar"); boton("Reservar");
     expect(screen.getByText("Contesta a esta pregunta.")).toBeTruthy(); expect(book).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("radio", { name: "Clientes" })); fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
-    await waitFor(() => expect(book).toHaveBeenCalledWith("", expect.objectContaining({ answers: { b: "Clientes" } })));
+    boton("Ya"); expect(book).not.toHaveBeenCalled(); boton("Reservar");
+    await waitFor(() => expect(book).toHaveBeenCalledWith("", expect.objectContaining({ answers: { b: "Clientes", c: "Ya" }, first: "Emma" })));
+    expect(await screen.findByText("Nos vemos, Emma")).toBeTruthy();
+  });
+  it("al ir atrás no se pierde nada de lo escrito", async () => {
+    await toForm(DOS); fill(); boton("Continuar"); boton("Clientes"); boton("Atrás");
+    expect(screen.getByRole("button", { name: "Clientes" }).getAttribute("aria-pressed")).toBe("true");
+    boton("Atrás"); expect((screen.getByLabelText("Nombre") as HTMLInputElement).value).toBe("Emma");
+  });
+  it("si el servidor pide otra respuesta, vuelve a esa pregunta; si no encaja, puede cambiarlas", async () => {
+    let n = 0;
+    await toForm(DOS, { book: async () => { if (!n++) throw new BookingError("bad_answer", "", { question: "b" }); return { nofit: { kind: "gracias", text: null, url: null } }; } }); fill();
+    boton("Continuar"); boton("Clientes"); boton("Saltar"); boton("Ya"); boton("Reservar");
+    expect(await screen.findByText("1 de 3")).toBeTruthy(); expect(screen.getAllByText("Contesta a esta pregunta.").length).toBeGreaterThan(0);
+    boton("Ahorrar"); boton("Saltar"); boton("Reservar");
+    await screen.findByText("Gracias por contárnoslo"); boton("Cambiar mis respuestas");
+    expect(screen.getByText("1 de 3")).toBeTruthy();
+  });
+  it("si le quitan la hora en la última pregunta, elige otra sin volver a escribir", async () => {
+    await toForm(DOS, { book: async () => { throw new BookingError("slot_taken", ""); } }); fill();
+    boton("Continuar"); boton("Clientes"); boton("Saltar"); boton("Ya"); boton("Reservar");
+    expect((await screen.findByRole("alert")).textContent).toContain("Alguien acaba de coger esa hora");
+    fireEvent.click(await screen.findByRole("button", { name: /^\d\d:00/ }));
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("emma@example.com");
   });
   it("sale con el logo, el nombre y el color del enlace", async () => {
     open(api({ info: async () => ({ ...info, logo: "data:image/png;base64,AAAA", brand: "Clínica Brisa", color: "#EA580C", hosts: [] }) }));
     expect((await screen.findByAltText("Clínica Brisa")).getAttribute("src")).toBe("data:image/png;base64,AAAA");
-    expect(document.querySelector("main")!.className).toContain("rz-own");
+    expect(document.querySelector(".pb")!.className).toContain("rz-own");
     expect(document.title).toBe("Demo · Clínica Brisa");
+  });
+  it("con nuestra marca, el nombre sale una sola vez y sin la «T» de «Tú»", async () => {
+    open(api({ info: async () => ({ ...info, title: "Funnyleads", brand: "FunnyLeads", logo: "data:image/png;base64,AAAA", hosts: [{ name: "Tú", photo: null }] }) })); await es();
+    expect(await screen.findByRole("heading", { name: "Hablemos 30 minutos" })).toBeTruthy();
+    expect(document.body.textContent!.match(/funny ?leads/gi)).toHaveLength(1);
+    expect(document.querySelector(".rz-face")).toBeNull(); expect(document.querySelector('img[src^="data:"]')).toBeNull();
+    expect(document.title).toBe("Hablemos 30 minutos · Funnyleads");
   });
   it("idioma según el navegador", () => {
     expect([pageLang("es-MX"), pageLang("ca"), pageLang("en-GB"), pageLang("fr"), pageLang(undefined)]).toEqual(["es", "es", "en", "en", "en"]);

@@ -39,7 +39,7 @@ export function Diseno({ l, set }: { l: BookingLink; set: (p: Partial<BookingLin
         <label className={`rz-swatch wide${own ? " on" : ""}`}><i style={{ background: own ? l.color : "conic-gradient(#F43F5E,#F59E0B,#22C55E,#06B6D4,#6366F1,#D946EF,#F43F5E)" }} /><span>{own ? l.color : "Otro"}</span><input type="color" aria-label="Elegir otro color" value={l.color} onChange={(e) => set({ color: e.target.value.toUpperCase() })} /></label>
       </div>
 
-      <div className="ag-row" style={{ minHeight: 44, marginTop: 24 }}><span style={{ flex: 1 }}><b style={{ display: "block", fontSize: 15.5, fontWeight: 600 }}>Enseñar la foto de quien atiende</b><span className="rz-mu" style={{ fontSize: 13.5 }}>Sale encima del nombre de la reunión</span></span><Sw on={l.faces} label="Enseñar la foto de quien atiende" onChange={(faces) => set({ faces })} /></div>
+      <div className="ag-row" style={{ minHeight: 44, marginTop: 24 }}><span style={{ flex: 1 }}><b style={{ display: "block", fontSize: 15.5, fontWeight: 600 }}>Enseñar la foto de quien atiende</b><span className="rz-mu" style={{ fontSize: 13.5 }}>Sale en el mini vídeo de tu página</span></span><Sw on={l.faces} label="Enseñar la foto de quien atiende" onChange={(faces) => set({ faces })} /></div>
     </>
   );
 }

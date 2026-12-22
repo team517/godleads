@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Face } from "@/lib/booking-api";
+import { realName } from "../../../supabase/functions/_shared/booking";
 import type { LinkType } from "../../../supabase/functions/_shared/booking-links";
 import { IC, type Icon } from "./icons";
 import "./reuniones.css";
@@ -25,9 +26,12 @@ export const Spin = ({ s = 16 }: { s?: number }) => <Loader2 width={s} height={s
 
 const COLORS = ["#1D33FD", "#6A1BFD", "#0E7FC2", "#A21CC4", "#0B7A55", "#B4510B"];
 export const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((x) => x[0] || "").join("").toUpperCase() || "?";
-export function FaceImg({ f, size = 40, style, title }: { f: Face; size?: number; style?: CSSProperties; title?: string }) {
+/** El icono de Funny: lo que sale en el sitio de quien aún no tiene ni nombre ni foto. */
+export const FUNNY_ICON = "/brand/funny-icono-app.webp";
+export function FaceImg({ f, size = 40, style, title, blank }: { f: Face; size?: number; style?: CSSProperties; title?: string; /** Lo que sale si no hay foto, en vez de las iniciales. */ blank?: string }) {
   const s: CSSProperties = { width: size, height: size, ...style };
-  if (f.photo) return <img className="rz-face" src={f.photo} alt="" title={title} style={s} />;
+  const src = f.photo || blank || (realName(f.name) ? null : FUNNY_ICON);
+  if (src) return <img className="rz-face" src={src} alt="" title={title} style={s} />;
   const h = [...f.name].reduce((a, c) => a + c.charCodeAt(0), 0);
   return <span className="rz-face" title={title} aria-hidden="true" style={{ ...s, background: COLORS[h % COLORS.length], fontSize: Math.round(size * .38) }}>{initials(f.name)}</span>;
 }
@@ -39,7 +43,7 @@ export function Faces({ list, size = 46, max = 5 }: { list: Face[]; size?: numbe
     </span>
   );
 }
-export const names = (l: string[]) => (l.length < 2 ? l[0] || "" : `${l.slice(0, -1).join(", ")} y ${l[l.length - 1]}`);
+export const names = (l: string[], and = "y") => (l.length < 2 ? l[0] || "" : `${l.slice(0, -1).join(", ")} ${and} ${l[l.length - 1]}`);
 
 export function Sw({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`ag-sw ${on ? "on" : "off"}`} onClick={(e) => { e.stopPropagation(); onChange(!on); }}><i /></button>;

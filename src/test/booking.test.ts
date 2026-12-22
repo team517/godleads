@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_PAGE, bothHours, busyFrom, cleanGuest, cleanPage, differs, freeSlots, gmtLabel, hourIn, mergeMeetings, slotsByDay, tzCity,
+  DEFAULT_PAGE, bothHours, busyFrom, cleanGuest, cleanPage, differs, freeSlots, gmtLabel, hourIn, mergeMeetings, slotsByDay, tzCity, unfold,
   type BookingPage, type BookingRow, type CalMeeting,
 } from "../../supabase/functions/_shared/booking";
 
@@ -53,6 +53,16 @@ describe("lo ocupado en Google Calendar", () => {
   it("cuenta las citas personales; no las canceladas, las «disponible» ni las rechazadas", () => {
     expect(busyFrom([ev({})], "Europe/Madrid")).toEqual([{ start: at("2027-01-12T09:00:00Z"), end: at("2027-01-12T10:00:00Z") }]);
     expect(busyFrom([ev({ is_cancelled: true }), ev({ transparency: "transparent" }), ev({ attendees: [{ is_self: true, response_status: "no" }] })], "Europe/Madrid")).toEqual([]);
+  });
+  it("una reunión que se repite ocupa todos sus días, también con el cambio de hora", () => {
+    const r = (rule: string, from: string, to: string, o: object = {}) => busyFrom(unfold(ev({ recurrence: [rule], ...o }), "Europe/Madrid", at(from), at(to)), "Europe/Madrid").map((b) => new Date(b.start).toISOString().slice(0, 16));
+    expect(r("RRULE:FREQ=WEEKLY;BYDAY=TU,TH", "2027-01-18T00:00:00Z", "2027-01-24T00:00:00Z")).toEqual(expect.arrayContaining(["2027-01-19T09:00", "2027-01-21T09:00"]));
+    expect(r("RRULE:FREQ=WEEKLY", "2027-03-22T00:00:00Z", "2027-03-31T00:00:00Z")).toEqual(["2027-03-23T09:00", "2027-03-30T08:00"]);
+    expect(r("RRULE:FREQ=DAILY;UNTIL=20270113T090000Z", "2027-01-11T00:00:00Z", "2027-01-20T00:00:00Z")).toEqual(expect.arrayContaining(["2027-01-12T09:00", "2027-01-13T09:00"]));
+    expect(r("RRULE:FREQ=DAILY;UNTIL=20270113T090000Z", "2027-01-16T00:00:00Z", "2027-01-20T00:00:00Z")).toEqual([]);
+    expect(r("RRULE:FREQ=MONTHLY", "2027-02-01T00:00:00Z", "2027-02-28T00:00:00Z")).toEqual(["2027-02-12T09:00"]);
+    expect(r("RRULE:FREQ=YEARLY", "2028-01-01T00:00:00Z", "2028-03-01T00:00:00Z", { start: { type: "date", date: "2027-01-12" }, end: { type: "date", date: "2027-01-12" }, is_all_day: true })).toEqual(["2028-01-11T23:00"]);
+    expect(unfold(ev({}), "Europe/Madrid", 0, 1)).toHaveLength(1);
   });
   it("un día entero ocupa de medianoche a medianoche en la zona del calendario", () => {
     const d = (a: string, b: string) => busyFrom([ev({ is_all_day: true, start: { type: "date", date: a }, end: { type: "date", date: b } })], "Europe/Madrid");

@@ -70,7 +70,7 @@ export function Preguntas({ l, set, by, api }: { l: BookingLink; set: Set; by: M
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 28 }}><h2 className="rz-h2">Tus preguntas</h2><button type="button" className="li-add" disabled={ai || qs.length > 7} onClick={() => void write()} style={{ marginLeft: "auto", minHeight: 42 }}>{ai ? <Spin /> : <img src={FUNNY} alt="" style={{ width: 22, height: 22, borderRadius: 6 }} />}{ai ? "Funny está escribiendo…" : "Que las escriba Funny"}</button></div>
       {qs.length > 0 && <div className="ag-seg" style={{ marginTop: 14 }}>
-        {([["antes", "Antes de ver las horas"], ["despues", "Junto a sus datos"]] as const).map(([k, t]) => { const on = (force ? "antes" : l.when) === k; return <button key={k} type="button" aria-pressed={on} disabled={force && k === "despues"} className={on ? "on" : ""} style={{ minHeight: 44 }} onClick={() => set({ when: k })}>{t}</button>; })}
+        {([["antes", "Antes de ver las horas"], ["despues", "Después de sus datos"]] as const).map(([k, t]) => { const on = (force ? "antes" : l.when) === k; return <button key={k} type="button" aria-pressed={on} disabled={force && k === "despues"} className={on ? "on" : ""} style={{ minHeight: 44 }} onClick={() => set({ when: k })}>{t}</button>; })}
       </div>}
       {!qs.length && <p className="rz-mu" style={{ fontSize: 15, marginTop: 12, lineHeight: 1.5 }}>Sin preguntas, reserva cualquiera que tenga el enlace.</p>}
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 14 }}>
@@ -110,7 +110,7 @@ export function Preguntas({ l, set, by, api }: { l: BookingLink; set: Set; by: M
 export function PreguntasVista({ l }: { l: BookingLink }) {
   const box = { marginTop: 7, fontSize: 14.5, padding: "10px 12px" } as const, must = <span className="rz-bad"> *</span>;
   const f = (t: string, m = false) => <div style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{t}{m && must}</b><div className="rz-in1" style={{ ...box, height: 40 }} /></div>;
-  const own = l.questions.map((q) => <div key={q.id}><b style={{ fontSize: 15 }}>{q.text || "…"}{!q.optional && must}</b>{q.kind === "opt" ? <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 9 }}>{q.options.map((o, i) => <span key={i} className="pb-radio" style={{ cursor: "default", minHeight: 42, padding: "8px 13px", fontSize: 14.5 }}><i />{o.text || "…"}</span>)}</div> : <div className="rz-in1 rz-mu" style={box}>{QK[q.kind].ph}</div>}</div>);
+  const own = l.questions.map((q) => <div key={q.id}><b style={{ fontSize: 15 }}>{q.text || "…"}{!q.optional && must}</b>{q.kind === "opt" ? <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 9 }}>{q.options.map((o, i) => <span key={i} className="pb-opt" style={{ minHeight: 42, borderRadius: 12, padding: "8px 13px", fontSize: 14.5 }}>{o.text || "…"}</span>)}</div> : <div className="rz-in1 rz-mu" style={box}>{QK[q.kind].ph}</div>}</div>);
   const data = <div key="datos" style={{ display: "grid", gap: 14 }}>
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>{f("Nombre", true)}{f("Apellidos", true)}</div>{f("Email", true)}
     {l.ask_guests && l.type !== "grupo" && <span><span className="pb-add" style={{ minHeight: 38, fontSize: 14, cursor: "default" }}><Ic n="plus" s={15} w={2.4} />Añadir invitados</span></span>}

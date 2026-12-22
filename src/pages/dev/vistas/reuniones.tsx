@@ -8,7 +8,8 @@ import { answers, cleanLink, mergeAi, needEnglish, stepText, withEnglish, common
 
 /* Sólo en desarrollo: Reuniones con datos inventados y sin servidor.
    /_diseno/vista/reuniones · el portal (?vacia=1, sin calendario ni enlaces)
-   Con &marca=1, la página lleva logo y color propios, y las preguntas junto a los datos
+   Con &marca=1, la página lleva logo y color propios, y las preguntas después de los datos
+   Con &funny=1, la página con nuestra marca y las preguntas al final
    /_diseno/vista/reuniones?publica=1 · la página de reservas (con &cita=x, cambiar o cancelar; con &equipo=x, la del trabajador) */
 const H = 3_600_000, now = Date.now(), wait = (ms = 250) => new Promise((r) => setTimeout(r, ms)), P = "/brand/personas";
 const slotAt = (d: number, h: number) => new Date(Math.floor(now / 86_400_000) * 86_400_000 + d * 86_400_000 + h * H).toISOString();
@@ -37,6 +38,8 @@ let links: LinkInfo[] = [
 ];
 const LOGO = (() => { const c = document.createElement("canvas"); c.width = 200; c.height = 200; const g = c.getContext("2d")!; g.fillStyle = "#EA580C"; g.beginPath(); g.arc(100, 100, 98, 0, 7); g.fill(); g.strokeStyle = "#FFFFFF"; g.lineWidth = 16; g.lineCap = "round"; for (const y of [70, 100, 130]) { g.beginPath(); g.moveTo(45, y); g.bezierCurveTo(80, y - 30, 120, y + 30, 155, y); g.stroke(); } return c.toDataURL("image/png"); })();
 if (new URLSearchParams(window.location.search).has("marca")) links[0] = { ...links[0], logo: LOGO, brand: "Clínica Brisa", color: "#EA580C", when: "despues", faces: false, questions: Q.map((q) => ({ ...q, options: q.options.map((o) => ({ ...o, rule: "si" })), ...(q.kind === "web" ? { optional: true } : {}) })) };
+// Con &funny=1: nuestra marca, quien atiende sin nombre ni foto y las preguntas al final, de una en una.
+if (new URLSearchParams(window.location.search).has("funny")) { members[0] = { ...members[0], name: "Tú", photo: null }; links[0] = { ...links[0], type: "uno", members: [U(1)], title: "Funnyleads", brand: "FunnyLeads", when: "despues", ask_company: false, ask_notes: false, description: "Ayudamos a las empresas a escalar su área comercial con sistemas de captación B2B que combinan estrategia, tecnología e inteligencia artificial para generar oportunidades de negocio de forma constante." }; }
 if (empty) { links = []; members = [{ ...members[0], ready: false, calendars: [], bookings: 0 }]; }
 // La primera semana Lucía tiene las mañanas ocupadas: a esas horas le toca a Marc, y luego a Clara.
 const busyOf = (id: string): Busy[] => Array.from({ length: 14 }, (_, d) => (id === U(1) ? [[8, 10.5], [15, 16]] : id === U(2) ? [[9, 10]] : [[11, 12]]).map(([a, b]) => ({ start: Date.parse(slotAt(d, a)), end: Date.parse(slotAt(d, b)) }))).flat();

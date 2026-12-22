@@ -1,14 +1,15 @@
 /* Crear o cambiar un enlace, en 7 pasos y con la vista previa al lado (diseño «Reuniones · 3 a 8»). */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookingError, type AdminApi, type Face, type Home, type LinkInfo, type Preview } from "@/lib/booking-api";
-import { dayIn, differs, hourIn, inZone, tzCity } from "../../../supabase/functions/_shared/booking";
+import { dayIn, differs, hourIn, inZone, realName, tzCity } from "../../../supabase/functions/_shared/booking";
 import { isShared, LINK_TYPES, MODES, simulate, slugify, type BookingLink, type Mode } from "../../../supabase/functions/_shared/booking-links";
 import { Diseno } from "./Diseno";
 import { FILM, FILM_FILTER, FILM_FOLLOW } from "./films";
 import type { Icon } from "./icons";
 import { calText } from "./Equipo";
 import { Horario, PRESETS } from "./Horario";
-import { look, Marca } from "./marca";
+import { Escena } from "./Escena";
+import { headline, look, Marca } from "./marca";
 import { Preguntas, PreguntasVista } from "./Preguntas";
 import { activeSteps, FunnySecuencia, PasoCorreo, Pasos, stepHead, type SetFollow } from "./Seguimiento";
 import { SlotPreview } from "./SlotPreview";
@@ -80,12 +81,12 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
   /* ---- Seguimiento ---- */
   // Uno quitado ya no se puede enseñar.
   const cur = ["inv", "crm", "conf"].includes(fs) || l.follow.steps.some((x) => x.id === fs) ? fs : "conf", head = stepHead(l.follow, cur);
-  const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: pv?.slots[0] || new Date(Date.now() + 3 * 86_400_000).toISOString(), timezone: l.timezone, lang: "es" as const, host: team[0]?.name || "Tú", host_tz: l.timezone, title: l.title, minutes: l.minutes, link: "https://meet.google.com/abc-defg-hij" };
+  const demo = { name: "Álvaro Méndez", company: "Kubbo", start_at: pv?.slots[0] || new Date(Date.now() + 3 * 86_400_000).toISOString(), timezone: l.timezone, lang: "es" as const, host: realName(team[0]?.name) || l.brand || "Funnyleads", host_tz: l.timezone, title: l.title, minutes: l.minutes, link: "https://meet.google.com/abc-defg-hij" };
   const setF: SetFollow = (f) => set({ follow: typeof f === "function" ? f(last.current.follow) : f });
   const box = home.mailboxes.find((b) => b.id === l.mailbox_id) || home.mailboxes.find((b) => team.some((m) => m.calendars.some((c) => c.is_target && c.email === b.email.toLowerCase())));
 
   const example = demo.start_at, zones = ["Europe/Madrid", "Europe/London", "America/New_York", "America/Mexico_City"].filter((z) => z === l.timezone || differs(example, z, l.timezone)).slice(0, 3);
-  const skin = look(l.color);
+  const skin = look(l.color), shown = l.faces ? faces.filter((f) => f.photo) : [];
   const card = (children: ReactNode) => <div className="rz-card rz-pv">{children}</div>;
   const invite = <div style={{ padding: 18 }}>
     <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
@@ -135,7 +136,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
                 <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <Pill on={on} className="rz-pcard" onClick={() => flip(m.id)} style={{ flex: 1 }}>
                     <span style={{ position: "relative" }}><FaceImg f={m} size={66} />{m.ready && <img className="rz-keep" src={GCAL} alt="" style={{ position: "absolute", right: -4, bottom: -2, width: 22, height: 22, borderRadius: 7, padding: 2, boxShadow: "0 2px 6px rgba(20,20,60,.2)" }} />}</span>
-                    <b style={{ fontSize: 15.5, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}{m.is_owner && " (tú)"}</b>
+                    <b style={{ fontSize: 15.5, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}{m.is_owner && realName(m.name) && " (tú)"}</b>
                     <span className={m.ready && !m.calendars.some((c) => c.last_error) ? "rz-ok" : "rz-warn"} style={{ fontSize: 13, fontWeight: 600 }}>{calText(m)}</span>
                     {on && <span style={{ position: "absolute", right: 10, top: 10, width: 22, height: 22, borderRadius: "50%", background: "#1D33FD", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="check" s={13} w={3.2} /></span>}
                   </Pill>
@@ -153,7 +154,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
               {(l.mode === "prioridad" || l.mode === "peso") && team.length > 1 && <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
                 {team.map((m, i) => <div key={m.id} className="ag-row" style={{ padding: "8px 8px 8px 12px" }}>
                   {l.mode === "prioridad" && <b className="rz-mu" style={{ width: 18, textAlign: "center" }}>{i + 1}</b>}<FaceImg f={m} size={34} />
-                  <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{m.name}{m.is_owner && " (tú)"}</b>{l.mode === "prioridad" && <span className="rz-mu" style={{ fontSize: 13.5 }}>{i === 0 ? (m.is_owner ? "Todas las que puedas" : "Todas las que pueda") : `Cuando ${names(team.slice(0, i).map((x) => (x.is_owner ? "tú" : x.name.split(" ")[0])))} no ${i > 1 ? "podáis" : team[0].is_owner ? "puedas" : "pueda"}`}</span>}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15 }}>{m.name}{m.is_owner && realName(m.name) && " (tú)"}</b>{l.mode === "prioridad" && <span className="rz-mu" style={{ fontSize: 13.5 }}>{i === 0 ? (m.is_owner ? "Todas las que puedas" : "Todas las que pueda") : `Cuando ${names(team.slice(0, i).map((x) => (x.is_owner ? "tú" : x.name.split(" ")[0])))} no ${i > 1 ? "podáis" : team[0].is_owner ? "puedas" : "pueda"}`}</span>}</span>
                   {l.mode === "prioridad" ? <span style={{ display: "flex" }}><button type="button" className="rz-icb s" aria-label={`Subir a ${m.name}`} disabled={i === 0} onClick={() => up(i, -1)}><span style={{ transform: "rotate(180deg)", display: "flex" }}><Ic n="down" s={18} /></span></button><button type="button" className="rz-icb s" aria-label={`Bajar a ${m.name}`} disabled={i === team.length - 1} onClick={() => up(i, 1)}><Ic n="down" s={18} /></button></span>
                     : <Stp label={`reuniones para ${m.name}`} w={62} value={l.weights[m.id] || 1} min={1} max={5} show={(v) => `x${v}`} set={(v) => set({ weights: { ...l.weights, [m.id]: v } })} />}
                 </div>)}
@@ -212,7 +213,7 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
             <h2 className="rz-h2">Revisa y activa</h2>
             <div className="rz-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(230px,100%),1fr))", gap: 12, marginTop: 14 }}>
               {([["Reunión", `${l.minutes} min · ${PLACE[l.place]}`, "video", 1], ["Quién atiende", `${names(team.map((m) => m.name)) || "Nadie todavía"}${shared && team.length > 1 ? `, ${{ prioridad: `primero ${team[0]?.is_owner ? "tú" : team[0]?.name}`, igual: "a partes iguales", libre: "quien esté más libre", peso: "unos más que otros" }[l.mode]}` : ""}`, "users", 2], ["Horario", (() => { const n = Object.values(l.week).filter((r) => r.length).length; return `${n} ${n === 1 ? "día" : "días"} a la semana`; })(), "clock", 3],
-                ["Preguntas", l.questions.length ? `${l.questions.length} ${l.questions.length === 1 ? "pregunta" : "preguntas"} ${l.when === "antes" ? "antes de ver las horas" : "junto a sus datos"}` : "Sin preguntas", "filter", 4], ["Diseño", [l.logo && "Con tu logo", l.brand, !l.logo && !l.brand && "El de Funnyleads"].filter(Boolean).join(" · "), "star", 5], ["Seguimiento", `${activeSteps(l.follow)} pasos automáticos`, "bell", 6], ["Enlace", `/reunion/${l.slug}`, "link", 1]] as [string, string, Icon, number][]).map(([k, v, ic, n]) => <button key={k} type="button" className="ag-card" onClick={() => onStep(n)} style={{ padding: "16px 18px", borderRadius: 18 }}><span className="rz-mu" style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, fontWeight: 600 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n={ic} s={17} /></span>{k}</span><b style={{ fontSize: 16.5, marginTop: 8, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v}</b></button>)}
+                ["Preguntas", l.questions.length ? `${l.questions.length} ${l.questions.length === 1 ? "pregunta" : "preguntas"} ${l.when === "antes" ? "antes de ver las horas" : "después de sus datos"}` : "Sin preguntas", "filter", 4], ["Diseño", [l.logo && "Con tu logo", l.brand, !l.logo && !l.brand && "El de Funnyleads"].filter(Boolean).join(" · "), "star", 5], ["Seguimiento", `${activeSteps(l.follow)} pasos automáticos`, "bell", 6], ["Enlace", `/reunion/${l.slug}`, "link", 1]] as [string, string, Icon, number][]).map(([k, v, ic, n]) => <button key={k} type="button" className="ag-card" onClick={() => onStep(n)} style={{ padding: "16px 18px", borderRadius: 18 }}><span className="rz-mu" style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, fontWeight: 600 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n={ic} s={17} /></span>{k}</span><b style={{ fontSize: 16.5, marginTop: 8, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v}</b></button>)}
             </div>
             {!ready.length ? <div className="rz-card" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: "18px 20px", flexWrap: "wrap" }}><img src={GCAL} alt="" width={44} height={44} /><span style={{ flex: "1 1 220px" }}><b style={{ display: "block", fontSize: 17 }}>Conecta Google Calendar para activarlo</b><span className="rz-t2" style={{ fontSize: 14.5 }}>Es lo último. Un clic y tu enlace empieza a funcionar.</span></span><button type="button" className="ag-btn" style={{ minHeight: 48 }} onClick={() => onPerson(team[0]?.id || null)}>Conectar</button></div>
               : <p className="rz-note ok" style={{ marginTop: 16, alignItems: "center" }}><img src={GCAL} alt="" width={32} height={32} /><span><b>Google Calendar conectado.</b> Cada reserva crea el evento{l.place === "meet" && " con su Meet"} y os llega a los dos.{ready.length < team.length && ` Falta el calendario de ${names(team.filter((m) => !m.ready).map((m) => m.name))}: mientras tanto no le toca ninguna.`}</span></p>}
@@ -232,9 +233,10 @@ export function Asistente({ api, home, draft: l, step, onStep, onDraft, onBack, 
           {step <= 5 && <div className={`rz-card rz-pv${skin.className}`} style={skin.style}>
             <div className="rz-url"><span className="rz-ok" style={{ display: "flex" }}><Ic n="shield" s={14} w={2.2} /></span><span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>funnyleads.com/reunion/<b>{l.slug}</b></span></div>
             <div style={{ padding: "20px 20px 22px" }}>
-              <Marca logo={l.logo} brand={l.brand} />
-              {l.faces && <Faces list={faces} />}
-              <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.02em", marginTop: l.faces ? 12 : 0, lineHeight: 1.2, overflowWrap: "anywhere" }}>{l.title || "Tu reunión"}</div>
+              <div style={{ marginBottom: 16 }}><Marca logo={l.logo} brand={l.brand} /></div>
+              {step === 5 && <div style={{ marginBottom: 16 }}><Escena hosts={l.faces ? faces : []} place={l.place} lang="es" logo={l.logo} brand={l.brand} /></div>}
+              {shown.length > 1 && <Faces list={shown} />}
+              <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.02em", marginTop: shown.length > 1 ? 12 : 0, lineHeight: 1.2, overflowWrap: "anywhere" }}>{l.title ? headline(l.title, l.brand, l.minutes, "es").text : "Tu reunión"}</div>
               <div className="rz-t2" style={{ display: "flex", gap: 14, marginTop: 9, fontSize: 14, flexWrap: "wrap" }}><span style={{ display: "flex", alignItems: "center", gap: 6 }}><Ic n="clock" s={15} />{l.minutes} min</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}>{l.place === "meet" ? <img src={MEET} alt="" width={18} height={15} /> : <Ic n={l.place === "tel" ? "phone" : "pin"} s={15} />}{l.place === "sitio" && l.address ? l.address : PLACE[l.place]}</span></div>
               {step !== 4 ? <>
                 {l.description && <p className="rz-t3" style={{ marginTop: 12, fontSize: 14.5, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{l.description}</p>}

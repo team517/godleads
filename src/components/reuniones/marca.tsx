@@ -1,5 +1,6 @@
 /* La página de reservas con la marca de cada enlace: logo, nombre y color. La usan /reunion y la vista previa. */
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import type { Lang } from "../../../supabase/functions/_shared/booking";
 import { accent, BRAND_COLOR, LOGO_MAX } from "../../../supabase/functions/_shared/booking-look";
 
 /** Clase y variables para pintar todo lo de dentro con el color del enlace. Con el de Funnyleads no cambia nada. */
@@ -9,14 +10,23 @@ export function look(color?: string | null): { className: string; style: CSSProp
   return { className: " rz-own", style: { "--ac-bg": a.bg, "--ac-on": a.on, "--ac-soft-l": a.soft, "--ac-line": a.line, "--ac-ink-l": a.ink, "--ac-ink-d": a.inkDark, "--ac-soft-d": a.softDark } as CSSProperties };
 }
 
-/** El logo y el nombre, arriba del todo. Sin ninguno de los dos no ocupa sitio. */
+const plain = (s?: string | null) => (s || "").normalize("NFD").replace(/[^a-z0-9]/gi, "").toLowerCase();
+/** ¿La página va con la marca de Funnyleads? Sí si no se ha puesto otra, o si se ha escrito «Funny Leads». Pura. */
+export const isFunny = (brand?: string | null, logo?: string | null): boolean => (brand ? plain(brand) === "funnyleads" : !logo);
+/** El título grande. Si es otra vez el nombre de la marca, que ya sale arriba, invita a hablar. Pura. */
+export function headline(title: string, brand: string | null | undefined, minutes: number, lang: Lang): { text: string; auto: boolean } {
+  const t = plain(title), auto = !t || t === "funnyleads" || t === plain(brand);
+  return auto ? { auto, text: lang === "es" ? `Hablemos ${minutes} minutos` : `Let's talk for ${minutes} minutes` } : { auto, text: title };
+}
+
+/** El logo y el nombre, arriba del todo y una sola vez: si el logo es alargado ya lleva el nombre dentro. */
 export function Marca({ logo, brand, big = false }: { logo?: string | null; brand?: string | null; big?: boolean }) {
-  if (!logo && !brand) return null;
+  const [wide, setWide] = useState(false), funny = isFunny(brand, logo), name = funny ? "Funnyleads" : brand, src = funny ? "/brand/funnyleads-mark.svg" : logo;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: big ? 22 : 16, minWidth: 0, flexWrap: "wrap" }}>
-      {logo && <img src={logo} alt={brand || ""} className="rz-logo" style={{ maxHeight: big ? 56 : 42, maxWidth: big ? 220 : 170 }} />}
-      {brand && <b style={{ fontSize: big ? 17 : 15, fontWeight: 700, minWidth: 0, overflowWrap: "anywhere" }}>{brand}</b>}
-    </div>
+    <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+      {src && <img src={src} alt={funny ? "" : brand || ""} className="rz-logo" onLoad={(e) => setWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight * 1.8)} style={funny ? { width: big ? 32 : 26, height: "auto" } : { maxHeight: big ? 46 : 38, maxWidth: big ? 190 : 170 }} />}
+      {name && (funny || !logo || !wide) && <b style={{ fontSize: big ? 21 : 17, fontWeight: 700, letterSpacing: "-.02em", minWidth: 0, overflowWrap: "anywhere" }}>{name}</b>}
+    </span>
   );
 }
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import type { Home, LinkInfo } from "@/lib/booking-api";
-import { dayIn, hourIn, inZone, type MeetItem, type MeetState } from "../../../supabase/functions/_shared/booking";
+import { dayIn, hourIn, inZone, realName, type MeetItem, type MeetState } from "../../../supabase/functions/_shared/booking";
 import { LINK_TYPES } from "../../../supabase/functions/_shared/booking-links";
 import { calText } from "./Equipo";
 import { embedCode } from "./Inicio";
@@ -74,7 +74,7 @@ export function EquipoCard({ home, onPerson }: { home: Home; onPerson: (id: stri
           return (
             <button key={m.id} type="button" className="rz-mt" style={{ padding: 10 }} onClick={() => onPerson(m.id)}>
               <span style={{ width: 58, height: 58, flex: "none", borderRadius: "50%", background: `conic-gradient(#1D33FD ${pct}%, #E6E7F5 0)`, display: "flex", alignItems: "center", justifyContent: "center" }}><span className="rz-face" style={{ background: "#FFFFFF", padding: 2 }}><FaceImg f={m} size={46} /></span></span>
-              <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}{m.is_owner && " (tú)"}</b><span className="rz-mu" style={{ display: "block", fontSize: 13.5 }}>{m.bookings} {m.bookings === 1 ? "reunión" : "reuniones"}</span><span className={bad ? "rz-warn" : "rz-ok"} style={{ fontSize: 13.5, fontWeight: 600 }}>{calText(m)}</span></span>
+              <span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}{m.is_owner && realName(m.name) && " (tú)"}</b><span className="rz-mu" style={{ display: "block", fontSize: 13.5 }}>{m.bookings} {m.bookings === 1 ? "reunión" : "reuniones"}</span><span className={bad ? "rz-warn" : "rz-ok"} style={{ fontSize: 13.5, fontWeight: 600 }}>{calText(m)}</span></span>
             </button>
           );
         })}

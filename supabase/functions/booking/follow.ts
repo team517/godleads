@@ -3,7 +3,7 @@
 import { sendSmtpReply } from "../_shared/smtp.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { bodyHtml, upDateIso } from "../_shared/gcal.ts";
-import { manageUrl } from "../_shared/booking.ts";
+import { manageUrl, realName } from "../_shared/booking.ts";
 import { afterMove, dueStep, fillStep, firstOf, LINK_TEXT, stepName, stepText, type BookingLink } from "../_shared/booking-links.ts";
 import { accent, BRAND_COLOR } from "../_shared/booking-look.ts";
 import { cfgOf, DAY, enc, eventsPath, iso, linkOf, listEvents, LINK_COLS, loadTeam, RECONNECT, type Admin, type Booking, type CalEvent, type Host, type LinkRow, type Team } from "./base.ts";
@@ -34,6 +34,9 @@ export function mailHtml(text: string, cta: { text: string; url: string } | null
 }
 
 /** Manda un paso del seguimiento. Se aparta antes de enviar: dos repasos a la vez no lo mandan dos veces. */
+/** Con quién firma el correo: su nombre o, si aún no lo ha escrito, la marca del enlace. */
+const hostIn = (h: Host | null, l: BookingLink) => realName(h?.m.name) || l.brand || "Funnyleads";
+
 export async function sendStep(admin: Admin, b: Booking, row: LinkRow, h: Host | null, id: string): Promise<boolean> {
   const l = linkOf(row), now = iso();
   const { data: got } = await admin.from("bookings").update({ sending_at: now }).eq("id", b.id).or(`sending_at.is.null,sending_at.lt.${iso(Date.now() - 10 * 60_000)}`).select("id, follow_state, status, start_at");
@@ -47,12 +50,12 @@ export async function sendStep(admin: Admin, b: Booking, row: LinkRow, h: Host |
   const t = stepText(l.follow, id, b.lang);
   // Lo que abra desde el correo sale en el idioma en el que reservó.
   const mine = `${manageUrl(b.manage_token)}&l=${b.lang}`, change = `${mine}&cambiar=1`, book = `${linkUrl(row)}?l=${b.lang}`;
-  const v = { change, book, name: b.name, first: b.first_name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: t.lang, host: h?.m.name || "", host_tz: l.timezone, title: l.title, minutes: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000), link: b.meeting_url };
+  const v = { change, book, name: b.name, first: b.first_name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: t.lang, host: hostIn(h, l), host_tz: l.timezone, title: l.title, minutes: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000), link: b.meeting_url };
   const step = l.follow.steps.find((s) => s.id === id);
   const subject = fillStep(t.subject, v), text = fillStep(t.body, v);
   const url = { cita: mine, confirmar: `${mine}&ok=1`, entrar: b.meeting_url, reservar: book, no: null }[t.btn];
   const links = [{ url: change, text: LINK_TEXT[t.lang].change }, { url: book, text: LINK_TEXT[t.lang].book }, ...(b.meeting_url ? [{ url: b.meeting_url }] : [])];
-  const from = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || h?.m.name || null;
+  const from = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || hostIn(h, l) || null;
   const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, b.email, subject, mailHtml(text, t.cta && url ? { text: t.cta, url } : null, box.signature_html, l.color, links), null, null, from);
   if (r.ok) { state[id] = { at: iso() }; await done({ follow_state: state, follow_error: null, follow_error_at: null }); }
   else await done({ follow_error: (r.error || "No se pudo enviar").slice(0, 300), follow_error_at: iso() });
@@ -166,13 +169,13 @@ export async function runFollow(admin: Admin): Promise<{ synced: number; sent: n
 /** Correo suelto a quien pidió hora y no se le ha aceptado. */
 export async function sendDecline(admin: Admin, b: Booking, row: LinkRow | null, h: Host | null): Promise<boolean> {
   if (!row) return false;
-  const box = await mailboxFor(admin, b.user_id, linkOf(row), h);
+  const l = linkOf(row), box = await mailboxFor(admin, b.user_id, l, h);
   if (!box) return false;
   const en = b.lang === "en", first = b.first_name || firstOf(b.name);
   const text = en
     ? `Hi ${first},\n\nThank you for your interest. We can't take the meeting you asked for this time.\n\nIf anything changes, just reply to this email.`
     : `Hola ${first},\n\nGracias por tu interés. Esta vez no podemos atender la reunión que pediste.\n\nSi cambia algo, responde a este correo.`;
-  const from = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || h?.m.name || null;
+  const from = [box.first_name, box.last_name].filter(Boolean).join(" ").trim() || hostIn(h, l) || null;
   const r = await sendSmtpReply(box.smtp_host, box.smtp_port, box.smtp_username, box.smtp_password, box.email, b.email, en ? "About your meeting request" : "Sobre la reunión que pediste", mailHtml(text, null, box.signature_html), null, null, from);
   return r.ok;
 }

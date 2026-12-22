@@ -94,6 +94,8 @@ export function tzCity(tz: string, lang: Lang = "es"): string {
   return known || (tz.split("/").pop() || tz).replace(/_/g, " ");
 }
 export function hourIn(iso: string, tz: string): string { return inZone(Date.parse(iso), tz).time; }
+/** El nombre de quien atiende, si es un nombre de verdad: «Tú» es lo que ponemos a quien aún no lo ha escrito. */
+export const realName = (n?: string | null): string => { const s = String(n || "").trim(); return /^t[uú]$/i.test(s) ? "" : s; };
 /** «martes 12 de enero» / «Tuesday 12 January», en esa zona. */
 export function dayIn(iso: string, tz: string, lang: Lang = "es"): string {
   return fmt(`d|${lang}|${tz}`, () => new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "long" })).format(new Date(iso)).replace(",", "");
@@ -131,6 +133,32 @@ export function busyFrom(events: (UpEvent & { transparency?: string })[], calTz:
     if (end > start) out.push({ start, end });
   }
   return mergeBusy(out);
+}
+/** Reuniones que se repiten y Google no ha desplegado: todas sus fechas posibles entre `from` y `to`. Ante la
+ *  duda sobra alguna (no mira cada cuántas semanas, ni las quitadas a mano): así nunca se ofrece una hora ocupada. */
+export function unfold<T extends UpEvent>(e: T, calTz: string | null, from: number, to: number): T[] {
+  const rule = (e.recurrence || []).find((r) => /^RRULE:/i.test(r));
+  const tz = e.start?.timezone || e.timezone || calTz || "UTC", s = upDateIso(e.start, e.timezone || calTz), f = upDateIso(e.end, e.timezone || calTz);
+  if (!rule || !s.iso) return [e];
+  const get = (k: string) => new RegExp(`[:;]${k}=([^;]+)`, "i").exec(rule)?.[1].toUpperCase() || "";
+  const first = s.allDay ? s.iso.slice(0, 10) : inZone(Date.parse(s.iso), tz).day, time = s.allDay ? "00:00" : inZone(Date.parse(s.iso), tz).time;
+  const long = f.iso ? Date.parse(f.iso) - Date.parse(s.iso) : 30 * MIN;
+  const until = /^(\d{4})(\d{2})(\d{2})/.exec(get("UNTIL")), stop = until ? addDays(until.slice(1).join("-"), 1) : "9999";
+  const week = (d: string) => ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][new Date(`${d}T00:00:00Z`).getUTCDay()];
+  const freq = get("FREQ"), days = get("BYDAY").split(",").filter(Boolean).map((x) => x.slice(-2)), dates = get("BYMONTHDAY").split(",").filter(Boolean), months = get("BYMONTH").split(",").filter(Boolean).map(Number);
+  const falls = (d: string) => (freq === "YEARLY" && !(months.length ? months : [Number(first.slice(5, 7))]).includes(Number(d.slice(5, 7))) ? false
+    : days.length ? days.includes(week(d))
+    : freq === "WEEKLY" ? week(d) === week(first)
+    : freq === "MONTHLY" || freq === "YEARLY" ? (dates.some((x) => x.startsWith("-")) ? Number(d.slice(8)) >= 25 : (dates.length ? dates.map(Number) : [Number(first.slice(8))]).includes(Number(d.slice(8))))
+    : true);
+  const out: T[] = [];
+  for (let d = inZone(Math.max(from - long, Date.parse(s.iso) - DAY), tz).day; Date.parse(`${d}T00:00:00Z`) < to + DAY && d <= stop; d = addDays(d, 1)) {
+    if (d < first || !(d === first || falls(d))) continue;
+    if (s.allDay) { out.push({ ...e, recurrence: undefined, start: { type: "date", date: d }, end: f.iso ? { type: "date", date: addDays(d, Math.round(long / DAY)) } : e.end }); continue; }
+    const at = localToUtc(`${d}T${time}`, tz);
+    if (at) out.push({ ...e, recurrence: undefined, start: { type: "datetime", date_time: at }, end: { type: "datetime", date_time: new Date(Date.parse(at) + long).toISOString() } });
+  }
+  return out;
 }
 /** Junta los tramos que se pisan. */
 export function mergeBusy(list: Busy[]): Busy[] {

@@ -11,7 +11,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
-import { cleanGuest, validTz } from "../_shared/booking.ts";
+import { cleanGuest, realName, validTz } from "../_shared/booking.ts";
 import { answers, firstOf, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
 import { CalendarDown, cfgOf, cors, DAY, Fail, fail, findLink, hostsOf, iso, json, linkById, linkOf, loadTeam, NO_CALENDAR, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
 import { availability, book, cancel, candidates, minutesOf, move, moveSlots, push, slotsOf, toCrm, whenText } from "./core.ts";
@@ -38,7 +38,7 @@ async function byToken(admin: Admin, token: unknown): Promise<Booking | null> {
   const { data } = await admin.from("bookings").select("*").eq("manage_token", String(token)).maybeSingle();
   return data && ["confirmed", "review", "cancelled"].includes(data.status) ? (data as Booking) : null;
 }
-const face = (h: Host) => ({ name: h.m.name, photo: h.m.photo });
+const face = (h: Host) => ({ name: realName(h.m.name), photo: h.m.photo });
 function publicBooking(b: Booking, l: BookingLink | null, team: Team) {
   const h = team.get(b.member_id || "");
   return {

@@ -66,6 +66,7 @@ let calls: { method: string; path: string; json: any }[] = [];
 let down = false, dropAfterCreate = false, downAcc = "", dbDown = "", noCancel = false;
 let onSeat: (() => Promise<void>) | null = null;
 let onRead: ((acc: string) => Promise<void> | void) | null = null;
+let refuse: ((q: URLSearchParams) => boolean) | null = null;
 let asked: Row[] = [], aiSays: any = null;
 let mails: { from: string; to: string; subject: string; html: string }[] = [];
 const fakeFetch = async (u: any, o: any = {}) => {
@@ -79,6 +80,7 @@ const fakeFetch = async (u: any, o: any = {}) => {
   if (path === "/calendars") return res({ data: [{ id: "main", is_owned_by_user: true, is_default: true, timezone: "Europe/Madrid" }, { id: "personal", is_owned_by_user: true, timezone: "Europe/Madrid" }, { id: "festivos", is_owned_by_user: false }] });
   if (/accounts\/acc_/.test(path)) return method === "DELETE" ? res(null, 204) : res({ created_at: new Date().toISOString(), email: "nuevo@equipo.es" });
   const m = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?(\/cancel)?$/.exec(path)!;
+  if (method === "GET" && !m[2] && refuse?.(url.searchParams)) return res({ type: "api/invalid_parameters", title: "Bad" }, 400);
   if (method === "GET" && !m[2]) { await onRead?.(acc); return res({ data: events.filter((e) => e.calendar === m[1] && (e.acc || "acc_1") === acc && !e.is_cancelled) }); }
   if (method === "GET") return m[2] ? (events.some((e) => e.id === m[2]) ? await (async () => { const r = res(events.find((e) => e.id === m[2])); await onSeat?.(); return r; })() : res({ title: "no" }, 404)) : res({ data: events.filter((e) => e.calendar === m[1] && (e.acc || "acc_1") === acc && !e.is_cancelled) });
   if (method === "POST" && !m[2]) {
@@ -127,7 +129,7 @@ beforeEach(() => {
   vi.useRealTimers();
   vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00Z"), toFake: ["Date"] });
   for (const k of Object.keys(db)) delete db[k];
-  seq = 0; events = []; calls = []; down = false; dropAfterCreate = false; downAcc = ""; dbDown = ""; noCancel = false; onRead = null; onSeat = null; mails = []; session = null;
+  seq = 0; events = []; calls = []; down = false; dropAfterCreate = false; downAcc = ""; dbDown = ""; noCancel = false; onRead = null; onSeat = null; refuse = null; mails = []; session = null;
   vi.stubGlobal("fetch", fakeFetch);
   db.user_roles = [{ user_id: HOST, role: "admin" }];
   db.linkedin_platform = [{ id: true, api_key: "k" }];
@@ -186,6 +188,16 @@ describe("reparto: tú primero y, si estás ocupado, un trabajador", () => {
     expect((await call({ action: "slots" })).slots).toContain(START);
     expect((await call({ action: "book", ...emma, start: START })).booking.hosts[0].name).toBe("Marc");
     down = true; db.booking_busy_cache = [];
+    expect(await call({ action: "slots" })).toMatchObject({ status: 503, code: "calendar" });
+  });
+  it("si Google rechaza un filtro de la lista se pide de otra manera, y lo que se repite sigue ocupando", async () => {
+    const free = async () => { db.booking_busy_cache = []; return (await call({ action: "slots" })).slots as string[]; };
+    refuse = (q) => q.has("limit") && Number(q.get("limit")) > 50; expect(await free()).toContain(START);
+    refuse = (q) => q.has("is_cancelled"); expect(await free()).toContain(START);
+    refuse = (q) => q.has("expand_recurring"); expect(await free()).toContain(START);
+    for (const acc of ["acc_1", "acc_2"]) { busy(acc, "2026-12-29T16:00:00Z", "2026-12-29T16:30:00Z"); events[events.length - 1].recurrence = ["RRULE:FREQ=WEEKLY;BYDAY=TU"]; }
+    expect(await free()).not.toContain(START);
+    refuse = () => true; db.booking_busy_cache = [];
     expect(await call({ action: "slots" })).toMatchObject({ status: 503, code: "calendar" });
   });
   it("horario propio: Marc solo atiende a partir de las 18", async () => {
@@ -477,6 +489,13 @@ describe("lo que no puede pasar", () => {
 describe("seguimiento del enlace", () => {
   const cron = () => call({ secret: "cron" });
   const day = (d: string) => vi.setSystemTime(Date.parse(d));
+  it("quien aún se llama «Tú» no sale así: ni en la página ni firmando los correos", async () => {
+    db.booking_members[0].name = "Tú"; link({ faces: true, brand: "Brisa", follow: { conf: { on: true, subject: "Nos vemos con {tu nombre}", body: "Hola {nombre},\n\n{tu nombre}" }, steps: [] } });
+    expect((await call({ action: "info" })).hosts[0]).toEqual({ name: "", photo: null });
+    const r = await call({ action: "book", ...emma, lang: "es", start: START });
+    expect(r.booking.hosts[0].name).toBe("");
+    expect(mails[0].html).not.toContain("Tú"); expect(mails[0].html + mails[0].subject).toContain("Brisa");
+  });
   it("confirmación al momento, un día antes, una hora antes, y gracias solo si vino", async () => {
     link({ follow: {} });
     await call({ action: "book", ...emma, start: START });
