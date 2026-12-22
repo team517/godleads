@@ -39,6 +39,33 @@ const fill = () => { type(/^Nombre/, "Emma"); type(/^Apellidos/, "Clarke"); type
 beforeEach(() => { vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00Z"), toFake: ["Date"] }); });
 afterEach(() => { vi.useRealTimers(); });
 
+describe("confirmar que viene", () => {
+  const pick = async () => { await es(); fireEvent.click(await screen.findByRole("button", { name: /1[67]:00/ })); fill(); fireEvent.click(screen.getByRole("button", { name: "Reservar" })); await screen.findByText("Nos vemos, Emma"); };
+  const plain = { ...info, questions: [] } as PublicInfo;
+  it("al reservar ya está hecha; el botón verde la confirma, y se puede cambiar o cancelar", async () => {
+    const confirm = vi.fn(async () => ({ ...booking, confirmed: true }));
+    open(api({ info: async () => plain, confirm })); await pick();
+    expect(confirm).not.toHaveBeenCalled(); expect(screen.getByText("Tu hora ya está reservada. Así sabemos que cuentas con ella.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toContain("cancelar=1");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar que voy" }));
+    expect(await screen.findByText("Confirmado. ¡Nos vemos!")).toBeTruthy(); expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Confirmar que voy" })).toBeNull(); expect(screen.getByRole("link", { name: "Cambiar hora" })).toBeTruthy();
+  });
+  it("si falla, lo dice y deja volver a pulsar", async () => {
+    open(api({ info: async () => plain, confirm: async () => { throw new BookingError("network", "x"); } })); await pick();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar que voy" }));
+    expect(await screen.findByRole("alert")).toBeTruthy(); expect(screen.getByRole("button", { name: "Confirmar que voy" })).toBeTruthy();
+  });
+  it("desde el botón del correo se confirma solo; abrir la reunión sin más, no", async () => {
+    const confirm = vi.fn(async () => ({ ...booking, confirmed: true }));
+    const r = open(api({ confirm }), "/reunion?cita=t&l=es"); await screen.findByText("Tu reunión"); await new Promise((x) => setTimeout(x, 1100)); expect(confirm).not.toHaveBeenCalled(); r.unmount();
+    open(api({ confirm }), "/reunion?cita=t&l=es&ok=1"); expect(await screen.findByText("Confirmado. ¡Nos vemos!", {}, { timeout: 3000 })).toBeTruthy(); expect(confirm).toHaveBeenCalledTimes(1);
+  });
+  it("«Cancelar» pregunta antes de cancelar", async () => {
+    open(api(), "/reunion?cita=t&l=es&cancelar=1"); expect(await screen.findByText("¿Seguro que quieres cancelarla?")).toBeTruthy();
+  });
+});
+
 describe("Reuniones es solo para admins", () => {
   const go = () => render(<MemoryRouter initialEntries={["/reuniones"]}><Routes><Route path="/reuniones" element={<ProtectedRoute><p>AGENDA</p></ProtectedRoute>} /><Route path="/dashboard" element={<p>INICIO</p>} /></Routes></MemoryRouter>);
   it("un cliente que escribe la dirección acaba en Inicio; un admin entra", () => {

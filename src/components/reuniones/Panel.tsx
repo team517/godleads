@@ -15,7 +15,7 @@ export function splitMeetings(list: MeetItem[], now: number): { next: MeetItem[]
   return { next: list.filter(isNext), past: list.filter((m) => !isNext(m)).reverse() };
 }
 export const STATE: Record<MeetState, { label: string; cls: string }> = {
-  review: { label: "Por decidir", cls: "rz-c-vio" }, accepted: { label: "Aceptada", cls: "rz-c-ok" }, pending: { label: "Sin aceptar", cls: "rz-c-warn" }, declined: { label: "Rechazada", cls: "rz-c-bad" },
+  review: { label: "Por decidir", cls: "rz-c-vio" }, accepted: { label: "Confirmada", cls: "rz-c-ok" }, pending: { label: "Sin confirmar", cls: "rz-c-warn" }, declined: { label: "Rechazada", cls: "rz-c-bad" },
   to_mark: { label: "¿Vino?", cls: "rz-c-blue" }, show: { label: "Vino", cls: "rz-c-ok" }, no_show: { label: "No vino", cls: "rz-c-bad" }, cancelled: { label: "Cancelada", cls: "rz-c-no" },
 };
 
@@ -91,13 +91,13 @@ export function Reservas({ list, home, tz, tab, onTab, onOpen, error, onRetry }:
   const today = inZone(Date.now(), tz).day, tomorrow = inZone(Date.now() + 86_400_000, tz).day;
   const head = (m: MeetItem) => { const d = inZone(Date.parse(m.start_at), tz).day; return d === today ? "Hoy" : d === tomorrow ? "Mañana" : dayIn(m.start_at, tz); };
   const row = (m: MeetItem) => {
-    const host = m.booking && home?.members.find((x) => x.id === m.booking!.member_id), st = STATE[m.state];
+    const host = m.booking && home?.members.find((x) => x.id === m.booking!.member_id), st = STATE[m.state], says = m.state === "accepted" || m.state === "pending";
     return (
       <button key={m.key} type="button" className="rz-mt rz-res" onClick={() => onOpen(m)} style={{ opacity: m.state === "cancelled" ? .65 : 1 }}>
         <span style={{ width: 46, flex: "none", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{hourIn(m.start_at, tz)}</span>
         <span className="rz-hide-m" style={{ display: "flex" }}><FaceImg f={{ name: m.name, photo: null }} size={40} /></span>
-        <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}</b><span className="rz-mu" style={{ display: "block", fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.state === "review" ? head(m) : m.title || m.email}</span></span>
-        {m.state !== "accepted" && <span className={`ag-chip ${st.cls}`} style={{ flex: "none" }}>{st.label}</span>}
+        <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}</b><span className="rz-mu" style={{ display: "block", fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{says && <><b className={m.state === "accepted" ? "rz-ok" : "rz-warn"} style={{ fontWeight: 600 }}>{m.state === "accepted" ? "✓ " : ""}{st.label}</b> · </>}{m.state === "review" ? head(m) : m.title || m.email}</span></span>
+        {!says && <span className={`ag-chip ${st.cls}`} style={{ flex: "none" }}>{st.label}</span>}
         {host && home!.members.length > 1 && <span className="rz-ring" style={{ borderWidth: 2 }}><FaceImg f={host} size={24} title={`Atiende ${host.name}`} /></span>}
       </button>
     );

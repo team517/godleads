@@ -14,7 +14,7 @@ import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shar
 import { cleanGuest, realName, validTz } from "../_shared/booking.ts";
 import { answers, firstOf, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
 import { CalendarDown, cfgOf, cors, DAY, Fail, fail, findLink, hostsOf, iso, json, linkById, linkOf, loadTeam, NO_CALENDAR, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
-import { availability, book, cancel, candidates, minutesOf, move, moveSlots, push, slotsOf, toCrm, whenText } from "./core.ts";
+import { availability, book, cancel, candidates, markConfirmed, minutesOf, move, moveSlots, push, slotsOf, toCrm, whenText } from "./core.ts";
 import { afterBooked, PANEL, panel, removeAccount, setCalendar } from "./panel.ts";
 import { callback, connectUrl } from "./connect.ts";
 import { runFollow } from "./follow.ts";
@@ -165,7 +165,7 @@ serve(async (req) => {
 
       const b = await book(admin, { row, l, team, guest, list: a.list, member: memberOf(a, team), start: iso(t), end: iso(t + l.minutes * 60_000), review: !a.fits, ip });
       if (b.status === "review") await later(push(row.user_id, `Reunión por decidir: ${b.name}`, `Quiere reservar «${l.title}» el ${whenText(b, l.timezone)}. Acéptala o recházala.`));
-      else await later((async () => { await afterBooked(admin, b, row, team); await push(row.user_id, `Reunión nueva: ${b.name}`, `${l.title}, ${whenText(b, l.timezone)}${team.get(b.member_id || "") ? `, con ${team.get(b.member_id || "")!.m.name}` : ""}`); })());
+      else await later((async () => { await afterBooked(admin, b, row, team); await push(row.user_id, `Reunión nueva: ${b.name}`, `${l.title}, ${whenText(b, l.timezone)}${realName(team.get(b.member_id || "")?.m.name) ? `, con ${team.get(b.member_id || "")!.m.name}` : ""}`); })());
       return json({ ok: true, booking: publicBooking(b, l, team) });
     }
 
@@ -184,6 +184,7 @@ serve(async (req) => {
         if (!b.confirmed_at) {
           await admin.from("bookings").update({ confirmed_at: at, updated_at: at }).eq("id", b.id);
           await toCrm(admin, b, "Ha confirmado que vendrá a la reunión", false);
+          if (l) await later(markConfirmed(admin, b, l));
         }
         return json({ ok: true, booking: publicBooking({ ...b, confirmed_at: at }, l, team) });
       }

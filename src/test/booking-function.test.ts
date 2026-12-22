@@ -279,7 +279,7 @@ describe("invitados y diseño", () => {
   it("guarda el logo, aunque pese, y lo enseña en la página y en la cita; los correos salen con su color", async () => {
     const logo = `data:image/png;base64,${"A".repeat(80_000)}`;
     db.booking_links = [];
-    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, logo, brand: " Brisa ", color: "#ea580c", faces: false };
+    const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, logo, brand: " Brisa ", color: "#ea580c", faces: false, follow: { conf: { on: true, btn: "cita" } } };
     expect((await adm({ action: "save_link", link: l })).link).toMatchObject({ logo, brand: "Brisa", color: "#EA580C" });
     session = null;
     expect(await call({ action: "info" })).toMatchObject({ logo, brand: "Brisa", color: "#EA580C", hosts: [], ask_guests: true });
@@ -494,6 +494,7 @@ describe("seguimiento del enlace", () => {
     expect((await call({ action: "info" })).hosts[0]).toEqual({ name: "", photo: null });
     const r = await call({ action: "book", ...emma, lang: "es", start: START });
     expect(r.booking.hosts[0].name).toBe("");
+    expect(JSON.stringify(db.crm_activities)).not.toContain("con Tú");
     expect(mails[0].html).not.toContain("Tú"); expect(mails[0].html + mails[0].subject).toContain("Brisa");
   });
   it("confirmación al momento, un día antes, una hora antes, y gracias solo si vino", async () => {
@@ -503,7 +504,8 @@ describe("seguimiento del enlace", () => {
     expect(mails[0].html).toContain("?cita="); expect(mails[0].html).toContain("Firma");
     await cron(); expect(mails).toHaveLength(1);
     day("2027-01-11T16:01:00Z"); await cron(); await cron();
-    expect(mails.map((m) => m.subject)).toEqual(["See you on Tuesday 12 January", "Reminder: we meet tomorrow"]);
+    expect(mails.map((m) => m.subject)).toEqual(["See you on Tuesday 12 January", "Can you confirm our meeting on Tuesday 12 January?"]);
+    expect(mails[0].html).toContain("ok=1"); expect(mails[1].html).toContain("Can you confirm you're coming?");
     expect(mails[1].html).toContain("ok=1"); expect(mails[1].html).toContain("16:00 (London time)");
     expect((await call({ action: "confirm", token: db.bookings[0].manage_token })).booking.confirmed).toBe(true);
     day("2027-01-12T15:01:00Z"); await cron();
@@ -512,6 +514,28 @@ describe("seguimiento del enlace", () => {
     await adm({ action: "outcome", id: db.bookings[0].id, outcome: "show" });
     await cron(); expect(mails[3].subject).toBe("Thank you for your time, Emma");
     await cron(); expect(mails).toHaveLength(4);
+  });
+  it("quien confirma ya no recibe la pregunta, y su reunión sale con ✓ en Google Calendar", async () => {
+    day("2027-01-05T09:00:00Z");
+    link({ follow: { conf: { on: false }, steps: [{ id: "a", when: "antes", mins: 2880, on: true, subject: "Uno", body: "x" }, { id: "b", when: "antes", mins: 1440, on: true, subject: "Dos", body: "x" }] } });
+    const { booking } = await call({ action: "book", ...emma, lang: "es", start: START });
+    expect(booking.confirmed).toBe(false);
+    day("2027-01-10T16:01:00Z"); await cron();
+    expect(mails[0].subject).toBe("¿Me confirmas la reunión del martes 12 de enero?"); expect(mails[0].html).toContain("Confirmar que voy"); expect(mails[0].html).toContain("#0B7A45");
+    await call({ action: "confirm", token: booking.token }); await call({ action: "confirm", token: booking.token });
+    const marks = calls.filter((c) => c.method === "PATCH");
+    expect(marks).toHaveLength(1); expect(marks[0].json).toEqual({ title: expect.stringMatching(/^✓ .*Emma/), notify: "none" });
+    day("2027-01-11T16:01:00Z"); await cron();
+    expect(mails[1].subject).toBe("Dos"); expect(mails[1].html).not.toContain("confirmas"); expect(mails[1].html).toContain("Ver mi reunión");
+  });
+  it("si no confirma, la reunión sigue en pie y se lo pide otra vez sin cambiar tu asunto", async () => {
+    day("2027-01-05T09:00:00Z");
+    link({ follow: { conf: { on: false }, steps: [{ id: "a", when: "antes", mins: 2880, on: true, subject: "Uno", body: "x" }, { id: "b", when: "antes", mins: 1440, on: true, subject: "Dos", body: "x" }, { id: "c", when: "antes", mins: 60, on: true, subject: "Tres", body: "x" }] } });
+    await call({ action: "book", ...emma, lang: "es", start: START });
+    for (const d of ["2027-01-10T16:01:00Z", "2027-01-11T16:01:00Z", "2027-01-12T15:01:00Z"]) { day(d); await cron(); }
+    expect(mails.map((m) => m.subject)).toEqual(["¿Me confirmas la reunión del martes 12 de enero?", "Dos", "Tres"]);
+    expect(mails[1].html).toContain("¿Me confirmas que vienes?"); expect(mails[2].html).not.toContain("confirmas"); expect(mails[2].html).toContain("meet.google.com");
+    expect(db.bookings[0].status).toBe("confirmed");
   });
   it("lo que escribes en español se guarda también en inglés, y cada uno recibe el suyo", async () => {
     db.booking_links = []; day("2027-01-05T09:00:00Z"); asked = []; aiSays = { a1: { subject: "Remember, {nombre}", body: "We meet on {día}. Change it: {cambiar}" } };
@@ -523,10 +547,11 @@ describe("seguimiento del enlace", () => {
     await call({ action: "book", ...emma, name: "Ana Gil", email: "ana@example.com", lang: "es", timezone: "Europe/Madrid", start: "2027-01-12T17:30:00.000Z" }, { ip: "2" });
     mails = []; day("2027-01-10T17:35:00Z"); await cron();
     const by = Object.fromEntries(mails.map((m) => [m.subject, m.html]));
-    expect(Object.keys(by).sort()).toEqual(["Recuerda, Ana", "Remember, Emma"]);
+    const en = by["Can you confirm our meeting on Tuesday 12 January?"], esp = by["¿Me confirmas la reunión del martes 12 de enero?"];
+    expect(mails).toHaveLength(2);
     const token = db.bookings.find((b: Row) => b.email === emma.email)!.manage_token;
-    expect(by["Remember, Emma"]).toContain(`<a href="https://www.funnyleads.com/reunion?cita=${token}&amp;l=en&amp;cambiar=1"`); expect(by["Remember, Emma"]).toContain(">Change the time</a>");
-    expect(by["Recuerda, Ana"]).toContain("Nos vemos el martes 12 de enero"); expect(by["Recuerda, Ana"]).toContain(">Cambiar la hora</a>");
+    expect(en).toContain(`<a href="https://www.funnyleads.com/reunion?cita=${token}&amp;l=en&amp;cambiar=1"`); expect(en).toContain(">Change the time</a>");
+    expect(esp).toContain("Nos vemos el martes 12 de enero"); expect(esp).toContain(">Cambiar la hora</a>");
   });
   it("si Funny no puede traducir, el enlace se guarda igual", async () => {
     db.booking_links = []; aiSays = null;

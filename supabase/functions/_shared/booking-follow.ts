@@ -54,15 +54,15 @@ export function defaultText(s: Pick<FollowStep, "when" | "mins"> | null, lang: L
   if (s.when === "despues") return s.mins < DAY_MIN ? t.gracias : t.toque;
   return s.mins === DAY_MIN ? t.dia : s.mins === 60 ? t.hora : s.mins > DAY_MIN ? t.lejos : t.cerca;
 }
-export const BTNS: Record<When | "conf", Btn[]> = { conf: ["cita", "entrar", "no"], antes: ["confirmar", "entrar", "cita", "no"], despues: ["no", "reservar"], novino: ["reservar", "no"] };
+export const BTNS: Record<When | "conf", Btn[]> = { conf: ["confirmar", "cita", "entrar", "no"], antes: ["confirmar", "entrar", "cita", "no"], despues: ["no", "reservar"], novino: ["reservar", "no"] };
 const CTA: Record<Lang, Record<Exclude<Btn, "no">, string>> = {
-  es: { confirmar: "Sí, allí estaré", entrar: "Entrar en la reunión", cita: "Ver mi reunión", reservar: "Elegir otra hora" },
-  en: { confirmar: "Yes, I'll be there", entrar: "Join the meeting", cita: "View my meeting", reservar: "Pick another time" },
+  es: { confirmar: "Confirmar que voy", entrar: "Entrar en la reunión", cita: "Ver mi reunión", reservar: "Elegir otra hora" },
+  en: { confirmar: "Confirm I'm coming", entrar: "Join the meeting", cita: "View my meeting", reservar: "Pick another time" },
 };
 export function btnOf(f: Follow, id: string): Btn {
   const s = f.steps.find((x) => x.id === id), own = id === "conf" ? f.conf.btn : s?.btn;
   if (own) return own;
-  if (!s) return "cita";
+  if (!s) return "confirmar";
   return s.when === "novino" ? "reservar" : s.when === "despues" ? "no" : s.mins <= 180 ? "entrar" : "confirmar";
 }
 /** Lo que se manda: lo que haya escrito el dueño o, si no lo ha tocado, el de fábrica. */
@@ -73,6 +73,24 @@ export function stepText(f: Follow, id: string, want: Lang): Txt & { btn: Btn; c
   const d = defaultText(s, lang), en = lang === "en" ? own?.en : undefined;
   return { lang, subject: en?.subject ?? own?.subject ?? d.subject, body: en?.body ?? own?.body ?? d.body, btn, cta: btn === "no" ? null : btn === "reservar" && s?.when === "despues" ? (lang === "en" ? "Book another meeting" : "Reservar otra reunión") : CTA[lang][btn] };
 }
+
+/* ---------- Pedir que confirme ---------- */
+
+/** Ha dicho que viene: con nuestro botón o aceptando la invitación de Google. */
+export const isConfirmed = (b: { confirmed_at?: string | null; partstat?: string | null }) => !!b.confirmed_at || b.partstat === "ACCEPTED";
+const ASK: Record<Lang, { subject: string; line: string }> = {
+  es: { subject: "¿Me confirmas la reunión del {día}?", line: "¿Me confirmas que vienes? Solo tienes que pulsar el botón." },
+  en: { subject: "Can you confirm our meeting on {día}?", line: "Can you confirm you're coming? Just press the button." },
+};
+/** Los correos con el botón de confirmar se lo piden a quien aún no lo ha hecho; a quien ya confirmó, no se le
+ *  repite. Así no hace falta ningún correo de más. `first`: el primer recordatorio lo pide también en el asunto. */
+export function askConfirm<T extends Txt & { btn: Btn; cta: string | null; lang: Lang }>(t: T, confirmed: boolean, first: boolean): T {
+  if (t.btn !== "confirmar") return t;
+  if (confirmed) return { ...t, btn: "cita", cta: CTA[t.lang].cita };
+  return { ...t, subject: first ? ASK[t.lang].subject : t.subject, body: `${t.body}\n\n${ASK[t.lang].line}` };
+}
+/** ¿Es el primer recordatorio que le llega a esta persona? */
+export const firstAsk = (f: Follow, st: FollowState | null, id: string) => f.steps.find((s) => s.id === id)?.when === "antes" && !f.steps.some((s) => s.when === "antes" && s.id !== id && st?.[s.id] && !st[s.id]!.skipped);
 
 /* ---------- Variables ---------- */
 

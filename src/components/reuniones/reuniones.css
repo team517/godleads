@@ -320,6 +320,7 @@
 @media (hover:hover){.rz button.pb-opt:hover{border-color:var(--pb-ink);background:var(--pb-soft)}}
 .rz .pb-opt.on{border-color:var(--pb-ink);background:var(--pb-soft);color:var(--pb-ink)}
 .rz.pb .pb-cta{min-height:54px;width:100%;box-sizing:border-box;justify-content:center;border-radius:16px;font-size:16.5px;text-decoration:none;background:var(--pb);color:var(--pb-on);box-shadow:none}
+.rz.pb .pb-yes{background:#0B7A45;color:#FFFFFF}
 .rz.pb .ag-btn:not(.pb-cta){background:var(--pb);color:var(--pb-on);box-shadow:none;border-radius:14px}
 .rz.pb .ag-btn:hover{transform:none;box-shadow:none;filter:brightness(.92)}
 .rz.pb .ag-ghost{border-color:#E4E4EF;border-radius:14px}

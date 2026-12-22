@@ -5,7 +5,7 @@ import type { AdminApi, Face } from "@/lib/booking-api";
 import type { Lang } from "../../../supabase/functions/_shared/booking";
 import type { BookingLink } from "../../../supabase/functions/_shared/booking-links";
 import { accent } from "../../../supabase/functions/_shared/booking-look";
-import { BTNS, DAY_MIN, defaultText, fillStep, LINK_TEXT, LINK_VARS, MAX_MINS, MAX_STEPS, MIN_MINS, needEnglish, newStep, sortSteps, stepIssue, stepText, timeText, VARS, whenText, type Btn, type Follow, type FollowStep, type Vars, type When } from "../../../supabase/functions/_shared/booking-follow";
+import { askConfirm, BTNS, DAY_MIN, defaultText, fillStep, LINK_TEXT, LINK_VARS, MAX_MINS, MAX_STEPS, MIN_MINS, needEnglish, newStep, sortSteps, stepIssue, stepText, timeText, VARS, whenText, type Btn, type Follow, type FollowStep, type Vars, type When } from "../../../supabase/functions/_shared/booking-follow";
 import type { Icon } from "./icons";
 import { errText, FaceImg, FUNNY, GCAL, GMAIL, Ic, Spin, Sw } from "./ui";
 
@@ -145,7 +145,7 @@ function Campo({ label, value, max, area, bad, vars, demo, onChange }: { label: 
 export function PasoCorreo({ l, id, set, demo: base, host, api }: { l: BookingLink; id: string; set: SetFollow; demo: Vars; host: Face; api: Pick<AdminApi, "aiEnglish"> }) {
   const f = l.follow, s = f.steps.find((x) => x.id === id), own = id === "conf" ? f.conf : s!, issue = stepIssue(f, id), c = accent(l.color), g = s?.when || "conf";
   const [lang, setLang] = useState<Lang>(issue?.lang || "es"), [busy, setBusy] = useState(false), en = lang === "en";
-  const T = stepText(f, id, lang), link = (t: string) => `${MARK}${t}${MARK}`;
+  const T = stepText(f, id, lang), asks = T.btn === "confirmar", first = f.steps.find((x) => x.on && x.when === "antes")?.id === id, A = askConfirm(T, false, first), link = (t: string) => `${MARK}${t}${MARK}`;
   const demo: Vars = { ...base, lang: T.lang, change: LINK_TEXT[T.lang].change, book: LINK_TEXT[T.lang].book }, seen: Vars = { ...demo, change: link(demo.change!), book: link(demo.book!), link: base.link ? link(base.link.replace(/^https?:\/\//, "")) : null };
   const up = (p: Partial<FollowStep>) => set(id === "conf" ? { ...f, conf: { ...f.conf, ...p } } : { ...f, steps: sortSteps(f.steps.map((x) => (x.id === id ? { ...x, ...p } : x))) });
   const bad = (k: string) => (issue?.field === k && (k === "mins" || issue.lang === lang) ? issue.text.replace(/^En inglés: (.)/, (_, x: string) => x.toUpperCase()) : ""), d = defaultText(s || null, lang);
@@ -172,9 +172,9 @@ export function PasoCorreo({ l, id, set, demo: base, host, api }: { l: BookingLi
         <span className="rz-mu" style={{ fontSize: 13, flex: "1 1 130px", lineHeight: 1.35 }}>Cada uno lo recibe en su idioma</span>
       </div>
       <div id="rz-paso" style={{ padding: 18, scrollMarginTop: 190 }}><div style={{ display: "flex", alignItems: "center", gap: 11 }}><FaceImg f={host} size={42} /><span style={{ minWidth: 0 }}><b style={{ display: "block", fontSize: 14.5 }}>{host.name}</b><span className="rz-mu" style={{ fontSize: 13 }}>para Álvaro (ejemplo)</span></span></div>
-        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 14, overflowWrap: "anywhere" }}>{fillStep(T.subject, demo) || <span className="rz-mu">Sin asunto</span>}</div>
-        <div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, seen) ? <Rico t={fillStep(T.body, seen)} /> : <span className="rz-mu">Aquí verás tu mensaje</span>}</div>
-        {T.cta && (T.btn !== "entrar" || meet) && <span style={{ display: "inline-flex", background: c.bg, color: c.on, borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{T.cta}</span>}</div>
+        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 14, overflowWrap: "anywhere" }}>{fillStep(T.subject.trim() && A.subject, demo) || <span className="rz-mu">Sin asunto</span>}</div>
+        <div className="rz-t3" style={{ fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 8, overflowWrap: "anywhere" }}>{fillStep(T.body, seen) ? <Rico t={fillStep(A.body, seen)} /> : <span className="rz-mu">Aquí verás tu mensaje</span>}</div>
+        {T.cta && (T.btn !== "entrar" || meet) && <span style={{ display: "inline-flex", background: asks ? "#0B7A45" : c.bg, color: asks ? "#FFFFFF" : c.on, borderRadius: 11, padding: "11px 16px", fontSize: 14.5, fontWeight: 700, marginTop: 14 }}>{T.cta}</span>}</div>
       <div className="rz-line rz-sub" style={{ padding: "16px 18px 18px", borderRadius: 0 }}>
         {s && <Cuando s={s} bad={bad("mins")} onMins={(mins) => up({ mins })} />}
         {waiting ? <div className="rz-note" style={{ display: "block", marginTop: s ? 16 : 0 }}>
@@ -185,6 +185,7 @@ export function PasoCorreo({ l, id, set, demo: base, host, api }: { l: BookingLi
         <Campo key={`m-${lang}`} label="Mensaje" area value={T.body} max={3000} bad={bad("body")} vars={vars} demo={demo} onChange={(v) => write("body", v)} /></>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, flexWrap: "wrap" }}><label htmlFor="rz-btn" style={{ fontSize: 14, fontWeight: 600 }}>Botón</label>
           <select id="rz-btn" className="rz-sel" value={T.btn} onChange={(e) => up({ btn: e.target.value as Btn })} style={{ flex: "1 1 180px" }}>{BTNS[g].filter((b) => meet || b !== "entrar" || T.btn === b).map((b) => <option key={b} value={b}>{b === "entrar" && !meet ? "Sin botón (no hay videollamada)" : BTN[b]}</option>)}</select></div>
+        {asks && <p className="rz-mu" style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.45 }}>Arriba ves lo que le llega a quien aún no ha confirmado. {first && "El asunto se lo pregunta. "}A quien ya confirmó le llega tu texto tal cual, sin pedírselo otra vez.</p>}
         {s && s.when !== "antes" && <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, minHeight: 44 }}><span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>Solo si no ha contestado</span><Sw on={!!s.quiet} label="Solo si no ha contestado" onChange={(v) => up({ quiet: v || undefined })} /></div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}><span style={{ flex: 1 }} />
           {mine && <button type="button" className="rz-bare rz-mu" style={{ fontSize: 13.5, fontWeight: 600, minHeight: 34 }} onClick={() => up({ subject: null, body: null, en: undefined })}>Volver al texto original</button>}</div>

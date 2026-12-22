@@ -412,6 +412,13 @@ export async function move(admin: Admin, b: Booking, row: LinkRow, team: Team, s
     return await moved(admin, b, done, team.get(id)!, row);
   } catch (e) { await release(admin, held); if (e instanceof UnipileError) { console.error("booking: mover", e.status, e.type); throw new Fail("calendar", 502, "Google Calendar no ha dejado cambiarla. Inténtalo otra vez."); } throw e; }
 }
+/** Al confirmar, la reunión sale con «✓» en el Google Calendar de quien atiende. Google no deja contestar por el
+ *  invitado, y no se avisa a nadie: es solo una marca. En grupo no, que es de varios. */
+export async function markConfirmed(admin: Admin, b: Booking, l: BookingLink): Promise<void> {
+  const cfg = await cfgOf(admin);
+  if (!cfg || !b.event_id || !b.account_id || !b.calendar_id || b.link_type === "grupo") return;
+  await unipile(cfg, "PATCH", `${eventsPath(eventRef(b))}/${enc(b.event_id)}`, { json: { title: `✓ ${linkEventTexts(l, guestOf(b), [], b.start_at, b.manage_token, l.timezone).title}`, notify: "none" } });
+}
 /** Pasa la reunión a otra persona, a la misma hora. */
 export async function transfer(admin: Admin, b: Booking, row: LinkRow, team: Team, to: string): Promise<Booking> {
   const h = team.get(to), cfg = await cfgOf(admin), l = linkOf(row);
@@ -439,7 +446,7 @@ async function relocate(admin: Admin, cfg: UnipileConfig, l: BookingLink, h: Hos
   const same = h.target!.account_id === old.account_id && h.target!.calendar_id === old.calendar_id;
   if (h.m.id === old.member_id && old.event_id) {
     const t = linkEventTexts(l, guestOf(next), next.answers || [], next.start_at, next.manage_token, l.timezone);
-    await unipile(cfg, "PATCH", `${eventsPath(same ? h.target! : eventRef(old))}/${enc(old.event_id)}`, { json: { start: when(next.start_at), end: when(next.end_at), timezone: l.timezone, body: t.body, notify: "all" } });
+    await unipile(cfg, "PATCH", `${eventsPath(same ? h.target! : eventRef(old))}/${enc(old.event_id)}`, { json: { start: when(next.start_at), end: when(next.end_at), timezone: l.timezone, body: t.body, ...(old.confirmed_at ? { title: t.title } : {}), notify: "all" } });
     return next;
   }
   const done = await place(admin, cfg, l, h, next, others);

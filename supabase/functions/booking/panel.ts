@@ -1,5 +1,5 @@
 // Lo que hace un administrador desde Portal › Reuniones: enlaces, equipo, calendarios y reuniones.
-import { DEFAULT_PAGE, addDays, inZone, validTz, cleanPage } from "../_shared/booking.ts";
+import { DEFAULT_PAGE, addDays, inZone, realName, validTz, cleanPage } from "../_shared/booking.ts";
 import { aiText, cleanLink, isShared, mergeAi, needEnglish, readFollow, stepText, timeText, withEnglish, withOld, type BookingLink, type Follow } from "../_shared/booking-links.ts";
 import { resolveAiKeyOrPlatform } from "../_shared/ai-key.ts";
 import { CalendarDown, cfgOf, DAY, Fail, forgetBusy, hostsOf, iso, json, linkById, linkOf, LINK_COLS, loadTeam, NO_CALENDAR, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
@@ -198,6 +198,7 @@ Si no te piden otra cosa: antes 2880, 1440 y 60; despues 60, solo para dar las g
 - Empieza con «Hola {nombre},» («Hi {nombre},» en inglés) y una línea en blanco. Sin despedida ni firma: se pone sola.
 - conf y los de antes: di el {día} y la {hora}, y acaba con una frase para cambiarla, como «Si no te va bien, elige otra hora aquí: {cambiar}».
 - No escribas nunca «mañana» ni cuánto falta («en dos días»): di el {día} y la {hora}.
+- No pidas que confirme que viene: a quien no lo ha hecho se lo pide el sistema al final del correo, con un botón.
 - novino: sin reproches, con {reservar}. despues: da las gracias y que responda si tiene dudas.
 - No digas a qué se dedica la empresa, no hables de clientes ni prometas nada que no te hayan dicho. Sin emojis, sin guiones largos, y cada correo distinto de los demás.
 - "es" en español de España, de tú. "en" dice lo mismo en inglés natural, no palabra por palabra.
@@ -357,6 +358,6 @@ export async function panel(admin: Admin, userId: string, action: string, body: 
 export async function afterBooked(admin: Admin, b: Booking, row: LinkRow, team: Team) {
   const l = linkOf(row), h = team.get(b.member_id || "") || null;
   const list = [...(b.answers || []).map((a) => `${a.q} ${a.a}`), b.guests?.length ? `Invita también a ${b.guests.join(", ")}` : ""].filter(Boolean).join("\n");
-  if (l.follow.crm.on) await toCrm(admin, b, [`Ha reservado «${l.title}»${h ? ` con ${h.m.name}` : ""}: ${whenText(b, l.timezone)}`, list, b.notes].filter(Boolean).join("\n"), true);
+  if (l.follow.crm.on) await toCrm(admin, b, [`Ha reservado «${l.title}»${realName(h?.m.name) ? ` con ${h!.m.name}` : ""}: ${whenText(b, l.timezone)}`, list, b.notes].filter(Boolean).join("\n"), true);
   if (l.follow.conf.on) await sendStep(admin, b, row, h, "conf").catch((e) => console.error("booking: confirmación", (e as Error)?.message || e));
 }
