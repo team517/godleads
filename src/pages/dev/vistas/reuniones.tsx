@@ -29,6 +29,11 @@ const Q: BookingLink["questions"] = [
   { id: "q2", kind: "opt", text: "¿Cuándo quieres empezar?", options: [{ text: "Este mes", rule: "si" }, { text: "En 2 o 3 meses", rule: "si" }, { text: "Solo estoy mirando", rule: "no" }] },
   { id: "q3", kind: "web", text: "¿Cuál es la web de tu empresa?", options: [] },
 ];
+const EN: Record<string, string> = {
+  "¿Cuántas personas sois en ventas?": "How many people are in your sales team?", "Más de 10": "More than 10", "Entre 2 y 10": "Between 2 and 10", "Estoy solo": "It's just me", "¿Cuándo quieres empezar?": "When would you like to start?", "Este mes": "This month", "En 2 o 3 meses": "In 2 or 3 months", "Solo estoy mirando": "I'm just looking", "¿Cuál es la web de tu empresa?": "What is your company's website?",
+  "Demo de Funnyleads": "Funnyleads demo", "Te enseñamos cómo conseguir reuniones con tu cliente ideal y resolvemos tus dudas.": "We'll show you how to book meetings with your ideal customer and answer your questions.",
+  "Ayudamos a las empresas a escalar su área comercial con sistemas de captación B2B que combinan estrategia, tecnología e inteligencia artificial para generar oportunidades de negocio de forma constante.": "We help companies scale their sales with B2B lead generation systems that combine strategy, technology and artificial intelligence to create a steady flow of opportunities.",
+};
 const ids = [U(1), U(2), U(3)];
 let links: LinkInfo[] = [
   link(1, newLink("turnos", { members: ids, title: "Demo de Funnyleads" }), { is_main: true, bookings: 14, questions: Q, description: "Te enseñamos cómo conseguir reuniones con tu cliente ideal y resolvemos tus dudas." }),
@@ -107,7 +112,7 @@ const admin: AdminApi = {
 const face = (id: string) => { const m = members.find((x) => x.id === id)!; return { name: m.name, photo: m.photo }; };
 let mine: PublicBooking = { token: "x", name: "Emma Clarke", email: "emma@northgate.test", timezone: "Europe/London", start_at: slotAt(1, 9), end_at: plus(slotAt(1, 9), 30), status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", minutes: 30, past: false, confirmed: false, title: "Demo de Funnyleads", type: "turnos", place: "meet", address: null, host_timezone: "Europe/Madrid", hosts: [face(U(1))] };
 const pub: PublicApi = {
-  info: async () => { await wait(); const l = links[0]; return { active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: null, max_days: l.max_days, when: l.when, ask_phone: false, hosts: l.faces ? l.members.map(face) : [], questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => o.text) })), logo: l.logo, brand: l.brand, color: l.color, ask_guests: l.ask_guests, ask_company: l.ask_company, ask_notes: l.ask_notes }; },
+  info: async () => { await wait(); const l = links[0]; return { active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: null, max_days: l.max_days, when: l.when, ask_phone: false, hosts: l.faces ? l.members.map(face) : [], questions: l.questions.map((q) => ({ ...q, options: q.options.map((o) => o.text) })), logo: l.logo, brand: l.brand, color: l.color, ask_guests: l.ask_guests, ask_company: l.ask_company, ask_notes: l.ask_notes, en: EN }; },
   slots: async (q) => { await wait(); if ("answers" in q && !answers(links[0], q.answers).fits) return { slots: [], nofit: { kind: "gracias", text: null, url: null } }; return { slots: slotsFor(links[0]) }; },
   book: async (_s, d) => {
     await wait(700);

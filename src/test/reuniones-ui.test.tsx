@@ -66,6 +66,39 @@ describe("confirmar que viene", () => {
   });
 });
 
+describe("reservar siempre contesta", () => {
+  const Q: PublicInfo = { ...info, when: "despues", title: "Llamada", description: "Te ayudamos", questions: [{ id: "a", kind: "opt", text: "¿Qué buscas?", options: ["Solo información", "Empezar ya"] }, { id: "b", kind: "txt", text: "¿Qué te frena?", options: [] }], en: { Llamada: "Intro call", "Te ayudamos": "We help you", "¿Qué buscas?": "What are you looking for?", "Solo información": "Just information", "Empezar ya": "Start now", "¿Qué te frena?": "What is holding you back?" } };
+  const go = async () => { await es(); fireEvent.click(await screen.findByRole("button", { name: /1[67]:00/ })); fill(); fireEvent.click(screen.getByRole("button", { name: "Continuar" })); fireEvent.click(await screen.findByRole("button", { name: "Empezar ya" })); fireEvent.change(await screen.findByLabelText("¿Qué te frena?"), { target: { value: "x" } }); };
+  const press = () => fireEvent.click(screen.getByRole("button", { name: "Reservar" }));
+  it("no manda ninguna casilla escondida que el navegador pueda rellenar", async () => {
+    const book = vi.fn(async () => ({ booking })); const r = open(api({ info: async () => Q, book })); await go();
+    expect(r.container.querySelector("[name=website]")).toBeNull(); press(); await screen.findByText("Nos vemos, Emma");
+    expect(Object.keys((book.mock.calls[0] as unknown[])[1] as object)).not.toContain("website");
+  });
+  it("si el servidor contesta sin reserva, lo dice y se puede volver a pulsar", async () => {
+    let n = 0; open(api({ info: async () => Q, book: async () => (n++ ? { booking } : {}) })); await go(); press();
+    expect((await screen.findByRole("alert")).textContent).toContain("Algo ha fallado"); press(); expect(await screen.findByText("Nos vemos, Emma")).toBeTruthy();
+  });
+  it("si se corta la conexión, lo repite solo", async () => {
+    let n = 0; open(api({ info: async () => Q, book: async () => { if (!n++) throw new BookingError("network", "x"); return { booking }; } })); await go(); press();
+    expect(await screen.findByText("Nos vemos, Emma", {}, { timeout: 4000 })).toBeTruthy(); expect(n).toBe(2);
+  });
+  it("si le quitan la hora, elige otra sin repetir las preguntas", async () => {
+    let n = 0; open(api({ info: async () => Q, book: async () => { if (!n++) throw new BookingError("slot_taken", "x"); return { booking }; } })); await go(); press();
+    await screen.findByText(/Alguien acaba de coger esa hora/); fireEvent.click(await screen.findByRole("button", { name: /1[67]:00/ })); fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
+    expect(await screen.findByLabelText("¿Qué te frena?")).toHaveProperty("value", "x"); press(); expect(await screen.findByText("Nos vemos, Emma")).toBeTruthy();
+  });
+  it("en inglés no queda nada en español, y la respuesta llega como la escribiste", async () => {
+    const book = vi.fn(async () => ({ booking })); const r = open(api({ info: async () => Q, book }), "/reunion?l=en"); const seen: string[] = [], look = () => seen.push(r.container.textContent || "");
+    fireEvent.click(await screen.findByRole("button", { name: /1[67]:00/ })); look();
+    type(/^First name/, "Emma"); type(/^Last name/, "Clarke"); type(/^Email$/, "emma@example.com"); look(); fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("What are you looking for?"); look(); fireEvent.click(screen.getByRole("button", { name: "Start now" }));
+    fireEvent.change(await screen.findByLabelText("What is holding you back?"), { target: { value: "x" } }); look(); fireEvent.click(screen.getByRole("button", { name: "Book" })); await screen.findByText("See you soon, Emma"); look();
+    expect(seen.join(" ").replace(/Español/g, "")).not.toMatch(/[¿ñáéíóú]|Llamada|ayudamos|buscas|Reserv/); expect(seen[0]).toContain("Intro call");
+    expect((book.mock.calls[0] as unknown[])[1]).toMatchObject({ lang: "en", answers: { a: "Empezar ya", b: "x" } });
+  });
+});
+
 describe("Reuniones es solo para admins", () => {
   const go = () => render(<MemoryRouter initialEntries={["/reuniones"]}><Routes><Route path="/reuniones" element={<ProtectedRoute><p>AGENDA</p></ProtectedRoute>} /><Route path="/dashboard" element={<p>INICIO</p>} /></Routes></MemoryRouter>);
   it("un cliente que escribe la dirección acaba en Inicio; un admin entra", () => {

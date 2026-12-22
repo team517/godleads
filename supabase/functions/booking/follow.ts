@@ -4,7 +4,7 @@ import { sendSmtpReply } from "../_shared/smtp.ts";
 import { unipile, UnipileError, type UnipileConfig } from "../_shared/unipile.ts";
 import { bodyHtml, upDateIso } from "../_shared/gcal.ts";
 import { manageUrl, realName } from "../_shared/booking.ts";
-import { afterMove, askConfirm, dueStep, fillStep, firstAsk, firstOf, isConfirmed, LINK_TEXT, stepName, stepText, type BookingLink } from "../_shared/booking-links.ts";
+import { afterMove, askConfirm, dueStep, fillStep, firstAsk, firstOf, inLang, isConfirmed, LINK_TEXT, stepName, stepText, type BookingLink } from "../_shared/booking-links.ts";
 import { accent, BRAND_COLOR } from "../_shared/booking-look.ts";
 import { cfgOf, DAY, enc, eventsPath, iso, linkOf, listEvents, LINK_COLS, loadTeam, RECONNECT, type Admin, type Booking, type CalEvent, type Host, type LinkRow, type Team } from "./base.ts";
 import { linkUrl } from "./core.ts";
@@ -51,7 +51,7 @@ export async function sendStep(admin: Admin, b: Booking, row: LinkRow, h: Host |
   const t = askConfirm(stepText(l.follow, id, b.lang), isConfirmed(got[0]), firstAsk(l.follow, state, id));
   // Lo que abra desde el correo sale en el idioma en el que reservó.
   const mine = `${manageUrl(b.manage_token)}&l=${b.lang}`, change = `${mine}&cambiar=1`, book = `${linkUrl(row)}?l=${b.lang}`;
-  const v = { change, book, name: b.name, first: b.first_name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: t.lang, host: hostIn(h, l), host_tz: l.timezone, title: l.title, minutes: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000), link: b.meeting_url };
+  const v = { change, book, name: b.name, first: b.first_name, company: b.company, start_at: b.start_at, timezone: b.timezone, lang: t.lang, host: hostIn(h, l), host_tz: l.timezone, title: inLang(l, l.title, t.lang), minutes: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000), link: b.meeting_url };
   const step = l.follow.steps.find((s) => s.id === id);
   const subject = fillStep(t.subject, v), text = fillStep(t.body, v);
   const url = { cita: mine, confirmar: `${mine}&ok=1`, entrar: b.meeting_url, reservar: book, no: null }[t.btn];

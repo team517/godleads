@@ -72,7 +72,7 @@ let mails: { from: string; to: string; subject: string; html: string }[] = [];
 const fakeFetch = async (u: any, o: any = {}) => {
   const url = new URL(String(u)), method = o.method || "GET", body = o.body ? JSON.parse(o.body) : null;
   if (url.hostname === "x.supabase.co") return new Response("{}");
-  if (url.hostname === "api.deepseek.com") { asked.push(body); return aiSays === null ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(aiSays) } }] })); }
+  if (url.hostname === "api.deepseek.com") { asked.push(body); return aiSays === null ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(typeof aiSays === "function" ? aiSays(JSON.parse(body.messages[1].content)) : aiSays) } }] })); }
   const [, acc, path] = /^\/v2\/(acc_\w+)(\/.*)$/.exec(url.pathname) || [null, "", url.pathname];
   calls.push({ method, path: `${acc}${path}`, json: body });
   const res = (b: any, s = 200) => new Response(s === 204 ? null : JSON.stringify(b), { status: s });
@@ -222,11 +222,30 @@ describe("reservar", () => {
     expect(db.bookings[0].event_id).toBe("ev1");
   });
   it("fuera del horario no se puede", async () => { expect((await call({ action: "book", ...emma, start: "2027-01-12T08:00:00.000Z" })).code).toBe("slot_taken"); });
-  it("frena los abusos", async () => {
-    expect((await call({ action: "book", ...emma, start: START, website: "x" })).ok).toBe(true);
-    expect(events).toHaveLength(0);
-    db.bookings = [1, 2, 3].map((i) => ({ id: `b${i}`, user_id: HOST, email: emma.email, status: "confirmed", start_at: `2027-01-1${i + 4}T10:00:00Z`, end_at: `2027-01-1${i + 4}T10:30:00Z`, created_at: "2027-01-01T00:00:00Z" }));
-    expect((await call({ action: "book", ...emma, start: START })).code).toBe("too_many_email");
+  it("si el navegador rellena solo una casilla escondida, reserva igual", async () => {
+    const r = await call({ action: "book", ...emma, start: START, website: "acme.com" });
+    expect(r.booking?.status).toBe("confirmed"); expect(events).toHaveLength(1);
+  });
+  it("con el mismo correo se puede reservar todas las veces que haga falta", async () => {
+    link({ week: { "2": [["10:00", "19:00"]] }, members: [ME] });
+    for (let i = 0; i < 9; i++) expect((await call({ action: "book", ...emma, start: new Date(Date.parse(START) - i * 30 * 60_000).toISOString() })).booking?.status).toBe("confirmed");
+    expect(events).toHaveLength(9);
+  });
+  it("si se repite la misma petición es la misma reunión, no otra; desde otro sitio, no se enseña", async () => {
+    const a = await call({ action: "book", ...emma, start: START }), b = await call({ action: "book", ...emma, start: START });
+    expect(b.booking.token).toBe(a.booking.token); expect(events).toHaveLength(1);
+    link({ members: [ME] }); expect((await call({ action: "book", ...emma, start: START }, { ip: "9" })).code).toBe("slot_taken");
+  });
+  it("con una zona horaria rara, usa la del enlace; y un robot que llena la agenda se para", async () => {
+    expect((await call({ action: "book", ...emma, timezone: "Marte/Norte", start: START })).booking.timezone).toBe("Europe/Madrid");
+    db.bookings = Array.from({ length: 40 }, (_, i) => ({ ...db.bookings[0], id: `b${i}`, start_at: "2027-03-01T10:00:00Z", end_at: "2027-03-01T10:30:00Z" }));
+    expect((await call({ action: "book", ...emma, start: START })).code).toBe("too_many");
+  });
+  it("si una respuesta no encaja, no reserva y lo explica", async () => {
+    link({ nofit_text: "Hace falta más de 3000€", en: { "Hace falta más de 3000€": "You need more than €3000" }, questions: [{ id: "q", kind: "opt", text: "¿Seguimos?", options: [{ text: "Sí", rule: "si" }, { text: "No", rule: "no" }] }] });
+    const r = await call({ action: "book", ...emma, start: START, answers: { q: "No" } });
+    expect(r.nofit).toMatchObject({ text: "Hace falta más de 3000€", text_en: "You need more than €3000" }); expect(events).toHaveLength(0);
+    expect((await call({ action: "book", ...emma, start: START, answers: { q: "Sí" } })).booking.status).toBe("confirmed");
   });
   it("no retrocede en el CRM a quien ya es cliente", async () => {
     db.crm_contacts = [{ id: "c1", user_id: HOST, email: emma.email, stage: "cliente", name: "Emma" }];
@@ -349,7 +368,7 @@ describe("todo el equipo y en grupo", () => {
     link({ seats: 2, members: [ME] }, { type: "grupo" });
     const a = await call({ action: "book", ...emma, start: START });
     expect((await call({ action: "slots" })).slots).toContain(START);
-    expect((await call({ action: "book", ...emma, start: START })).code).toBe("already");
+    expect((await call({ action: "book", ...emma, start: START }, { ip: "7" })).code).toBe("already");
     await call({ action: "book", ...emma, email: "leo@example.com", name: "Leo", start: START }, { ip: "2" });
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ is_attendees_list_hidden: true, title: "Demo" });
@@ -538,11 +557,11 @@ describe("seguimiento del enlace", () => {
     expect(db.bookings[0].status).toBe("confirmed");
   });
   it("lo que escribes en español se guarda también en inglés, y cada uno recibe el suyo", async () => {
-    db.booking_links = []; day("2027-01-05T09:00:00Z"); asked = []; aiSays = { a1: { subject: "Remember, {nombre}", body: "We meet on {día}. Change it: {cambiar}" } };
+    db.booking_links = []; day("2027-01-05T09:00:00Z"); asked = []; aiSays = (q: Row) => (q.a1 ? { a1: { subject: "Remember, {nombre}", body: "We meet on {día}. Change it: {cambiar}" } } : Object.fromEntries(Object.keys(q).map((k) => [k, `EN ${q[k]}`])));
     const l = { type: "turnos", title: "Demo", slug: "demo", minutes: 30, members: [ME], timezone: "Europe/Madrid", week: { "2": [["16:00", "19:00"]] }, active: true, follow: { conf: { on: false }, crm: { on: true }, steps: [{ id: "a1", when: "antes", mins: 2880, on: true, subject: "Recuerda, {nombre}", body: "Nos vemos el {día}. Cámbiala: {cambiar}" }] } };
     const saved = (await adm({ action: "save_link", link: l })).link;
-    expect(asked).toHaveLength(1); expect(saved.follow.steps[0].en).toMatchObject({ subject: "Remember, {nombre}", auto: true });
-    await adm({ action: "save_link", link: saved }); expect(asked).toHaveLength(1);   // ya estaba traducido
+    expect(asked).toHaveLength(2); expect(saved.en).toEqual({ Demo: "EN Demo" }); expect(saved.follow.steps[0].en).toMatchObject({ subject: "Remember, {nombre}", auto: true });
+    await adm({ action: "save_link", link: saved }); expect(asked).toHaveLength(2);   // ya estaba traducido
     await call({ action: "book", ...emma, start: START });
     await call({ action: "book", ...emma, name: "Ana Gil", email: "ana@example.com", lang: "es", timezone: "Europe/Madrid", start: "2027-01-12T17:30:00.000Z" }, { ip: "2" });
     mails = []; day("2027-01-10T17:35:00Z"); await cron();
@@ -552,6 +571,30 @@ describe("seguimiento del enlace", () => {
     const token = db.bookings.find((b: Row) => b.email === emma.email)!.manage_token;
     expect(en).toContain(`<a href="https://www.funnyleads.com/reunion?cita=${token}&amp;l=en&amp;cambiar=1"`); expect(en).toContain(">Change the time</a>");
     expect(esp).toContain("Nos vemos el martes 12 de enero"); expect(esp).toContain(">Cambiar la hora</a>");
+  });
+  const QS = [{ id: "q", kind: "opt", text: "¿Qué buscas?", options: [{ text: "Solo información", rule: "si" }, { text: "Menos de 1.000 €", rule: "no" }] }];
+  const EN: Row = { Demo: "Demo call", "¿Qué buscas?": "What are you looking for?", "Solo información": "Just information", "Menos de 1.000 €": "Less than €1,000" };
+  it("quien reserva en inglés lo recibe todo en inglés; tú lo sigues viendo como lo escribiste", async () => {
+    link({ questions: QS, en: EN, follow: { conf: { on: true, subject: "Reunión: {reunión}", body: "Hola", en: { subject: "Meeting: {reunión}", body: "Hi" } }, steps: [] } });
+    const info = await call({ action: "info" });
+    expect(info.en).toEqual(EN); expect(JSON.stringify(info)).not.toContain("rule");
+    const r = await call({ action: "book", ...emma, start: START, answers: { q: "Solo información" } });
+    expect(r.booking.en).toEqual({ Demo: "Demo call" });
+    expect(events[0].title).toBe("Demo call · Emma Clarke"); expect(events[0].body).toContain("What are you looking for?\nJust information"); expect(events[0].body).not.toMatch(/buscas|información/);
+    expect(mails[0].subject).toBe("Meeting: Demo call");
+    expect(db.bookings[0].answers[0]).toMatchObject({ q: "¿Qué buscas?", a: "Solo información" }); expect(db.crm_activities[0].text).toContain("Solo información");
+    await call({ action: "book", ...emma, lang: "es", email: "ana@x.es", start: "2027-01-12T17:00:00.000Z", answers: { q: "Solo información" } }, { ip: "2" });
+    expect(events[1].title).toBe("Demo · Emma Clarke"); expect(events[1].body).toContain("¿Qué buscas?");
+  });
+  it("el repaso traduce lo que falte de un enlace que ya tenías, y no se fía de cifras cambiadas", async () => {
+    link({ questions: QS, en: { Demo: "Demo call", Viejo: "Old" } }); asked = [];
+    aiSays = (q: Row) => Object.fromEntries(Object.entries(q).map(([k, v]) => [k, v === "Menos de 1.000 €" ? "Less than €100" : EN[v as string]]));
+    await cron(); expect(asked).toHaveLength(1);
+    const { "Menos de 1.000 €": _p, ...ok } = EN; expect(db.booking_links[0].config.en).toEqual(ok);
+    await cron(); expect(asked).toHaveLength(1);   // no insiste hasta dentro de unas horas
+    vi.setSystemTime(Date.now() + 7 * 3_600_000); aiSays = (q: Row) => Object.fromEntries(Object.entries(q).map(([k, v]) => [k, EN[v as string]]));
+    await cron(); expect(db.booking_links[0].config.en).toEqual(EN);
+    vi.setSystemTime(Date.now() + 7 * 3_600_000); await cron(); expect(asked).toHaveLength(2);
   });
   it("si Funny no puede traducir, el enlace se guarda igual", async () => {
     db.booking_links = []; aiSays = null;

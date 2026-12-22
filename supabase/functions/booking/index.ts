@@ -12,14 +12,16 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
 import { cleanGuest, realName, validTz } from "../_shared/booking.ts";
-import { answers, firstOf, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
-import { CalendarDown, cfgOf, cors, DAY, Fail, fail, findLink, hostsOf, iso, json, linkById, linkOf, loadTeam, NO_CALENDAR, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
+import { answers, firstOf, inLang, publicTexts, UUID_RE, type AnswerResult, type BookingLink } from "../_shared/booking-links.ts";
+import { CalendarDown, cfgOf, cors, DAY, Fail, fail, findLink, hostsOf, iso, json, linkById, linkOf, LINK_COLS, loadTeam, NO_CALENDAR, SERVICE_ROLE, SUPABASE_URL, type Admin, type Booking, type Host, type LinkRow, type Member, type Team } from "./base.ts";
 import { availability, book, cancel, candidates, markConfirmed, minutesOf, move, moveSlots, push, slotsOf, toCrm, whenText } from "./core.ts";
-import { afterBooked, PANEL, panel, removeAccount, setCalendar } from "./panel.ts";
+import { afterBooked, PANEL, panel, removeAccount, setCalendar, translateOne } from "./panel.ts";
 import { callback, connectUrl } from "./connect.ts";
 import { runFollow } from "./follow.ts";
 
-const MAX_PER_IP_DAY = 6, MAX_FUTURE_PER_EMAIL = 3, MAX_PER_PAGE_DAY = 60, MAX_MOVES = 6;
+// Una persona puede reservar las que quiera, también con el mismo correo. Estos topes solo paran a un robot que
+// quisiera llenar la agenda (y mandar invitaciones de Google a desconocidos): nadie llega a ellos reservando.
+const MAX_PER_IP_DAY = 40, MAX_PER_PAGE_DAY = 300, MAX_MOVES = 20;
 
 async function ipHash(req: Request): Promise<string | null> {
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
@@ -38,12 +40,22 @@ async function byToken(admin: Admin, token: unknown): Promise<Booking | null> {
   const { data } = await admin.from("bookings").select("*").eq("manage_token", String(token)).maybeSingle();
   return data && ["confirmed", "review", "cancelled"].includes(data.status) ? (data as Booking) : null;
 }
+/** La reserva que esta misma persona acaba de hacer a esa hora. Si aún se está creando, espera a que acabe. */
+async function sameAgain(admin: Admin, link: string, email: string, start: string, ip: string): Promise<Booking | null> {
+  for (let n = 0; n < 6; n++) {
+    const { data } = await admin.from("bookings").select("*").eq("link_id", link).eq("email", email).eq("start_at", start).eq("ip_hash", ip).in("status", ["pending", "confirmed", "review"]).gt("created_at", iso(Date.now() - 10 * 60_000)).limit(5);
+    const list = (data || []) as Booking[], ok = list.find((b) => b.status !== "pending");
+    if (ok || !list.length) return ok || null;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
+}
 const face = (h: Host) => ({ name: realName(h.m.name), photo: h.m.photo });
 function publicBooking(b: Booking, l: BookingLink | null, team: Team) {
   const h = team.get(b.member_id || "");
   return {
     token: b.manage_token, name: b.name, first: b.first_name || firstOf(b.name), email: b.email, guests: b.guests || [], timezone: b.timezone, start_at: b.start_at, end_at: b.end_at, status: b.status, meeting_url: b.meeting_url, minutes: minutesOf(b), past: Date.parse(b.end_at) < Date.now(),
-    confirmed: !!b.confirmed_at || b.partstat === "ACCEPTED", title: b.title, type: b.link_type, place: b.place, address: b.place === "sitio" ? l?.address || null : null, host_timezone: l?.timezone || b.timezone,
+    confirmed: !!b.confirmed_at || b.partstat === "ACCEPTED", title: b.title, en: l?.en?.[b.title] ? { [b.title]: l.en[b.title] } : {}, type: b.link_type, place: b.place, address: b.place === "sitio" ? l?.address || null : null, host_timezone: l?.timezone || b.timezone,
     logo: l?.logo || null, brand: l?.brand || null, color: l?.color,
     hosts: b.link_type === "equipo" && l ? hostsOf(l, team).map(face) : h ? [face(h)] : [],
   };
@@ -54,8 +66,9 @@ const publicLink = (l: BookingLink, team: Team) => ({
   active: true, type: l.type, title: l.title, description: l.description, timezone: l.timezone, minutes: l.minutes, place: l.place, address: l.place === "sitio" ? l.address : null, max_days: l.max_days, when: l.when,
   ask_phone: l.place === "tel" && !l.questions.some((q) => q.kind === "tel"), hosts: l.faces ? hostsOf(l, team).map(face) : [],
   questions: l.questions.map((q) => ({ id: q.id, kind: q.kind, text: q.text, options: q.options.map((o) => o.text), optional: !!q.optional })), logo: l.logo, brand: l.brand, color: l.color, ask_guests: guestsOn(l), ask_company: l.ask_company, ask_notes: l.ask_notes,
+  en: Object.fromEntries(publicTexts(l).filter((s) => l.en?.[s]).map((s) => [s, l.en[s]])),
 });
-const nofitOf = (l: BookingLink) => ({ kind: l.nofit, text: l.nofit_text, url: l.nofit === "web" ? l.nofit_url : null });
+const nofitOf = (l: BookingLink) => ({ kind: l.nofit, text: l.nofit_text, text_en: l.nofit_text ? inLang(l, l.nofit_text, "en") : null, url: l.nofit === "web" ? l.nofit_url : null });
 /** Quien atiende por respuesta, si tiene calendario; si aún no lo ha conectado, le toca a otro. */
 const memberOf = (a: AnswerResult, team: Team) => (a.member && team.get(a.member)?.target ? a.member : null);
 
@@ -83,7 +96,10 @@ serve(async (req) => {
   try {
     if (!action) {
       if (!cronOrServiceAuthorised(req, body)) return unauthorized(cors);
-      return json({ ok: true, ...(await runFollow(admin)) });
+      const done = await runFollow(admin);
+      const { data: rows } = await admin.from("booking_links").select(LINK_COLS).eq("active", true);
+      const english = await translateOne(admin, (rows || []) as LinkRow[]).catch((e) => { console.error("booking: inglés", (e as Error)?.message || e); return false; });
+      return json({ ok: true, ...done, english });
     }
 
     /* ===== Portal (admin) ===== */
@@ -141,12 +157,13 @@ serve(async (req) => {
     }
 
     if (action === "book") {
-      if (body.website) return json({ ok: true });                    // casilla trampa: solo la rellenan los robots
+      // Aquí había una casilla trampa («website»): la rellenaba el autocompletado del navegador y una persona de verdad
+      // se quedaba sin reunión y sin aviso. Lo que llegue en ella no se mira.
       const { row, l, team } = await open();
       const a = answers(l, body.answers);
       if (a.missing) return fail("bad_answer", 400, "bad_answer", { question: a.missing });
       const phone = body.phone || a.list.find((x) => x.kind === "tel")?.a || "";
-      const { guest, error } = cleanGuest({ ...body, phone, guests: guestsOn(l) ? body.guests : [] }, { ask_phone: l.place === "tel" });
+      const { guest, error } = cleanGuest({ ...body, timezone: validTz(body.timezone) ? body.timezone : l.timezone, phone, guests: guestsOn(l) ? body.guests : [] }, { ask_phone: l.place === "tel" });
       if (!guest) return fail(`bad_${error}`);
       if (!a.fits && l.nofit !== "yo") return json({ ok: false, nofit: nofitOf(l) });
       const t = Date.parse(String(body.start || ""));
@@ -155,12 +172,13 @@ serve(async (req) => {
       const ip = await ipHash(req), since = iso(Date.now() - DAY);
       const count = (q: Admin) => q.then((r: { count: number | null }) => r.count || 0);
       const base = () => admin.from("bookings").select("id", { count: "exact", head: true }).eq("user_id", row.user_id);
-      const [byIp, byMail, byPage] = await Promise.all([
+      // Se le cortó la conexión y la página lo repite: es la misma reunión, no otra (ni «esa hora está cogida»).
+      const again = ip ? await sameAgain(admin, l.id!, guest.email, iso(t), ip) : null;
+      if (again) return json({ ok: true, booking: publicBooking(again, l, team) });
+      const [byIp, byPage] = await Promise.all([
         ip ? count(base().eq("ip_hash", ip).gt("created_at", since)) : 0,
-        count(base().eq("email", guest.email).in("status", ["confirmed", "review"]).gt("start_at", iso())),
         count(base().gt("created_at", since)),
       ]);
-      if (byMail >= MAX_FUTURE_PER_EMAIL) return fail("too_many_email", 429);
       if (byIp >= MAX_PER_IP_DAY || byPage >= (l.type === "grupo" ? MAX_PER_PAGE_DAY * 4 : MAX_PER_PAGE_DAY)) return fail("too_many", 429);
 
       const b = await book(admin, { row, l, team, guest, list: a.list, member: memberOf(a, team), start: iso(t), end: iso(t + l.minutes * 60_000), review: !a.fits, ip });
@@ -205,6 +223,7 @@ serve(async (req) => {
     }
     return fail("bad_request");
   } catch (e) {
+    if (action === "book" && (e instanceof Fail || e instanceof CalendarDown)) console.warn("booking: no reservada", e instanceof Fail ? e.code : "calendar", e.message);
     if (e instanceof Fail) return fail(e.code, e.status, e.message, e.extra);
     if (e instanceof CalendarDown) return fail("calendar", 503, e.message);
     console.error("booking", action, (e as Error)?.message || e);

@@ -27,13 +27,15 @@ export interface PublicInfo {
   active: true; type: LinkType; title: string; description: string | null; timezone: string; minutes: number; place: Place; address: string | null; max_days: number;
   when: "antes" | "despues"; ask_phone: boolean; hosts: Face[]; questions: PublicQuestion[];
   logo?: string | null; brand?: string | null; color?: string; ask_guests?: boolean; ask_company?: boolean; ask_notes?: boolean;
+  /** Los textos del dueño en inglés. */
+  en?: Record<string, string>;
 }
-export interface NoFit { kind: "gracias" | "web" | "yo"; text: string | null; url: string | null }
+export interface NoFit { kind: "gracias" | "web" | "yo"; text: string | null; text_en?: string | null; url: string | null }
 export interface PublicBooking {
   token: string; name: string; first?: string; email: string; guests?: string[]; timezone: string; start_at: string; end_at: string; status: "confirmed" | "review" | "cancelled"; meeting_url: string | null; minutes: number; past: boolean; confirmed: boolean;
-  title: string; type: LinkType; place: Place; address: string | null; host_timezone: string; hosts: Face[]; logo?: string | null; brand?: string | null; color?: string;
+  title: string; en?: Record<string, string>; type: LinkType; place: Place; address: string | null; host_timezone: string; hosts: Face[]; logo?: string | null; brand?: string | null; color?: string;
 }
-export interface BookInput { start: string; name: string; first: string; last: string; email: string; guests: string[]; company: string; phone: string; notes: string; timezone: string; lang: Lang; website: string; answers: Record<string, string> }
+export interface BookInput { start: string; name: string; first: string; last: string; email: string; guests: string[]; company: string; phone: string; notes: string; timezone: string; lang: Lang; answers: Record<string, string> }
 export interface PublicApi {
   info(slug: string): Promise<PublicInfo | { active: false }>;
   slots(q: { slug: string; answers: Record<string, string> } | { token: string }): Promise<{ slots: string[]; nofit?: NoFit }>;

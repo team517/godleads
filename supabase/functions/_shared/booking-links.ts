@@ -4,7 +4,7 @@
 // Regla del reparto: una hora se ofrece mientras quede ALGUIEN libre. A quién le toca lo decide `pickHost`;
 // con «prioridad» (la de fábrica) va siempre al primero de la lista que esté libre, y solo desaparece la
 // hora cuando están ocupados todos.
-import { DEFAULT_PAGE, bothHours, cleanPage, dayIn, manageUrl, type BookingPage, type Busy, type Guest, type Week } from "./booking.ts";
+import { DEFAULT_PAGE, bothHours, cleanPage, dayIn, manageUrl, type BookingPage, type Busy, type Guest, type Lang, type Week } from "./booking.ts";
 import { cleanFollow, defaultFollow, type Follow } from "./booking-follow.ts";
 import { BRAND_COLOR, cleanColor, validLogo } from "./booking-look.ts";
 export * from "./booking-follow.ts";
@@ -36,6 +36,8 @@ export interface LinkConfig {
   logo: string | null; brand: string | null; color: string; faces: boolean;
   /** Además del nombre, los apellidos y el email, que se piden siempre. */
   ask_guests: boolean; ask_company: boolean; ask_notes: boolean;
+  /** Lo que escribió el dueño, en inglés: de cada texto en español, el suyo. Se traduce solo al guardar. */
+  en: Record<string, string>;
 }
 export interface BookingLink extends LinkConfig { id: string | null; slug: string; type: LinkType; active: boolean; is_main: boolean }
 
@@ -148,7 +150,7 @@ export function newLink(type: LinkType, o: { members: string[]; timezone?: strin
     members: one ? o.members.slice(0, 1) : o.members, mode: "prioridad", weights: {}, same: false, seats: 8,
     timezone: o.timezone || DEFAULT_PAGE.timezone, week: structuredClone(DEFAULT_PAGE.week), step_min: 30, buffer_min: 10, notice_hours: 4, max_days: 30, max_per_day: 0, blocked: [...DEFAULT_PAGE.blocked],
     questions: [], when: "antes", nofit: "gracias", nofit_text: null, nofit_url: null, follow: defaultFollow(), mailbox_id: null,
-    logo: null, brand: null, color: BRAND_COLOR, faces: true, ask_guests: true, ask_company: true, ask_notes: true,
+    logo: null, brand: null, color: BRAND_COLOR, faces: true, ask_guests: true, ask_company: true, ask_notes: true, en: {},
   };
 }
 export function slugify(s: string): string {
@@ -218,13 +220,33 @@ export function cleanLink(raw: unknown, known: string[]): { link: BookingLink | 
       logo: r.logo ? String(r.logo) : null, brand: line(r.brand, 60) || null, color: cleanColor(r.color), faces: r.faces !== false,
       // En una reunión de grupo cada persona coge su plaza: nadie apunta a otros.
       ask_guests: r.ask_guests !== false && type !== "grupo", ask_company: r.ask_company !== false, ask_notes: r.ask_notes !== false,
+      en: {},   // lo pone el servidor al guardar
     },
   };
 }
 
+/* ---------- En inglés ---------- */
+
+const has = (m: Record<string, string> | undefined, s: string) => typeof m?.[s] === "string";
+type Texts = Pick<LinkConfig, "title" | "description" | "questions">;
+/** Lo que ve quien reserva y ha escrito el dueño. */
+export const publicTexts = (l: Texts): string[] => [...new Set([l.title, l.description || "", ...l.questions.flatMap((q) => [q.text, ...q.options.map((o) => o.text)])].filter((s) => s.trim()))];
+const allTexts = (l: Texts & Pick<LinkConfig, "nofit_text">) => [...new Set([...publicTexts(l), l.nofit_text || ""].filter((s) => s.trim()))];
+/** Ese texto en el idioma de quien lo lee. Sin traducir aún, tal cual. Las respuestas se guardan siempre como las escribió el dueño. */
+export const inLang = (l: { en?: Record<string, string> } | null | undefined, s: string, lang: Lang): string => (lang === "en" && has(l?.en, s) ? l!.en![s] : s);
+export const untranslated = (l: Texts & Pick<LinkConfig, "nofit_text" | "en">): string[] => allTexts(l).filter((s) => !has(l.en, s));
+/** Solo lo que se sigue usando: si cambia una pregunta, su traducción vieja se va. */
+export const keepEnglish = (l: Texts & Pick<LinkConfig, "nofit_text">, ...by: (Record<string, string> | undefined)[]): Record<string, string> => { const m = Object.assign({}, ...by) as Record<string, string>; return Object.fromEntries(allTexts(l).filter((s) => has(m, s)).map((s) => [s, m[s]])); };
+const digits = (s: string) => s.replace(/\D/g, "");
+/** Una traducción de la IA, o null si no es de fiar: vacía, con otras cifras, con una dirección que no estaba o demasiado larga. */
+export function goodEnglish(es: string, raw: unknown): string | null {
+  const s = typeof raw === "string" ? raw.replace(/\r/g, "").replace(/[<>]/g, "").trim() : "";
+  return !s || digits(s) !== digits(es) || (/https?:|www\./i.test(s) && !/https?:|www\./i.test(es)) || s.length > es.length * 2 + 60 ? null : s;
+}
+
 /* ---------- Textos del evento ---------- */
 
-export function linkEventTexts(l: Pick<BookingLink, "title" | "type" | "description" | "timezone">, g: Guest, list: Answer[], startIso: string, token: string, hostTz: string): { title: string; body: string } {
+export function linkEventTexts(l: Pick<BookingLink, "title" | "type" | "description" | "timezone"> & { en?: Record<string, string> }, g: Guest, list: Answer[], startIso: string, token: string, hostTz: string): { title: string; body: string } {
   const en = g.lang === "en";
   // En grupo la invitación la leen todos: ni nombres, ni respuestas, ni el enlace para cambiar la cita de uno.
   if (l.type === "grupo") return { title: l.title, body: l.description || "" };
@@ -232,11 +254,11 @@ export function linkEventTexts(l: Pick<BookingLink, "title" | "type" | "descript
   // Lo que lleva un enlace no va en la invitación (la manda Google en nuestro nombre): se lee en el panel.
   const safe = (s: string) => !/https?:|www\.|\b[a-z0-9-]+\.[a-z]{2,}\b/i.test(s);
   return {
-    title: `${l.title} · ${g.name}`,
+    title: `${inLang(l, l.title, g.lang)} · ${g.name}`,
     body: [
       `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${bothHours(startIso, g.timezone, hostTz, g.lang)}`,
       g.company && safe(g.company) ? `${en ? "Company" : "Empresa"}: ${g.company}` : "", g.phone ? `${en ? "Phone" : "Teléfono"}: ${g.phone}` : "",
-      list.filter((a) => a.kind !== "web" && safe(a.a)).map((a) => `${a.q}\n${a.a}`).join("\n\n"),
+      list.filter((a) => a.kind !== "web" && safe(a.a)).map((a) => `${inLang(l, a.q, g.lang)}\n${a.kind === "opt" ? inLang(l, a.a, g.lang) : a.a}`).join("\n\n"),
       g.notes && safe(g.notes) ? `${en ? "Notes" : "Comentario"}: ${g.notes}` : "",
       `${en ? "Reschedule or cancel" : "Cambiar la hora o cancelar"}: ${manageUrl(token)}`,
     ].filter(Boolean).join("\n\n"),
