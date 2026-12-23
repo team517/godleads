@@ -84,11 +84,15 @@ export async function dropIfMovedWa(admin: Admin, cfg: UnipileConfig, row: { id:
  *  a «conectada» solas. Pocas por vuelta, las que más tiempo llevan sin mirarse. */
 export async function healDown(admin: Admin, cfg: UnipileConfig | null, canal: Canal, max = 3, now = Date.now()): Promise<number> {
   if (!cfg) return 0;
-  const { data } = await admin.from(TABLE[canal]).select("id, unipile_account_id, status, connected_at, disconnected_at, updated_at")
+  // connected_at (espera de 24 h al volver) sólo existe en WhatsApp: pedirla en LinkedIn hacía fallar la
+  // consulta entera, sin aviso, y ningún LinkedIn volvía solo.
+  const cols = `id, unipile_account_id, status, disconnected_at, updated_at${canal === "whatsapp" ? ", connected_at" : ""}`;
+  const { data, error } = await admin.from(TABLE[canal]).select(cols)
     .in("status", ["credentials", "error"]).lte("updated_at", new Date(now - 10 * 60_000).toISOString())
     .order("updated_at").limit(max);
+  if (error) console.error(`healDown ${canal}: ${error.message}`);
   let n = 0;
-  for (const row of (data || []) as { id: string; unipile_account_id: string; status: string; connected_at: string | null; disconnected_at: string | null; updated_at: string | null }[]) {
+  for (const row of (data || []) as { id: string; unipile_account_id: string; status: string; connected_at?: string | null; disconnected_at: string | null; updated_at: string | null }[]) {
     let st = "";
     try { st = String((await unipile<{ status?: string; is_locked?: boolean }>(cfg, "GET", `/accounts/${encodeURIComponent(row.unipile_account_id)}`, { timeoutMs: 8_000 }))?.status || "").toLowerCase(); }
     catch { /* no contesta: se mira en otra vuelta */ }

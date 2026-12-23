@@ -135,6 +135,21 @@ describe("cuenta desvinculada → fuera de Unipile", () => {
     expect(updates[0].patch.connected_at).toBeUndefined();
   });
 
+  it("LinkedIn también vuelve solo, y no se pide connected_at (esa columna solo la tiene WhatsApp)", async () => {
+    mockUnipile({ status: 200, body: { status: "running" } });
+    const pedidas: string[] = [];
+    const con = (admin: any) => ({ from: (t: string) => { const q = admin.from(t); return { ...q, select: (c: string) => { pedidas.push(`${t}: ${c}`); return q.select(c); } }; } });
+    const fila = { id: "l1", unipile_account_id: "acc_1", status: "credentials", disconnected_at: null, updated_at: null };
+    const li = fakeAdmin({ queue: [[fila]] });
+    expect(await healDown(con(li.admin), cfg, "linkedin")).toBe(1);
+    expect(li.updates[0]).toMatchObject({ table: "linkedin_accounts", patch: { status: "ok", pause_reason: null } });
+    expect(li.updates[0].patch).not.toHaveProperty("connected_at");
+    await healDown(con(fakeAdmin().admin), cfg, "whatsapp");
+    expect(pedidas[0]).toMatch(/^linkedin_accounts: /);
+    expect(pedidas[0].split(/[:,]\s*/)).not.toContain("connected_at");
+    expect(pedidas[1].split(/[:,]\s*/)).toContain("connected_at");
+  });
+
   it("si de verdad sigue caída, no la toca (solo la manda al final de la cola)", async () => {
     mockUnipile({ status: 200, body: { status: "disconnected" } });
     const { admin, updates } = fakeAdmin({ queue: [[{ id: "w1", unipile_account_id: "acc_1", status: "credentials", connected_at: null, disconnected_at: null, updated_at: null }]] });
