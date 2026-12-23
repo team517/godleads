@@ -12,6 +12,7 @@ import { domainAcceptsMail } from "../_shared/recipient-check.ts";
 import { isAuthStorm, isIonosHost, isIonosTempAuthError, pauseActive, pauseUntilIso, STORM_FLAG_KEY, STORM_WINDOW_MIN } from "../_shared/auth-storm.ts";
 import { globalPerMin, laneFromBody, laneRateNow, laneTickLimits, lockNameFor, MAIN_LANE, MAIN_LANE_RATE, msToNextMinute, notInList, resolveLaneScope, shouldRecordIncident, type LaneRow } from "../_shared/engine-lanes.ts";
 import { allocateMix, interleave, laneAllowance, resolveNewPct, roomForNewLead, type MixPlan } from "../_shared/lead-mix.ts";
+import { acquireEngineLock } from "../_shared/engine-lock.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 
 const corsHeaders = {
@@ -869,7 +870,7 @@ async function sendSmtpEmail(
     // connection but then goes silent (rate-limited, mid-negotiation stall, etc.).
     // Without this, ONE unresponsive account hangs the whole cron invocation until
     // the platform kills it — and since that's an external kill (not a JS throw),
-    // the job lock is never released, stalling ALL sending for up to its 10-min TTL.
+    // the job lock is only freed when it expires, stalling ALL sending meanwhile.
     const readResponseRaw = async (): Promise<string> => {
       let result = '';
       while (true) {
@@ -1122,22 +1123,15 @@ serve(async (req) => {
     // «main», el de siempre. Un carril dedicado tiene su propio candado y su propio cron.
     const LANE = laneFromBody(reqBody);
     const LOCK_NAME = lockNameFor(LANE);
-    // TTL 240s: the self-imposed 90s deadline means a healthy run always finishes
-    // well inside it; if the platform hard-kills us (finally skipped, lock not
-    // released) sending resumes in ≤4 min instead of the old 10.
-    const { data: gotLock, error: lockErr } = await adminClient.rpc("acquire_job_lock", {
-      p_name: LOCK_NAME,
-      p_ttl_seconds: 240,
-    });
-    if (lockErr || gotLock === false) {
+    // Con latido (23-12-2026, ver _shared/engine-lock.ts): dura 75 s y la pasada lo renueva mientras vive.
+    // Si la plataforma la mata a mitad (tope de CPU), caduca solo y el motor sigue en un minuto o dos; con
+    // el TTL fijo de 240 s de antes, cada corte dejaba a TODOS sin enviar entre 4 y 6 minutos.
+    const { lock, error: lockErr } = await acquireEngineLock(adminClient, LOCK_NAME);
+    if (!lock) {
       return new Response(JSON.stringify({ success: true, skipped: lockErr ? "lock_error" : "already_running" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    // We hold the lock (gotLock === true) — safe to release it at the end.
-    const releaseLock = async () => {
-      try { await adminClient.rpc("release_job_lock", { p_name: LOCK_NAME }); } catch (_) { /* TTL will free it */ }
-    };
 
     try {
     // Carriles y techo global. Si las tablas no existen aún, el motor sigue como siempre.
@@ -1155,7 +1149,6 @@ serve(async (req) => {
     } catch (e) { console.warn("carriles no disponibles:", (e as Error).message); }
     const laneScope = resolveLaneScope(LANE, laneRows);
     if (laneScope.kind === "unknown" || (laneScope.kind === "lane" && laneScope.includeUsers.length === 0)) {
-      await releaseLock();
       return new Response(JSON.stringify({ success: true, lane: LANE, skipped: laneScope.kind === "unknown" ? "lane_unknown" : "lane_empty" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -1268,7 +1261,8 @@ serve(async (req) => {
     // pasadas normales (media 30 s, p90 39 s) ni se enteran.
     const TICK_DEADLINE_MS = 55_000;
     const tickStartMs = Date.now();
-    const tickExpired = () => (Date.now() - tickStartMs) > TICK_DEADLINE_MS;
+    // Sin candado seguro no se empieza ningún envío más: otra pasada podría estar ya enviando.
+    const tickExpired = () => lock.lost() || (Date.now() - tickStartMs) > TICK_DEADLINE_MS;
     // FAIRNESS: hard cap per campaign per tick, so one behind-pace campaign (just
     // activated / window just opened) can't take the whole invocation budget and
     // make every other tenant wait N ticks. 12/tick ÷ 4 = at least 3 campaigns
@@ -1464,7 +1458,7 @@ serve(async (req) => {
 
     for (const campaign of campaigns) {
       if (sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION || tickExpired() || techoAlcanzado) {
-        tickStats.stop = techoAlcanzado ? "techo_global" : sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION ? "tope_pasada" : "tiempo";
+        tickStats.stop = techoAlcanzado ? "techo_global" : sendAttemptsThisRun >= MAX_SENDS_PER_INVOCATION ? "tope_pasada" : lock.lost() ? "candado" : "tiempo";
         break;
       }
       const tCampaign = Date.now();
@@ -3083,7 +3077,7 @@ serve(async (req) => {
       lane: LANE, rate_per_min: RITMO_MINUTO, global_per_min: globalCeiling || null, stop: tickStats.stop,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     } finally {
-      await releaseLock();
+      await lock.release();
     }
   } catch (e) {
     console.error("process-campaign-queue error:", e);
