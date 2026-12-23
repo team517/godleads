@@ -18,6 +18,7 @@ import { availability, book, cancel, candidates, markConfirmed, minutesOf, move,
 import { afterBooked, PANEL, panel, removeAccount, setCalendar, translateOne } from "./panel.ts";
 import { callback, connectUrl } from "./connect.ts";
 import { checkCalendar, runFollow } from "./follow.ts";
+import { importEvents } from "./events.ts";
 
 // Una persona puede reservar las que quiera, también con el mismo correo. Estos topes solo paran a un robot que
 // quisiera llenar la agenda (y mandar invitaciones de Google a desconocidos): nadie llega a ellos reservando.
@@ -97,9 +98,10 @@ serve(async (req) => {
     if (!action) {
       if (!cronOrServiceAuthorised(req, body)) return unauthorized(cors);
       const done = await runFollow(admin);
+      const events = await importEvents(admin, Date.now() + 25_000).catch((e) => { console.error("booking: reuniones del equipo", (e as Error)?.message || e); return 0; });
       const { data: rows } = await admin.from("booking_links").select(LINK_COLS).eq("active", true);
       const english = await translateOne(admin, (rows || []) as LinkRow[]).catch((e) => { console.error("booking: inglés", (e as Error)?.message || e); return false; });
-      return json({ ok: true, ...done, english });
+      return json({ ok: true, ...done, events, english });
     }
 
     /* ===== Portal (admin) ===== */

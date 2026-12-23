@@ -43,7 +43,7 @@ export default function Reuniones({ api: raw = adminApi }: { api?: AdminApi }) {
     catch (e) { setHomeErr(e instanceof BookingError && e.code !== "network" ? e.message : "El servidor de reservas todavía no está activado. Mientras tanto, tu enlace sigue enseñando Calendly."); }
   }, [api]);
   const loadList = useCallback(async () => {
-    try { const { meets, books } = await api.meetings(); setList(mergeMeetings(meets, books, Date.now())); setListErr(false); }
+    try { const { meets, books, events } = await api.meetings(); setList(mergeMeetings(meets, books, Date.now(), events)); setListErr(false); }
     catch { setListErr(true); setList((l) => l || []); }
   }, [api]);
   useEffect(() => {

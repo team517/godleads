@@ -5,13 +5,13 @@ import { toast } from "sonner";
 import type { AdminApi, Home } from "@/lib/booking-api";
 import { dayIn, hourIn, inZone, type MeetItem, type MeetState } from "../../../supabase/functions/_shared/booking";
 import { splitMeetings, STATE } from "./Panel";
-import { errText, FaceImg, GCAL, Ic, MEET, Spin } from "./ui";
+import { errText, FaceImg, GCAL, hostsOf, Ic, MEET, Spin, Who } from "./ui";
 
 export type Tab = "proximas" | "pasadas";
-type Kind = "todas" | "decidir" | "si" | "falta" | "no" | "marcar" | "vino" | "novino" | "cancel";
+type Kind = "todas" | "decidir" | "si" | "falta" | "no" | "marcar" | "vino" | "novino" | "hechas" | "cancel";
 const KINDS: Record<Tab, [Kind, string, MeetState[]][]> = {
   proximas: [["decidir", "Por decidir", ["review"]], ["si", "Confirmadas", ["accepted"]], ["falta", "Sin confirmar", ["pending"]], ["no", "Rechazadas", ["declined"]]],
-  pasadas: [["marcar", "Por apuntar", ["to_mark"]], ["vino", "Vinieron", ["show"]], ["novino", "No vinieron", ["no_show"]], ["cancel", "Canceladas", ["cancelled"]]],
+  pasadas: [["marcar", "Por apuntar", ["to_mark"]], ["vino", "Vinieron", ["show"]], ["novino", "No vinieron", ["no_show"]], ["hechas", "Del equipo", ["done"]], ["cancel", "Canceladas", ["cancelled"]]],
 };
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const STEP = 60;
@@ -29,7 +29,7 @@ export function Citas({ list, home, tz, tab, onTab, onOpen, api, onChanged, erro
   const now = Date.now(), { next, past } = useMemo(() => splitMeetings(list || [], Date.now()), [list]);
   useEffect(() => { setMax(STEP); }, [q, kind, who, from, tab]);
   const team = home?.members || [], links = home?.links || [];
-  const base = (tab === "proximas" ? next : past).filter((m) => (!q.trim() || matches(m, q)) && (!who || m.booking?.member_id === who) && (!from || (from === "google" ? !m.booking : m.booking?.link_id === from)));
+  const base = (tab === "proximas" ? next : past).filter((m) => (!q.trim() || matches(m, q)) && (!who || hostsOf(m, home).some((x) => x.id === who)) && (!from || (from === "google" ? !m.booking : m.booking?.link_id === from)));
   const kinds = KINDS[tab].map(([k, t, s]) => ({ k, t, s, n: base.filter((m) => s.includes(m.state)).length }));
   const on = kinds.find((x) => x.k === kind), items = on ? base.filter((m) => on.s.includes(m.state)) : base;
   const toMark = past.filter((m) => m.state === "to_mark").length, came = base.filter((m) => m.state === "show").length, done = came + base.filter((m) => m.state === "no_show").length;
@@ -38,19 +38,19 @@ export function Citas({ list, home, tz, tab, onTab, onOpen, api, onChanged, erro
   const filtered = !!(q.trim() || who || from || on), clear = () => { setQ(""); setWho(""); setFrom(""); setKind("todas"); };
   const mark = async (m: MeetItem, o: "show" | "no_show") => {
     setBusy(m.key);
-    try { await api.outcome({ booking: m.booking?.id || null, meeting: m.meeting_id }, o); await onChanged(); toast.success(`${m.name}: ${o === "show" ? "vino" : "no vino"}`); } catch (e) { toast.error(errText(e)); } finally { setBusy(null); }
+    try { await api.outcome({ booking: m.booking?.id || null, meeting: m.meeting_id, event: m.event_id }, o); await onChanged(); toast.success(`${m.name}: ${o === "show" ? "vino" : "no vino"}`); } catch (e) { toast.error(errText(e)); } finally { setBusy(null); }
   };
 
   const row = (m: MeetItem) => {
-    const host = team.find((x) => x.id === m.booking?.member_id), st = STATE[m.state], end = m.end_at || m.start_at, day = inZone(Date.parse(m.start_at), tz).day;
+    const st = STATE[m.state], end = m.end_at || m.start_at, day = inZone(Date.parse(m.start_at), tz).day;
     const join = (m.state === "accepted" || m.state === "pending") && m.meeting_url && day === today, half = m.state === "accepted" && !m.in_cal;
     return (
       <li key={m.key} className="ci-row" style={{ opacity: m.state === "cancelled" ? .62 : 1 }}>
         <button type="button" className="ci-main" onClick={() => onOpen(m)}>
           <span className="ci-h"><b>{hourIn(m.start_at, tz)}</b><span className="rz-mu">{m.end_at ? hourIn(end, tz) : ""}</span></span>
           <span className="rz-hide-m" style={{ display: "flex" }}><FaceImg f={{ name: m.name, photo: null }} size={42} /></span>
-          <span className="ci-who"><b>{m.name}</b><span className="rz-mu">{m.company ? `${m.company} · ` : ""}{m.email}</span></span>
-          <span className="ci-what"><span>{m.title || "Tu Google Calendar"}</span>{host && team.length > 1 && <span className="rz-mu"><FaceImg f={host} size={20} />{host.is_owner ? "Tú" : host.name}</span>}</span>
+          <span className="ci-who"><b>{m.name}</b><span className="rz-mu">{m.inner ? "Solo el equipo" : <>{m.company ? `${m.company} · ` : ""}{m.email}</>}</span><span className="ci-mini"><Who m={m} home={home} /></span></span>
+          <span className="ci-what"><span>{m.title || "Tu Google Calendar"}</span><Who m={m} home={home} /></span>
           <span className="ci-st"><span className={`ag-chip ${st.cls}`}>{m.state === "accepted" && <Ic n="check" s={13} w={3} />}{st.label}</span>{half && <span className="rz-mu ci-half"><img src={GCAL} alt="" width={14} height={14} /><span>Falta su «Sí»<span className="rz-hide-m"> en Google</span></span></span>}</span>
         </button>
         <span className="ci-act">

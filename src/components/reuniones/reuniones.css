@@ -135,6 +135,19 @@
 .rz .rz-c-warn{background:#FFF1DC;color:#8A4100}
 .rz .rz-c-bad{background:#FDE8E8;color:#B01818}
 .rz .rz-c-blue{background:#EEF0FF;color:#1D33FD}
+/* Cada persona del equipo, su color. */
+.rz .rz-whos{display:inline-flex;flex-wrap:wrap;gap:5px;min-width:0;max-width:100%}
+.rz .rz-who{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;border-radius:999px;padding:3px 10px 3px 3px;font-size:13px;line-height:1.3}
+.rz .rz-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rz .rz-who.rz-c-no{padding-left:10px}
+.rz .rz-p0{background:#E9ECFF;color:#1D33FD}
+.rz .rz-p1{background:#FFE9D9;color:#A8420A}
+.rz .rz-p2{background:#FBE4F3;color:#B0156F}
+.rz .rz-p3{background:#DDF4EF;color:#0A6B5C}
+.rz .rz-p4{background:#F0E6FF;color:#6A1BFD}
+.rz .rz-p5{background:#FBF0C9;color:#7A5600}
+.rz .rz-p6{background:#DFF1FB;color:#0B648F}
+.rz .rz-p7{background:#FBE3E3;color:#A81E1E}
 .rz .rz-note{display:flex;gap:12px;border-radius:16px;padding:14px 16px;font-size:15px;line-height:1.45;background:#EEF0FF;color:#26306E}
 .rz .rz-note.warn{background:#FFF4E5;color:#7A3B00}
 .rz .rz-note.ok{background:#E7F6EE;color:#0B5D35}
@@ -399,17 +412,18 @@
 .rz .ci-h{font-variant-numeric:tabular-nums}
 .rz .ci-h b{display:block;font-size:16px}
 .rz .ci-h span{font-size:13px}
-.rz .ci-who b,.rz .ci-who span,.rz .ci-what>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rz .ci-who b{font-size:15.5px}
-.rz .ci-who span{font-size:13.5px;margin-top:1px}
+.rz .ci-who>b,.rz .ci-who>span,.rz .ci-what>span:not(.rz-whos){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rz .ci-who>b{font-size:15.5px}
+.rz .ci-who>span{font-size:13.5px;margin-top:1px}
 .rz .ci-what{font-size:14.5px}
-.rz .ci-what>span.rz-mu{display:flex;align-items:center;gap:6px;font-size:13.5px;margin-top:3px}
+.rz .ci-what>span.rz-whos{display:flex;margin-top:5px}
+.rz .ci-who>span.ci-mini{display:none}
 .rz .ci-st .ag-chip{white-space:nowrap}
 .rz .ci-half{display:flex;align-items:center;gap:5px;font-size:12.5px;margin-top:5px;white-space:nowrap}
 .rz .ci-act{flex:none;min-width:168px;display:flex;justify-content:flex-end;gap:7px;align-items:center}
 .rz .ci-act .ag-btn,.rz .ci-act .ag-ghost{min-height:42px;padding:8px 14px;font-size:14px;text-decoration:none;white-space:nowrap;box-shadow:none}
 .rz .ci-act .rz-gbox{padding:3px 4px;border-radius:6px}
-@media (max-width:1180px){.rz .ci-main{grid-template-columns:52px 42px minmax(0,1fr) 168px}.rz .ci-what{display:none}}
+@media (max-width:1180px){.rz .ci-main{grid-template-columns:52px 42px minmax(0,1fr) 168px}.rz .ci-what{display:none}.rz .ci-who>span.ci-mini{display:block;margin-top:5px}}
 @media (max-width:760px){
 /* En el móvil, la lista cuanto antes: crear enlaces y el calendario están en el otro apartado. */
 .rz .ci-top>button,.rz .ci-top .rz-h1+div{display:none}

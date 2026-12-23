@@ -3,8 +3,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import type { Face } from "@/lib/booking-api";
-import { realName } from "../../../supabase/functions/_shared/booking";
+import type { Face, Home, MemberInfo } from "@/lib/booking-api";
+import { realName, type MeetItem } from "../../../supabase/functions/_shared/booking";
 import type { LinkType } from "../../../supabase/functions/_shared/booking-links";
 import { IC, type Icon } from "./icons";
 import "./reuniones.css";
@@ -40,6 +40,23 @@ export function Faces({ list, size = 46, max = 5 }: { list: Face[]; size?: numbe
     <span style={{ display: "flex" }} role="img" aria-label={list.map((f) => f.name).join(", ")}>
       {list.slice(0, max).map((f, i) => <span key={i} className="rz-ring" style={{ marginLeft: i ? -Math.round(size * .3) : 0 }}><FaceImg f={f} size={size} title={f.name} /></span>)}
       {list.length > max && <span className="rz-ring" style={{ marginLeft: -Math.round(size * .3) }}><span className="rz-face rz-c-blue" style={{ width: size, height: size, fontSize: size * .34, color: "#1D33FD" }}>+{list.length - max}</span></span>}
+    </span>
+  );
+}
+/** Quién atiende una reunión, en orden. Lo que llega del calendario del dueño sin más datos es suyo. */
+export function hostsOf(m: MeetItem, home: Home | null): MemberInfo[] {
+  const all = home?.members || [], l = m.hosts.map((id) => all.find((x) => x.id === id)).filter((x): x is MemberInfo => !!x);
+  return m.hosts.length ? l : all.filter((x) => x.is_owner);
+}
+const WHO_COLORS = 8;
+/** El nombre de cada persona del equipo, siempre en su color. */
+export function Who({ m, home, max = 2 }: { m: MeetItem; home: Home | null; max?: number }) {
+  const l = hostsOf(m, home);
+  if (!l.length) return null;
+  return (
+    <span className="rz-whos">
+      {l.slice(0, max).map((x) => <span key={x.id} className={`rz-who rz-p${home!.members.indexOf(x) % WHO_COLORS}`} title={x.is_owner ? "La atiendes tú" : `La atiende ${x.name}`}><FaceImg f={x} size={20} /><b>{x.is_owner ? "Tú" : x.name}</b></span>)}
+      {l.length > max && <span className="rz-who rz-c-no"><b>+{l.length - max}</b></span>}
     </span>
   );
 }

@@ -7,7 +7,7 @@ import { approve, availability, cancel, candidates, freeAt, linkUrl, move, moveS
 import { calendarsOf, connectUrl, dropAccount, saveAccount } from "./connect.ts";
 import { sendDecline, sendStep } from "./follow.ts";
 
-export const PANEL = ["home", "save_link", "toggle_link", "main_link", "delete_link", "save_member", "remove_member", "invite", "invite_off", "connect", "set_calendar", "remove_account", "preview", "outcome", "approve", "decline", "host_cancel", "move_slots", "host_move", "free_hosts", "transfer", "ai_link", "ai_questions", "ai_follow", "ai_english"];
+export const PANEL = ["home", "save_link", "toggle_link", "main_link", "delete_link", "save_member", "remove_member", "invite", "invite_off", "connect", "set_calendar", "remove_account", "preview", "outcome", "event_outcome", "approve", "decline", "host_cancel", "move_slots", "host_move", "free_hosts", "transfer", "ai_link", "ai_questions", "ai_follow", "ai_english"];
 const APP = "https://www.funnyleads.com";
 const INVITE_DAYS = 7, MAX_MEMBERS = 30, MAX_LINKS = 50;
 
@@ -316,6 +316,14 @@ export async function panel(admin: Admin, userId: string, action: string, body: 
   }
 
   /* ===== Reuniones ===== */
+  if (action === "event_outcome") {
+    const id = String(body.id || ""), outcome = body.outcome === "show" || body.outcome === "no_show" ? body.outcome : null;
+    const { data: e } = UUID_RE.test(id) ? await admin.from("booking_events").select("id, start_at, event_status").eq("id", id).eq("user_id", userId).maybeSingle() : { data: null };
+    if (!e) throw new Fail("not_found", 404, "Reunión no encontrada.");
+    if (e.event_status !== "confirmed" || Date.parse(e.start_at) > Date.now()) throw new Fail("early", 409, "Podrás marcarlo cuando empiece la reunión.");
+    await admin.from("booking_events").update({ outcome, outcome_at: outcome ? iso() : null, updated_at: iso() }).eq("id", id);
+    return json({ ok: true });
+  }
   const { data } = await admin.from("bookings").select("*").eq("id", String(body.id || "")).eq("user_id", userId).maybeSingle();
   const b = data as Booking | null;
   if (!b) throw new Fail("not_found", 404, "Reunión no encontrada.");

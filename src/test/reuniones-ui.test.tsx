@@ -17,6 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invo
 
 import { FunnySecuencia, PasoCorreo, Pasos, type SetFollow } from "@/components/reuniones/Seguimiento";
 import { matches } from "@/components/reuniones/Citas";
+import { Who } from "@/components/reuniones/ui";
 import { Preguntas } from "@/components/reuniones/Preguntas";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Reunion, { pageLang } from "@/pages/Reunion";
@@ -257,8 +258,20 @@ describe("página pública", () => {
   });
 });
 
+describe("quién atiende cada una", () => {
+  const item = (hosts: string[]) => ({ hosts }) as MeetItem;
+  const home = { members: [{ id: "a", name: "Ana López", is_owner: true, photo: null }, { id: "b", name: "Marc", is_owner: false, photo: null }, { id: "c", name: "Clara", is_owner: false, photo: null }], links: [], mailboxes: [] } as unknown as Home;
+  const see = (hosts: string[]) => { const { container } = render(<Who m={item(hosts)} home={home} />); return [...container.querySelectorAll(".rz-who")].map((x) => `${x.querySelector("b")!.textContent} ${x.className.replace("rz-who ", "")}`); };
+  it("cada persona sale con su nombre y siempre con su color", () => {
+    expect([see(["a"]), see(["b"]), see(["c", "a"])]).toEqual([["Tú rz-p0"], ["Marc rz-p1"], ["Clara rz-p2", "Tú rz-p0"]]);
+  });
+  it("lo que llega solo de tu calendario es tuyo; lo de alguien que ya no está, de nadie", () => {
+    expect(see([])).toEqual(["Tú rz-p0"]); expect(see(["ya-no"])).toEqual([]); expect(see(["a", "b", "c"])).toEqual(["Tú rz-p0", "Marc rz-p1", "+1 rz-c-no"]);
+  });
+});
+
 describe("portal", () => {
-  const item = (x: Partial<MeetItem>): MeetItem => ({ key: "k", meeting_id: null, name: "A", email: "a@a.es", company: null, phone: null, notes: null, guest_tz: null, start_at: "2027-01-12T10:00:00Z", end_at: "2027-01-12T10:30:00Z", meeting_url: null, state: "pending", title: null, in_cal: false, booking: null, ...x });
+  const item = (x: Partial<MeetItem>): MeetItem => ({ key: "k", meeting_id: null, event_id: null, hosts: [], guests: [], inner: false, name: "A", email: "a@a.es", company: null, phone: null, notes: null, guest_tz: null, start_at: "2027-01-12T10:00:00Z", end_at: "2027-01-12T10:30:00Z", meeting_url: null, state: "pending", title: null, in_cal: false, booking: null, ...x });
   it("separa lo que viene de lo pasado", () => {
     const l = [item({ key: "p1", start_at: "2027-01-09T10:00:00Z", end_at: "2027-01-09T10:30:00Z", state: "show" }), item({ key: "p2", start_at: "2027-01-10T10:00:00Z", end_at: "2027-01-10T10:30:00Z", state: "to_mark" }), item({ key: "n" }), item({ key: "c", state: "cancelled" })];
     const r = splitMeetings(l, Date.now());
@@ -278,7 +291,7 @@ describe("portal", () => {
     const a = admin({ outcome, meetings: async () => ({ books: [], meets: [{ id: "m", event_uid: "u", attendee_email: "ana@acme.es", attendee_name: "Ana Ruiz", start_at: "2027-01-10T10:00:00Z", end_at: "2027-01-10T10:30:00Z", summary: null, partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }] }) });
     render(<MemoryRouter initialEntries={["/reuniones?tab=pasadas"]}><Reuniones api={a} /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "Ana Ruiz no vino" }));
-    await waitFor(() => expect(outcome).toHaveBeenCalledWith({ booking: null, meeting: "m" }, "no_show"));
+    await waitFor(() => expect(outcome).toHaveBeenCalledWith({ booking: null, meeting: "m", event: null }, "no_show"));
   });
   const meet = (id: string, name: string, start: string, o: object = {}) => ({ id, event_uid: id, attendee_email: `${id}@acme.es`, attendee_name: name, start_at: start, end_at: null, summary: null, partstat: "NEEDS-ACTION", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null, ...o });
   it("la pantalla de reuniones: próximas y pasadas por días, con filtros y buscador", async () => {

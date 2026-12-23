@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { guestEventUrl } from "../../supabase/functions/_shared/booking";
 import {
   DEFAULT_PAGE, bothHours, busyFrom, cleanGuest, cleanPage, differs, freeSlots, gmtLabel, hourIn, mergeMeetings, slotsByDay, tzCity, unfold,
-  type BookingPage, type BookingRow, type CalMeeting,
+  type BookingPage, type BookingRow, type CalMeeting, type EventRow,
 } from "../../supabase/functions/_shared/booking";
 
 const at = (s: string) => Date.parse(s);
@@ -119,6 +119,21 @@ describe("lista del portal", () => {
   it("las que vienen de otro sitio también salen", () => {
     expect(mergeMeetings([m({ event_uid: "otro", partstat: "ACCEPTED" })], [b({})], before).map((x) => [x.key, x.name, x.state, !!x.booking])).toEqual([["b:b1", "Emma", "pending", true], ["m:m1", "emma", "accepted", false]]);
   });
+});
+
+describe("las del equipo en la lista", () => {
+  const e = (x: Partial<EventRow>): EventRow => ({ id: "e1", event_key: "u9", event_uid: "u9", member_ids: ["p2"], guest_email: "bruno@salas.es", guest_name: "Bruno Salas", guests: [], summary: "Propuesta", start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", partstat: "ACCEPTED", event_status: "confirmed", meeting_url: null, outcome: null, ...x });
+  const m = (x: Partial<CalMeeting>): CalMeeting => ({ id: "m1", event_uid: "u9", attendee_email: "bruno@salas.es", attendee_name: null, start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", summary: null, partstat: "NEEDS-ACTION", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null, ...x });
+  const before = at("2027-01-12T10:00:00Z"), after = at("2027-01-13T10:00:00Z");
+  it("la de un compañero sale con quien la atiende", () => { expect(mergeMeetings([], [], before, [e({})])[0]).toMatchObject({ key: "e:e1", event_id: "e1", name: "Bruno Salas", title: "Propuesta", hosts: ["p2"], state: "accepted", inner: false }); });
+  it("la que ya estaba no se repite, y se queda con quien la atiende", () => { expect(mergeMeetings([m({})], [], before, [e({ member_ids: ["p1", "p2"] })]).map((x) => [x.key, x.hosts])).toEqual([["m:m1", ["p1", "p2"]]]); });
+  it("si allí figura cancelada pero sigue en pie, sale una vez y en pie", () => { expect(mergeMeetings([m({ event_status: "cancelled" })], [], before, [e({})]).map((x) => [x.key, x.state])).toEqual([["e:e1", "accepted"]]); });
+  it("una que se repite no se confunde con otra del mismo grupo", () => { expect(mergeMeetings([m({})], [], before, [e({ event_key: "u9_2" })])).toHaveLength(2); });
+  it("la reserva cancelada no vuelve a salir por el calendario", () => {
+    const b = { id: "b1", event_uid: "u9", member_id: "p2", link_type: "turnos", name: "Bruno", email: "bruno@salas.es", status: "cancelled", start_at: "2027-01-12T16:00:00Z", end_at: "2027-01-12T16:30:00Z", partstat: "NEEDS-ACTION" } as unknown as BookingRow;
+    expect(mergeMeetings([], [b], before, [e({})]).map((x) => [x.key, x.state, x.hosts])).toEqual([["b:b1", "cancelled", ["p2"]]]);
+  });
+  it("las internas no piden apuntar si vinieron; las de fuera sí", () => { expect([mergeMeetings([], [], after, [e({ guest_email: null, guest_name: null })])[0], mergeMeetings([], [], after, [e({})])[0]].map((x) => [x.name, x.state, x.inner])).toEqual([["Propuesta", "done", true], ["Bruno Salas", "to_mark", false]]); });
 });
 
 describe("su reunión en su Google Calendar", () => {

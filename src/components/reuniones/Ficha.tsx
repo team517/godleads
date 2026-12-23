@@ -8,7 +8,7 @@ import { dayIn, differs, hourIn, manageUrl, tzCity, type MeetItem } from "../../
 import { defaultFollow, stepAt, stepName, stepUntil, timeText } from "../../../supabase/functions/_shared/booking-links";
 import { STATE } from "./Panel";
 import { SlotPicker } from "./SlotPicker";
-import { copyText, Drawer, errText, FaceImg, GCAL, Ic, MEET, Spin } from "./ui";
+import { copyText, Drawer, errText, FaceImg, GCAL, Ic, MEET, Spin, Who } from "./ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Row = { t: string; w: string; on: boolean };
@@ -34,7 +34,7 @@ export function timeline(m: MeetItem, home: Home | null, tz: string): Row[] {
 export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetItem; home: Home | null; tz: string; api: AdminApi; href: (p: string) => string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null), [mode, setMode] = useState<"view" | "move" | "pass">("view"), [ask, setAsk] = useState<"cancel" | "decline" | null>(null);
   const [slots, setSlots] = useState<string[] | null>(null), [pick, setPick] = useState<string | null>(null), [seeTz, setSeeTz] = useState(tz), [free, setFree] = useState<string[] | null>(null), [err, setErr] = useState("");
-  const b = m.booking, id = b?.id || "", host = b && home?.members.find((x) => x.id === b.member_id), first = b?.first_name || m.name.split(" ")[0];
+  const b = m.booking, id = b?.id || "", first = b?.first_name || m.name.split(" ")[0];
   const link = b && home?.links.find((l) => l.id === b.link_id);
   const live = m.state === "accepted" || m.state === "pending" || m.state === "declined", past = m.state === "to_mark" || m.state === "show" || m.state === "no_show";
   const go = async (k: string, f: () => Promise<unknown>, ok: string, more?: string, close = false) => {
@@ -49,17 +49,17 @@ export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetI
     return () => { off = true; };
   }, [mode, id, api]);
   const other = link?.follow.steps.find((s) => s.on && s.when === "novino");
-  const mark = (o: "show" | "no_show" | null) => void go("mark", () => api.outcome({ booking: b?.id || null, meeting: m.meeting_id }, o), o === "show" ? "Apuntado: vino" : o === "no_show" ? "Apuntado: no vino" : "Marca quitada", o === "no_show" && b && other ? `En ${timeText(other.mins)} le escribimos para proponerle otra hora.` : undefined);
+  const mark = (o: "show" | "no_show" | null) => void go("mark", () => api.outcome({ booking: b?.id || null, meeting: m.meeting_id, event: m.event_id }, o), o === "show" ? "Apuntado: vino" : o === "no_show" ? "Apuntado: no vino" : "Marca quitada", o === "no_show" && b && other ? `En ${timeText(other.mins)} le escribimos para proponerle otra hora.` : undefined);
   const two = !!m.guest_tz && differs(m.start_at, m.guest_tz, tz), rows = timeline(m, home, tz);
   const ghost = { justifyContent: "center", minHeight: 46 } as const;
 
   return (
-    <Drawer label={`Reunión con ${m.name}`} onClose={onClose}>
+    <Drawer label={m.inner ? m.name : `Reunión con ${m.name}`} onClose={onClose}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {mode !== "view" ? <button type="button" className="ag-ghost" style={{ minHeight: 44, padding: "8px 12px" }} onClick={() => { setMode("view"); setPick(null); }}><Ic n="back" />Volver</button> : <><span className="rz-mu" style={{ fontSize: 14, fontWeight: 600, minWidth: 0 }}>{m.title || "Tu Google Calendar"}</span><span className={`ag-chip ${STATE[m.state].cls}`} style={{ flex: "none" }}>{STATE[m.state].label}</span></>}
         <button type="button" className="rz-icb" aria-label="Cerrar" style={{ marginLeft: "auto" }} onClick={onClose}><Ic n="x" s={18} w={2.4} /></button>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}><FaceImg f={{ name: m.name, photo: null }} size={60} /><div style={{ minWidth: 0 }}><h2 style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.02em", overflowWrap: "anywhere" }}>{m.name}</h2><div className="rz-mu" style={{ fontSize: 14.5, overflowWrap: "anywhere" }}>{[m.company, m.email, m.phone].filter(Boolean).join(" · ")}</div></div></div>
+      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}><FaceImg f={{ name: m.name, photo: null }} size={60} /><div style={{ minWidth: 0 }}><h2 style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-.02em", overflowWrap: "anywhere" }}>{m.name}</h2><div className="rz-mu" style={{ fontSize: 14.5, overflowWrap: "anywhere" }}>{m.inner ? "Solo el equipo" : [m.company, m.email, m.phone].filter(Boolean).join(" · ")}</div></div></div>
 
       {mode === "move" && <div style={{ marginTop: 20 }}>
         <h3 style={{ fontSize: 18, marginBottom: 12 }}>¿A qué hora la pasamos?</h3>
@@ -77,13 +77,13 @@ export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetI
         <div className="rz-soft" style={{ marginTop: 18 }}>
           <div style={{ fontSize: 19, fontWeight: 700 }}>{cap(dayIn(m.start_at, tz))}, {hourIn(m.start_at, tz)}{m.end_at && ` a ${hourIn(m.end_at, tz)}`}</div>
           {two && <div className="rz-t2" style={{ fontSize: 14, marginTop: 3 }}>Para {first}, las {hourIn(m.start_at, m.guest_tz!)} en {tzCity(m.guest_tz!)}{dayIn(m.start_at, m.guest_tz!) !== dayIn(m.start_at, tz) && ` del ${dayIn(m.start_at, m.guest_tz!)}`}</div>}
-          {live && m.state !== "declined" && <div className={m.in_cal ? "rz-ok" : "rz-t2"} style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 12, fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}><img src={GCAL} alt="" width={20} height={20} />{m.in_cal ? "Aceptada en su calendario" : m.state === "accepted" ? "Te ha confirmado. Falta que pulse «Sí» en su calendario" : "Aún no la ha aceptado en su calendario"}</div>}
-          {host && <div className="rz-t3" style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 12, fontSize: 14 }}><FaceImg f={host} size={28} /><span>{host.is_owner ? <b>Atiendes tú</b> : <>Atiende <b>{host.name}</b></>}</span></div>}
+          {live && !m.inner && m.state !== "declined" && <div className={m.in_cal ? "rz-ok" : "rz-t2"} style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 12, fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}><img src={GCAL} alt="" width={20} height={20} />{m.in_cal ? "Aceptada en su calendario" : m.state === "accepted" ? "Te ha confirmado. Falta que pulse «Sí» en su calendario" : "Aún no la ha aceptado en su calendario"}</div>}
+          <div className="rz-t3" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 9, marginTop: 12, fontSize: 14 }}><span>{m.inner ? "Van" : "Atiende"}</span><Who m={m} home={home} max={6} /></div>
           {live && m.meeting_url && <a className="ag-btn" href={m.meeting_url} target="_blank" rel="noreferrer" style={{ marginTop: 14, width: "100%", boxSizing: "border-box", justifyContent: "center", minHeight: 48, textDecoration: "none" }}><span className="rz-gbox" style={{ padding: "4px 5px", borderRadius: 7 }}><img src={MEET} alt="" style={{ width: 20, height: 16 }} /></span>Entrar en la videollamada</a>}
           {m.state === "review" && <div style={{ display: "flex", gap: 10, marginTop: 14 }}><button type="button" className="ag-btn" disabled={!!busy} style={{ flex: 1, justifyContent: "center", minHeight: 48 }} onClick={() => void go("ok", () => api.approve(id), "Aceptada", `La invitación ya va para ${m.email}.`)}>{busy === "ok" ? <Spin /> : <Ic n="check" w={2.8} />}Aceptar</button><button type="button" className="ag-ghost" disabled={!!busy} style={{ flex: 1, ...ghost }} onClick={() => setAsk("decline")}>No aceptar</button></div>}
           {past && <div style={{ marginTop: 14 }}><div className="ag-seg">{([["show", "Vino"], ["no_show", "No vino"]] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={m.state === k} className={m.state === k ? "on" : ""} disabled={!!busy} style={{ minHeight: 44 }} onClick={() => mark(m.state === k ? null : k)}>{t}</button>)}</div></div>}
         </div>
-        {!!b?.guests?.length && <><h3 style={{ marginTop: 22, fontSize: 16 }}>También va{b.guests.length > 1 && "n"}</h3><div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, fontSize: 14.5 }}>{b.guests.map((g) => <span key={g} style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n="user" /></span><span style={{ overflowWrap: "anywhere" }}>{g}</span></span>)}</div></>}
+        {m.guests.length > 0 && <><h3 style={{ marginTop: 22, fontSize: 16 }}>También va{m.guests.length > 1 && "n"}</h3><div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, fontSize: 14.5 }}>{m.guests.map((g) => <span key={g} style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}><span className="rz-blue" style={{ display: "flex" }}><Ic n="user" /></span><span style={{ overflowWrap: "anywhere" }}>{g}</span></span>)}</div></>}
         {m.notes && <><h3 style={{ marginTop: 22, fontSize: 16 }}>Te escribió</h3><p className="rz-t3" style={{ marginTop: 8, fontSize: 14.5, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{m.notes}</p></>}
         {b && b.answers?.length > 0 && <><h3 style={{ marginTop: 22, fontSize: 16 }}>Lo que contestó</h3><div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>{b.answers.map((a, i) => <div key={i} style={{ display: "flex", gap: 14, justifyContent: "space-between", fontSize: 14.5 }}><span className="rz-mu" style={{ flex: 1 }}>{a.q}</span><b style={{ textAlign: "right", maxWidth: "55%", overflowWrap: "anywhere" }}>{a.a}</b></div>)}</div></>}
         {b?.follow_error && <p className="rz-note warn" style={{ marginTop: 18 }}>El último correo no ha salido: {b.follow_error}</p>}
@@ -92,7 +92,7 @@ export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetI
           {b && live && link && <button type="button" className="ag-ghost" style={ghost} disabled={!!busy} onClick={() => setMode("move")}><Ic n="clock" />Cambiar hora</button>}
           {b && live && b.link_type !== "grupo" && b.link_type !== "equipo" && (home?.members.length || 0) > 1 && <button type="button" className="ag-ghost" style={ghost} disabled={!!busy} onClick={() => setMode("pass")}><Ic n="swap" />Pasar a otro</button>}
           {b && live && <button type="button" className="ag-ghost" style={ghost} onClick={() => void copyText(manageUrl(b.manage_token), "Copiado: con ese enlace puede cambiar la hora o cancelar")}><Ic n="link" />Su enlace</button>}
-          <Link className="ag-ghost" style={{ ...ghost, textDecoration: "none", color: "inherit" }} to={href(`/crm?email=${encodeURIComponent(m.email)}`)}><Ic n="users" />Ver en el CRM</Link>
+          {!m.inner && <Link className="ag-ghost" style={{ ...ghost, textDecoration: "none", color: "inherit" }} to={href(`/crm?email=${encodeURIComponent(m.email)}`)}><Ic n="users" />Ver en el CRM</Link>}
           {b && live && <button type="button" className="ag-ghost rz-danger" style={ghost} disabled={!!busy} onClick={() => setAsk("cancel")}><Ic n="x" />Cancelar</button>}
         </div>
       </>}

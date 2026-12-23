@@ -1,6 +1,6 @@
 /* Reuniones propias: llamadas a la función `booking` (página pública /reunion y Portal › Reuniones). */
 import { supabase } from "@/integrations/supabase/client";
-import type { BookingRow, Busy, CalMeeting, Lang, Week } from "../../supabase/functions/_shared/booking";
+import type { BookingRow, Busy, CalMeeting, EventRow, Lang, Week } from "../../supabase/functions/_shared/booking";
 import { readFollow, type Follow } from "../../supabase/functions/_shared/booking-follow";
 import type { BookingLink, LinkType, Place, QKind, Question } from "../../supabase/functions/_shared/booking-links";
 
@@ -90,7 +90,7 @@ export type AiLink = { type?: string; title: string; slug: string; description: 
 export interface MemberInput { id?: string; name: string; photo?: string | null; week?: Week | null; timezone?: string | null }
 export interface AdminApi {
   home(): Promise<Home>;
-  meetings(): Promise<{ meets: CalMeeting[]; books: BookingRow[] }>;
+  meetings(): Promise<{ meets: CalMeeting[]; books: BookingRow[]; events?: EventRow[] }>;
   saveLink(l: BookingLink): Promise<LinkInfo>;
   toggleLink(id: string, active: boolean): Promise<void>;
   mainLink(id: string): Promise<void>;
@@ -108,7 +108,7 @@ export interface AdminApi {
   connect(member: string): Promise<string>;
   setCalendar(member: string, id: string, p: CalPatch): Promise<void>;
   removeAccount(member: string, account: string): Promise<void>;
-  outcome(m: { booking: string | null; meeting: string | null }, o: "show" | "no_show" | null): Promise<void>;
+  outcome(m: { booking: string | null; meeting: string | null; event?: string | null }, o: "show" | "no_show" | null): Promise<void>;
   approve(id: string): Promise<void>;
   decline(id: string): Promise<{ mailed: boolean }>;
   hostCancel(id: string): Promise<void>;
@@ -132,13 +132,14 @@ export const adminApi: AdminApi = {
       const [next, past] = await Promise.all([q().gte("start_at", cut).order("start_at").limit(1000), q().lt("start_at", cut).gte("start_at", from).order("start_at", { ascending: false }).limit(1000)]);
       return { error: next.error || past.error, data: [...(past.data || []).reverse(), ...(next.data || [])] };
     };
-    const [m, b] = await Promise.all([
+    const [m, b, e] = await Promise.all([
       read("gcal_meetings", "id, event_uid, attendee_email, attendee_name, start_at, end_at, summary, partstat, event_status, outcome, meeting_url, booking_url"),
-      read("bookings", "id, event_uid, link_id, member_id, link_type, title, place, name, first_name, email, guests, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error"),
+      read("bookings", "id, event_uid, link_id, member_id, member_ids, link_type, title, place, name, first_name, email, guests, company, phone, notes, answers, timezone, start_at, end_at, status, meeting_url, manage_token, cancelled_by, created_at, partstat, confirmed_at, outcome, outcome_at, follow_state, follow_error"),
+      read("booking_events", "id, event_key, event_uid, member_ids, guest_email, guest_name, guests, summary, start_at, end_at, partstat, event_status, meeting_url, outcome"),
     ]);
     if (m.error) throw m.error;
     // Sin la tabla de reservas todavía, se ven igualmente las reuniones de Google.
-    return { meets: m.data as CalMeeting[], books: b.error ? [] : b.data as BookingRow[] };
+    return { meets: m.data as CalMeeting[], books: b.error ? [] : b.data as BookingRow[], events: e.error ? [] : e.data as EventRow[] };
   },
   saveLink: async (link) => tidyLink((await bookingCall<{ link: LinkInfo }>({ action: "save_link", link })).link),
   toggleLink: (id, active) => run("toggle_link", { id, active }),
@@ -159,6 +160,7 @@ export const adminApi: AdminApi = {
   removeAccount: (member_id, account_id) => run("remove_account", { member_id, account_id }),
   outcome: async (m, outcome) => {
     if (m.booking) return run("outcome", { id: m.booking, outcome });
+    if (m.event) return run("event_outcome", { id: m.event, outcome });
     const { gcalCall } = await import("@/components/settings/GoogleCalendarCard");
     await gcalCall({ action: "outcome", id: m.meeting, outcome });
   },

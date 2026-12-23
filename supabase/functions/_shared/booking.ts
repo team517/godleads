@@ -325,42 +325,67 @@ export function guestEventUrl(eventId: string | null, email: string): string | n
 
 export interface CalMeeting { id: string; event_uid: string; attendee_email: string; attendee_name: string | null; start_at: string; end_at: string | null; summary: string | null; partstat: string; event_status: string; outcome: string | null; meeting_url: string | null; booking_url: string | null }
 export interface BookingRow {
-  id: string; event_uid: string | null; link_id: string | null; member_id: string | null; link_type: string; title: string; place: string; name: string; first_name?: string | null; email: string; guests?: string[] | null; company: string | null; phone: string | null; notes: string | null;
+  id: string; event_uid: string | null; link_id: string | null; member_id: string | null; member_ids?: string[] | null; link_type: string; title: string; place: string; name: string; first_name?: string | null; email: string; guests?: string[] | null; company: string | null; phone: string | null; notes: string | null;
   answers: { q: string; a: string; kind: string }[]; timezone: string; start_at: string; end_at: string; status: string; meeting_url: string | null; manage_token: string; cancelled_by: string | null; created_at: string;
   partstat: string; confirmed_at: string | null; outcome: string | null; outcome_at: string | null; follow_state: Record<string, { at: string; skipped?: boolean }> | null; follow_error: string | null;
 }
-export type MeetState = "review" | "pending" | "accepted" | "declined" | "to_mark" | "show" | "no_show" | "cancelled";
+/** Una reunión del calendario de alguien del equipo que no salió de un enlace (tabla `booking_events`). */
+export interface EventRow { id: string; event_key: string; event_uid: string; member_ids: string[]; guest_email: string | null; guest_name: string | null; guests: string[]; summary: string | null; start_at: string; end_at: string | null; partstat: string; event_status: string; meeting_url: string | null; outcome: string | null }
+/** `done`: pasada y sin nadie de fuera, no hay nada que apuntar. */
+export type MeetState = "review" | "pending" | "accepted" | "declined" | "to_mark" | "show" | "no_show" | "cancelled" | "done";
 export interface MeetItem {
-  key: string; meeting_id: string | null; name: string; email: string; company: string | null; phone: string | null; notes: string | null;
+  key: string; meeting_id: string | null; event_id: string | null; name: string; email: string; company: string | null; phone: string | null; notes: string | null;
   /** Zona del invitado: solo se sabe si reservó en nuestra página. */
   guest_tz: string | null;
   start_at: string; end_at: string | null; meeting_url: string | null; state: MeetState; title: string | null;
   /** Ha pulsado «Sí» en su propio calendario. */
   in_cal: boolean;
+  /** Quién la atiende. Vacío: el dueño (lo que llega de su propio calendario). */
+  hosts: string[];
+  /** Los demás invitados de fuera. */
+  guests: string[];
+  /** Reunión solo del equipo. */
+  inner: boolean;
   /** La reserva, si vino de uno de tus enlaces. */
   booking: BookingRow | null;
 }
 
-/** Junta las reservas de tus enlaces con las demás reuniones que organizas en Google Calendar. */
-export function mergeMeetings(meets: CalMeeting[], books: BookingRow[], now: number): MeetItem[] {
-  const used = new Set<string>(), out: MeetItem[] = [];
+/** Junta las reservas de tus enlaces con las demás reuniones del Google Calendar tuyo y de tu equipo. */
+export function mergeMeetings(meets: CalMeeting[], books: BookingRow[], now: number, events: EventRow[] = []): MeetItem[] {
+  const used = new Set<string>(), booked = new Set<string>(), out: MeetItem[] = [];
+  // Las que se repiten comparten uid y no pueden juntarse con otra: cada fecha es una.
+  const once = new Map(events.filter((e) => e.event_key === e.event_uid).map((e) => [e.event_uid, e]));
   const stateOf = (m: { partstat: string; outcome: string | null }, end: number, cancelled: boolean): MeetState =>
     cancelled ? "cancelled" : m.outcome === "show" || m.outcome === "no_show" ? m.outcome : end < now ? "to_mark" : m.partstat === "ACCEPTED" ? "accepted" : m.partstat === "DECLINED" ? "declined" : "pending";
   for (const b of books) {
     // La reunión es una: ni quien reservó ni sus invitados salen otra vez por separado.
     if (b.event_uid) for (const e of [b.email, ...(b.guests || [])]) used.add(`${b.event_uid}|${e.toLowerCase()}`);
+    if (b.event_uid) booked.add(b.event_uid);
     if (b.status !== "confirmed" && b.status !== "cancelled" && b.status !== "review") continue;
     const end = Date.parse(b.end_at);
     // Una petición que nadie decidió a tiempo ya no se puede aceptar.
     const state = b.status === "review" ? (Date.parse(b.start_at) < now ? "cancelled" : "review") : stateOf({ partstat: b.confirmed_at ? "ACCEPTED" : b.partstat, outcome: b.outcome }, end, b.status === "cancelled");
-    out.push({ key: `b:${b.id}`, meeting_id: null, name: b.name, email: b.email, company: b.company, phone: b.phone, notes: b.notes, guest_tz: b.timezone, start_at: b.start_at, end_at: b.end_at, meeting_url: b.meeting_url, state, title: b.title, in_cal: b.partstat === "ACCEPTED", booking: b });
+    out.push({ key: `b:${b.id}`, meeting_id: null, event_id: null, hosts: b.link_type === "equipo" && b.member_ids?.length ? b.member_ids : b.member_id ? [b.member_id] : [], guests: b.guests || [], inner: false, name: b.name, email: b.email, company: b.company, phone: b.phone, notes: b.notes, guest_tz: b.timezone, start_at: b.start_at, end_at: b.end_at, meeting_url: b.meeting_url, state, title: b.title, in_cal: b.partstat === "ACCEPTED", booking: b });
   }
   for (const m of meets) {
     if (used.has(`${m.event_uid}|${m.attendee_email.toLowerCase()}`)) continue;
+    const ev = once.get(m.event_uid);
+    // Quitó a ese invitado o la rehizo otra persona, pero la reunión sigue en pie: sale la del equipo.
+    if (ev?.event_status === "confirmed" && m.event_status === "cancelled") continue;
+    booked.add(m.event_uid);
     out.push({
-      key: `m:${m.id}`, meeting_id: m.id, name: m.attendee_name || m.attendee_email.split("@")[0], email: m.attendee_email, company: null, phone: null, notes: null, guest_tz: null,
+      key: `m:${m.id}`, meeting_id: m.id, event_id: null, hosts: ev?.member_ids || [], guests: [], inner: false, name: m.attendee_name || m.attendee_email.split("@")[0], email: m.attendee_email, company: null, phone: null, notes: null, guest_tz: null,
       start_at: m.start_at, end_at: m.end_at, meeting_url: m.meeting_url, state: stateOf(m, Date.parse(m.end_at || m.start_at), m.event_status === "cancelled"), title: m.summary, in_cal: m.partstat === "ACCEPTED", booking: null,
     });
   }
-  return out.sort((a, b) => a.start_at.localeCompare(b.start_at));
+  for (const e of events) {
+    if (e.event_key === e.event_uid && booked.has(e.event_uid)) continue;
+    const inner = !e.guest_email, state = stateOf(e, Date.parse(e.end_at || e.start_at), e.event_status === "cancelled");
+    out.push({
+      key: `e:${e.id}`, meeting_id: null, event_id: e.id, hosts: e.member_ids, guests: e.guests, inner,
+      name: e.guest_name || e.guest_email?.split("@")[0] || e.summary || "Reunión del equipo", email: e.guest_email || "", company: null, phone: null, notes: null, guest_tz: null,
+      start_at: e.start_at, end_at: e.end_at, meeting_url: e.meeting_url, state: inner && state === "to_mark" ? "done" : state, title: inner ? "Reunión del equipo" : e.summary, in_cal: e.partstat === "ACCEPTED", booking: null,
+    });
+  }
+  return out.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
 }

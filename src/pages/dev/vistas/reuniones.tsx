@@ -3,7 +3,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import Reunion from "@/pages/Reunion";
 import Reuniones from "@/pages/Reuniones";
 import { BookingError, type AdminApi, type CalInfo, type Home, type InviteApi, type LinkInfo, type MemberInfo, type PublicApi, type PublicBooking } from "@/lib/booking-api";
-import { freeSlots, type BookingRow, type Busy, type CalMeeting } from "../../../../supabase/functions/_shared/booking";
+import { freeSlots, type BookingRow, type Busy, type CalMeeting, type EventRow } from "../../../../supabase/functions/_shared/booking";
 import { answers, cleanLink, mergeAi, needEnglish, stepText, withEnglish, commonSlots, newLink, pageFor, pickHost, unionSlots, type BookingLink } from "../../../../supabase/functions/_shared/booking-links";
 
 /* Sólo en desarrollo: Reuniones con datos inventados y sin servidor.
@@ -68,6 +68,12 @@ let books: BookingRow[] = empty ? [] : G.map(([name, email, company, phone, time
   partstat, confirmed_at: i === 0 || i === 3 || i === 7 ? slotAt(-1, 12) : null, outcome, outcome_at: outcome ? plus(slotAt(d, h), 40) : null, follow_state: { conf: { at: plus(slotAt(-6, 9), 3) }, ...(d < 1 ? { r24: { at: slotAt(d - 1, h) } } : {}) }, follow_error: null,
 }));
 const meets: CalMeeting[] = empty ? [] : [{ id: "mx", event_uid: "ux", attendee_email: "javier@tallio.test", attendee_name: "Javier Gil", start_at: slotAt(3, 9), end_at: slotAt(3, 9.5), summary: "Precios", partstat: "ACCEPTED", event_status: "confirmed", outcome: null, meeting_url: null, booking_url: null }];
+// Hechas a mano en el calendario de cada uno, o que les han agendado.
+const E = (n: number, who: number[], d: number, h: number, guest: [string, string] | null, summary: string, o: Partial<EventRow> = {}): EventRow => ({ id: `e${n}`, event_key: `k${n}`, event_uid: `k${n}`, member_ids: who.map(U), guest_email: guest?.[1] || null, guest_name: guest?.[0] || null, guests: [], summary, start_at: slotAt(d, h), end_at: plus(slotAt(d, h), 45), partstat: "ACCEPTED", event_status: "confirmed", meeting_url: "https://meet.google.com/abc-defg-hij", outcome: null, ...o });
+let events: EventRow[] = empty ? [] : [
+  E(1, [2], 0, 20, ["Bruno Salas", "bruno@salas.test"], "Propuesta Salas", { partstat: "NEEDS-ACTION" }), E(2, [1], 1, 9, ["Paula Ferrer", "paula@ferrer.test"], "Revisar contrato", { guests: ["jon@ferrer.test"] }), E(3, [1, 2, 3], 1, 8, null, "Equipo: repaso de la semana"),
+  E(4, [3], 2, 12, ["Aitor Lasa", "aitor@lasa.test"], "Llamada con Aitor"), E(5, [2], -1, 12, ["Inés Mora", "ines@mora.test"], "Seguimiento Mora"), E(6, [1, 3], -2, 9, null, "Planificar enero"),
+];
 const upB = (id: string, o: Partial<BookingRow>) => { books = books.map((b) => (b.id === id ? { ...b, ...o } : b)); };
 const upM = (id: string, f: (m: MemberInfo) => Partial<MemberInfo>) => { members = members.map((m) => (m.id === id ? { ...m, ...f(m) } : m)); };
 const setCal = (l: CalInfo[], id: string, p: { check_busy?: boolean; is_target?: true }) => l.map((c) => ({ ...c, ...(c.id === id ? p : p.is_target ? { is_target: false } : {}) }));
@@ -75,7 +81,7 @@ const sample = async (): Promise<never> => { await wait(); throw new Error("Solo
 
 const admin: AdminApi = {
   home: async (): Promise<Home> => { await wait(); return structuredClone({ members, links, mailboxes: [{ id: "e1", email: "lucia@ejemplo.test" }, { id: "e2", email: "hola@ejemplo.test" }] }); },
-  meetings: async () => { await wait(); return { meets, books }; },
+  meetings: async () => { await wait(); return { meets, books, events }; },
   saveLink: async (raw) => {
     await wait(500);
     const c = cleanLink(raw, members.map((m) => m.id));
@@ -103,7 +109,7 @@ const admin: AdminApi = {
   connect: sample,
   setCalendar: async (m, id, p) => { await wait(); upM(m, (x) => ({ calendars: setCal(x.calendars, id, p) })); },
   removeAccount: async (m, a) => { await wait(); upM(m, (x) => { const calendars = x.calendars.filter((c) => c.account_id !== a); return { calendars, ready: calendars.some((c) => c.is_target) }; }); },
-  outcome: async (m, outcome) => { await wait(); if (m.booking) upB(m.booking, { outcome, outcome_at: outcome ? new Date().toISOString() : null }); },
+  outcome: async (m, outcome) => { await wait(); if (m.booking) upB(m.booking, { outcome, outcome_at: outcome ? new Date().toISOString() : null }); events = events.map((e) => (e.id === m.event ? { ...e, outcome } : e)); },
   approve: async (id) => { await wait(); upB(id, { status: "confirmed" }); },
   decline: async (id) => { await wait(); upB(id, { status: "cancelled" }); return { mailed: true }; },
   hostCancel: async (id) => { await wait(); upB(id, { status: "cancelled" }); },

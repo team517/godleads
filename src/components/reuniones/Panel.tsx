@@ -7,7 +7,7 @@ import { dayIn, hourIn, inZone, realName, type MeetItem, type MeetState } from "
 import { LINK_TYPES } from "../../../supabase/functions/_shared/booking-links";
 import { calText } from "./Equipo";
 import { embedCode } from "./Inicio";
-import { copyText, FaceImg, Faces, Ic, Spin, Sw, TYPE_LOOK } from "./ui";
+import { copyText, FaceImg, Faces, Ic, Spin, Sw, TYPE_LOOK, Who } from "./ui";
 
 /** Parte la lista: lo que viene (por orden) y lo pasado (lo último primero). Las canceladas futuras van a pasadas. Pura. */
 export function splitMeetings(list: MeetItem[], now: number): { next: MeetItem[]; past: MeetItem[] } {
@@ -16,7 +16,7 @@ export function splitMeetings(list: MeetItem[], now: number): { next: MeetItem[]
 }
 export const STATE: Record<MeetState, { label: string; cls: string }> = {
   review: { label: "Por decidir", cls: "rz-c-vio" }, accepted: { label: "Confirmada", cls: "rz-c-ok" }, pending: { label: "Sin confirmar", cls: "rz-c-warn" }, declined: { label: "Rechazada", cls: "rz-c-bad" },
-  to_mark: { label: "¿Vino?", cls: "rz-c-blue" }, show: { label: "Vino", cls: "rz-c-ok" }, no_show: { label: "No vino", cls: "rz-c-bad" }, cancelled: { label: "Cancelada", cls: "rz-c-no" },
+  to_mark: { label: "¿Vino?", cls: "rz-c-blue" }, show: { label: "Vino", cls: "rz-c-ok" }, no_show: { label: "No vino", cls: "rz-c-bad" }, cancelled: { label: "Cancelada", cls: "rz-c-no" }, done: { label: "Hecha", cls: "rz-c-no" },
 };
 
 export function Enlaces({ home, busy, onOpen, onToggle, onMain, onDelete }: { home: Home; busy: string | null; onOpen: (l: LinkInfo) => void; onToggle: (l: LinkInfo, v: boolean) => void; onMain: (l: LinkInfo) => void; onDelete: (l: LinkInfo) => void }) {
@@ -91,14 +91,14 @@ export function Reservas({ list, home, tz, onAll, onOpen, error, onRetry }: { li
   const today = inZone(Date.now(), tz).day, tomorrow = inZone(Date.now() + 86_400_000, tz).day;
   const head = (m: MeetItem) => { const d = inZone(Date.parse(m.start_at), tz).day; return d === today ? "Hoy" : d === tomorrow ? "Mañana" : dayIn(m.start_at, tz); };
   const row = (m: MeetItem) => {
-    const host = m.booking && home?.members.find((x) => x.id === m.booking!.member_id), st = STATE[m.state], says = m.state === "accepted" || m.state === "pending";
+    const st = STATE[m.state], says = m.state === "accepted" || m.state === "pending";
     return (
       <button key={m.key} type="button" className="rz-mt rz-res" onClick={() => onOpen(m)}>
         <span style={{ width: 46, flex: "none", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{hourIn(m.start_at, tz)}</span>
         <span className="rz-hide-m" style={{ display: "flex" }}><FaceImg f={{ name: m.name, photo: null }} size={40} /></span>
         <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.name}</b><span className="rz-mu" style={{ display: "block", fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{says && <><b className={m.state === "accepted" ? "rz-ok" : "rz-warn"} style={{ fontWeight: 600 }}>{m.state === "accepted" ? "✓ " : ""}{st.label}</b> · </>}{m.state === "review" ? head(m) : m.title || m.email}</span></span>
-        {!says && <span className={`ag-chip ${st.cls}`} style={{ flex: "none" }}>{st.label}</span>}
-        {host && home!.members.length > 1 && <span className="rz-ring" style={{ borderWidth: 2 }}><FaceImg f={host} size={24} title={`Atiende ${host.name}`} /></span>}
+        {!says && m.state !== "review" && <span className={`ag-chip ${st.cls}`} style={{ flex: "none" }}>{st.label}</span>}
+        <Who m={m} home={home} max={1} />
       </button>
     );
   };
