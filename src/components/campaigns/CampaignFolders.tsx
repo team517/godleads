@@ -49,7 +49,7 @@ export function MoveToFolderMenu({ campaignIds, actions, children }: { campaignI
         ))}
         {actions.folders.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuItem onSelect={() => actions.onNew(campaignIds)}>
-          <FolderPlus className="mr-2 h-4 w-4" /> Nueva carpeta…
+          <FolderPlus className="mr-2 h-4 w-4" /> Crear carpeta…
         </DropdownMenuItem>
         {[...current].some(Boolean) && (
           <DropdownMenuItem onSelect={() => actions.onMove(campaignIds, null)}>
@@ -95,7 +95,7 @@ export function FolderDialog({ open, folder, count = 0, onClose, onSave }: {
     <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="font-display tracking-[-0.03em]">{folder ? "Editar carpeta" : "Nueva carpeta"}</DialogTitle>
+          <DialogTitle className="font-display tracking-[-0.03em]">{folder ? "Editar carpeta" : "Crear carpeta"}</DialogTitle>
           <DialogDescription>
             {folder ? "Cambia el nombre o el color." : count > 0
               ? `${count === 1 ? "La campaña entrará" : `Las ${count} campañas entrarán`} en esta carpeta.`

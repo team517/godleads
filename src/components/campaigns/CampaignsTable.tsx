@@ -9,7 +9,6 @@ import {
   Copy,
   Folder,
   FolderOpen,
-  FolderPlus,
   MessageSquareReply,
   Megaphone,
   Pause,
@@ -609,11 +608,6 @@ export default function CampaignsTable({
             ))}
           </div>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, padding: "8px 0", flexWrap: "wrap" }}>
-            {folderActions && (
-              <button type="button" className="fc-add" style={{ padding: "6px 12px", fontSize: 13 }} onClick={() => folderActions.onNew([])} title="Agrupa campañas y mira sus cifras sumadas">
-                <FolderPlus className="h-3.5 w-3.5" /> Nueva carpeta
-              </button>
-            )}
             {/* Botón SIEMPRE visible: es la puerta de entrada a la edición masiva. Sin nada
                 seleccionado edita TODAS las visibles; con selección, solo esas. */}
             <button
@@ -640,7 +634,7 @@ export default function CampaignsTable({
                 onChange={(e) => { setQ(e.target.value); setPage(1); }}
                 placeholder="Buscar campaña…"
                 aria-label="Buscar campaña"
-                style={{ border: 0, outline: "none", background: "transparent", font: "inherit", fontSize: 13.5, width: 160, color: "inherit" }}
+                style={{ border: 0, outline: "none", background: "transparent", font: "inherit", fontSize: 13.5, width: 200, color: "inherit" }}
               />
             </label>
           </div>

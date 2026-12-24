@@ -677,10 +677,17 @@ export default function Campaigns() {
           <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: "-.02em", display: "flex", alignItems: "center", gap: 10 }}>Campañas</h1>
           <div style={{ fontSize: 15, color: "var(--dk-f-71717a)", marginTop: 2 }}>Todas tus campañas de email y sus resultados en un sitio</div>
         </div>
-        <button type="button" className="fc-btn" style={{ marginLeft: "auto" }} onClick={() => setShowCreate(true)}>
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        {folderActions && (
+          <button type="button" className="fc-add" style={{ padding: "11px 16px", fontSize: 15 }} onClick={() => folderActions.onNew([])} title="Agrupa campañas y mira sus cifras sumadas">
+            <FolderPlus className="h-[17px] w-[17px]" /> Crear carpeta
+          </button>
+        )}
+        <button type="button" className="fc-btn" onClick={() => setShowCreate(true)}>
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           Crear campaña
         </button>
+        </div>
       </div>
 
       {loadError && (
@@ -723,11 +730,6 @@ export default function Campaigns() {
           />
         </div>
         <div className="space-y-3 md:hidden">
-          {folderActions && (
-            <button type="button" className="fc-add w-full justify-center" onClick={() => folderActions.onNew([])}>
-              <FolderPlus className="h-4 w-4" /> Nueva carpeta
-            </button>
-          )}
           {cardFolders.map((f) => {
             const inside = cardGroups.byFolder[f.id];
             const open = openFolders.has(f.id);

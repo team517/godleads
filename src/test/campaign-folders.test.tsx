@@ -133,7 +133,7 @@ describe("CampaignsTable con carpetas", () => {
 
   it("sin las tablas en la base, la lista es la de siempre", () => {
     renderTable({}, false);
-    expect(screen.queryByText("Nueva carpeta")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Mover a una carpeta la campaña México")).not.toBeInTheDocument();
     expect(rowOf("México")).toHaveAttribute("draggable", "false");
   });
 });
