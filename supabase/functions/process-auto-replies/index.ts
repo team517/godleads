@@ -20,6 +20,7 @@
 //   2. the sender is one of our own mailboxes — never answer ourselves
 //   3. a human already replied in this thread — never talk over a person
 //   4. this agent already wrote to this address in the last 24 h — never double-tap
+//   (5 and 6 are checked before the message is claimed, because claiming marks it)
 //   5. the agent's daily cap                  — bounded blast radius per agent
 //   6. the mailbox's daily cap                — never blow a sending account's reputation
 // Steps 1-4 also set auto_replied = true, so a message that is not answerable is never
@@ -32,6 +33,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { replyTextForClassification, textFromHtml } from "../_shared/reply-text.ts";
 import { buildReplyAgentSystemPrompt, buildReplyAgentUserPrompt, REPLY_LENGTH_WORDS } from "../_shared/reply-agent.ts";
+import { repliesInScope } from "../_shared/reply-agent-scope.ts";
 import { sendSmtpReply } from "../_shared/smtp.ts";
 
 const corsHeaders = {
@@ -49,6 +51,8 @@ const NEVER_REPLY = ["Fuera / Auto", "No contactar", "No interesado"];
 const RUN_BUDGET_MS = 50_000;
 /** Per agent and per invocation. The cron comes back in a few minutes for the rest. */
 const MAX_MESSAGES_PER_AGENT = 30;
+/** Candidatas de la cuenta que se miran antes de aplicar el alcance (sólo id, buzón y campaña). */
+const MAX_CANDIDATES_SCANNED = 1000;
 /** How far back a reply is still worth answering. Older than this and a reply is a conversation,
  *  not a fresh lead — a human should handle it. */
 const LOOKBACK_HOURS = 24;
@@ -256,9 +260,12 @@ serve(async (req) => {
         const delayCutoff = new Date(Date.now() - delayMinutes * 60_000).toISOString();
         const lookbackFrom = new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString();
 
-        let msgQuery = admin
+        // Dos pasos: primero las candidatas de la cuenta (ligeras) y se aplica el alcance aquí; luego
+        // el texto sólo de las que tocan. Con la lista de buzones en la consulta, una cuenta con
+        // cientos de buzones recibía un 400 y el agente no contestaba nunca.
+        const { data: found, error: foundErr } = await admin
           .from("inbox_messages")
-          .select("id, user_id, account_id, campaign_id, from_email, from_name, subject, body_text, body_html, labels, message_id, ref_chain, received_at")
+          .select("id, account_id, campaign_id")
           .eq("user_id", agent.user_id)
           .eq("is_warmup", false)
           .eq("is_archived", false)
@@ -266,22 +273,21 @@ serve(async (req) => {
           .gte("received_at", lookbackFrom)
           .lte("received_at", delayCutoff)
           .contains("labels", [AI_MARKER])
-          .overlaps("labels", allowed);
-
-        if (scopeType === "campaign" && campaignIds.length > 0) {
-          // A reply LINKED to one of the chosen campaigns counts even if the mailbox drifted out
-          // of the tag set; the mailbox match is the fallback.
-          const parts = [`campaign_id.in.(${campaignIds.join(",")})`];
-          if (accountIds.length > 0) parts.push(`account_id.in.(${accountIds.join(",")})`);
-          msgQuery = msgQuery.or(parts.join(","));
-        } else {
-          msgQuery = msgQuery.in("account_id", accountIds);
-        }
-
-        // Oldest first: a reply that has been waiting longest is answered first.
-        const { data: msgs, error: msgsErr } = await msgQuery
+          .overlaps("labels", allowed)
+          // Oldest first: a reply that has been waiting longest is answered first.
           .order("received_at", { ascending: true })
-          .limit(MAX_MESSAGES_PER_AGENT);
+          .limit(MAX_CANDIDATES_SCANNED);
+        if (foundErr) throw new Error(foundErr.message);
+        const mine = repliesInScope(
+          (found || []) as { id: string; account_id: string | null; campaign_id: string | null }[],
+          { accountIds, campaignIds: scopeType === "campaign" ? campaignIds : [] },
+          MAX_MESSAGES_PER_AGENT,
+        );
+        const { data: msgs, error: msgsErr } = mine.length === 0 ? { data: [], error: null } : await admin
+          .from("inbox_messages")
+          .select("id, user_id, account_id, campaign_id, from_email, from_name, subject, body_text, body_html, labels, message_id, ref_chain, received_at")
+          .in("id", mine.map((m) => m.id))
+          .order("received_at", { ascending: true });
         if (msgsErr) throw new Error(msgsErr.message);
         const messages = (msgs || []) as any[];
         stat.candidates = messages.length;
@@ -333,6 +339,29 @@ serve(async (req) => {
               .from("auto_reply_log").select("id").eq("inbox_message_id", msg.id).limit(1);
             if (alreadyLogged && alreadyLogged.length > 0) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
 
+            // Los topes (5 y 6) van ANTES de reclamar: reclamar ya marca el mensaje, y así una respuesta
+            // que llegaba con el buzón al límite quedaba «hecha» sin contestar ni volver a mirarse.
+            // 5. the agent's daily cap. NOT marked: capacity is not a verdict on the message.
+            if (maxPerDay > 0 && agentSentToday >= maxPerDay) {
+              stat.skipped_by_rule++;
+              stat.note = "tope diario del agente alcanzado";
+              break;
+            }
+
+            // The mailbox we will answer from (a campaign-linked reply can sit outside the tag set).
+            let account = accountById.get(msg.account_id);
+            if (!account && msg.account_id) {
+              const { data: acc } = await admin.from("email_accounts").select("*").eq("id", msg.account_id).maybeSingle();
+              if (acc) { account = acc; accountById.set(msg.account_id, acc); }
+            }
+            if (!account) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
+
+            // 6. the mailbox's daily cap. Also NOT marked — tomorrow it can still go out.
+            if (mode === "auto" && Number(account.daily_limit) > 0 && Number(account.sent_today || 0) >= Number(account.daily_limit)) {
+              stat.skipped_by_rule++;
+              continue;
+            }
+
             // Reclamar el mensaje AHORA (update condicional): si otra pasada solapada ya lo tiene,
             // aquí no se genera nada. Antes la marca se ponía al final, tras 20-40 s de modelo, y dos
             // pasadas podían responder dos veces al mismo prospecto.
@@ -355,27 +384,6 @@ serve(async (req) => {
               .eq("rule_id", agent.id).eq("to_email", msg.from_email).eq("status", "sent")
               .gte("created_at", since24h).limit(1);
             if (recent && recent.length > 0) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
-
-            // 5. the agent's daily cap. NOT marked: capacity is not a verdict on the message.
-            if (maxPerDay > 0 && agentSentToday >= maxPerDay) {
-              stat.skipped_by_rule++;
-              stat.note = "tope diario del agente alcanzado";
-              break;
-            }
-
-            // The mailbox we will answer from (a campaign-linked reply can sit outside the tag set).
-            let account = accountById.get(msg.account_id);
-            if (!account && msg.account_id) {
-              const { data: acc } = await admin.from("email_accounts").select("*").eq("id", msg.account_id).maybeSingle();
-              if (acc) { account = acc; accountById.set(msg.account_id, acc); }
-            }
-            if (!account) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
-
-            // 6. the mailbox's daily cap. Also NOT marked — tomorrow it can still go out.
-            if (mode === "auto" && Number(account.daily_limit) > 0 && Number(account.sent_today || 0) >= Number(account.daily_limit)) {
-              stat.skipped_by_rule++;
-              continue;
-            }
 
             // ── e. the text we judge and answer ───────────────────────────────────────────────
             const replyText = replyTextForClassification(msg.body_text, msg.body_html);
