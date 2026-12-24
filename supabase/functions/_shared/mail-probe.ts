@@ -6,6 +6,7 @@
 // servidor no ofrece STARTTLS se falla); y el error devuelto es un motivo corto y limpio.
 
 import { assertPublicMailHost } from "./host-guard.ts";
+import { domainAcceptsMail, type DnsResolver } from "./recipient-check.ts";
 import { isCompleteSmtpReply, sanitizeServerText } from "./smtp-wire.ts";
 
 const TIMEOUT_MS = 15000;
@@ -117,3 +118,22 @@ export async function probarImap(host: string, port: number, usuario: string, cl
     return { ok: false, error: `IMAP error: ${motivo((e as Error).message)}` };
   }
 }
+
+/** ¿El dominio del buzón sigue existiendo? false sólo si el DNS contesta (dos veces) que no hay ni MX
+ *  ni A: entonces ni llegan respuestas ni el proveedor deja enviar (550 invalid DNS MX). Cualquier
+ *  duda (tiempo agotado, resolver caído) cuenta como que sí. */
+export async function dominioVivo(
+  email: string,
+  resolver: DnsResolver = (d, t) => Deno.resolveDns(d, t as "MX") as Promise<unknown[]>,
+  esperaMs = 1500,
+): Promise<boolean> {
+  const dominio = String(email || "").split("@")[1];
+  if (!dominio) return true;
+  for (let i = 0; i < 2; i++) {
+    if (i) await new Promise((r) => setTimeout(r, esperaMs));
+    const acepta = await withTimeout(domainAcceptsMail(dominio, resolver), 10_000, "DNS").catch(() => null);
+    if (acepta !== false) return true;
+  }
+  return false;
+}
+export const DOMINIO_CAIDO = "El dominio de este buzón ya no existe o no tiene registros de correo (MX): no puede enviar ni recibir.";

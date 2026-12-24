@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { reconectarCuentas } from "./reconectar.ts";
+import { repasarConectadas } from "./repasar.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -110,7 +111,11 @@ serve(async (req) => {
       const r = await reconexion;
       return new Response(JSON.stringify({ ok: true, reconexion: { ...r, reconectadas: r.reconectadas.length } }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
-    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(reconexion);
+    // Después, y también en segundo plano: unas pocas de las conectadas, para que el verde sea verdad.
+    const repaso = reconexion.then(() => repasarConectadas(admin)).catch((e) => {
+      console.error("[repaso] fallo:", String((e as any)?.message || e));
+    });
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(repaso);
 
     const { data: metrics, error: mErr } = await admin.rpc("health_metrics");
     if (mErr) return new Response(JSON.stringify({ ok: false, error: mErr.message }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });

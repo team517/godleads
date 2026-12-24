@@ -80,3 +80,33 @@ export function olvidables(seguimiento: Seguimiento[], conectadas: Set<string>, 
     })
     .map((s) => s.account_id);
 }
+
+// ── Que el verde sea verdad (24-12-2026) ─────────────────────────────────────────────────────
+// Un buzón "connected" cuya lectura IMAP fallaba se quedaba en verde para siempre (107 buzones, uno
+// sin leerse desde septiembre), y la salida (SMTP) de los que no envían no la comprobaba nadie.
+
+/** Clientes cuyas cuentas no se desconectan nunca solas (la misma excepción que el motor de envío). */
+export const NUNCA_DESCONECTAR = new Set<string>(["e6d759aa-c8e0-4bc3-820f-2d64d88cda06"]);
+
+/** Logins IMAP rechazados seguidos (≈4 h con las esperas 15 min → 1 h → 3 h) para dejar de estar en verde. */
+export const FALLOS_IMAP_PARA_ERROR = 4;
+export const caePorImap = (c: { status?: string | null; user_id?: string | null }, fallos: number) =>
+  c.status === "connected" && fallos >= FALLOS_IMAP_PARA_ERROR && !NUNCA_DESCONECTAR.has(String(c.user_id || ""));
+
+/** Repaso de las conectadas: cuántas por pasada (cada 5 min) y cada cuánto vuelve a tocarle a una. */
+export const REPASO_POR_PASADA = 24;
+export const REPASO_CADA_MS = 24 * 3600_000;
+
+export interface Conectada { id: string; last_send_at?: string | null; last_health_check?: string | null }
+
+/** A quién toca repasar: ni ha enviado ni se ha comprobado en el último día, y no está esperando
+ *  tras un intento fallido. Primero las que nunca han enviado, luego las que más llevan sin hacerlo. */
+export function aRepasar(cuentas: Conectada[], seguimiento: Seguimiento[], ahora: number, max = REPASO_POR_PASADA): string[] {
+  const espera = new Map(seguimiento.map((s) => [s.account_id, s.next_at ? Date.parse(s.next_at) : 0]));
+  const ms = (t?: string | null) => (t ? Date.parse(t) || 0 : 0);
+  return cuentas
+    .filter((c) => Math.max(ms(c.last_send_at), ms(c.last_health_check)) < ahora - REPASO_CADA_MS && (espera.get(c.id) || 0) <= ahora)
+    .sort((a, b) => ms(a.last_send_at) - ms(b.last_send_at) || ms(a.last_health_check) - ms(b.last_health_check))
+    .slice(0, max)
+    .map((c) => c.id);
+}

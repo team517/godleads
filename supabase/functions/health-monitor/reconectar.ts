@@ -3,7 +3,7 @@
 // sesión en su servidor (sin enviar nada) y, si entran, las devuelve a "connected" para que el motor
 // vuelva a usarlas. Las que siguen fallando se reintentan cada vez más espaciado (15 min → 6 h).
 // Nunca registra contraseñas ni respuestas completas del servidor.
-import { probarImap, probarSmtp } from "../_shared/mail-probe.ts";
+import { DOMINIO_CAIDO, dominioVivo, probarImap, probarSmtp } from "../_shared/mail-probe.ts";
 import {
   A_LA_VEZ, ESTADOS_DESCONECTADOS, POR_PASADA, aProbar, olvidables, trasIntento, type Seguimiento,
 } from "../_shared/reconnect.ts";
@@ -11,7 +11,7 @@ import { isIonosHost, pauseActive, STORM_FLAG_KEY } from "../_shared/auth-storm.
 
 const PRESUPUESTO_MS = 60_000;
 
-async function todas<T>(q: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
+export async function todas<T>(q: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
   const out: T[] = [];
   for (let desde = 0; desde < 20_000; desde += 1000) {
     const { data, error } = await q(desde, desde + 999);
@@ -60,7 +60,8 @@ export async function reconectarCuentas(admin: any): Promise<{ probadas: number;
     while (cola.length && Date.now() - inicio < PRESUPUESTO_MS) {
       const c = cola.shift()!;
       probadas++;
-      const smtp = await probarSmtp(c.smtp_host, Number(c.smtp_port) || 465, c.smtp_username || c.email, c.smtp_password || "");
+      // Entrar en el buzón no basta: si el dominio ya no existe, ni envía ni recibe (24-12-2026).
+      const smtp = !(await dominioVivo(c.email)) ? { ok: false, error: DOMINIO_CAIDO } : await probarSmtp(c.smtp_host, Number(c.smtp_port) || 465, c.smtp_username || c.email, c.smtp_password || "");
       // "error" puede venir de la lectura (IMAP) y "pending" nunca se ha comprobado: si envía bien,
       // se comprueba también que lee.
       let res = smtp;

@@ -14,6 +14,9 @@ import {
   INBOUND_FETCH_ITEMS, addressOf, autoSignal, decodeMimeWords, headerValue, imapCompleted, parseInboundItem, pickFolders, refIds, splitFetchItems,
   type FetchItem, type InboundMessage,
 } from "../_shared/imap-parse.ts";
+import { caePorImap } from "../_shared/reconnect.ts";
+import { repartoVentana } from "../_shared/inbox-window.ts";
+import { pauseActive, STORM_FLAG_KEY } from "../_shared/auth-storm.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -834,7 +837,7 @@ serve(async (req) => {
         // ventana a los buzones que han enviado en los últimos 3 días (o nunca se han sincronizado)
         // y una ranura pequeña a los parados, que giran aparte. Mismo número de buzones por pasada
         // y misma concurrencia IMAP: sólo cambia a quién le toca antes.
-        const HOT_DAYS = 3, COLD_PER_TICK = 20;
+        const HOT_DAYS = 3;
         const hotSince = new Date(Date.now() - HOT_DAYS * 86_400_000).toISOString();
         const base = () => adminClient.from("email_accounts").select("*", { count: "exact" }).in("status", ["connected", "auth_failed"]).lte("imap_retry_at", imapNow);
         const [{ count: hotCount }, { count: coldCount }] = await Promise.all([
@@ -848,14 +851,15 @@ serve(async (req) => {
           if (ph !== 0 && windows > 1 && ph % windows === 0) ph = Math.floor(windows / 2);
           return windows === 1 ? 0 : ph;
         };
-        const hotBatch = Math.max(1, requestedBatchSize - COLD_PER_TICK);
+        // Los activos, una vez por minuto; el resto de huecos, para los parados (24-12-2026).
+        const { activos: hotBatch, parados: coldBatch } = repartoVentana(hotCount || 0, requestedBatchSize);
         const hotWindows = Math.max(1, Math.ceil((hotCount || 0) / hotBatch));
         const hotOffset = ((minuteIndex + phaseOf(hotWindows)) % hotWindows) * hotBatch;
-        const coldWindows = Math.max(1, Math.ceil((coldCount || 0) / COLD_PER_TICK));
-        const coldOffset = ((minuteIndex + phaseOf(coldWindows)) % coldWindows) * COLD_PER_TICK;
+        const coldWindows = Math.max(1, Math.ceil((coldCount || 0) / coldBatch));
+        const coldOffset = ((minuteIndex + phaseOf(coldWindows)) % coldWindows) * coldBatch;
         const [{ data: hot }, { data: cold }] = await Promise.all([
           base().or(`last_send_at.gte.${hotSince},last_sync.is.null`).order("id", { ascending: true }).range(hotOffset, hotOffset + hotBatch - 1),
-          base().or(`last_send_at.lt.${hotSince},last_send_at.is.null`).not("last_sync", "is", null).order("id", { ascending: true }).range(coldOffset, coldOffset + COLD_PER_TICK - 1),
+          base().or(`last_send_at.lt.${hotSince},last_send_at.is.null`).not("last_sync", "is", null).order("id", { ascending: true }).range(coldOffset, coldOffset + coldBatch - 1),
         ]);
         // Los parados al final: si la pasada se queda sin tiempo, son ellos los que esperan.
         accounts = [...(hot || []), ...(cold || [])];
@@ -955,6 +959,17 @@ serve(async (req) => {
             .update({ imap_fail_count: n, imap_retry_at: new Date(Date.now() + waitMin * 60_000).toISOString() })
             .eq("id", account.id);
           if (wErr) console.error(`no se pudo guardar la espera IMAP de ${account.id}: ${wErr.message}`);
+          // Sin poder leerlo no llegan sus respuestas: deja de salir en verde (24-12-2026). El monitor de
+          // salud lo sigue probando y lo devuelve a "connected" solo. Con IONOS bloqueando, no se marca.
+          if (caePorImap(account, n)) {
+            const { data: flag } = await adminClient.from("engine_flags").select("until").eq("key", STORM_FLAG_KEY).maybeSingle();
+            if (!pauseActive((flag as { until?: string | null } | null)?.until ?? null)) {
+              const { error: sErr } = await adminClient.from("email_accounts")
+                .update({ status: "error", last_error: `No se puede leer la bandeja de entrada: ${String(result.error || "").slice(0, 200)}` })
+                .eq("id", account.id).eq("status", "connected");
+              if (sErr) console.error(`no se pudo marcar ${account.id}: ${sErr.message}`);
+            }
+          }
         } else if (result.ok && Number(account.imap_fail_count) > 0) {
           await adminClient.from("email_accounts").update({ imap_fail_count: 0, imap_retry_at: "epoch" }).eq("id", account.id);
         }
