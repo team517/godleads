@@ -25,7 +25,7 @@ export function repartoVentana(activos: number, huecos: number): { activos: numb
 
 /** Buzones por pasada de la primera tanda y de la segunda. */
 export const HUECOS_PRIMERA = 180;
-export const HUECOS_SEGUNDA = 130;
+export const HUECOS_SEGUNDA = 150;
 /** Buzones con conversación reciente que lee como mucho cada pasada de la segunda tanda. */
 export const VIVOS_MAXIMO = 40;
 
@@ -42,6 +42,17 @@ export function vivosDePasada(ids: (string | null | undefined)[], ratio: number)
   const k = Number.isFinite(ratio) ? Math.floor(Math.min(0.99, Math.max(0, ratio)) * PASADAS_POR_MINUTO) : 0;
   const unicos = [...new Set(ids.filter((x): x is string => !!x))].sort();
   return unicos.filter((_, i) => i % PASADAS_POR_MINUTO === k).slice(0, VIVOS_MAXIMO);
+}
+
+// El servidor mete varias pasadas en el mismo proceso, con 2 s de CPU para todas (medido el 25-12-2026:
+// unos 2 ms por buzón; a partir de ~880 lo mata y se pierde lo que estaba leyendo). Por eso la segunda
+// tanda es otra función (otro proceso) y cada proceso cuenta los buzones que lleva y para antes.
+export const TOPE_PROCESO_PARADOS = 680;
+export const TOPE_PROCESO = 820;
+
+/** ¿Puede este proceso leer otro grupo de buzones? Los parados dejan de leerse antes que los activos. */
+export function cabeEnProceso(leidos: number, esParado: boolean): boolean {
+  return leidos < (esParado ? TOPE_PROCESO_PARADOS : TOPE_PROCESO);
 }
 
 /** Cuánto espera la segunda tanda para empezar en el segundo 30 (nada si ya ha pasado). */

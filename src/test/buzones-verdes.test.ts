@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { aRepasar, caePorImap, NUNCA_DESCONECTAR, REPASO_POR_PASADA } from "../../supabase/functions/_shared/reconnect";
-import { esperaSegunda, HUECOS_PRIMERA, HUECOS_SEGUNDA, ordenDeLectura, repartoSegunda, repartoVentana, vivosDePasada } from "../../supabase/functions/_shared/inbox-window";
+import { cabeEnProceso, esperaSegunda, HUECOS_PRIMERA, HUECOS_SEGUNDA, ordenDeLectura, repartoSegunda, repartoVentana, vivosDePasada } from "../../supabase/functions/_shared/inbox-window";
 import { reloadDelay } from "../lib/unibox-text";
 import { dominioVivo } from "../../supabase/functions/_shared/mail-probe";
 
@@ -69,13 +69,18 @@ describe("dos tandas por minuto", () => {
   });
   it("con muchísimos activos la segunda también los lee, sin dejar a cero a los parados", () => {
     expect(repartoSegunda(640, 0).activos).toBe(0);
-    expect(repartoSegunda(1900, 40)).toEqual({ activos: 70, parados: 20 });
+    expect(repartoSegunda(1900, 40)).toEqual({ activos: 90, parados: 20 });
   });
   it("las cuatro pasadas se reparten los vivos sin repetir ni olvidar ninguno", () => {
     const ids = Array.from({ length: 115 }, (_, i) => `b${i}`);
     const partes = [0, 0.25, 0.5, 0.75].map((r) => vivosDePasada([...ids, ...ids, null], r));
     expect(partes.flat().sort()).toEqual([...ids].sort());
     expect(vivosDePasada(ids, NaN)).toEqual(partes[0]);
+  });
+  it("ninguna tanda entera llega al límite de CPU de un proceso, y si se acumulan paran antes los parados", () => {
+    expect(4 * HUECOS_PRIMERA).toBeLessThan(820);
+    expect(4 * HUECOS_SEGUNDA).toBeLessThan(680);
+    expect([cabeEnProceso(679, true), cabeEnProceso(680, true), cabeEnProceso(680, false), cabeEnProceso(820, false)]).toEqual([true, false, true, false]);
   });
   it("arranca en el segundo 30, o ya si ha pasado", () => {
     expect(esperaSegunda(60_000 * 7 + 1_000)).toBe(29_000);

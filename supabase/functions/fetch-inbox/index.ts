@@ -15,7 +15,7 @@ import {
   type FetchItem, type InboundMessage,
 } from "../_shared/imap-parse.ts";
 import { caePorImap } from "../_shared/reconnect.ts";
-import { esperaSegunda, HUECOS_PRIMERA, HUECOS_SEGUNDA, ordenDeLectura, repartoSegunda, repartoVentana, vivosDePasada } from "../_shared/inbox-window.ts";
+import { cabeEnProceso, esperaSegunda, HUECOS_PRIMERA, HUECOS_SEGUNDA, ordenDeLectura, repartoSegunda, repartoVentana, vivosDePasada } from "../_shared/inbox-window.ts";
 import { pauseActive, STORM_FLAG_KEY } from "../_shared/auth-storm.ts";
 
 const corsHeaders = {
@@ -654,6 +654,9 @@ async function fetchImapMessages(
   }
 }
 
+/** Buzones leídos por este proceso entre todas sus pasadas (ver inbox-window.ts). */
+let leidosEnProceso = 0;
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -709,11 +712,12 @@ serve(async (req) => {
 
     const offsetProvided = Number.isFinite(Number(body.offset));
     // DOS TANDAS POR MINUTO (25-12-2026, ver inbox-window.ts). La pasada general del cron pide otra,
-    // que espera al segundo 30. Es una llamada aparte: tiene su propio límite de CPU.
+    // que espera al segundo 30. Es otra función con este mismo código (fetch-inbox-segunda): así va en
+    // otro proceso y no comparte el límite de CPU con la primera.
     const pasadaGeneral = targetUserId === null && !body.account_id && !offsetProvided;
     const segunda = pasadaGeneral && Number(body.tanda) === 2;
     if (pasadaGeneral && !segunda) {
-      const otra = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/fetch-inbox`, {
+      const otra = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/fetch-inbox-segunda`, {
         method: "POST",
         headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""}`, "Content-Type": "application/json" },
         body: JSON.stringify({ tanda: 2, phase_ratio: Number(body.phase_ratio) || 0 }),
@@ -751,7 +755,7 @@ serve(async (req) => {
     // pasada × 4 crons = 800/min → los ~1.900 buzones que envían se revisan cada ~2,5 min (antes ~4-5).
     // La concurrencia IMAP no cambia (4 por ejecución); sólo hay más olas por pasada, y el guardián
     // de 70 s aplaza lo que no quepa.
-    // 180 + 130 en dos tandas (25-12-2026): menos buzones por pasada (menos cortes de CPU) y más por minuto.
+    // 180 + 150 en dos tandas (25-12-2026): menos buzones por pasada (menos cortes de CPU) y más por minuto.
     const requestedBatchSize = Number.isFinite(Number(body.batch_size)) ? Math.max(1, Math.min(220, Number(body.batch_size))) : (targetUserId ? 30 : segunda ? HUECOS_SEGUNDA : HUECOS_PRIMERA);
     // Per-mailbox fetch depth. The CRON path uses 50 (was 120): re-reading the last 120 messages
     // every tick meant ~12 IMAP round-trips per mailbox (chunks of 10), which is what made a window
@@ -1871,6 +1875,7 @@ serve(async (req) => {
     // Se baraja dentro de cada grupo (25-12-2026): barajado todo junto, un corte dejaba sin leer
     // también a los que envían.
     accounts = ordenDeLectura(grupos ?? [accounts]);
+    const primerParado = grupos ? grupos[0].length + grupos[1].length : accounts.length;
     for (let i = 0; i < accounts.length; i += CONCURRENCY) {
       const elapsed = Date.now() - tickStart;
       if (elapsed > TICK_DEADLINE_MS) { stoppedEarly = accounts.length - i; break; }
@@ -1879,7 +1884,13 @@ serve(async (req) => {
         console.warn(`fetch-inbox tick hit CPU guard (${parsedThisTick} messages parsed): ${stoppedEarly} account(s) deferred`);
         break;
       }
+      if (pasadaGeneral && !cabeEnProceso(leidosEnProceso, i >= primerParado)) {
+        stoppedEarly = accounts.length - i;
+        console.warn(`fetch-inbox: el proceso ya lleva ${leidosEnProceso} buzones; ${stoppedEarly} esperan a la próxima pasada`);
+        break;
+      }
       const batch = accounts.slice(i, i + CONCURRENCY);
+      leidosEnProceso += batch.length;
       // The wave itself is ALSO bounded: a wave started late can't run past the tick deadline
       // (+ a small grace for the slowest account to close). Without this, a wave launched at
       // second 69 with one stuck mailbox could still blow through the worker's hard timeout and
