@@ -185,6 +185,15 @@
 .fc-lrow:hover { background: #FAFAFE; }
 .fc-lrow.sel { background: #F5F6FF; }
 .fc-lrow td { padding: 14px 12px; vertical-align: middle; }
+/* Carpetas de campañas */
+.fc-folder { background: #FBFBFE; }
+.fc-lrow.drop, .fc-drop-out.drop { background: #EEF1FF; box-shadow: inset 0 0 0 2px #1D33FD; }
+.fc-infolder.drop { box-shadow: inset 3px 0 0 var(--fold, #1D33FD); }
+.fc-infolder > td:first-child { box-shadow: inset 3px 0 0 var(--fold, #1D33FD); }
+.fc-infolder > td:nth-child(2) { padding-left: 28px; }
+.fc-drop-out td { padding: 13px 12px; text-align: center; font-size: 13.5px; font-weight: 600; color: #1D33FD; border-top: 1px solid #F0F0F5; background: #F7F8FF; }
+.fc-drop-out.drop td { background: #EEF1FF; }
+.fc-drag-ghost { position: fixed; top: -200px; left: -200px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 9px 14px; border-radius: 11px; background: #1D33FD; color: #FFFFFF; font: 600 14px Figtree, system-ui, sans-serif; }
 .fc-lth th { padding: 12px 12px; text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; color: #52525B; text-transform: uppercase; white-space: nowrap; background: #FCFCFD; }
 .fc-bar { height: 6px; border-radius: 99px; background: #ECECF2; overflow: hidden; display: block; }
 .fc-bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #1D33FD, #4F5BFF); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
@@ -255,3 +264,6 @@
 .dark .fc-root .fc-ver.on { background: rgba(29, 51, 253, .12); }
 .dark .fc-root .fc-ver-h, .dark .fc-root .fc-ver-row, .dark .fc-root .fc-ver-sub { color: hsl(var(--foreground)); }
 .dark .fc-root .fc-toolbar { background: hsl(var(--background) / .96); border-color: hsl(var(--border)); }
+.dark .fc-root .fc-folder { background: hsl(var(--muted) / .45); }
+.dark .fc-root .fc-lrow.drop, .dark .fc-root .fc-drop-out.drop td { background: rgba(99, 115, 255, .18); }
+.dark .fc-root .fc-drop-out td { background: rgba(99, 115, 255, .08); border-color: hsl(var(--border)); color: #A5AEFF; }

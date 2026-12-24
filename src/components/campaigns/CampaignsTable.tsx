@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
   AlertTriangle,
   Building2,
+  ChevronRight,
   Clock,
   Copy,
+  Folder,
+  FolderOpen,
+  FolderPlus,
   MessageSquareReply,
   Megaphone,
   Pause,
@@ -32,6 +36,8 @@ import {
 } from "@/lib/campaign-health";
 import CampaignProgressRing from "@/components/campaigns/CampaignProgressRing";
 import BulkEditCampaigns from "@/components/campaigns/BulkEditCampaigns";
+import { MoveIcon, MoveToFolderMenu, useOpenFolders, type FolderActions } from "@/components/campaigns/CampaignFolders";
+import { folderTotals, groupByFolder, type CampaignFolder } from "@/lib/campaign-folders";
 import "./campaigns-design.css";
 
 export type CampaignMetrics = {
@@ -75,7 +81,12 @@ export interface CampaignsTableProps {
   onDelete: (id: string) => void;
   /** Reload the campaigns list after a bulk edit writes to the DB. */
   onReload?: () => void;
+  /** Carpetas: sin esto (tablas aún no creadas en la base) la lista es la de siempre. */
+  folderActions?: FolderActions;
 }
+
+const NO_FOLDERS: CampaignFolder[] = [];
+const NO_MAP: Record<string, string> = {};
 
 /** Only the statuses the app actually writes/knows (see statusConfig in Campaigns.tsx). */
 const TABS = [
@@ -201,6 +212,79 @@ function Metric({
   );
 }
 
+/** Las seis celdas de cifras, iguales para una campaña y para el total de una carpeta. */
+function NumberCells({ m, prog, breakdown }: {
+  m: CampaignMetrics | null;
+  prog: { sent: number; total: number };
+  breakdown?: BounceBreakdown | null;
+}) {
+  const sent = m?.sent ?? 0;
+  // "Respuestas" = personas; las automáticas van aparte (sin el desglose, la cifra de siempre).
+  const rv = repliesView(m);
+  const replied = rv.shown;
+  const contacted = (m?.contacted ?? 0) || sent;
+  const bounced = m?.bounced ?? 0;
+  const bounceRate = bounceRatePct(bounced, sent);
+  return (
+    <>
+      <td>
+        {/* Progreso: parte de la lista ya contactada (barra) y el total de leads. */}
+        <span className="fc-bar" style={{ height: 7 }} title={prog.total > 0 ? `${Math.min(prog.sent, prog.total)} de ${prog.total} leads contactados` : undefined}>
+          <i style={{ width: `${prog.total > 0 ? Math.min(100, (prog.sent / prog.total) * 100) : 0}%` }} />
+        </span>
+        <span className="mt-1 inline-flex items-baseline gap-1 text-[12.5px] text-[#71717A] dark:text-muted-foreground">
+          <span className="font-bold text-[#18181B] dark:text-foreground">{prog.total}</span> leads
+        </span>
+      </td>
+      <td>
+        <Metric
+          value={m === null ? null : sent}
+          className="text-indigo-600 dark:text-indigo-400"
+          title={m === null ? undefined : sentTooltip(sent, m.sentUnconfirmed)}
+        />
+      </td>
+      <td>
+        {/* Contactados = leads distintos alcanzados (no cuenta los follow-ups),
+            con su cobertura sobre el total de leads de la campaña. */}
+        <Metric
+          value={m === null ? null : contacted}
+          pct={pctOf(contacted, prog.total)}
+          className="text-sky-600 dark:text-sky-400"
+        />
+      </td>
+      <td>
+        <Metric
+          value={m === null ? null : replied}
+          pct={pctOf(replied, contacted)}
+          className="text-teal-600 dark:text-teal-400"
+          extra={rv.split ? autoRepliesLabel(rv.auto) : null}
+          title={m === null ? undefined : REPLIES_TOOLTIP}
+        />
+      </td>
+      <td>
+        <Metric
+          value={m === null ? null : m.positive}
+          pct={pctOf(m?.positive ?? 0, replied)}
+          icon={Smile}
+          className="text-emerald-600 dark:text-emerald-400"
+        />
+      </td>
+      <td>
+        {/* El desglose por causa separa el bloqueo del servidor emisor (infraestructura:
+            el 2-10-2026 IONOS enrutó por un servidor en Spamhaus y rebotó el 42 %) del
+            buzón inexistente (lista). La cifra es la real; aquí se explica. */}
+        <Metric
+          value={m === null ? null : bounced}
+          pct={pctOf(bounced, sent + bounced)}
+          className="text-red-500 dark:text-red-400"
+          warn={m !== null && bounceRate > 2}
+          title={m === null ? undefined : bounceBreakdownText(bounced, breakdown ?? null)}
+        />
+      </td>
+    </>
+  );
+}
+
 export default function CampaignsTable({
   campaigns,
   managers = [],
@@ -215,6 +299,7 @@ export default function CampaignsTable({
   onRemix,
   onDelete,
   onReload,
+  folderActions,
 }: CampaignsTableProps) {
   const [tab, setTab] = useState<TabKey>("all");
   const [q, setQ] = useState("");
@@ -222,6 +307,14 @@ export default function CampaignsTable({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [pageRaw, setPage] = useState(1);
+  const folders = folderActions?.folders ?? NO_FOLDERS;
+  const folderOf = folderActions?.folderOf ?? NO_MAP;
+  const [openFolders, toggleFolder] = useOpenFolders();
+  // Arrastrar: qué campañas van en la mano y sobre qué se soltarían ("out" = fuera de las carpetas).
+  // El ref manda (vale desde el primer instante, aunque se suelte rapidísimo); el estado sólo pinta.
+  const dragRef = useRef<{ ids: string[]; inFolder: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ ids: string[]; inFolder: boolean } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
 
   // Counts ALWAYS over the full list (not the filtered view).
   const counts = useMemo(() => {
@@ -235,13 +328,26 @@ export default function CampaignsTable({
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    // Buscar el nombre de una carpeta enseña sus campañas.
+    const hit = new Set(needle ? folders.filter((f) => f.name.toLowerCase().includes(needle)).map((f) => f.id) : []);
     return campaigns.filter((c) => {
       const status = statusPill[c?.status] ? c.status : "draft";
       if (tab !== "all" && status !== tab) return false;
-      if (needle && !String(c?.name || "").toLowerCase().includes(needle)) return false;
+      if (needle && !String(c?.name || "").toLowerCase().includes(needle) && !hit.has(folderOf[c.id])) return false;
       return true;
     });
-  }, [campaigns, tab, q]);
+  }, [campaigns, tab, q, folders, folderOf]);
+
+  // Las carpetas van arriba, en todas las páginas (para poder soltar en ellas); se paginan las sueltas.
+  const searching = q.trim() !== "";
+  const filtering = tab !== "all" || searching;
+  const { byFolder, loose } = useMemo(() => groupByFolder(rows, folders, folderOf), [rows, folders, folderOf]);
+  const whole = useMemo(() => groupByFolder(campaigns, folders, folderOf).byFolder, [campaigns, folders, folderOf]);
+  const shownFolders = useMemo(
+    () => (filtering ? folders.filter((f) => byFolder[f.id].length > 0) : folders),
+    [folders, byFolder, filtering],
+  );
+  const isOpen = (id: string) => searching || openFolders.has(id);
 
   // Keep the selection valid if the underlying list changes (deleted campaigns drop out).
   useEffect(() => {
@@ -255,7 +361,7 @@ export default function CampaignsTable({
 
   // 25 por pagina: con muchas campañas la tabla no se hace infinita.
   const PAGE_SIZE = 25;
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(loose.length / PAGE_SIZE));
   const page = Math.min(pageRaw, pageCount);
 
   // Al cambiar de pestaña, de búsqueda o de página se suelta la selección: si no, "Editar (12)"
@@ -263,8 +369,12 @@ export default function CampaignsTable({
   useEffect(() => {
     setSelected((prev) => (prev.size ? new Set<string>() : prev));
   }, [tab, q, page]);
-  const pageRows = useMemo(() => rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [rows, page]);
-  const visibleIds = useMemo(() => pageRows.map((r) => r.id as string), [pageRows]);
+  const pageRows = useMemo(() => loose.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [loose, page]);
+  const inFolders = shownFolders.reduce((n, f) => n + byFolder[f.id].length, 0);
+  const visibleIds = useMemo(
+    () => [...shownFolders.filter((f) => searching || openFolders.has(f.id)).flatMap((f) => byFolder[f.id]), ...pageRows].map((r) => r.id as string),
+    [pageRows, shownFolders, byFolder, openFolders, searching],
+  );
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
   const someVisibleSelected = visibleIds.some((id) => selected.has(id));
   const toggleAll = () =>
@@ -276,8 +386,187 @@ export default function CampaignsTable({
     });
   const toggleOne = (id: string) =>
     setSelected((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  const toggleMany = (ids: string[]) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const all = ids.every((id) => next.has(id));
+      ids.forEach((id) => (all ? next.delete(id) : next.add(id)));
+      return next;
+    });
   const clearSelection = () => setSelected(new Set());
   const selectedIds = useMemo(() => [...selected], [selected]);
+
+  // Si la fila que se arrastra está seleccionada, van todas las seleccionadas.
+  const startDrag = (e: React.DragEvent, campaign: any) => {
+    const ids = selected.has(campaign.id) ? selectedIds : [campaign.id as string];
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", ids.length === 1 ? String(campaign.name || "") : `${ids.length} campañas`);
+    const ghost = document.createElement("div");
+    ghost.className = "fc-drag-ghost";
+    ghost.textContent = ids.length === 1 ? String(campaign.name || "Campaña") : `${ids.length} campañas`;
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage?.(ghost, 14, 18);
+    const d = { ids, inFolder: ids.some((id) => !!folderOf[id]) };
+    dragRef.current = d;
+    // Tras el gesto: cambiar la tabla dentro de dragstart cancela el arrastre en Chrome.
+    setTimeout(() => { ghost.remove(); if (dragRef.current === d) setDrag(d); }, 0);
+  };
+  const endDrag = () => { dragRef.current = null; setDrag(null); setOver(null); };
+  /** Zona donde soltar: una carpeta (su fila o las de dentro) o "out" (fuera de las carpetas). */
+  const dropZone = (target: string) => {
+    const accepts = () => !!dragRef.current && (target !== "out" || dragRef.current.inFolder);
+    const accept = (e: React.DragEvent) => {
+      if (!accepts()) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      if (over !== target) setOver(target);
+    };
+    return {
+      // También la ENTRADA: al cruzar de una celda a otra el navegador vuelve a preguntar y, si se
+      // suelta justo ahí sin haberla aceptado, descarta el arrastre.
+      onDragEnter: accept,
+      onDragOver: accept,
+      onDrop: (e: React.DragEvent) => {
+        if (!accepts()) return;
+        e.preventDefault();
+        const ids = dragRef.current!.ids;
+        endDrag();
+        folderActions?.onMove(ids, target === "out" ? null : target);
+        clearSelection();
+      },
+    };
+  };
+
+  const renderRow = (campaign: any, folder: CampaignFolder | null) => {
+    const status = statusPill[campaign.status] ? campaign.status : "draft";
+    const pill = statusPill[status];
+    const prog = progressMap[campaign.id] || { sent: 0, total: 0 };
+    const m = metricsFor(campaign.id) || null;
+    const steps = m?.sequences ?? 0;
+    const mgr = campaign.manager_id ? managers.find((x) => x.id === campaign.manager_id) : null;
+    const client = campaign.client_id ? clients.find((x) => x.id === campaign.client_id) : null;
+    const created = campaign.created_at ? new Date(campaign.created_at) : null;
+
+    return (
+      <tr
+        key={campaign.id}
+        data-tour="campaign-row"
+        data-campaign-id={campaign.id}
+        onClick={() => onSelect(campaign.id)}
+        className={cn(
+          "fc-lrow dark:border-border/60",
+          selected.has(campaign.id) && "sel",
+          folder && "fc-infolder",
+          folder && over === folder.id && "drop",
+          drag?.ids.includes(campaign.id) && "opacity-40",
+        )}
+        style={folder ? ({ "--fold": folder.color } as React.CSSProperties) : undefined}
+        draggable={!!folderActions && folders.length > 0}
+        onDragStart={(e) => startDrag(e, campaign)}
+        onDragEnd={endDrag}
+        {...dropZone(folder ? folder.id : "out")}
+      >
+        {/* Selección */}
+        <td style={{ width: 44 }} onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            checked={selected.has(campaign.id)}
+            onCheckedChange={() => toggleOne(campaign.id)}
+            aria-label={`Seleccionar la campaña ${campaign.name}`}
+          />
+        </td>
+        {/* Campaña */}
+        <td>
+          <div className="flex items-center gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="block max-w-[220px] truncate text-[15px] font-bold text-[#18181B] dark:text-foreground" title={campaign.name}>{campaign.name}</span>
+                {/* Por qué una "Activa" no envía (sin buzones, fuera de horario, tope…). */}
+                <CampaignHealthChip reason={campaignHealthReason(campaign.status, healthFor?.(campaign.id))} />
+                {/* Cliente de la campaña — chip CUADRADO (6px), no pastilla. */}
+                {client && (
+                  <span
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border bg-accent px-2 py-[2px] text-[10.5px] font-semibold text-accent-foreground"
+                    title={`Cliente: ${client.name}`}
+                  >
+                    <Building2 className="h-3 w-3" />
+                    {client.name}
+                  </span>
+                )}
+                {/* Manager colour is user data → tint/border/text derived from it with
+                    color-mix, stronger + lighter under `dark:` so the chip reads on a
+                    dark row. */}
+                {mgr && (
+                  <span
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border py-0.5 pl-0.5 pr-2 text-[10.5px] font-semibold bg-[color-mix(in_srgb,var(--mgr)_9%,transparent)] border-[color-mix(in_srgb,var(--mgr)_22%,transparent)] text-[color:var(--mgr)] dark:bg-[color-mix(in_srgb,var(--mgr)_22%,transparent)] dark:border-[color-mix(in_srgb,var(--mgr)_42%,transparent)] dark:text-[color:color-mix(in_srgb,var(--mgr)_70%,white)]"
+                    style={{ "--mgr": mgr.color } as any}
+                    title={"Responsable: " + mgr.name}
+                  >
+                    <span
+                      className="flex items-center justify-center rounded-full text-[9px] font-bold text-white"
+                      style={{ backgroundColor: mgr.color, width: 16, height: 16 }}
+                    >
+                      {mgr.name.charAt(0).toUpperCase()}
+                    </span>
+                    {mgr.name}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                <span
+                  className="inline-flex items-center gap-1.5 font-bold"
+                  style={{ color: statusFg[status] }}
+                  title={(campaign as any).admin_paused ? "Pausada por el administrador: sólo él puede reanudarla" : status === "paused" && (campaign as any).auto_paused_reason ? (campaign as any).auto_paused_reason : undefined}
+                >
+                  <span className="h-[7px] w-[7px] rounded-full" style={{ background: statusFg[status] }} />
+                  {(campaign as any).admin_paused ? "Pausada por el admin" : status === "paused" && (campaign as any).auto_paused_reason ? "Pausada automáticamente" : pill.label}
+                </span>
+                <span className="font-medium text-[#71717A] dark:text-muted-foreground">
+                  · {steps} {steps === 1 ? "secuencia" : "secuencias"}
+                  {created && !isNaN(created.getTime()) && (
+                    <> · Creada {format(created, "d MMM, HH:mm", { locale: es })}</>
+                  )}
+                </span>
+              </p>
+            </div>
+          </div>
+        </td>
+
+        <NumberCells m={m} prog={prog} breakdown={bounceBreakdownFor?.(campaign.id)} />
+
+        {/* Acciones */}
+        <td>
+          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="fc-act"
+              aria-label={campaign.status === "active" ? `Pausar la campaña ${campaign.name}` : `Activar la campaña ${campaign.name}`}
+              title={campaign.admin_paused ? "Pausada por el administrador" : campaign.status === "active" ? "Pausar" : "Activar"}
+              disabled={!!campaign.admin_paused}
+              onClick={() => onToggleStatus(campaign)}
+            >
+              {campaign.status === "active" ? <Pause className="h-[17px] w-[17px]" /> : <Play className="h-[17px] w-[17px]" />}
+            </button>
+            <button type="button" className="fc-act" aria-label={`Duplicar la campaña ${campaign.name}`} title="Duplicar" onClick={() => onDuplicate(campaign)}>
+              <Copy className="h-[17px] w-[17px]" />
+            </button>
+            <button type="button" className="fc-act" aria-label={`Remix — fusionar otra campaña en ${campaign.name}`} title="Remix — fusionar otra campaña aquí" onClick={() => onRemix(campaign)}>
+              <Shuffle className="h-[17px] w-[17px]" />
+            </button>
+            {folderActions && (
+              <MoveToFolderMenu campaignIds={[campaign.id]} actions={folderActions}>
+                <button type="button" className="fc-act" aria-label={`Mover a una carpeta la campaña ${campaign.name}`} title="Mover a carpeta">
+                  <MoveIcon className="h-[17px] w-[17px]" />
+                </button>
+              </MoveToFolderMenu>
+            )}
+            <button type="button" className="fc-act danger" aria-label={`Eliminar la campaña ${campaign.name}`} title="Eliminar" onClick={() => onDelete(campaign.id)}>
+              <Trash2 className="h-[17px] w-[17px]" />
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div className="fc-root space-y-3">
@@ -288,6 +577,13 @@ export default function CampaignsTable({
           <button type="button" className="fc-btn-solid" style={{ padding: "6px 12px", fontSize: 13.5 }} onClick={() => setBulkOpen(true)}>
             <Pencil className="h-3.5 w-3.5" /> Editar ({selected.size})
           </button>
+          {folderActions && (
+            <MoveToFolderMenu campaignIds={selectedIds} actions={folderActions}>
+              <button type="button" className="fc-add" style={{ padding: "6px 12px", fontSize: 13.5 }}>
+                <MoveIcon className="h-3.5 w-3.5" /> Mover a carpeta
+              </button>
+            </MoveToFolderMenu>
+          )}
           <button type="button" className="fc-add" style={{ padding: "6px 12px", fontSize: 13.5 }} onClick={clearSelection}>
             <X className="h-3.5 w-3.5" /> Quitar selección
           </button>
@@ -313,6 +609,11 @@ export default function CampaignsTable({
             ))}
           </div>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, padding: "8px 0", flexWrap: "wrap" }}>
+            {folderActions && (
+              <button type="button" className="fc-add" style={{ padding: "6px 12px", fontSize: 13 }} onClick={() => folderActions.onNew([])} title="Agrupa campañas y mira sus cifras sumadas">
+                <FolderPlus className="h-3.5 w-3.5" /> Nueva carpeta
+              </button>
+            )}
             {/* Botón SIEMPRE visible: es la puerta de entrada a la edición masiva. Sin nada
                 seleccionado edita TODAS las visibles; con selección, solo esas. */}
             <button
@@ -339,7 +640,7 @@ export default function CampaignsTable({
                 onChange={(e) => { setQ(e.target.value); setPage(1); }}
                 placeholder="Buscar campaña…"
                 aria-label="Buscar campaña"
-                style={{ border: 0, outline: "none", background: "transparent", font: "inherit", fontSize: 13.5, width: 200, color: "inherit" }}
+                style={{ border: 0, outline: "none", background: "transparent", font: "inherit", fontSize: 13.5, width: 160, color: "inherit" }}
               />
             </label>
           </div>
@@ -355,7 +656,7 @@ export default function CampaignsTable({
                   aria-label="Seleccionar todas las campañas visibles"
                 />
               </th>
-              <HeadCell icon={Megaphone} label="Campaña" className="min-w-[230px]" />
+              <HeadCell icon={Megaphone} label="Campaña" className="min-w-[250px]" />
               <HeadCell icon={Users} label="Progreso" className="min-w-[140px]" />
               <HeadCell icon={Send} label="Enviados" title="Aceptados por el servidor de correo (no garantiza la entrega). Los rebotes confirmados salen aparte en «Rebotados»." />
               <HeadCell icon={UserCheck} label="Contactados" />
@@ -365,8 +666,12 @@ export default function CampaignsTable({
               <HeadCell icon={Settings2} label="" className="text-right" />
             </tr>
           </thead>
-          <tbody>
-            {pageRows.length === 0 && (
+          <tbody
+            // Fuera de una zona válida no queda nada marcado (las zonas hacen preventDefault).
+            onDragOver={(e) => { if (over && !e.defaultPrevented) setOver(null); }}
+            onDragLeave={(e) => { if (over && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); }}
+          >
+            {pageRows.length === 0 && shownFolders.length === 0 && (
               <tr>
                 <td colSpan={9} className="px-4 py-14 text-center text-[14px] text-[#71717A] dark:text-[#9FA9C2]">
                   {q.trim()
@@ -375,179 +680,77 @@ export default function CampaignsTable({
                 </td>
               </tr>
             )}
-            {pageRows.map((campaign) => {
-              const status = statusPill[campaign.status] ? campaign.status : "draft";
-              const pill = statusPill[status];
-              const prog = progressMap[campaign.id] || { sent: 0, total: 0 };
-              const m = metricsFor(campaign.id) || null;
-              const sent = m?.sent ?? 0;
-              // "Respuestas" = personas; las automáticas van aparte (sin el desglose, la cifra de siempre).
-              const rv = repliesView(m);
-              const replied = rv.shown;
-              const contacted = (m?.contacted ?? 0) || sent;
-              const bounced = m?.bounced ?? 0;
-              const bounceRate = bounceRatePct(bounced, sent);
-              const steps = m?.sequences ?? 0;
-              const mgr = campaign.manager_id ? managers.find((x) => x.id === campaign.manager_id) : null;
-              const client = campaign.client_id ? clients.find((x) => x.id === campaign.client_id) : null;
-              const created = campaign.created_at ? new Date(campaign.created_at) : null;
-
+            {shownFolders.map((f) => {
+              const all = whole[f.id];
+              const shown = byFolder[f.id];
+              const open = isOpen(f.id);
+              const Icon = open ? FolderOpen : Folder;
+              // El total es siempre el de la carpeta entera, también con una pestaña o una búsqueda puesta.
+              const totals = folderTotals(all, metricsFor, progressMap);
+              const active = all.filter((c) => c.status === "active").length;
+              const ids = shown.map((c) => c.id as string);
+              const picked = ids.filter((id) => selected.has(id)).length;
               return (
-                <tr
-                  key={campaign.id}
-                  data-tour="campaign-row"
-                  data-campaign-id={campaign.id}
-                  onClick={() => onSelect(campaign.id)}
-                  className={cn("fc-lrow dark:border-border/60", selected.has(campaign.id) && "sel")}
-                >
-                  {/* Selección */}
-                  <td style={{ width: 44 }} onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selected.has(campaign.id)}
-                      onCheckedChange={() => toggleOne(campaign.id)}
-                      aria-label={`Seleccionar la campaña ${campaign.name}`}
-                    />
-                  </td>
-                  {/* Campaña */}
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="block max-w-[220px] truncate text-[15px] font-bold text-[#18181B] dark:text-foreground" title={campaign.name}>{campaign.name}</span>
-                          {/* Por qué una "Activa" no envía (sin buzones, fuera de horario, tope…). */}
-                          <CampaignHealthChip reason={campaignHealthReason(campaign.status, healthFor?.(campaign.id))} />
-                          {/* Cliente de la campaña — chip CUADRADO (6px), no pastilla. */}
-                          {client && (
-                            <span
-                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border bg-accent px-2 py-[2px] text-[10.5px] font-semibold text-accent-foreground"
-                              title={`Cliente: ${client.name}`}
-                            >
-                              <Building2 className="h-3 w-3" />
-                              {client.name}
-                            </span>
-                          )}
-                          {/* Manager colour is user data → tint/border/text derived from it with
-                              color-mix, stronger + lighter under `dark:` so the chip reads on a
-                              dark row. */}
-                          {mgr && (
-                            <span
-                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border py-0.5 pl-0.5 pr-2 text-[10.5px] font-semibold bg-[color-mix(in_srgb,var(--mgr)_9%,transparent)] border-[color-mix(in_srgb,var(--mgr)_22%,transparent)] text-[color:var(--mgr)] dark:bg-[color-mix(in_srgb,var(--mgr)_22%,transparent)] dark:border-[color-mix(in_srgb,var(--mgr)_42%,transparent)] dark:text-[color:color-mix(in_srgb,var(--mgr)_70%,white)]"
-                              style={{ "--mgr": mgr.color } as any}
-                              title={"Responsable: " + mgr.name}
-                            >
-                              <span
-                                className="flex items-center justify-center rounded-full text-[9px] font-bold text-white"
-                                style={{ backgroundColor: mgr.color, width: 16, height: 16 }}
-                              >
-                                {mgr.name.charAt(0).toUpperCase()}
-                              </span>
-                              {mgr.name}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px]">
-                          <span
-                            className="inline-flex items-center gap-1.5 font-bold"
-                            style={{ color: statusFg[status] }}
-                            title={(campaign as any).admin_paused ? "Pausada por el administrador: sólo él puede reanudarla" : status === "paused" && (campaign as any).auto_paused_reason ? (campaign as any).auto_paused_reason : undefined}
-                          >
-                            <span className="h-[7px] w-[7px] rounded-full" style={{ background: statusFg[status] }} />
-                            {(campaign as any).admin_paused ? "Pausada por el admin" : status === "paused" && (campaign as any).auto_paused_reason ? "Pausada automáticamente" : pill.label}
-                          </span>
-                          <span className="font-medium text-[#71717A] dark:text-muted-foreground">
-                            · {steps} {steps === 1 ? "secuencia" : "secuencias"}
-                            {created && !isNaN(created.getTime()) && (
-                              <> · Creada {format(created, "d MMM, HH:mm", { locale: es })}</>
-                            )}
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-
-                  {/* Numbers */}
-                  <td>
-                    {/* Progreso: parte de la lista ya contactada (barra) y el total de leads. */}
-                    <span className="fc-bar" style={{ height: 7 }} title={prog.total > 0 ? `${Math.min(prog.sent, prog.total)} de ${prog.total} leads contactados` : undefined}>
-                      <i style={{ width: `${prog.total > 0 ? Math.min(100, (prog.sent / prog.total) * 100) : 0}%` }} />
-                    </span>
-                    <span className="mt-1 inline-flex items-baseline gap-1 text-[12.5px] text-[#71717A] dark:text-muted-foreground">
-                      <span className="font-bold text-[#18181B] dark:text-foreground">{prog.total}</span> leads
-                    </span>
-                  </td>
-                  <td>
-                    <Metric
-                      value={m === null ? null : sent}
-                      className="text-indigo-600 dark:text-indigo-400"
-                      title={m === null ? undefined : sentTooltip(sent, m.sentUnconfirmed)}
-                    />
-                  </td>
-                  <td>
-                    {/* Contactados = leads distintos alcanzados (no cuenta los follow-ups),
-                        con su cobertura sobre el total de leads de la campaña. */}
-                    <Metric
-                      value={m === null ? null : contacted}
-                      pct={pctOf(contacted, prog.total)}
-                      className="text-sky-600 dark:text-sky-400"
-                    />
-                  </td>
-                  <td>
-                    <Metric
-                      value={m === null ? null : replied}
-                      pct={pctOf(replied, contacted)}
-                      className="text-teal-600 dark:text-teal-400"
-                      extra={rv.split ? autoRepliesLabel(rv.auto) : null}
-                      title={m === null ? undefined : REPLIES_TOOLTIP}
-                    />
-                  </td>
-                  <td>
-                    <Metric
-                      value={m === null ? null : m.positive}
-                      pct={pctOf(m?.positive ?? 0, replied)}
-                      icon={Smile}
-                      className="text-emerald-600 dark:text-emerald-400"
-                    />
-                  </td>
-                  <td>
-                    {/* El desglose por causa separa el bloqueo del servidor emisor (infraestructura:
-                        el 2-10-2026 IONOS enrutó por un servidor en Spamhaus y rebotó el 42 %) del
-                        buzón inexistente (lista). La cifra es la real; aquí se explica. */}
-                    <Metric
-                      value={m === null ? null : bounced}
-                      pct={pctOf(bounced, sent + bounced)}
-                      className="text-red-500 dark:text-red-400"
-                      warn={m !== null && bounceRate > 2}
-                      title={m === null ? undefined : bounceBreakdownText(bounced, bounceBreakdownFor?.(campaign.id) ?? null)}
-                    />
-                  </td>
-
-                  {/* Acciones */}
-                  <td>
-                    <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                <Fragment key={f.id}>
+                  <tr
+                    data-folder-id={f.id}
+                    onClick={() => toggleFolder(f.id)}
+                    className={cn("fc-lrow fc-folder dark:border-border/60", over === f.id && "drop")}
+                    {...dropZone(f.id)}
+                  >
+                    <td style={{ width: 44 }} onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={ids.length > 0 && picked === ids.length ? true : picked > 0 ? "indeterminate" : false}
+                        disabled={ids.length === 0}
+                        onCheckedChange={() => toggleMany(ids)}
+                        aria-label={`Seleccionar las campañas de la carpeta ${f.name}`}
+                      />
+                    </td>
+                    <td>
                       <button
                         type="button"
-                        className="fc-act"
-                        aria-label={campaign.status === "active" ? `Pausar la campaña ${campaign.name}` : `Activar la campaña ${campaign.name}`}
-                        title={campaign.admin_paused ? "Pausada por el administrador" : campaign.status === "active" ? "Pausar" : "Activar"}
-                        disabled={!!campaign.admin_paused}
-                        onClick={() => onToggleStatus(campaign)}
+                        className="flex w-full items-center gap-2.5 text-left"
+                        aria-expanded={open}
+                        aria-label={`${open ? "Cerrar" : "Abrir"} la carpeta ${f.name}`}
+                        onClick={(e) => { e.stopPropagation(); toggleFolder(f.id); }}
                       >
-                        {campaign.status === "active" ? <Pause className="h-[17px] w-[17px]" /> : <Play className="h-[17px] w-[17px]" />}
+                        <ChevronRight className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+                        <Icon className="h-[22px] w-[22px] shrink-0" style={{ color: f.color, fill: f.color, fillOpacity: 0.16 }} />
+                        <span className="min-w-0">
+                          <span className="block max-w-[190px] truncate text-[15px] font-bold text-[#18181B] dark:text-foreground" title={f.name}>{f.name}</span>
+                          <span className="mt-0.5 block whitespace-nowrap text-[12.5px] font-medium text-[#71717A] dark:text-muted-foreground">
+                            {all.length === 0 ? "Vacía · arrastra campañas aquí" : (
+                              <>
+                                {shown.length !== all.length && `${shown.length} de `}{all.length} {all.length === 1 ? "campaña" : "campañas"}
+                                {active > 0 && ` · ${active} ${active === 1 ? "activa" : "activas"}`}
+                              </>
+                            )}
+                          </span>
+                        </span>
                       </button>
-                      <button type="button" className="fc-act" aria-label={`Duplicar la campaña ${campaign.name}`} title="Duplicar" onClick={() => onDuplicate(campaign)}>
-                        <Copy className="h-[17px] w-[17px]" />
-                      </button>
-                      <button type="button" className="fc-act" aria-label={`Remix — fusionar otra campaña en ${campaign.name}`} title="Remix — fusionar otra campaña aquí" onClick={() => onRemix(campaign)}>
-                        <Shuffle className="h-[17px] w-[17px]" />
-                      </button>
-                      <button type="button" className="fc-act danger" aria-label={`Eliminar la campaña ${campaign.name}`} title="Eliminar" onClick={() => onDelete(campaign.id)}>
-                        <Trash2 className="h-[17px] w-[17px]" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                    </td>
+                    <NumberCells m={totals.metrics} prog={{ sent: totals.leadsSent, total: totals.leads }} />
+                    <td>
+                      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="fc-act" aria-label={`Editar la carpeta ${f.name}`} title="Cambiar nombre o color" onClick={() => folderActions?.onEdit(f)}>
+                          <Pencil className="h-[17px] w-[17px]" />
+                        </button>
+                        <button type="button" className="fc-act danger" aria-label={`Eliminar la carpeta ${f.name}`} title="Eliminar la carpeta (las campañas no se borran)" onClick={() => folderActions?.onDelete(f)}>
+                          <Trash2 className="h-[17px] w-[17px]" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {open && shown.map((c) => renderRow(c, f))}
+                </Fragment>
               );
             })}
+            {drag?.inFolder && (
+              <tr className={cn("fc-drop-out", over === "out" && "drop")} {...dropZone("out")}>
+                <td colSpan={9}>Suelta aquí para sacarla de la carpeta</td>
+              </tr>
+            )}
+            {pageRows.map((c) => renderRow(c, null))}
           </tbody>
         </table>
        </div>
@@ -556,7 +759,8 @@ export default function CampaignsTable({
       {/* Pie: cuántas se ven y, si hacen falta, las páginas. */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#71717A] dark:text-muted-foreground">
         <span>
-          Mostrando {pageRows.length} de {rows.length} {rows.length === 1 ? "campaña" : "campañas"}
+          Mostrando {pageRows.length + inFolders} de {rows.length} {rows.length === 1 ? "campaña" : "campañas"}
+          {inFolders > 0 && ` · ${inFolders} en carpetas`}
           {rows.length !== campaigns.length && ` · ${campaigns.length} en total`}
         </span>
         {pageCount > 1 && (

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Copy, Play, Pause, Trash2, Send, Pencil, Check, X, Shuffle, Loader2, AlertTriangle, RefreshCw } from "lucide-react";
+import { Copy, Play, Pause, Trash2, Send, Pencil, Check, X, Shuffle, Loader2, AlertTriangle, RefreshCw, ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +23,9 @@ import "@/components/campaigns/campaigns-design.css";
 import CampaignMetricsInline from "@/components/campaigns/CampaignMetricsInline";
 import CampaignProgressRing from "@/components/campaigns/CampaignProgressRing";
 import CampaignsTable, { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
+import { FolderDialog, MoveIcon, MoveToFolderMenu, useOpenFolders, type FolderActions } from "@/components/campaigns/CampaignFolders";
+import { useCampaignFolders } from "@/hooks/useCampaignFolders";
+import { folderTotals, groupByFolder, type CampaignFolder } from "@/lib/campaign-folders";
 
 /** Lo que la lista y sus acciones usan de cada campaña (tabla, tarjetas, duplicar, remix, ficha).
  *  Antes era `*`: cada visita bajaba también la firma HTML y toda la configuración de envío de
@@ -122,6 +125,29 @@ export default function Campaigns() {
   // Fallo de la RPC de métricas (timeout, token caducado): se dice y se ofrece reintentar en vez de
   // dejar las columnas en "—" o en ceros para siempre.
   const [metricsError, setMetricsError] = useState<string | null>(null);
+
+  // Carpetas de campañas: arrastrar dentro (o «Mover a carpeta») y cifras sumadas.
+  const cf = useCampaignFolders(user?.id);
+  const [folderDialog, setFolderDialog] = useState<{ folder: CampaignFolder | null; ids: string[] } | null>(null);
+  const [openFolders, toggleFolder] = useOpenFolders();
+  const folderActions: FolderActions | undefined = cf.available ? {
+    folders: cf.folders,
+    folderOf: cf.folderOf,
+    onMove: (ids, folderId) => { void cf.move(ids, folderId); },
+    onNew: (ids) => setFolderDialog({ folder: null, ids }),
+    onEdit: (folder) => setFolderDialog({ folder, ids: [] }),
+    onDelete: async (folder) => {
+      const n = campaigns.filter((c) => cf.folderOf[c.id] === folder.id).length;
+      const ok = await confirm({
+        title: `¿Eliminar la carpeta «${folder.name}»?`,
+        description: n ? `Sólo se borra la carpeta. ${n === 1 ? "Su campaña no se borra: vuelve" : `Sus ${n} campañas no se borran: vuelven`} a la lista.` : "La carpeta está vacía.",
+        cancelText: "Cancelar",
+        confirmText: "Eliminar carpeta",
+        destructive: true,
+      });
+      if (ok) await cf.remove(folder.id);
+    },
+  } : undefined;
 
   const load = async () => {
     if (!user) return;
@@ -323,6 +349,9 @@ export default function Campaigns() {
     }
 
     toast.success("Campaña duplicada");
+    // La copia se queda en la misma carpeta que la original.
+    const folderId = cf.folderOf[campaign.id];
+    if (cf.available && folderId) void cf.move([newCamp.id], folderId, true);
     load();
   };
 
@@ -571,6 +600,75 @@ export default function Campaigns() {
     );
   }
 
+  // Móvil: tarjetas agrupadas por carpeta.
+  const cardFolders = folderActions?.folders ?? [];
+  const cardGroups = groupByFolder<any>(campaigns, cardFolders, cf.folderOf);
+  const renderCard = (campaign: any) => {
+    const status = statusConfig[campaign.status] || statusConfig.draft;
+    return (
+      <Card key={campaign.id} data-tour="campaign-row" data-campaign-id={campaign.id} className="hover:shadow-raised transition-shadow cursor-pointer" onClick={() => setSelectedId(campaign.id)}>
+        <CardContent className="p-3 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-semibold text-[15px] line-clamp-2 break-words">{campaign.name}</h3>
+                <Badge variant={status.variant} className="text-[10.5px] font-semibold">{status.label}</Badge>
+                <CampaignHealthChip reason={campaignHealthReason(campaign.status, healthMap[campaign.id])} compact />
+                {(() => {
+                  const mgr = (campaign as any).manager_id ? managers.find((m) => m.id === (campaign as any).manager_id) : null;
+                  return mgr ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[10.5px] font-semibold whitespace-nowrap bg-[color-mix(in_srgb,var(--mgr)_9%,transparent)] border-[color-mix(in_srgb,var(--mgr)_22%,transparent)] text-[color:var(--mgr)] dark:bg-[color-mix(in_srgb,var(--mgr)_22%,transparent)] dark:border-[color-mix(in_srgb,var(--mgr)_42%,transparent)] dark:text-[color:color-mix(in_srgb,var(--mgr)_70%,white)]"
+                      style={{ "--mgr": mgr.color } as any}
+                      title={"Responsable: " + mgr.name}>
+                      <span className="flex items-center justify-center rounded-full text-[9px] font-bold text-white" style={{ backgroundColor: mgr.color, width: 16, height: 16 }}>
+                        {mgr.name.charAt(0).toUpperCase()}
+                      </span>
+                      {mgr.name}
+                    </span>
+                  ) : null;
+                })()}
+              </div>
+              <p className="text-[13px] text-muted-foreground mt-1">
+                {new Date(campaign.created_at).toLocaleDateString("es")}
+              </p>
+            </div>
+            {/* Progress ring — how far the campaign has gone (leads emailed / total) */}
+            {(progressMap[campaign.id]?.total ?? 0) > 0 && (
+              <CampaignProgressRing sent={progressMap[campaign.id].sent} total={progressMap[campaign.id].total} />
+            )}
+            {/* h-9/w-9 = 36px tap target on touch, plus a spoken name for each
+                icon-only button (they were unlabelled squares to a screen reader). */}
+            <div className="flex items-center shrink-0" onClick={e => e.stopPropagation()}>
+              <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={campaign.status === "active" ? `Pausar la campaña ${campaign.name}` : `Activar la campaña ${campaign.name}`} title={campaign.status === "active" ? "Pausar" : "Activar"} onClick={() => handleStatusToggle(campaign)}>
+                {campaign.status === "active" ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              </Button>
+              <Button variant="ghost" size="icon" className="h-9 w-9 hidden sm:flex" aria-label={`Duplicar la campaña ${campaign.name}`} title="Duplicar" onClick={() => handleDuplicate(campaign)}>
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Remix — fusionar otra campaña en ${campaign.name}`} title="Remix — fusionar otra campaña aquí" onClick={() => setRemixDest(campaign)}>
+                <Shuffle className="h-3.5 w-3.5 text-primary" />
+              </Button>
+              {folderActions && (
+                <MoveToFolderMenu campaignIds={[campaign.id]} actions={folderActions}>
+                  <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Mover a una carpeta la campaña ${campaign.name}`} title="Mover a carpeta">
+                    <MoveIcon className="h-3.5 w-3.5" />
+                  </Button>
+                </MoveToFolderMenu>
+              )}
+              <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Eliminar la campaña ${campaign.name}`} title="Eliminar" onClick={() => handleDelete(campaign.id)}>
+                <Trash2 className="h-3.5 w-3.5 text-destructive" />
+              </Button>
+            </div>
+          </div>
+          {/* Inline metrics */}
+          <div className="mt-3 border-t border-border pt-3">
+            <CampaignMetricsInline campaignId={campaign.id} metrics={metricsFor(campaign.id)} />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   // Campaign list view
   return (
     <div className="fc-root fc-view space-y-5">
@@ -621,70 +719,69 @@ export default function Campaigns() {
             onRemix={(c) => setRemixDest(c)}
             onDelete={handleDelete}
             onReload={load}
+            folderActions={folderActions}
           />
         </div>
         <div className="space-y-3 md:hidden">
-          {campaigns.map((campaign) => {
-            const status = statusConfig[campaign.status] || statusConfig.draft;
+          {folderActions && (
+            <button type="button" className="fc-add w-full justify-center" onClick={() => folderActions.onNew([])}>
+              <FolderPlus className="h-4 w-4" /> Nueva carpeta
+            </button>
+          )}
+          {cardFolders.map((f) => {
+            const inside = cardGroups.byFolder[f.id];
+            const open = openFolders.has(f.id);
+            const totals = folderTotals(inside, metricsFor, progressMap);
+            const Icon = open ? FolderOpen : Folder;
             return (
-              <Card key={campaign.id} data-tour="campaign-row" data-campaign-id={campaign.id} className="hover:shadow-raised transition-shadow cursor-pointer" onClick={() => setSelectedId(campaign.id)}>
-                <CardContent className="p-3 sm:p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-semibold text-[15px] truncate">{campaign.name}</h3>
-                        <Badge variant={status.variant} className="text-[10.5px] font-semibold">{status.label}</Badge>
-                        <CampaignHealthChip reason={campaignHealthReason(campaign.status, healthMap[campaign.id])} compact />
-                        {(() => {
-                          const mgr = (campaign as any).manager_id ? managers.find((m) => m.id === (campaign as any).manager_id) : null;
-                          return mgr ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[10.5px] font-semibold whitespace-nowrap bg-[color-mix(in_srgb,var(--mgr)_9%,transparent)] border-[color-mix(in_srgb,var(--mgr)_22%,transparent)] text-[color:var(--mgr)] dark:bg-[color-mix(in_srgb,var(--mgr)_22%,transparent)] dark:border-[color-mix(in_srgb,var(--mgr)_42%,transparent)] dark:text-[color:color-mix(in_srgb,var(--mgr)_70%,white)]"
-                              style={{ "--mgr": mgr.color } as any}
-                              title={"Responsable: " + mgr.name}>
-                              <span className="flex items-center justify-center rounded-full text-[9px] font-bold text-white" style={{ backgroundColor: mgr.color, width: 16, height: 16 }}>
-                                {mgr.name.charAt(0).toUpperCase()}
-                              </span>
-                              {mgr.name}
-                            </span>
-                          ) : null;
-                        })()}
-                      </div>
-                      <p className="text-[13px] text-muted-foreground mt-1">
-                        {new Date(campaign.created_at).toLocaleDateString("es")}
-                      </p>
-                    </div>
-                    {/* Progress ring — how far the campaign has gone (leads emailed / total) */}
-                    {(progressMap[campaign.id]?.total ?? 0) > 0 && (
-                      <CampaignProgressRing sent={progressMap[campaign.id].sent} total={progressMap[campaign.id].total} />
-                    )}
-                    {/* h-9/w-9 = 36px tap target on touch, plus a spoken name for each
-                        icon-only button (they were unlabelled squares to a screen reader). */}
-                    <div className="flex items-center shrink-0" onClick={e => e.stopPropagation()}>
-                      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={campaign.status === "active" ? `Pausar la campaña ${campaign.name}` : `Activar la campaña ${campaign.name}`} title={campaign.status === "active" ? "Pausar" : "Activar"} onClick={() => handleStatusToggle(campaign)}>
-                        {campaign.status === "active" ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <div key={f.id} className="space-y-3">
+                <Card data-folder-id={f.id}>
+                  <CardContent className="p-3 sm:p-5">
+                    <div className="flex items-center gap-1">
+                      <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 py-1 text-left" aria-expanded={open} aria-label={`${open ? "Cerrar" : "Abrir"} la carpeta ${f.name}`} onClick={() => toggleFolder(f.id)}>
+                        <ChevronRight className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
+                        <Icon className="h-[22px] w-[22px] shrink-0" style={{ color: f.color, fill: f.color, fillOpacity: 0.16 }} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[15px] font-semibold">{f.name}</span>
+                          <span className="block text-[13px] text-muted-foreground">
+                            {inside.length === 0 ? "Vacía" : `${inside.length} ${inside.length === 1 ? "campaña" : "campañas"} · ${totals.leads} leads`}
+                          </span>
+                        </span>
+                      </button>
+                      <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Editar la carpeta ${f.name}`} onClick={() => folderActions?.onEdit(f)}>
+                        <Pencil className="h-3.5 w-3.5" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-9 w-9 hidden sm:flex" aria-label={`Duplicar la campaña ${campaign.name}`} title="Duplicar" onClick={() => handleDuplicate(campaign)}>
-                        <Copy className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Remix — fusionar otra campaña en ${campaign.name}`} title="Remix — fusionar otra campaña aquí" onClick={() => setRemixDest(campaign)}>
-                        <Shuffle className="h-3.5 w-3.5 text-primary" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Eliminar la campaña ${campaign.name}`} title="Eliminar" onClick={() => handleDelete(campaign.id)}>
+                      <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Eliminar la carpeta ${f.name}`} onClick={() => folderActions?.onDelete(f)}>
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
                     </div>
+                    <div className="mt-3 border-t border-border pt-3">
+                      <CampaignMetricsInline metrics={totals.metrics} />
+                    </div>
+                  </CardContent>
+                </Card>
+                {open && inside.length > 0 && (
+                  <div className="space-y-3 border-l-[3px] pl-3" style={{ borderColor: f.color }}>
+                    {inside.map(renderCard)}
                   </div>
-                  {/* Inline metrics */}
-                  <div className="mt-3 border-t border-border pt-3">
-                    <CampaignMetricsInline campaignId={campaign.id} metrics={metricsFor(campaign.id)} />
-                  </div>
-                </CardContent>
-              </Card>
+                )}
+              </div>
             );
           })}
+          {cardGroups.loose.map(renderCard)}
         </div>
         </>
       )}
+
+      <FolderDialog
+        open={!!folderDialog}
+        folder={folderDialog?.folder ?? null}
+        count={folderDialog?.ids.length ?? 0}
+        onClose={() => setFolderDialog(null)}
+        onSave={async (name, color) => (folderDialog?.folder
+          ? cf.update(folderDialog.folder.id, name, color)
+          : !!(await cf.create(name, color, folderDialog?.ids)))}
+      />
 
       {/* Remix dialog */}
       <Dialog open={!!remixDest} onOpenChange={(o) => { if (!remixRunning && !o) { setRemixDest(null); setRemixProgress(null); } }}>
