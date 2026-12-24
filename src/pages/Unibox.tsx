@@ -1,4 +1,4 @@
-import { hasWarmupSubjectTag, isWarmupMessage, isBounceOrFailure } from "@/lib/inbox-filters";
+import { hasWarmupSubjectTag, isBounceOrFailure, isCertainWarmupSubject, isSharedMailDomain, isWarmupMessage } from "@/lib/inbox-filters";
 import { sentBodyHtml } from "@/lib/sent-body";
 import { useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from "react";
 import { cacheGet, cacheSet } from "@/lib/instant-cache";
@@ -116,6 +116,9 @@ import {
 } from "@/lib/unibox-text";
 import type { MessageCategory, ParsedAttachment } from "@/lib/unibox-text";
 import { isAutoResent } from "@/lib/unibox-text";
+
+/** isCertainWarmupSubject para el filtro del servidor (la misma regla que purge_old_warmup). */
+const WARMUP_CODE_PG_RE = "\\|([^|]*\\s)?(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,8}(\\s[^|]*)?$";
 export { cleanBodyHtml, buildReplyQuoteHtml, renderableHtml } from "@/lib/unibox-text";
 export type { ParsedAttachment } from "@/lib/unibox-text";
 
@@ -828,7 +831,17 @@ export default function Unibox() {
     // folder_id/labels/etc.), so a literal column list would fail TS validation
     // even though the columns exist at runtime. Widening to string skips that.
     const LIST_COLS: string = INBOX_LIST_COLS;
-    const [linkedRes, unlinkedRes] = await Promise.all([
+    // Lo suelto va en tres carriles (24-12-2026): el correo normal, el calentamiento dudoso y, sólo
+    // unos pocos, el calentamiento seguro. En uno solo, las 500 últimas de support@ eran 495 de
+    // calentamiento y 5 de verdad: lo real de hace más de cuatro días no salía ni en "Todos".
+    const suelto = () => supabase
+      .from("inbox_messages")
+      .select(LIST_COLS)
+      .eq("user_id", user.id)
+      .eq("is_archived", false)
+      .is("lead_id", null)
+      .is("campaign_id", null);
+    const [linkedRes, unlinkedRes, dudosoRes, warmupRes] = await Promise.all([
       supabase
         .from("inbox_messages")
         .select(LIST_COLS)
@@ -837,15 +850,9 @@ export default function Unibox() {
         .or("lead_id.not.is.null,campaign_id.not.is.null")
         .order("received_at", { ascending: false })
         .limit(500),
-      supabase
-        .from("inbox_messages")
-        .select(LIST_COLS)
-        .eq("user_id", user.id)
-        .eq("is_archived", false)
-        .is("lead_id", null)
-        .is("campaign_id", null)
-        .order("received_at", { ascending: false })
-        .limit(500),
+      suelto().not("is_warmup", "is", true).order("received_at", { ascending: false }).limit(500),
+      suelto().is("is_warmup", true).not("subject", "match", WARMUP_CODE_PG_RE).order("received_at", { ascending: false }).limit(150),
+      suelto().is("is_warmup", true).order("received_at", { ascending: false }).limit(150),
     ]);
     // Un token caducado o un corte de red dejaban el Unibox vacío, sin aviso, y ese vacío se
     // guardaba en el caché para la visita siguiente. Ahora se conserva lo que hay y se avisa.
@@ -857,7 +864,7 @@ export default function Unibox() {
       return;
     }
     const seenIds = new Set<string>();
-    const raw = [...((linkedRes.data as any[]) || []), ...((unlinkedRes.data as any[]) || [])]
+    const raw = [...((linkedRes.data as any[]) || []), ...((unlinkedRes.data as any[]) || []), ...((dudosoRes.data as any[]) || []), ...((warmupRes.data as any[]) || [])]
       .filter((m) => (seenIds.has(m.id) ? false : (seenIds.add(m.id), true)))
       .sort((a, b) => new Date(b.received_at).getTime() - new Date(a.received_at).getTime());
 
@@ -1823,7 +1830,8 @@ export default function Unibox() {
     if (!e) return false;
     if (blockedEmailSet.has(e)) return true;
     const dom = e.split("@")[1] || "";
-    return dom ? blockedDomainSet.has(dom) : false;
+    // gmail.com y compañía en la lista = "no enviar ahí": no esconde a quien escribe desde Gmail.
+    return dom && !isSharedMailDomain(dom) ? blockedDomainSet.has(dom) : false;
   }, [blockedEmailSet, blockedDomainSet]);
 
   // A message that is part of a REAL thread (In-Reply-To / References, or tied to a lead or
@@ -1905,6 +1913,9 @@ export default function Unibox() {
       // hiddenFromClean la volvía a filtrar con un juego de dominios cortado en 1.000 de 56.000 y
       // escondía respuestas de compañeros de un lead que el móvil sí enseñaba.
       .filter(m => bypassFilters || viewTab === "campaigns" || !hiddenFromClean(m))
+      // "Todos" enseña todo lo que llega menos el calentamiento SEGURO (lleva su código en el asunto),
+      // que tapaba lo demás; con "Mostrar warmup" sale también. Lo dudoso se enseña siempre.
+      .filter(m => showWarmup || viewTab !== "all_mailboxes" || !(m.is_warmup && !m.lead_id && !m.campaign_id && isCertainWarmupSubject(m.subject)))
       .filter(inTab)
       .filter(m => !showTodayOnly || new Date(m.received_at) >= now24h)
       .filter(m => !folderFilter || m.folder_id === folderFilter)
@@ -2340,6 +2351,10 @@ export default function Unibox() {
   const handleBlockDomain = async (domain: string) => {
     if (!user) return;
     const value = domain.toLowerCase();
+    if (isSharedMailDomain(value)) {
+      toast.error(`@${value} lo usa muchísima gente: bloquea sólo la dirección de este contacto.`);
+      return;
+    }
     setBlocking(true);
     try {
       const { error: blockError } = await supabase.from("blocklist").upsert({ user_id: user.id, entry_type: "domain", value }, { onConflict: "user_id,entry_type,value" });

@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import postgres from "https://deno.land/x/postgresjs@v3.4.5/mod.js";
-import { hasWarmupSubjectTag, isWarmupMessage, refersToOwnDomain } from "../_shared/inbox-filters.ts";
+import { hasWarmupSubjectTag, isCertainWarmupSubject, isSharedMailDomain, isWarmupMessage, refersToOwnDomain } from "../_shared/inbox-filters.ts";
 import {
   BOUNCE_CLOCK_SLACK_MS, BOUNCE_LOOKBACK_MS, bounceDismissal, chooseBouncedSend, decideBounce, parentRef, repliedToSend,
   type BounceCandidate, type BounceMatch, type BouncedSend,
@@ -297,8 +297,6 @@ function repliesToOurSubject(subject: string | null | undefined, sentSubjects: s
   const core = normReplySubject(subject);
   return !!core && (sentSubjects || []).some((s) => normReplySubject(s) === core);
 }
-/** Asuntos con los que un remitente automático (noreply@…) SÍ contesta: se guarda aunque no se pueda atar a nada. */
-const KEEP_AUTOMATED_SUBJECT = /^\s*(?:(?:re|aw|sv)\s*:|out[- ]of[- ](?:the[- ])?office|respuesta autom[aá]tica|automatic reply|mensaje detectado como spam)/i;
 /** Clave de un correo entrante para casar lo insertado con lo construido (Message-ID, o remitente + fecha). */
 const inboundKey = (mid: string | null | undefined, from: string | null | undefined, at: string | null | undefined) =>
   mid ? `m:${mid}` : `f:${String(from || "").toLowerCase()}|${Date.parse(at || "")}`;
@@ -918,7 +916,10 @@ serve(async (req) => {
               if (items.length === 0) return [];
               const { data, error } = await adminClient.rpc("inbox_rescan_judge", { p_user: account.user_id, p_account: account.id, p_items: items });
               if (error) throw new Error(error.message);
-              return ((data || []) as { uid: number }[]).map((r) => Number(r.uid));
+              // "resto" = correo que falta sin relación con ningún lead. En el repaso diario entra todo; en
+              // uno largo no, porque traería de vuelta el calentamiento ya limpiado.
+              return ((data || []) as { uid: number; why?: string }[])
+                .filter((r) => r.why !== "resto" || days <= 3).map((r) => Number(r.uid));
             },
           };
         }
@@ -1374,7 +1375,8 @@ serve(async (req) => {
           const e = email.toLowerCase();
           if (blockedEmailSet.has(e)) return true;
           const d = e.split("@")[1] || "";
-          return d ? blockedDomainSet.has(d) : false;
+          // Un proveedor compartido (gmail.com) bloqueado = "no enviar ahí"; no esconde lo que llega.
+          return d && !isSharedMailDomain(d) ? blockedDomainSet.has(d) : false;
         };
 
         // (b/domain) for domains with NO exact-email send, find the lead + campaign we emailed at
@@ -1483,7 +1485,6 @@ serve(async (req) => {
             } catch { /* sin esto sólo cuenta el dominio de este buzón */ }
           }
         }
-        const citesOwnDomain = (rc: string) => !!rc && [...ownDomains].some((d) => refersToOwnDomain(rc, `x@${d}`));
 
         // Enlace SÓLO por dominio (un compañero del lead): asuntos que le mandamos, para saber si su
         // correo es una respuesta ("RE: <nuestro asunto>") o un aviso cualquiera de esa empresa
@@ -1596,18 +1597,10 @@ serve(async (req) => {
               return (Number.isFinite(when) && hit.created > when) ? null : hit.id;
             })() || null);
           const related = !warmupTagged && !!(threadHit || exactSent || exactLead || domHit || subjHit || leadDomainHit.has(dom) || (dom && companyCampaign.has(dom)));
-          // noreply@ / no-reply@ / postmaster@… que no es un rebote: un acuse automático de la
-          // empresa de un lead SÍ es una respuesta (antes se tiraba). Sin relación con nada
-          // nuestro (un boletín, un aviso del proveedor) no entra en el Unibox, pero se anota.
-          // 06-10-2026: tampoco se tira si cita un Message-ID de nuestros dominios, si es un contestador
-          // (fuera de oficina) o si el asunto es de respuesta ("Re:", "Mensaje detectado como spam"…)
-          // y trae texto. Sólo el boletín / aviso sin relación sigue fuera, anotado.
-          const keepAutomated = msg.kind === "auto_reply" || citesOwnDomain(msg.ref_chain)
-            || (KEEP_AUTOMATED_SUBJECT.test(msg.subject || "") && (msg.body_text || "").trim().length > 0);
-          if (msg.automated_sender && !related && !keepAutomated) {
-            logRows.push(logRow(msg, { kind: msg.kind, reason: "remitente_automatico_sin_relacion" }));
-            return null;
-          }
+          // noreply@ / no-reply@… que no es un rebote (un aviso, un recibo, un boletín): entra SIEMPRE.
+          // Sin relación con ningún lead queda suelto, o sea sólo en "Todos". Hasta el 24-12-2026 se
+          // tiraba y sólo se anotaba; el dueño quiere ver el 100% de lo que llega a sus buzones.
+          const avisoAutomatico = msg.automated_sender && !isCertainWarmupSubject(msg.subject);
           // Enlazado SÓLO por dominio: se ata a la campaña (y al lead, para enseñarlo) pero no lo deja
           // como "respondido" salvo que conteste a uno de nuestros asuntos (06-10-2026).
           if (domHit && !warmupTagged && !repliesToOurSubject(msg.subject, domLeadSubjects.get(domHit.lead_id))) {
@@ -1646,7 +1639,7 @@ serve(async (req) => {
             // de pool ("RE: Yoga Class") es warm-up aunque no lleve palabra de oficina.
             // Una respuesta AUTOMÁTICA con su cabecera (Auto-Submitted…) de alguien relacionado con
             // lo nuestro no es warm-up: el pool de calentamiento escribe como una persona, sin esa cabecera.
-            is_warmup: (msg.auto_signal && related && !ownMailboxes.has(fe)) ? false : isWarmupMessage({
+            is_warmup: (((msg.auto_signal && related) || avisoAutomatico) && !ownMailboxes.has(fe)) ? false : isWarmupMessage({
               subject: msg.subject, body: msg.body_text, fromEmail: msg.from_email, ownMailboxes,
               linked: !!(leadId || campaignId) || leadDomainHit.has(dom),
               senderKnown: related,

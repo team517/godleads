@@ -224,6 +224,28 @@ export function hasWarmupSubjectTag(subject: string | null | undefined): boolean
   return /[0-9]/.test(m[1]) && /[A-Z]/.test(m[1]);
 }
 
+/**
+ * Asunto que lleva SEGURO la marca del calentamiento: un código de 6 a 8 mayúsculas y cifras mezcladas
+ * detrás de la última barra, vaya o no al final ("Need help? | 0396QKE Warming", "Lucy | M3K6ABC").
+ * Más ancha que hasWarmupSubjectTag, así que NO decide sola sobre lo enlazado a una campaña: sirve para
+ * separar el calentamiento seguro del dudoso (24-12-2026: "RE: PROPOSTA", de una persona, estaba
+ * marcado por una pista floja y la limpieza semanal lo habría borrado). La misma regla está en
+ * purge_old_warmup (SQL).
+ */
+export function isCertainWarmupSubject(subject: string | null | undefined): boolean {
+  const m = /\|([^|]*)$/.exec(String(subject || ""));
+  if (!m) return false;
+  return m[1].split(/\s+/).some((t) => /^[A-Z0-9]{6,8}$/.test(t) && /[0-9]/.test(t) && /[A-Z]/.test(t));
+}
+
+/** Correo compartido por millones de personas (gmail.com, hotmail.com…). Tenerlo en la lista de
+ *  bloqueo significa "no enviar ahí", nunca "esconder a todo el que escriba desde Gmail": el
+ *  24-12-2026 había respuestas de verdad ocultas por eso. */
+const SHARED_MAIL_RE = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|aol|protonmail|proton|gmx|mail|zoho|yandex|hey|fastmail|tutanota|qq|163|126|web|t-online|orange|wanadoo|free|libero|virgilio|telefonica|movistar|terra|ono)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
+export function isSharedMailDomain(domain: string | null | undefined): boolean {
+  return SHARED_MAIL_RE.test(String(domain || "").trim());
+}
+
 export function isWarmupMessage(input: { subject?: string | null; body?: string | null; fromEmail?: string | null; ownMailboxes?: Set<string> | null; linked?: boolean | null; senderKnown?: boolean | null }): boolean {
   const s = input.subject || ""; const b = input.body || ""; const from = (input.fromEmail || "").trim().toLowerCase();
   // Our OWN seed mailboxes are warm-up whatever they write, and an explicit marker is definitive.
@@ -236,6 +258,12 @@ export function isWarmupMessage(input: { subject?: string | null; body?: string 
   // guard the code detector tripped on ordinary signatures (a phone/reference number, a base64
   // image blob) and silently hid 373 real replies from their own thread.
   if (input.linked === true) return false;
+  // El pool escribe siempre en inglés: un texto claramente en español o catalán y sin el código no es
+  // calentamiento, es una persona ("RE: PROPOSTA — finalment hem decidit…", 24-12-2026).
+  if (!isCertainWarmupSubject(s)) {
+    const lang = detectLangHeuristic(`${s} ${b.slice(0, 1500)}`);
+    if (lang === "es" || lang === "ca") return false;
+  }
   // Not linked + a generic English office subject = a warm-up pool thread.
   if (looksLikeWarmupSubject(s)) return true;
   // Sin enlazar y de un remitente que NO conocemos de nada (ni lead, ni su empresa, ni nadie a

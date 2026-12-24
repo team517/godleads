@@ -1,7 +1,7 @@
 // Lógica de la app del móvil (Unibox estilo Instantly): estados de contacto, conversaciones,
 // pestañas Primary / Others y formatos de fecha. Todo puro para poder probarlo aparte.
 import { categoryOf, cleanBodyText, decodeSubject, decodeSubjectKeepCodes, isBounceOrNoise, CATEGORY_LABEL, type MessageCategory } from "@/lib/unibox-text";
-import { campaignMatchCounts, isBounceOrFailure, isDeliveryFailureMessage, isWarmupMessage, looksLikePoolThreadSubject } from "@/lib/inbox-filters";
+import { campaignMatchCounts, isBounceOrFailure, isDeliveryFailureMessage, isSharedMailDomain, isWarmupMessage, looksLikePoolThreadSubject } from "@/lib/inbox-filters";
 
 /* ── Estados ─────────────────────────────────────────────────────────────── */
 
@@ -173,7 +173,8 @@ export function blockedChecker(entries: { entry_type: string; value: string }[])
     if (!e) return false;
     if (emails.has(e)) return true;
     const dom = e.split("@")[1] || "";
-    return !!dom && domains.has(dom);
+    // gmail.com bloqueado = "no enviar ahí", no "esconder a todo Gmail" (como en el escritorio).
+    return !!dom && !isSharedMailDomain(dom) && domains.has(dom);
   };
 }
 
