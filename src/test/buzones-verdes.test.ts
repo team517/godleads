@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { aRepasar, caePorImap, NUNCA_DESCONECTAR, REPASO_POR_PASADA } from "../../supabase/functions/_shared/reconnect";
-import { repartoVentana } from "../../supabase/functions/_shared/inbox-window";
+import { esperaSegunda, HUECOS_PRIMERA, HUECOS_SEGUNDA, ordenDeLectura, repartoSegunda, repartoVentana, vivosDePasada } from "../../supabase/functions/_shared/inbox-window";
+import { reloadDelay } from "../lib/unibox-text";
 import { dominioVivo } from "../../supabase/functions/_shared/mail-probe";
 
 const T = Date.parse("2026-12-24T12:00:00Z");
@@ -58,5 +59,36 @@ describe("reparto de la ventana de lectura", () => {
       const vistas = new Set([0, 0.25, 0.5, 0.75].map((r) => Math.floor(v * r) % v));
       expect(vistas.size).toBe(v);
     }
+  });
+});
+
+describe("dos tandas por minuto", () => {
+  it("la primera lee a todos los activos; la segunda es para conversaciones vivas y parados", () => {
+    expect(repartoVentana(610, HUECOS_PRIMERA)).toEqual({ activos: 153, parados: 27 });
+    expect(repartoSegunda(610, 29)).toEqual({ activos: 0, parados: HUECOS_SEGUNDA - 29 });
+  });
+  it("con muchísimos activos la segunda también los lee, sin dejar a cero a los parados", () => {
+    expect(repartoSegunda(640, 0).activos).toBe(0);
+    expect(repartoSegunda(1900, 40)).toEqual({ activos: 70, parados: 20 });
+  });
+  it("las cuatro pasadas se reparten los vivos sin repetir ni olvidar ninguno", () => {
+    const ids = Array.from({ length: 115 }, (_, i) => `b${i}`);
+    const partes = [0, 0.25, 0.5, 0.75].map((r) => vivosDePasada([...ids, ...ids, null], r));
+    expect(partes.flat().sort()).toEqual([...ids].sort());
+    expect(vivosDePasada(ids, NaN)).toEqual(partes[0]);
+  });
+  it("arranca en el segundo 30, o ya si ha pasado", () => {
+    expect(esperaSegunda(60_000 * 7 + 1_000)).toBe(29_000);
+    expect(esperaSegunda(60_000 * 7 + 44_000)).toBe(0);
+  });
+  it("baraja dentro de cada grupo y mantiene el orden entre grupos", () => {
+    const o = ordenDeLectura([[1, 2, 3], [], [10, 11, 12]], () => 0);
+    expect(o.slice(0, 3).sort()).toEqual([1, 2, 3]);
+    expect(o.slice(3).sort()).toEqual([10, 11, 12]);
+  });
+  it("el Unibox enseña lo nuevo en 1 s y no recarga más de una vez cada 8 s", () => {
+    expect(reloadDelay(0, 1_000_000)).toBe(1000);
+    expect(reloadDelay(1_000_000, 1_002_000)).toBe(6000);
+    expect(reloadDelay(1_000_000, 1_020_000)).toBe(1000);
   });
 });

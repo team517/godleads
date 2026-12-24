@@ -16,3 +16,44 @@ export function repartoVentana(activos: number, huecos: number): { activos: numb
   const a = Math.min(tope, Math.max(1, Math.ceil(Math.max(0, activos) / PASADAS_POR_MINUTO)));
   return { activos: a, parados: Math.max(1, huecos - a) };
 }
+
+// DOS TANDAS POR MINUTO (25-12-2026). Las cuatro pasadas arrancaban a la vez con 220 buzones cada una:
+// en horas de envío el 13 % se cortaba por CPU (HTTP 546) y sus buzones esperaban otra vuelta, y un
+// buzón parado se leía cada ~7 min. Ahora hay una tanda en el segundo 0 (los activos y unos pocos
+// parados) y otra más corta en el 30, cuando la primera ya ha acabado: conversaciones vivas y parados.
+// Si la segunda no llega a arrancar, los activos no lo notan: la primera los cubre a todos.
+
+/** Buzones por pasada de la primera tanda y de la segunda. */
+export const HUECOS_PRIMERA = 180;
+export const HUECOS_SEGUNDA = 130;
+/** Buzones con conversación reciente que lee como mucho cada pasada de la segunda tanda. */
+export const VIVOS_MAXIMO = 40;
+
+/** Cómo reparte sus huecos una pasada de la segunda tanda. Sólo lee activos si la primera no da abasto. */
+export function repartoSegunda(activos: number, vivos: number, huecos = HUECOS_SEGUNDA): { activos: number; parados: number } {
+  const resto = Math.max(1, huecos - vivos);
+  const caben = PASADAS_POR_MINUTO * (HUECOS_PRIMERA - PARADOS_MINIMO);
+  if (activos <= caben) return { activos: 0, parados: resto };
+  return { activos: Math.max(1, resto - PARADOS_MINIMO), parados: PARADOS_MINIMO };
+}
+
+/** La cuarta parte de los buzones vivos que le toca a esta pasada (`ratio` 0, 0.25, 0.5 o 0.75). */
+export function vivosDePasada(ids: (string | null | undefined)[], ratio: number): string[] {
+  const k = Number.isFinite(ratio) ? Math.floor(Math.min(0.99, Math.max(0, ratio)) * PASADAS_POR_MINUTO) : 0;
+  const unicos = [...new Set(ids.filter((x): x is string => !!x))].sort();
+  return unicos.filter((_, i) => i % PASADAS_POR_MINUTO === k).slice(0, VIVOS_MAXIMO);
+}
+
+/** Cuánto espera la segunda tanda para empezar en el segundo 30 (nada si ya ha pasado). */
+export function esperaSegunda(ahora: number): number {
+  return Math.max(0, 30_000 - (ahora % 60_000));
+}
+
+/** Baraja cada grupo por separado: si la pasada se corta, se quedan sin leer los del final. */
+export function ordenDeLectura<T>(grupos: T[][], azar: () => number = Math.random): T[] {
+  return grupos.flatMap((g) => {
+    const a = [...g];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  });
+}

@@ -15,7 +15,7 @@ import {
   type FetchItem, type InboundMessage,
 } from "../_shared/imap-parse.ts";
 import { caePorImap } from "../_shared/reconnect.ts";
-import { repartoVentana } from "../_shared/inbox-window.ts";
+import { esperaSegunda, HUECOS_PRIMERA, HUECOS_SEGUNDA, ordenDeLectura, repartoSegunda, repartoVentana, vivosDePasada } from "../_shared/inbox-window.ts";
 import { pauseActive, STORM_FLAG_KEY } from "../_shared/auth-storm.ts";
 
 const corsHeaders = {
@@ -708,6 +708,28 @@ serve(async (req) => {
     if (targetUserId === null && !cronAuthorised) return unauthorized(corsHeaders);
 
     const offsetProvided = Number.isFinite(Number(body.offset));
+    // DOS TANDAS POR MINUTO (25-12-2026, ver inbox-window.ts). La pasada general del cron pide otra,
+    // que espera al segundo 30. Es una llamada aparte: tiene su propio límite de CPU.
+    const pasadaGeneral = targetUserId === null && !body.account_id && !offsetProvided;
+    const segunda = pasadaGeneral && Number(body.tanda) === 2;
+    if (pasadaGeneral && !segunda) {
+      const otra = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/fetch-inbox`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ tanda: 2, phase_ratio: Number(body.phase_ratio) || 0 }),
+        signal: AbortSignal.timeout(5000), // sólo se lanza: sigue sola aunque aquí no se espere
+      }).then((r) => r.body?.cancel()).catch(() => {});
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil?.(otra);
+    }
+    if (segunda) {
+      await new Promise((r) => setTimeout(r, esperaSegunda(Date.now())));
+      // Con IONOS bloqueando logins no se le añade carga: basta la primera tanda.
+      const { data: flag } = await adminClient.from("engine_flags").select("until").eq("key", STORM_FLAG_KEY).maybeSingle();
+      if (pauseActive((flag as { until?: string | null } | null)?.until ?? null)) {
+        return new Response(JSON.stringify({ success: true, skipped: "ionos_auth_pause" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
     const requestedOffset = offsetProvided ? Math.max(0, Number(body.offset)) : 0;
     // Cron (anon, no user) self-chains through all accounts in small windows (each
     // window stays under the edge worker's CPU/memory budget). Keep the default small.
@@ -729,7 +751,8 @@ serve(async (req) => {
     // pasada × 4 crons = 800/min → los ~1.900 buzones que envían se revisan cada ~2,5 min (antes ~4-5).
     // La concurrencia IMAP no cambia (4 por ejecución); sólo hay más olas por pasada, y el guardián
     // de 70 s aplaza lo que no quepa.
-    const requestedBatchSize = Number.isFinite(Number(body.batch_size)) ? Math.max(1, Math.min(220, Number(body.batch_size))) : (targetUserId ? 30 : 220);
+    // 180 + 130 en dos tandas (25-12-2026): menos buzones por pasada (menos cortes de CPU) y más por minuto.
+    const requestedBatchSize = Number.isFinite(Number(body.batch_size)) ? Math.max(1, Math.min(220, Number(body.batch_size))) : (targetUserId ? 30 : segunda ? HUECOS_SEGUNDA : HUECOS_PRIMERA);
     // Per-mailbox fetch depth. The CRON path uses 50 (was 120): re-reading the last 120 messages
     // every tick meant ~12 IMAP round-trips per mailbox (chunks of 10), which is what made a window
     // of backlogged inboxes crawl. 50 recent messages (~5 round-trips) is far more than the new
@@ -748,6 +771,7 @@ serve(async (req) => {
     // (specificAccountId) no espera: es una prueba pedida a mano.
     const imapNow = new Date().toISOString();
     let accounts: any[] = [];
+    let grupos: any[][] | null = null; // orden de lectura de la pasada general (el primero, antes)
     let totalAccounts = 0;
     let usedOffset = requestedOffset;
     if (targetUserId) {
@@ -850,19 +874,34 @@ serve(async (req) => {
           return windows === 1 ? 0 : ph;
         };
         // Los activos, una vez por minuto; el resto de huecos, para los parados (24-12-2026).
-        const { activos: hotBatch, parados: coldBatch } = repartoVentana(hotCount || 0, requestedBatchSize);
-        const hotWindows = Math.max(1, Math.ceil((hotCount || 0) / hotBatch));
+        // Segunda tanda: primero los buzones con conversación en las últimas 24 h (un ida y vuelta se
+        // nota más). Si esa consulta falla, sus huecos son para los parados.
+        let vivos: any[] = [];
+        if (segunda) {
+          const { data: rec } = await adminClient.from("inbox_messages").select("account_id")
+            .gte("received_at", new Date(Date.now() - 86_400_000).toISOString()).eq("is_warmup", false)
+            .order("received_at", { ascending: false }).limit(1000);
+          const ids = vivosDePasada(((rec || []) as { account_id: string | null }[]).map((r) => r.account_id), ratio);
+          if (ids.length) vivos = (await adminClient.from("email_accounts").select("*").in("status", ["connected", "auth_failed"]).lte("imap_retry_at", imapNow).in("id", ids)).data || [];
+        }
+        const { activos: hotBatch, parados: coldBatch } = segunda
+          ? repartoSegunda(hotCount || 0, vivos.length, requestedBatchSize)
+          : repartoVentana(hotCount || 0, requestedBatchSize);
+        const hotWindows = Math.max(1, Math.ceil((hotCount || 0) / Math.max(1, hotBatch)));
         const hotOffset = ((minuteIndex + phaseOf(hotWindows)) % hotWindows) * hotBatch;
         const coldWindows = Math.max(1, Math.ceil((coldCount || 0) / coldBatch));
         const coldOffset = ((minuteIndex + phaseOf(coldWindows)) % coldWindows) * coldBatch;
         const [{ data: hot }, { data: cold }] = await Promise.all([
-          base().or(`last_send_at.gte.${hotSince},last_sync.is.null`).order("id", { ascending: true }).range(hotOffset, hotOffset + hotBatch - 1),
+          hotBatch > 0 ? base().or(`last_send_at.gte.${hotSince},last_sync.is.null`).order("id", { ascending: true }).range(hotOffset, hotOffset + hotBatch - 1) : Promise.resolve({ data: [] as any[] }),
           base().or(`last_send_at.lt.${hotSince},last_send_at.is.null`).not("last_sync", "is", null).order("id", { ascending: true }).range(coldOffset, coldOffset + coldBatch - 1),
         ]);
         // Los parados al final: si la pasada se queda sin tiempo, son ellos los que esperan.
-        accounts = [...(hot || []), ...(cold || [])];
+        const yaVa = new Set(vivos.map((a) => a.id));
+        const resto = (l: any[] | null) => (l || []).filter((a) => !yaVa.has(a.id));
+        grupos = [vivos, resto(hot), resto(cold)];
+        accounts = grupos.flat();
         usedOffset = hotOffset;
-        console.log(`fetch-inbox ventana: ${hot?.length || 0}/${hotCount} activos (offset ${hotOffset}) + ${cold?.length || 0}/${coldCount} parados (offset ${coldOffset})`);
+        console.log(`fetch-inbox ventana${segunda ? ` (2ª tanda, ${vivos.length} vivos)` : ""}: ${hot?.length || 0}/${hotCount} activos (offset ${hotOffset}) + ${cold?.length || 0}/${coldCount} parados (offset ${coldOffset})`);
       }
     }
 
@@ -1814,20 +1853,24 @@ serve(async (req) => {
     // processing many IMAP connections + heavy MIME parsing at once exceeds the
     // edge function's compute budget and returns WORKER_RESOURCE_LIMIT (the sync
     // error). 4 keeps each wave safely under the limit.
-    const CONCURRENCY = 4;
+    // La segunda tanda, en horas de envío, va a la mitad: no le quita sitio al motor que envía.
+    const CONCURRENCY = segunda && sendingHours ? 2 : 4;
     // Wall-clock guard: never let a tick run long enough to hit the edge worker's
     // hard timeout. If we're within reach of the limit, stop starting new waves and
     // leave the rest for the next rotating-window tick (they are NOT lost — the
     // window keeps advancing, so unprocessed accounts are picked up next cycle).
     // 70s so that even the wave in flight (bounded below) finishes well inside the 150s wall.
-    const TICK_DEADLINE_MS = 70_000;
+    // La segunda tanda ya ha esperado hasta 30 s: se le da menos.
+    const TICK_DEADLINE_MS = segunda ? 45_000 : 70_000;
     const tickStart = Date.now();
     let stoppedEarly = 0;
     // Shuffle the window so the time-guard doesn't ALWAYS defer the same tail accounts. Windows are
     // deterministic (offset by id), so without this a window full of slow IONOS mailboxes would
     // process its first ~15 every visit and STARVE the rest forever. Shuffling makes the deferred
     // subset rotate → every account is covered within a few cycles even in a slow window.
-    for (let s = accounts.length - 1; s > 0; s--) { const j = Math.floor(Math.random() * (s + 1)); [accounts[s], accounts[j]] = [accounts[j], accounts[s]]; }
+    // Se baraja dentro de cada grupo (25-12-2026): barajado todo junto, un corte dejaba sin leer
+    // también a los que envían.
+    accounts = ordenDeLectura(grupos ?? [accounts]);
     for (let i = 0; i < accounts.length; i += CONCURRENCY) {
       const elapsed = Date.now() - tickStart;
       if (elapsed > TICK_DEADLINE_MS) { stoppedEarly = accounts.length - i; break; }

@@ -115,7 +115,7 @@ import {
   visibleTextLength,
 } from "@/lib/unibox-text";
 import type { MessageCategory, ParsedAttachment } from "@/lib/unibox-text";
-import { isAutoResent } from "@/lib/unibox-text";
+import { isAutoResent, reloadDelay } from "@/lib/unibox-text";
 
 /** isCertainWarmupSubject para el filtro del servidor (la misma regla que purge_old_warmup). */
 const WARMUP_CODE_PG_RE = "\\|([^|]*\\s)?(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,8}(\\s[^|]*)?$";
@@ -620,6 +620,7 @@ export default function Unibox() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const syncLockRef = useRef(false);
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastReloadRef = useRef(0);
   const replyDraftRef = useRef(""); // mirrors `reply` so the debounced reload can skip while composing
   const readingThreadRef = useRef<string | null>(null); // mirrors selectedId → skip auto-reload while a conversation is OPEN (don't yank the thread under the user)
   const backgroundSyncOffsetRef = useRef(0);
@@ -1431,8 +1432,10 @@ export default function Unibox() {
   // over ("the screen keeps refreshing"). Now we coalesce bursts into ONE reload a
   // few seconds after activity settles, and NEVER reload while the user is writing a
   // reply — the data still syncs, the screen just doesn't yank under their hands.
+  // 25-12-2026: el primer aviso ya no espera 4 s ni lo retrasan los siguientes (con avisos seguidos la
+  // lista podía no recargarse nunca): sale a 1 s, y entre recargas pasan al menos 8 s.
   const scheduleReload = useCallback(() => {
-    if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+    if (reloadTimerRef.current) return;
     const run = () => {
       // Never yank the screen while the user is WRITING a reply OR just READING an
       // open conversation — the data keeps syncing in the background; we only defer
@@ -1441,9 +1444,11 @@ export default function Unibox() {
         reloadTimerRef.current = setTimeout(run, 8000); // busy / reading → try again later
         return;
       }
+      reloadTimerRef.current = null;
+      lastReloadRef.current = Date.now();
       load();
     };
-    reloadTimerRef.current = setTimeout(run, 4000);
+    reloadTimerRef.current = setTimeout(run, reloadDelay(lastReloadRef.current, Date.now()));
   }, [load]);
 
   // Realtime subscription
@@ -1469,6 +1474,7 @@ export default function Unibox() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
       if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+      reloadTimerRef.current = null;
     };
   }, [scheduleReload]);
 

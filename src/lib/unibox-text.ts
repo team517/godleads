@@ -1160,3 +1160,6 @@ export function replaceCidImages(html: string, urlFor: (cid: string) => string |
     return tag.replace(m[0], ` src="${url.replace(/"/g, "&quot;")}"`);
   });
 }
+
+/** Espera hasta recargar la lista del Unibox tras un aviso: 1 s, y al menos 8 s entre recargas. */
+export const reloadDelay = (lastReload: number, now: number): number => Math.max(1000, lastReload + 8000 - now);
