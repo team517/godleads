@@ -31,6 +31,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { WarmupFlame } from "@/components/accounts/WarmupFlame";
 import { applyInChunks, chunk, type BulkProgress } from "@/lib/bulk-apply";
+import { insertGradually, verifyGradually, type VerifyReply } from "@/lib/gradual-connect";
 import { campanasActivasQueUsan, mensajeBloqueo, type CampanaBorrado, type EnlaceDirecto } from "@/lib/account-delete";
 import { toast } from "sonner";
 
@@ -426,6 +427,8 @@ export default function EmailAccounts() {
     if (Object.keys(settled).length) cacheSet("accounts:domainAuth", settled);
   }, [domainAuth]);
   const requestedImapRef = useRef<Set<string>>(new Set());
+  /** Hay una tanda conectándose (runVerify): la página no lanza comprobaciones por su cuenta. */
+  const tandaEnMarcha = useRef(false);
 
   const checkImap = useCallback(async (accountId: string) => {
     // Only show the "conectando" spinner if we have NOTHING to show yet. If a status is
@@ -486,6 +489,11 @@ export default function EmailAccounts() {
     const toVerify: string[] = [];        // not-connected accounts — these genuinely need a live check
     const staleConnected: string[] = [];  // connected-but-stale — re-confirm only a small sample
     const seed: Record<string, ImapCheck> = {};
+    // Las que estaban sin comprobar y ya ha conectado la tanda o el servidor → a verde, sin otro login.
+    setImapChecks((prev) => {
+      const verdes = accounts.filter((a) => a.status === "connected" && prev[a.id]?.unverified);
+      return verdes.length ? { ...prev, ...Object.fromEntries(verdes.map((a) => [a.id, { loading: false, ok: true }])) } : prev;
+    });
     for (const a of accounts) {
       if (requestedImapRef.current.has(a.id)) continue;
       requestedImapRef.current.add(a.id);
@@ -499,12 +507,18 @@ export default function EmailAccounts() {
         seed[a.id] = { loading: false, ok: true };
         if (!recent) staleConnected.push(a.id);
       } else {
+        // Se pinta lo que ya se sabe y sólo se prueban unas pocas: con 1.193 recién subidas (o cientos
+        // caídas) la página lanzaba un login por cada una y el proveedor nos frenaba (25-12-2026).
+        // De las demás se encargan la tanda y el servidor, cada 5 min.
+        seed[a.id] = a.status === "pending"
+          ? { loading: false, unverified: true }
+          : { loading: false, ok: false, error: (a as { last_error?: string | null }).last_error || undefined };
         toVerify.push(a.id);
       }
     }
     if (Object.keys(seed).length) setImapChecks(prev => ({ ...prev, ...seed }));
     const CONFIRM_CAP = 10; // re-confirm at most this many already-green accounts per load
-    const finalVerify = [...toVerify, ...staleConnected.slice(0, CONFIRM_CAP)];
+    const finalVerify = tandaEnMarcha.current ? [] : [...toVerify.slice(0, CONFIRM_CAP), ...staleConnected.slice(0, CONFIRM_CAP)];
     if (finalVerify.length === 0) return;
     let cancelled = false;
     (async () => {
@@ -941,21 +955,20 @@ export default function EmailAccounts() {
       if (inserts.length === 0) { toast.error("No se encontraron cuentas válidas"); return; }
       const { toInsert, toUpdate, error: splitErr } = await splitNewAndExisting(inserts);
       if (splitErr) { toast.error(`No se pudo comprobar qué cuentas ya existen: ${splitErr}`); return; }
-      if (toInsert.length > 0) {
-        const { error } = await supabase.from("email_accounts").insert(toInsert);
-        if (error) { toast.error(error.message); return; }
-      }
-      let updateFailed = 0;
-      for (const { id, row } of toUpdate) {
-        const { email: _e, status: _s, user_id: _u, ...fields } = row as Record<string, unknown>;
-        const { error } = await supabase.from("email_accounts").update(fields).eq("id", id);
-        if (error) updateFailed++;
-      }
-      if (updateFailed > 0) {
-        toast.error(`${toInsert.length} cuentas nuevas importadas, pero ${updateFailed} de ${toUpdate.length} actualizaciones fallaron.`);
+      tandaEnMarcha.current = true; // que la página no las compruebe todas al pintarlas: lo hace la tanda
+      const { inserted, failed, error: insErr } = await insertNewAccounts(toInsert);
+      const filas = new Map(toUpdate.map(({ id, row }) => [id, row]));
+      const { failed: updateFailed } = await applyInChunks([...filas.keys()], async ([id]) => {
+        const { email: _e, status: _s, user_id: _u, ...fields } = filas.get(id) as Record<string, unknown>;
+        return await supabase.from("email_accounts").update(fields).eq("id", id);
+      }, undefined, { size: 1, parallel: 4 });
+      if (failed.length > 0) {
+        toast.error(`Han entrado ${inserted} de ${toInsert.length} cuentas. Vuelve a subir el mismo CSV y entrarán las ${failed.length} que faltan (no se duplica ninguna).`, { description: insErr || undefined, duration: 15000 });
+      } else if (updateFailed > 0) {
+        toast.error(`${inserted} cuentas nuevas importadas, pero ${updateFailed} de ${toUpdate.length} actualizaciones fallaron.`);
       } else {
         toast.success(
-          `${toInsert.length} cuentas nuevas importadas` +
+          `${inserted} cuentas nuevas importadas` +
           (toUpdate.length > 0 ? ` · ${toUpdate.length} ya existían y se han actualizado (sin duplicar)` : ""),
         );
       }
@@ -970,9 +983,35 @@ export default function EmailAccounts() {
   /** Tras un CSV: se comprueba el login (SMTP + IMAP) de cada cuenta subida. No toca el calentamiento. */
   const verifyImported = async (emails: string[]) => {
     const { toUpdate: found, error } = await splitNewAndExisting(emails.map((email) => ({ email })));
-    if (error) { toast.error(`No se pudo comprobar la conexión de las cuentas del CSV: ${error}`); return; }
-    const ids = found.map((f) => f.id);
-    if (ids.length) await runVerify(ids, "Cuentas del CSV comprobadas");
+    // Si esto falla no pasa nada: el servidor conecta solo las que están pendientes.
+    if (error) { tandaEnMarcha.current = false; toast.message("Las cuentas ya están dentro y se irán conectando solas en los próximos minutos."); return; }
+    // Las que ya están conectadas no se vuelven a probar: cada inicio de sesión de más acerca el freno de IONOS.
+    const conectadas = new Set<string>();
+    for (const part of chunk(found.map((f) => f.id), 100)) {
+      const { data } = await supabase.from("email_accounts").select("id").in("id", part).eq("status", "connected");
+      for (const a of data || []) conectadas.add(a.id);
+    }
+    const ids = found.map((f) => f.id).filter((id) => !conectadas.has(id));
+    if (ids.length) await runVerify(ids, "Cuentas del CSV"); else tandaEnMarcha.current = false;
+  };
+
+  /** Mete cuentas nuevas por tandas pequeñas, con la cuenta en pantalla y sin duplicar al reintentar. */
+  const insertNewAccounts = async <T extends { email: string }>(rows: T[]) => {
+    if (!rows.length) return { inserted: 0, failed: [] as T[], error: null as string | null };
+    const aviso = (n: number) => `Subiendo cuentas… ${n}/${rows.length}. No cierres esta página.`;
+    const toastId = toast.loading(aviso(0));
+    try {
+      return await insertGradually(
+        rows,
+        async (batch) => await supabase.from("email_accounts").insert(batch as never),
+        async (batch) => {
+          const { toInsert, error } = await splitNewAndExisting(batch);
+          if (error) throw new Error(error);
+          return toInsert;
+        },
+        { onProgress: (n) => toast.loading(aviso(n), { id: toastId }) },
+      );
+    } finally { toast.dismiss(toastId); }
   };
 
   /** Pull a single mailbox into the Unibox right away (IMAP fetch for one account). */
@@ -1060,47 +1099,45 @@ export default function EmailAccounts() {
   };
 
   const runVerify = async (ids: string[], doneLabel: string) => {
-    const pending = ids;
-    // Concurrent (was one-by-one with a full reload after EACH — crawled with 100+ accounts).
-    // CONC=4 stays gentle on IONOS; a single reload at the end; inbox sync is left to the cron.
-    setVerifyingAll({ running: true, done: 0, total: pending.length });
-    let done = 0;
-    let connected = 0;
-    // IONOS throttles a burst of logins, so a check can TIME OUT on a perfectly good mailbox.
-    // Those are collected and retried once, more gently — otherwise a bulk import leaves dozens
-    // of healthy accounts sitting in "error" until someone clicks again.
-    const retry: string[] = [];
-    const verifyOne = async (id: string, collect: boolean) => {
-      try {
-        const { data } = await supabase.functions.invoke("verify-email-connection", { body: { account_id: id } });
-        const r = data as { status?: string; transient?: boolean } | null;
-        if (r?.status === "connected") connected += 1;
-        else if (r?.transient && collect) retry.push(id);
-      } catch { if (collect) retry.push(id); }
-      done += 1; setVerifyingAll(v => ({ ...v, done }));
-    };
-    const CONC = 4;
-    for (let i = 0; i < ids.length; i += CONC) {
-      await Promise.all(ids.slice(i, i + CONC).map((id) => verifyOne(id, true)));
+    // Poco a poco (lib/gradual-connect): 3 a la vez, los tiempos agotados se repiten y, si el proveedor
+    // frena, se descansa. Lo que quede lo termina el servidor solo, aunque se cierre la página.
+    tandaEnMarcha.current = true;
+    setVerifyingAll({ running: true, done: 0, total: ids.length });
+    const aviso = (n: number, r: boolean) => r
+      ? `Conectando… ${n}/${ids.length}. El proveedor va lento: descanso un minuto y sigo.`
+      : `Conectando… ${n}/${ids.length}`;
+    const toastId = ids.length > 10 ? toast.loading(aviso(0, false)) : null;
+    let refrescado = Date.now();
+    try {
+      const { connected, rejected, left } = await verifyGradually(ids, async (id) => {
+        const { data, error } = await supabase.functions.invoke("verify-email-connection", { body: { account_id: id, gradual: true } });
+        if (error) throw error;
+        const r = data as (VerifyReply & { smtp?: { error?: string }; imap?: { ok?: boolean; error?: string } }) | null;
+        if (r?.status && !r.transient) {
+          const ok = r.status === "connected";
+          setImapChecks((prev) => ({ ...prev, [id]: { loading: false, ok, error: ok ? undefined : (r.imap?.error || r.smtp?.error) } }));
+        }
+        return r;
+      }, {
+        onProgress: (done, total, resting) => {
+          setVerifyingAll({ running: true, done, total });
+          if (toastId !== null) toast.loading(aviso(done, resting), { id: toastId });
+          if (Date.now() - refrescado > 30_000) { refrescado = Date.now(); void loadAccounts(); }
+        },
+      });
+      const texto = `${doneLabel}: ${connected} conectadas` + (rejected ? ` · ${rejected} rechazadas` : "") + (left ? ` · ${left} pendientes` : "");
+      const description = [
+        rejected ? "Las rechazadas dan error de usuario o contraseña: revísalas." : "",
+        left ? "Las pendientes se siguen conectando solas; puedes cerrar la página." : "",
+      ].filter(Boolean).join(" ") || undefined;
+      (rejected || left ? toast.message : toast.success)(texto, { description, duration: 12000 });
+    } finally {
+      if (toastId !== null) toast.dismiss(toastId);
+      tandaEnMarcha.current = false;
+      setVerifyingAll({ running: false, done: 0, total: 0 });
+      await loadAccounts();
     }
-    if (retry.length > 0) {
-      setVerifyingAll({ running: true, done: 0, total: retry.length });
-      done = 0;
-      for (const id of retry) {                       // one at a time, with a breather
-        await verifyOne(id, false);
-        await new Promise((res) => setTimeout(res, 400));
-      }
-    }
-    setVerifyingAll({ running: false, done: 0, total: 0 });
-    await loadAccounts();
-    const failed = pending.length - connected;
-    toast.success(
-      `${doneLabel}: ${connected} conectadas${failed > 0 ? `, ${failed} sin conectar` : ""}` +
-      (retry.length > 0 ? ` (${retry.length} reintentadas por timeout)` : ""),
-    );
   };
-
-
 
   const handleBulkIonosImport = async () => {
     if (!user) return;
@@ -1131,10 +1168,8 @@ export default function EmailAccounts() {
     });
     const { toInsert, toUpdate, error: splitErr } = await splitNewAndExisting(inserts);
     if (splitErr) { toast.error(`No se pudo comprobar qué cuentas ya existen: ${splitErr}`); setIonosImporting(false); return; }
-    if (toInsert.length > 0) {
-      const { error } = await supabase.from("email_accounts").insert(toInsert);
-      if (error) { toast.error(error.message); setIonosImporting(false); return; }
-    }
+    const { inserted, failed, error: insErr } = await insertNewAccounts(toInsert);
+    if (failed.length) { toast.error(`Han entrado ${inserted} de ${toInsert.length} cuentas. Pulsa otra vez para meter las que faltan.`, { description: insErr || undefined }); setIonosImporting(false); loadAccounts(); return; }
     for (const { id, row } of toUpdate) {
       const { email: _e, status: _s, user_id: _u, ...fields } = row as Record<string, unknown>;
       await supabase.from("email_accounts").update(fields).eq("id", id);

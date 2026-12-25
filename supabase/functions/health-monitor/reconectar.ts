@@ -5,7 +5,8 @@
 // Nunca registra contraseñas ni respuestas completas del servidor.
 import { DOMINIO_CAIDO, dominioVivo, probarImap, probarSmtp } from "../_shared/mail-probe.ts";
 import {
-  A_LA_VEZ, ESTADOS_DESCONECTADOS, POR_PASADA, aProbar, olvidables, trasIntento, type Seguimiento,
+  A_LA_VEZ, ESTADOS_DESCONECTADOS, NUEVAS_POR_PASADA, POR_PASADA, RECHAZOS_NUEVAS_MAX,
+  aProbar, esNueva, esTransitorio, olvidables, trasIntento, type Seguimiento,
 } from "../_shared/reconnect.ts";
 import { isIonosHost, pauseActive, STORM_FLAG_KEY } from "../_shared/auth-storm.ts";
 
@@ -25,8 +26,8 @@ export async function todas<T>(q: (desde: number, hasta: number) => PromiseLike<
 export async function reconectarCuentas(admin: any): Promise<{ probadas: number; reconectadas: string[]; siguen: number }> {
   const inicio = Date.now();
   const ahora = Date.now();
-  const desconectadas = await todas<{ id: string }>((a, b) =>
-    admin.from("email_accounts").select("id").in("status", ESTADOS_DESCONECTADOS).not("smtp_host", "is", null).order("id").range(a, b));
+  const desconectadas = await todas<{ id: string; status: string }>((a, b) =>
+    admin.from("email_accounts").select("id, status").in("status", ESTADOS_DESCONECTADOS).not("smtp_host", "is", null).order("id").range(a, b));
   const seguimiento = await todas<Seguimiento>((a, b) =>
     admin.from("account_reconnect").select("account_id, intentos, next_at, reconectada_at, updated_at").order("account_id").range(a, b));
 
@@ -38,7 +39,11 @@ export async function reconectarCuentas(admin: any): Promise<{ probadas: number;
     await admin.from("account_reconnect").delete().in("account_id", olvidar.slice(i, i + 200));
   }
 
-  const ids = aProbar([...caidas], seguimiento, ahora, POR_PASADA);
+  const previo = new Map(seguimiento.map((s) => [s.account_id, s]));
+  const nuevas = new Set(desconectadas.filter((c) => esNueva(c, previo)).map((c) => c.id));
+  const idsNuevas = aProbar([...nuevas], seguimiento, ahora, NUEVAS_POR_PASADA);
+  const idsCaidas = aProbar([...caidas].filter((id) => !nuevas.has(id)), seguimiento, ahora, POR_PASADA);
+  const ids = [...idsNuevas, ...idsCaidas];
   if (!ids.length) return { probadas: 0, reconectadas: [], siguen: 0 };
 
   const { data: cuentas } = await admin.from("email_accounts")
@@ -51,13 +56,14 @@ export async function reconectarCuentas(admin: any): Promise<{ probadas: number;
     const { data: flag } = await admin.from("engine_flags").select("until").eq("key", STORM_FLAG_KEY).maybeSingle();
     ionosPausado = pauseActive((flag as { until?: string | null } | null)?.until ?? null);
   } catch { /* sin freno */ }
-  const previo = new Map(seguimiento.map((s) => [s.account_id, s]));
   const reconectadas: string[] = [];
   let probadas = 0, siguen = 0;
 
-  const cola = [...(cuentas || [])].filter((c: any) => !(ionosPausado && isIonosHost(c.smtp_host)));
+  const probables = [...(cuentas || [])].filter((c: any) => !(ionosPausado && isIonosHost(c.smtp_host)));
+  let cola: any[] = probables.filter((c: any) => nuevas.has(c.id));
+  let rechazos = 0, enNuevas = true;
   const trabajador = async () => {
-    while (cola.length && Date.now() - inicio < PRESUPUESTO_MS) {
+    while (cola.length && Date.now() - inicio < PRESUPUESTO_MS && !(enNuevas && rechazos >= RECHAZOS_NUEVAS_MAX)) {
       const c = cola.shift()!;
       probadas++;
       // Entrar en el buzón no basta: si el dominio ya no existe, ni envía ni recibe (24-12-2026).
@@ -84,10 +90,16 @@ export async function reconectarCuentas(admin: any): Promise<{ probadas: number;
         }
       } else {
         siguen++;
+        if (!esTransitorio(res.error)) rechazos++;
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(A_LA_VEZ, cola.length) }, trabajador));
+  const vuelta = () => Promise.all(Array.from({ length: Math.min(A_LA_VEZ, cola.length) }, trabajador));
+  await vuelta();
+  // Luego las caídas de siempre, descontando los rechazos que ya ha habido en esta pasada.
+  enNuevas = false;
+  cola = probables.filter((c: any) => !nuevas.has(c.id)).slice(0, Math.max(POR_PASADA - rechazos, 0));
+  await vuelta();
 
   // El registro sólo guarda un mes.
   await admin.from("account_reconnect_log").delete().lt("created_at", new Date(ahora - 30 * 24 * 3600_000).toISOString());

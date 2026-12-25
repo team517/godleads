@@ -14,6 +14,11 @@ export const ESTADOS_DESCONECTADOS = ["error", "auth_failed", "pending"];
 // logins fallidos por minuto contra IONOS, que corta la IP de nuestro servidor (también los envíos).
 export const POR_PASADA = 8;
 export const A_LA_VEZ = 3;
+/** Recién subidas (25-12-2026): casi todas tienen bien la contraseña y un login que ENTRA no molesta al
+ *  proveedor, así que van a otro ritmo (1.193 en unas 2,5 h, no en 12). Lo que hay que limitar son los
+ *  RECHAZOS: con 5 en una pasada se para, y se descuentan de las caídas que se prueban después. */
+export const NUEVAS_POR_PASADA = 40;
+export const RECHAZOS_NUEVAS_MAX = 5;
 
 const MIN = 60_000;
 /** Esperas tras cada intento fallido: 15 min, 1 h, 3 h y luego cada 6 h (un inicio de sesión cada
@@ -49,6 +54,11 @@ export function aProbar(desconectadas: string[], seguimiento: Seguimiento[], aho
     .filter((id) => cuando(id) <= ahora)
     .sort((a, b) => cuando(a) - cuando(b))
     .slice(0, max);
+}
+
+/** Subidas y aún sin ningún rechazo: las que toca conectar por primera vez. */
+export function esNueva(c: { id: string; status?: string | null }, porId: Map<string, Seguimiento>): boolean {
+  return c.status === "pending" && (porId.get(c.id)?.intentos ?? 0) === 0;
 }
 
 /** Resultado de un intento → cómo queda el seguimiento. */

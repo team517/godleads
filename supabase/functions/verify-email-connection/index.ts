@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { assertPublicMailHost } from "../_shared/host-guard.ts";
 import { isCompleteSmtpReply, sanitizeServerText } from "../_shared/smtp-wire.ts";
+import { isIonosHost, pauseActive, STORM_FLAG_KEY } from "../_shared/auth-storm.ts";
 import { isConnBroken, isWarmupBanned, syncAccountToInstantly, type InstantlyAccountRow } from "../_shared/instantly.ts";
 
 const corsHeaders = {
@@ -9,6 +10,8 @@ const corsHeaders = {
 };
 
 const TIMEOUT_MS = 15000;
+// 25-12-2026: 5 s era poco cuando IONOS va cargado (saltaba "read timeout" en buzones buenos).
+const READ_MS = 12000;
 // Auditoría 06-10-2026: al cliente sólo llega un motivo corto y limpio (máx. 120 caracteres, sin
 // binarios), nunca la respuesta cruda de un servidor que eligió el usuario.
 const NO_TLS_MSG = "El servidor no ofrece conexión cifrada (TLS); usa el puerto 465 o 587 con STARTTLS";
@@ -56,7 +59,7 @@ async function readSmtp(conn: Deno.Conn, timeoutMs = 5000): Promise<string> {
 
 async function sendCmd(conn: Deno.Conn, cmd: string): Promise<string> {
   await conn.write(new TextEncoder().encode(cmd + "\r\n"));
-  return await readSmtp(conn, 5000);
+  return await readSmtp(conn, READ_MS);
 }
 
 async function testSmtp(host: string, port: number, username: string, password: string): Promise<{ ok: boolean; error?: string }> {
@@ -73,7 +76,7 @@ async function testSmtp(host: string, port: number, username: string, password: 
     }
 
     // Read greeting
-    const greeting = await readSmtp(conn, 5000);
+    const greeting = await readSmtp(conn, READ_MS);
     console.log("SMTP greeting:", reason(greeting));
 
     const ehlo1 = await sendCmd(conn, "EHLO mailreach");
@@ -137,7 +140,7 @@ async function testImap(host: string, port: number, username: string, password: 
     }
 
     // Read greeting
-    const greeting = await readWithTimeout(conn, 5000);
+    const greeting = await readWithTimeout(conn, READ_MS);
     console.log("IMAP greeting:", reason(greeting));
 
     // Login
@@ -146,9 +149,9 @@ async function testImap(host: string, port: number, username: string, password: 
 
     // Read login response (may come in multiple chunks)
     let response = "";
-    const deadline = Date.now() + 10000;
+    const deadline = Date.now() + READ_MS * 2;
     while (Date.now() < deadline) {
-      const chunk = await readWithTimeout(conn, 5000);
+      const chunk = await readWithTimeout(conn, READ_MS);
       response += chunk;
       if (response.includes("A001 OK") || response.includes("A001 NO") || response.includes("A001 BAD")) break;
     }
@@ -205,7 +208,7 @@ Deno.serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    const { account_id } = await req.json();
+    const { account_id, gradual } = await req.json();
     if (!account_id) {
       return new Response(JSON.stringify({ error: "account_id required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
@@ -221,6 +224,15 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Account not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    // Comprobación en tanda: con IONOS bloqueando logins no se insiste (cada intento alarga el bloqueo,
+    // que también para los envíos). La web espera y vuelve a preguntar.
+    if (gradual && isIonosHost(account.smtp_host)) {
+      const { data: flag } = await adminClient.from("engine_flags").select("until").eq("key", STORM_FLAG_KEY).maybeSingle();
+      if (pauseActive((flag as { until?: string | null } | null)?.until ?? null)) {
+        return new Response(JSON.stringify({ status: account.status, transient: true, paused: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
+
     console.log(`Verifying account ${account.email} - SMTP: ${account.smtp_host}:${account.smtp_port}, IMAP: ${account.imap_host}:${account.imap_port}`);
 
     // Test both with overall timeout
@@ -229,7 +241,7 @@ Deno.serve(async (req) => {
         testSmtp(account.smtp_host, account.smtp_port, account.smtp_username, account.smtp_password),
         testImap(account.imap_host, account.imap_port, account.imap_username, account.imap_password),
       ]),
-      25000,
+      45000,
       "Overall verification"
     ).catch((e) => {
       console.error("Overall timeout:", (e as Error).message);
@@ -278,6 +290,7 @@ Deno.serve(async (req) => {
       newStatus = "error";
       await adminClient.from("email_accounts").update({
         status: "error", last_health_check: new Date().toISOString(),
+        last_error: String((!smtpResult.ok ? smtpResult.error : imapResult.error) || "sin respuesta").slice(0, 300),
       }).eq("id", account_id);
     }
 
