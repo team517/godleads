@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { useFileDrop } from "@/hooks/useFileDrop";
+import { LEAD_FILE_ACCEPT, leadFileProblem, readLeadFile } from "@/lib/lead-file";
 import { findEmailStatusColumn } from "@/lib/email-status";
 import { dedupeImportRows, importInChunks, leadFieldsFromRow, templateRows } from "@/lib/lead-import-rows";
 import { PLANTILLA_COLUMNAS, aliasPlantilla } from "@/lib/variable-resolver";
@@ -529,43 +532,56 @@ export default function CampaignLeads({ campaignId }: Props) {
     if (fileRef.current) fileRef.current.value = "";
   };
 
-  // Template CSV handler
-  const handleTemplateCsvParse = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
+  // Formato plantilla: el mismo camino para el botón «Plantilla» y para soltar el archivo en la página.
+  const importTemplateFile = async (file: File) => {
+    try {
+      const result = parseCSVToObjects(await readLeadFile(file));
+      if ("error" in result) { toast.error(result.error); return; }
 
-    setImportingTemplate(true);
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      try {
-        const text = ev.target?.result as string;
-        const result = parseCSVToObjects(text);
-        if ("error" in result) { toast.error(result.error); setImportingTemplate(false); return; }
+      // Para cada columna de la plantilla, la columna del CSV que MÁS DATOS tiene entre las que
+      // significan eso ("Company", "Company Name"…); tildes rotas arregladas AL IMPORTAR (24-09-2026);
+      // y el estado del email de la lista aparte (19-10-2026). Lógica en src/lib/lead-import-rows.
+      const orderedRows = templateRows(result.headers, result.rows, TEMPLATE_COLUMNS, aliasPlantilla, (s) => repairMojibakeBytes(s));
+      if (!orderedRows.length) { toast.error("No se encontraron leads con email válido"); return; }
 
-        // Para cada columna de la plantilla, la columna del CSV que MÁS DATOS tiene entre las que
-        // significan eso ("Company", "Company Name"…); tildes rotas arregladas AL IMPORTAR (24-09-2026);
-        // y el estado del email de la lista aparte (19-10-2026). Lógica en src/lib/lead-import-rows.
-        const orderedRows = templateRows(result.headers, result.rows, TEMPLATE_COLUMNS, aliasPlantilla, (s) => repairMojibakeBytes(s));
-        if (!orderedRows.length) { toast.error("No se encontraron leads con email válido"); setImportingTemplate(false); return; }
-
-        parsedRowsRef.current = orderedRows;
-        setCsvDeselected(new Set());
-        await confirmCsvImport(true); // template path: import all template columns as-is
-      } catch (err: any) {
-        toast.error(`Error procesando plantilla: ${err.message}`);
-      }
-      setImportingTemplate(false);
-    };
-    reader.readAsText(file);
-    if (templateFileRef.current) templateFileRef.current.value = "";
+      parsedRowsRef.current = orderedRows;
+      setCsvDeselected(new Set());
+      await confirmCsvImport(true); // template path: import all template columns as-is
+    } catch (err: any) {
+      toast.error(`Error procesando plantilla: ${err.message}`);
+    }
   };
+
+  // Un ref y no solo el estado: dos archivos soltados seguidos llegan antes de volver a pintar.
+  const templateBusy = useRef(false);
+  const importTemplateFiles = async (files: File[]) => {
+    if (!user) return;
+    if (templateBusy.current || importing || csvParsing) { toast.info("Ya se está subiendo un archivo. Espera a que termine."); return; }
+    const buenos = files.filter((f) => {
+      const problem = leadFileProblem(f);
+      if (problem) toast.error(problem);
+      return !problem;
+    });
+    if (!buenos.length) return;
+    templateBusy.current = true;
+    setImportingTemplate(true);
+    try {
+      for (const f of buenos) await importTemplateFile(f); // de uno en uno
+    } finally {
+      templateBusy.current = false;
+      setImportingTemplate(false);
+    }
+  };
+
+  const fileOver = useFileDrop((files) => { void importTemplateFiles(files); });
 
   const confirmCsvImport = async (importAllColumns = false) => {
     if (!user) return;
     setImporting(true);
     setShowCsvReview(false);
     const allRows = parsedRowsRef.current;
-    const selectedRows = allRows.filter((_, i) => !csvDeselected.has(i));
+    // En la plantilla entra todo: `csvDeselected` puede ser aún el de una revisión cancelada antes.
+    const selectedRows = importAllColumns ? allRows : allRows.filter((_, i) => !csvDeselected.has(i));
     if (!selectedRows.length) { toast.info("No se seleccionaron leads"); setImporting(false); return; }
 
     setImportProgress({ current: 0, total: selectedRows.length, active: true });
@@ -1064,7 +1080,10 @@ export default function CampaignLeads({ campaignId }: Props) {
             {verifying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
             Verificar
           </Button>
-          <input ref={templateFileRef} type="file" accept=".csv" className="hidden" onChange={handleTemplateCsvParse} />
+          <input
+            ref={templateFileRef} type="file" accept={LEAD_FILE_ACCEPT} className="hidden" aria-label="Archivo de leads en formato plantilla"
+            onChange={(e) => { const files = Array.from(e.target.files || []); e.target.value = ""; if (files.length) void importTemplateFiles(files); }}
+          />
         </div>
       </div>
 
@@ -1384,6 +1403,9 @@ export default function CampaignLeads({ campaignId }: Props) {
             <span className="text-xs text-muted-foreground">
               {totalLeadCount.toLocaleString()} leads
             </span>
+            <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground md:flex">
+              <Upload className="h-3.5 w-3.5" /> Arrastra aquí un CSV o Excel para subirlo
+            </span>
             {loadingPage && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
 
@@ -1586,8 +1608,29 @@ export default function CampaignLeads({ campaignId }: Props) {
         searchFilter.trim() ? (
           <p className="text-sm text-muted-foreground text-center py-8">No se encontraron leads con "{searchFilter}"</p>
         ) : (
-          <p className="text-sm text-muted-foreground text-center py-8">No hay leads asignados. Añade leads manualmente, importa un CSV o selecciona una lista.</p>
+          <button
+            type="button"
+            disabled={importingTemplate}
+            onClick={() => templateFileRef.current?.click()}
+            className="flex w-full flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/10 px-6 py-14 text-center transition-colors hover:border-primary hover:bg-primary/5"
+          >
+            {importingTemplate ? <Loader2 className="h-6 w-6 animate-spin text-primary" /> : <Upload className="h-6 w-6 text-muted-foreground" />}
+            <span className="mt-1 text-[15px] font-semibold text-foreground">Arrastra aquí tu CSV o Excel</span>
+            <span className="text-[13px] text-muted-foreground">Lo sueltas y se sube solo, en formato plantilla. También puedes hacer clic para elegirlo.</span>
+          </button>
         )
+      )}
+
+      {/* Aviso al pasar un archivo por encima: tapa la página para que se vea que vale soltarlo en cualquier sitio */}
+      {fileOver && createPortal(
+        <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm">
+          <div className="flex w-full max-w-md flex-col items-center gap-1.5 rounded-lg border-2 border-dashed border-primary bg-background px-8 py-12 text-center shadow-float">
+            <Upload className="h-8 w-8 text-primary" />
+            <p className="mt-1 text-[17px] font-semibold text-foreground">Suelta el archivo para subirlo</p>
+            <p className="text-[13.5px] text-muted-foreground">Los leads se añaden a esta campaña en formato plantilla.</p>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {/* Floating progress banners */}
