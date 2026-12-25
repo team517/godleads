@@ -1,3 +1,5 @@
+import { withEmailHeader } from "./email-column";
+
 /**
  * Robust CSV parser that handles:
  * - Quoted fields containing commas, newlines, and escaped quotes
@@ -203,17 +205,17 @@ export function parseCSVToObjects(text: string): { headers: string[]; rows: Reco
   // Deduplicate headers: keep first occurrence, append _2, _3, etc. for duplicates
   const rawHeaders = parsed[0].map(h => h.toLowerCase().replace(/\s+/g, "_"));
   const headerCount: Record<string, number> = {};
-  const headers = rawHeaders.map(h => {
+  const headers = withEmailHeader(rawHeaders.map(h => {
     if (!headerCount[h]) {
       headerCount[h] = 1;
       return h;
     }
     headerCount[h]++;
     return `${h}_${headerCount[h]}`;
-  });
+  }), parsed.slice(1));
   const expectedCols = headers.length;
   const emailIdx = headers.indexOf("email");
-  if (emailIdx === -1) return { error: "No se encontró columna 'email'" };
+  if (emailIdx === -1) return { error: "No encuentro ninguna columna con correos en el archivo" };
 
   const rows = parsed.slice(1)
     .filter(values => {

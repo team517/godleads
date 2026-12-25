@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findEmailStatusColumn, rowEmailStatus } from "@/lib/email-status";
+import { findEmailColumn } from "@/lib/email-column";
 import Papa from "papaparse";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,20 +50,15 @@ function descargarTexto(nombre: string, texto: string) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Find the email column: first by header name (es/en/fr), else by SCANNING VALUES for
- *  @-addresses — so a CSV whose email header is named oddly still works automatically. */
+/** La columna que de verdad trae los correos (src/lib/email-column). */
 function detectEmailColumn(cols: string[], rows: Array<Record<string, any>>): string {
-  const byName = cols.find((c) => /e-?mail|correo|courriel|\bmail\b|adresse/i.test(c));
-  if (byName) return byName;
-  let best = "", bestHits = 0;
-  const sample = rows.slice(0, 60);
-  for (const c of cols) {
-    let hits = 0;
-    for (const r of sample) if (EMAIL_RE.test(String(r[c] ?? "").trim().toLowerCase())) hits++;
-    if (hits > bestHits) { bestHits = hits; best = c; }
-  }
-  // Only trust content-detection if a good share of sampled rows look like emails.
-  return bestHits >= Math.max(1, Math.floor(sample.length * 0.3)) ? best : "";
+  const i = findEmailColumn(cols, rows.length, (r, c) => rows[r]?.[cols[c]]);
+  return i >= 0 ? cols[i] : "";
+}
+/** La columna guardada, salvo que no tenga ni un correo (listas subidas antes del 25-12-2026). */
+function emailColumnOf(saved: string | null | undefined, cols: string[], rows: Array<Record<string, any>>): string {
+  if (saved && rows.some((r) => EMAIL_RE.test(String(r[saved] ?? "").trim()))) return saved;
+  return detectEmailColumn(cols, rows) || saved || "";
 }
 
 /* Ejemplo de archivo: lo que se ve en pantalla y lo que se descarga son LO MISMO. */
@@ -267,6 +263,7 @@ export default function Personalizacion() {
       const heavy = await leerTrabajo(supabase, id);
       setRows(heavy.rows as Row[]);
       setResults(heavy.results);
+      setEmailColumn(emailColumnOf(d.email_column, columnasDe(d.columns, heavy.rows as Row[]), heavy.rows as Row[]));
     } catch (e: any) { toast.error(`No se pudieron cargar sus leads: ${e?.message || e}`); return; }
     toast.success(`Abierta: ${d.filename || "personalización"}`);
   };
@@ -542,7 +539,7 @@ export default function Personalizacion() {
     if (okCount === 0) { toast.error("Genera los mensajes primero"); return; }
     if (!user) return;
     // Auto-detect the email column if it wasn't set/detected, so the user rarely hits an error.
-    const col = emailColumn || detectEmailColumn(columns, rows);
+    const col = emailColumnOf(emailColumn, columns, rows);
     if (!col) { toast.error("No encuentro la columna de email. Elígela arriba (paso 1) en el desplegable."); return; }
     if (col !== emailColumn) setEmailColumn(col);
     const res = await ensureResults(); // así el recuento del diálogo es exacto
@@ -555,7 +552,7 @@ export default function Personalizacion() {
     try {
       const datos = await datosDe(h);
       const cols = columnasDe(h.columns, datos.rows);
-      const col = h.email_column || detectEmailColumn(cols, datos.rows);
+      const col = emailColumnOf(h.email_column, cols, datos.rows);
       if (!col) { toast.error("No encuentro la columna de email de esta lista. Ábrela y elígela en el paso 1."); return; }
       await abrirEnvio({ jobId: h.id, filename: h.filename || "", columns: cols, emailColumn: col, rows: datos.rows, results: datos.results });
     } catch (e: any) { toast.error(`No se pudieron cargar sus leads: ${e?.message || e}`); }

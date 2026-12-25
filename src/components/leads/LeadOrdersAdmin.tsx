@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { parseCSV } from "@/lib/csv-parser";
+import { withEmailHeader } from "@/lib/email-column";
 import { isXlsx, readContactsFile } from "@/lib/spreadsheet";
 import { fmtNum } from "@/lib/coins";
 import type { LeadJob } from "./LeadProcessing";
@@ -85,7 +86,6 @@ function BomleadsConnect({ conf, onChange }: { conf: ProviderConf | null; onChan
   );
 }
 
-const EMAIL_HEADERS = ["email", "email_address", "work_email", "business_email", "correo", "correo_electronico", "e-mail", "e_mail", "personal_email", "contact_email"];
 const EMAIL_RE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[a-z]{2,}$/i;
 
 /** Texto del archivo (CSV, o Excel ya pasado a tabuladores) → filas con `email`. Puro. */
@@ -93,14 +93,12 @@ export function resultRows(text: string, tabs: boolean): { rows: Record<string, 
   const table = tabs ? text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split("\t")) : parseCSV(text);
   if (table.length < 2) return { rows: [], error: "El archivo está vacío." };
   const seen: Record<string, number> = {};
-  const headers = table[0].map((h) => {
+  const headers = withEmailHeader(table[0].map((h) => {
     const k = String(h || "").trim().toLowerCase().replace(/\s+/g, "_") || "columna";
     seen[k] = (seen[k] || 0) + 1;
     return seen[k] > 1 ? `${k}_${seen[k]}` : k;
-  });
-  const emailIdx = headers.findIndex((h) => EMAIL_HEADERS.includes(h));
-  if (emailIdx < 0) return { rows: [], error: "No encuentro la columna del correo (email)." };
-  headers[emailIdx] = "email";
+  }), table.slice(1));
+  if (!headers.includes("email")) return { rows: [], error: "No encuentro la columna del correo (email)." };
   const rows = table.slice(1).map((vals) => {
     const o: Record<string, string> = {};
     headers.forEach((h, i) => { const v = String(vals[i] ?? "").trim(); if (v) o[h] = v; });

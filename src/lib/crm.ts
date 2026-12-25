@@ -1,6 +1,7 @@
 /* CRM (20-12-2026): embudo de interesados y clientes. Aquí va todo lo que no es pantalla —
    etapas, importes, importar CSV, enlace de Google Calendar— para poder probarlo sin la base. */
 import Papa from "papaparse";
+import { findEmailColumn } from "@/lib/email-column";
 
 export type CrmStage = "interesado" | "reunion" | "propuesta" | "negociacion" | "cliente" | "perdido";
 export type CrmSource = "campana" | "linkedin" | "importado" | "manual" | "unibox";
@@ -192,6 +193,14 @@ export function guessField(header: string): CrmField {
 }
 
 export interface ParsedCsv { headers: string[]; rows: string[][] }
+/** Qué es cada columna de un archivo. UNA sola es el email (la que trae los correos de verdad: ni la
+ *  «personal_email» vacía ni «email_status») y una sola el LinkedIn (la primera: la de la persona). */
+export function guessMap(p: ParsedCsv): CrmField[] {
+  const map = p.headers.map(guessField);
+  const email = findEmailColumn(p.headers, p.rows.length, (r, c) => p.rows[r]?.[c]);
+  const linkedin = map.indexOf("linkedin");
+  return map.map((f, i) => (i === email ? "email" : f === "email" || (f === "linkedin" && i !== linkedin) ? "ignore" : f));
+}
 export function parseCsv(text: string): ParsedCsv {
   const clean = text.replace(/^\uFEFF/, "");
   const res = Papa.parse<string[]>(clean, { skipEmptyLines: "greedy", delimiter: "" });

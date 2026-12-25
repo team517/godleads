@@ -4,13 +4,11 @@
 // minúsculas con guiones bajos, email obligatorio y válido, campos limpiados con cleanCsvField.
 // Un CSV sin columna de email se acepta igualmente como "tabla" para que PulseBot lo analice.
 import { cleanCsvField, parseCSV } from "@/lib/csv-parser";
+import { withEmailHeader } from "@/lib/email-column";
 import { repairMojibakeBytes } from "@/lib/reply-text";
 
 export const MAX_FILAS_ADJUNTO = 25000;
 export const TROZO_SUBIDA = 2000;
-
-/** Cómo llaman al email los CSV de verdad (Apollo, Excel en español, CRMs…). */
-const ALIAS_EMAIL = ["email", "e_mail", "e-mail", "email_address", "work_email", "business_email", "correo", "correo_electronico", "correo_electrónico", "mail", "emails", "email_1"];
 
 const EMAIL_OK = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
 
@@ -52,10 +50,7 @@ export function prepararCsv(texto: string): CsvPreparado | { error: string } {
     return cuenta[c] === 1 ? c : `${c}_${cuenta[c]}`;
   });
   // La columna del email, se llame como se llame, pasa a "email".
-  if (!headers.includes("email")) {
-    const i = headers.findIndex((h) => ALIAS_EMAIL.includes(h));
-    if (i >= 0) headers = headers.map((h, j) => (j === i ? "email" : h));
-  }
+  headers = withEmailHeader(headers, filas.slice(1));
   const iEmail = headers.indexOf("email");
   const cuerpo = filas.slice(1);
 

@@ -1,5 +1,6 @@
 // Web Worker for streaming CSV parsing — receives ArrayBuffer, decodes in chunks, processes incrementally
 import { parseCSV, cleanCsvField } from "./csv-parser";
+import { withEmailHeader } from "./email-column";
 
 const STRICT_EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
 
@@ -34,15 +35,15 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | string>) => {
   // Build headers
   const rawHeaders = parsed[0].map(h => h.toLowerCase().replace(/\s+/g, "_"));
   const headerCount: Record<string, number> = {};
-  const headers = rawHeaders.map(h => {
+  const headers = withEmailHeader(rawHeaders.map(h => {
     if (!headerCount[h]) { headerCount[h] = 1; return h; }
     headerCount[h]++;
     return `${h}_${headerCount[h]}`;
-  });
+  }), parsed.slice(1));
   const expectedCols = headers.length;
   const emailIdx = headers.indexOf("email");
   if (emailIdx === -1) {
-    self.postMessage({ type: "error", error: "No se encontró columna 'email'" });
+    self.postMessage({ type: "error", error: "No encuentro ninguna columna con correos en el archivo" });
     return;
   }
 

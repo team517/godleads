@@ -7,7 +7,7 @@ import { CalendarClock, Check, FileSpreadsheet, Loader2, Send, Sparkles, Upload 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
-  CAMPAIGN_SEGMENTS, FIELD_LABEL, STAGES, buildImport, defaultCampaignName, segmentContacts, displayName, freeSlots, googleCalendarUrl, guessField, money, parseCsv, stageDef,
+  CAMPAIGN_SEGMENTS, FIELD_LABEL, STAGES, buildImport, defaultCampaignName, segmentContacts, displayName, freeSlots, googleCalendarUrl, guessMap, money, parseCsv, stageDef,
   type CampaignSegment, type CrmContact, type CrmField, type CrmMeeting, type CrmSettings, type CrmStage, type ParsedCsv,
 } from "@/lib/crm";
 import { loadBusy } from "@/lib/crm-api";
@@ -177,13 +177,7 @@ export function ImportDialog({ open, onClose, onImport }: { open: boolean; onClo
     if (/\.(xlsx|xls|numbers)$/i.test(f.name)) { toast.error("Guárdalo como CSV: en Excel o Google Sheets, Archivo → Descargar → CSV"); return; }
     const data = parseCsv(await f.text());
     if (!data.headers.length || !data.rows.length) { toast.error("El archivo está vacío o no es un CSV"); return; }
-    const guessed = data.headers.map(guessField);
-    if (!guessed.includes("email")) {
-      // Sin cabecera reconocible: la columna que más parezca email.
-      const idx = data.headers.findIndex((_, i) => data.rows.slice(0, 20).some((r) => /@/.test(r[i] || "")));
-      if (idx >= 0) guessed[idx] = "email";
-    }
-    setFile({ name: f.name, data }); setMap(guessed);
+    setFile({ name: f.name, data }); setMap(guessMap(data));
   };
   const plan = useMemo(() => (file ? buildImport(file.data, map) : null), [file, map]);
 
