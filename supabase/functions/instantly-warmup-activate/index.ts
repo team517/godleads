@@ -26,6 +26,10 @@ Deno.serve(async (req) => {
     : body?.account_id ? [body.account_id] : [];
   if (!ids.length) return json({ error: "Sin cuentas" }, 400);
 
+  // Subir un CSV ya NO enciende el calentamiento (decisión del dueño, 25-12-2026). Las pestañas abiertas con la
+  // web anterior siguen mandando este aviso al importar: se ignora sin apuntar nada.
+  if (body?.mark_only) return json({ ok: true, marked: 0 });
+
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   // Solo buzones de quien lo pide. Se deja constancia del "quiero activar" y se reinicia el contador.
@@ -36,10 +40,6 @@ Deno.serve(async (req) => {
     .select(`${INSTANTLY_ACCOUNT_COLS}, instantly_synced_at, warmup_status_instantly, instantly_account_status, status`);
   const rows = (mine || []) as (InstantlyAccountRow & { instantly_synced_at: string | null; warmup_status_instantly: number | null; instantly_account_status: number | null; status: string })[];
   if (!rows.length) return json({ error: "Cuenta no encontrada" }, 404);
-
-  // Importación por CSV: solo se apunta el "quiero calentamiento". Cada buzón se da de alta en cuanto su
-  // login se verifica (verify-email-connection) y, si se corta, lo remata el vigilante.
-  if (body?.mark_only) return json({ ok: true, marked: rows.length });
 
   // ── Uno solo (el fueguito): se hace entero al momento y se devuelve el estado REAL. ──
   if (rows.length === 1) {
