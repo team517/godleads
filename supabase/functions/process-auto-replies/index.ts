@@ -12,9 +12,10 @@
 //     push-interested writes next to the category. A label written by whichever browser tab
 //     happened to open the Unibox (or no label at all) is not a decision, and this function
 //     sends email — it must not act on a guess.
-//   * 25-12-2026: también contesta a quien escribe SIN ser de una campaña. Esos correos no los juzga
-//     push-interested, así que los juzga este mismo agente (first-contact.ts) antes de buscar
-//     candidatas, con la misma marca. No vale para agentes con alcance "por campaña".
+//   * 25-12-2026: SÓLO contesta a lo que sale en el apartado «Campañas» del Unibox (campaign-tab.ts,
+//     petición del dueño). A quien escribe por su cuenta, nunca. Lo de ese apartado que no trae la
+//     campaña enlazada (un compañero del lead) puede llegar sin juzgar: lo juzga este mismo agente
+//     (first-contact.ts) antes de buscar candidatas, con la misma marca.
 //   * AUTH. The old function had none: anyone who knew the URL could make every active rule fire.
 //     Now it takes the cron shared secret or the service role key, like every other cron.
 //
@@ -38,6 +39,7 @@ import { replyTextForClassification, textFromHtml } from "../_shared/reply-text.
 import { buildReplyAgentSystemPrompt, buildReplyAgentUserPrompt, REPLY_LENGTH_WORDS } from "../_shared/reply-agent.ts";
 import { repliesInScope } from "../_shared/reply-agent-scope.ts";
 import { alreadyAnswered, FIRST_CONTACT_LABEL, groupBySender, isRobotMail, judgeFirstContact, maybeFirstContact } from "../_shared/first-contact.ts";
+import { onlyCampaignTab } from "../_shared/campaign-tab.ts";
 import { authorText } from "../_shared/classify.ts";
 import { sendSmtpReply } from "../_shared/smtp.ts";
 
@@ -61,7 +63,7 @@ const MAX_CANDIDATES_SCANNED = 1000;
 /** How far back a reply is still worth answering. Older than this and a reply is a conversation,
  *  not a fresh lead — a human should handle it. */
 const LOOKBACK_HOURS = 24;
-/** Correos fuera de campaña que se juzgan por agente y pasada, y cuántos a la vez. */
+/** Correos de «Campañas» sin campaña enlazada que se juzgan por agente y pasada, y cuántos a la vez. */
 const MAX_FIRST_CONTACT = 25;
 const FIRST_CONTACT_PARALLEL = 5;
 /** Margen para que push-interested (cada minuto) juzgue antes lo que sí es de campaña. */
@@ -272,21 +274,22 @@ serve(async (req) => {
         }
         const company = companyByUser.get(agent.user_id) || "";
 
-        // ── c0. FUERA DE CAMPAÑA: juzgar lo que nadie ha juzgado ──────────────────────────────
+        // ── c0. DE «CAMPAÑAS» PERO SIN ENLAZAR: juzgar lo que nadie ha juzgado ────────────────
         // Lo que no es un posible cliente también se marca (sin categoría), para no volver a leerlo.
         if (scopeType !== "campaign") {
           const { data: loose, error: looseErr } = await admin
-            .from("inbox_messages").select("id, account_id, campaign_id")
+            .from("inbox_messages").select("id, account_id, campaign_id, subject")
             .eq("user_id", agent.user_id)
             .is("lead_id", null).is("campaign_id", null)
             .eq("is_warmup", false).eq("is_archived", false).eq("auto_replied", false)
             .gte("received_at", lookbackFrom).lte("received_at", delayCutoff)
             .lte("created_at", new Date(Date.now() - FIRST_CONTACT_WAIT_MS).toISOString())
             .or(UNJUDGED)
-            .order("received_at", { ascending: true }).limit(MAX_CANDIDATES_SCANNED);
+            // Lo que no es de campaña se queda sin juzgar: las nuevas primero, para que no lo tape.
+            .order("received_at", { ascending: false }).limit(MAX_CANDIDATES_SCANNED);
           if (looseErr) throw new Error(looseErr.message);
           const ids = repliesInScope(
-            (loose || []) as { id: string; account_id: string | null; campaign_id: string | null }[],
+            await onlyCampaignTab(admin as any, agent.user_id, (loose || []) as { id: string; account_id: string | null; campaign_id: string | null; subject: string | null }[]),
             { accountIds }, MAX_FIRST_CONTACT,
           ).map((m) => m.id);
           const { data: rows } = ids.length === 0 ? { data: [] } : await admin
@@ -306,7 +309,7 @@ serve(async (req) => {
                 });
               }
               if (category === null) continue; // falló el modelo: se mira en la siguiente pasada
-              console.log(`fuera-de-campaña ${m.id} ${category}`);
+              console.log(`juzgado-sin-enlazar ${m.id} ${category}`);
               if (dryRun) continue;
               const kept = labels.filter((l) => !CATEGORY_LABELS.includes(l) || NEVER_REPLY.includes(l));
               const next = [...new Set([...kept, FIRST_CONTACT_LABEL[category], AI_MARKER].filter(Boolean))];
@@ -321,7 +324,7 @@ serve(async (req) => {
         // cientos de buzones recibía un 400 y el agente no contestaba nunca.
         const { data: found, error: foundErr } = await admin
           .from("inbox_messages")
-          .select("id, account_id, campaign_id")
+          .select("id, account_id, campaign_id, subject")
           .eq("user_id", agent.user_id)
           .eq("is_warmup", false)
           .eq("is_archived", false)
@@ -335,7 +338,7 @@ serve(async (req) => {
           .limit(MAX_CANDIDATES_SCANNED);
         if (foundErr) throw new Error(foundErr.message);
         const mine = repliesInScope(
-          (found || []) as { id: string; account_id: string | null; campaign_id: string | null }[],
+          await onlyCampaignTab(admin as any, agent.user_id, (found || []) as { id: string; account_id: string | null; campaign_id: string | null; subject: string | null }[]),
           { accountIds, campaignIds: scopeType === "campaign" ? campaignIds : [] },
           MAX_MESSAGES_PER_AGENT,
         );

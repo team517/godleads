@@ -1,9 +1,6 @@
-// Correos que NO son de ninguna campaña y que un agente de respuestas también debe contestar: alguien
-// que escribe de cero ("buenas, tengo unas preguntas", "quiero agendar una reunión").
-//
-// Por qué existe (25-12-2026): el agente sólo miraba lo que push-interested marca con "IA", y ese
-// clasificador sólo juzga respuestas de campaña. Quien escribía directamente al buzón se quedaba sin
-// respuesta aunque el agente estuviera activo y en automático.
+// Correos del apartado «Campañas» que no traen la campaña enlazada (un compañero del lead, alguien que
+// contesta a uno de nuestros buzones): push-interested puede no juzgarlos, y sin su marca "IA" el agente
+// no los contestaba. Quien escribe por su cuenta, sin ser de campaña, NO llega aquí (campaign-tab.ts).
 //
 // A estos buzones llegan además recibos, códigos, boletines, felicitaciones, clientes con un trabajo
 // en curso y gente que nos quiere vender. Por eso hay dos filtros: uno gratis (aquí, sin modelo) y
@@ -58,7 +55,7 @@ export const FIRST_CONTACT_LABEL: Record<FirstContactCategory, string> = { inter
 
 export function firstContactPrompt(company: string, businessContext: string): string {
   const ctx = businessContext.trim().slice(0, 1500);
-  return `Lees el correo de alguien que escribe al buzón comercial de ${company.trim() || "nuestra empresa"} sin que sea respuesta a una campaña. Decides UNA cosa: ¿es un POSIBLE CLIENTE que espera que un comercial le conteste?
+  return `Lees el correo de alguien que escribe al buzón comercial de ${company.trim() || "nuestra empresa"}. Decides UNA cosa: ¿es un POSIBLE CLIENTE que espera que un comercial le conteste?
 ${ctx ? `\nQUÉ OFRECEMOS:\n${ctx}\n` : ""}
 CATEGORÍAS:
 - interested: dice que le interesa, quiere contratar, pide precio, propuesta, información, una demo, una llamada o una reunión.
