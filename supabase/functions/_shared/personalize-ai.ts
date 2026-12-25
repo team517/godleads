@@ -78,6 +78,18 @@ export function cleanOutput(text: string): string {
     .trim();
 }
 
+/** Fallos de la IA que NO son culpa del lead: no gastan intentos, la lista espera y sigue sola.
+ *  "saldo": la cuenta de la IA no tiene dinero · "clave": clave rechazada · "saturada": demasiadas
+ *  peticiones a la vez (DeepSeek baja el límite cuando queda poco saldo). */
+export type FalloIa = "saldo" | "clave" | "saturada";
+export function tipoFalloIa(e: unknown): FalloIa | null {
+  const m = String((e as any)?.message ?? e ?? "");
+  if (/(?:DeepSeek|Claude) 402\b|insufficient[ _]balance|insufficient_quota|credit balance is too low/i.test(m)) return "saldo";
+  if (/(?:DeepSeek|Claude) (?:401|403)\b/i.test(m)) return "clave";
+  if (/(?:DeepSeek|Claude) (?:429|503|529)\b/i.test(m)) return "saturada";
+  return null;
+}
+
 async function fetchWithTimeout(url: string, init: RequestInit, ms = 30_000): Promise<Response> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
@@ -87,7 +99,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = 30_000): Pr
 
 // OpenAI-format chat call (DeepSeek and OpenAI share the format) — baseUrl/model let a BYOK user's
 // own OpenAI or DeepSeek key be used; defaults keep the platform DeepSeek behavior.
-async function callDeepSeek(key: string, system: string, prompt: string, temperature: number, maxTokens: number, baseUrl?: string, model?: string): Promise<string> {
+async function callDeepSeek(key: string, system: string, prompt: string, temperature: number, maxTokens: number, baseUrl?: string, model?: string, json?: boolean): Promise<string> {
   const r = await fetchWithTimeout(`${baseUrl || "https://api.deepseek.com"}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -95,6 +107,7 @@ async function callDeepSeek(key: string, system: string, prompt: string, tempera
       model: model || "deepseek-chat",
       messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
       max_tokens: maxTokens, temperature, stream: false,
+      ...(json ? { response_format: { type: "json_object" } } : {}),
     }),
   });
   if (!r.ok) throw new Error(`DeepSeek ${r.status}: ${(await r.text()).slice(0, 150)}`);
@@ -123,6 +136,10 @@ export interface GenOpts {
   temperature?: number;
   maxTokens?: number;
   retries?: number;
+  /** Respuesta en JSON (el corrector). */
+  json?: boolean;
+  /** Quien llama gestiona las esperas: con la IA saturada no se insiste aquí. */
+  sabeEsperar?: boolean;
 }
 
 /**
@@ -140,11 +157,15 @@ export async function generatePersonalized(opts: GenOpts): Promise<string> {
     try {
       const out = opts.provider === "claude"
         ? await callClaude(opts.claudeKey!, system, opts.userPrompt, temperature, maxTokens)
-        : await callDeepSeek(opts.deepseekKey!, system, opts.userPrompt, temperature, maxTokens, opts.baseUrl, opts.model);
+        : await callDeepSeek(opts.deepseekKey!, system, opts.userPrompt, temperature, maxTokens, opts.baseUrl, opts.model, opts.json);
       if (out && out.trim()) return out;
       lastErr = new Error("empty output");
     } catch (e) {
       lastErr = e;
+      const tipo = tipoFalloIa(e);
+      // Sin saldo o con la clave mal, insistir no lo arregla; saturada, sólo se sale si quien
+      // llama sabe esperar (la cola de listas).
+      if (tipo === "saldo" || tipo === "clave" || (tipo && opts.sabeEsperar)) throw e;
     }
     if (attempt < retries) await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
   }

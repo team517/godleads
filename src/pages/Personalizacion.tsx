@@ -10,14 +10,15 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Upload, UploadCloud, Sparkles, Download, Send, Loader2, FileText, Wand2, Check, ServerCog, BookMarked, Trash2, Save, Play, Pencil, ListChecks, Square, Tag } from "lucide-react";
+import { Upload, UploadCloud, Sparkles, Download, Send, Loader2, FileText, Wand2, Check, ServerCog, BookMarked, Trash2, Save, Play, Pencil, ListChecks, Square, Tag, AlertTriangle, SpellCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConfirm } from "@/hooks/useConfirm";
 import { toast } from "sonner";
 import PromptWizard from "@/components/personalizacion/PromptWizard";
+import CorreccionDialog from "@/components/personalizacion/CorreccionDialog";
 import { crearTrabajo, leerResultados, leerTrabajo, reintentarFallidos } from "@/lib/personalization-store";
-import { colorEtiqueta, columnasDe, csvPersonalizado, estadoTrabajo, etiquetasDe, hayActivas, limpiarEtiqueta, nombreDescarga, ordenarCola, pasaFiltroEtiqueta, puestoEnCola, type TrabajoCola } from "@/lib/personalization-queue";
+import { colorEtiqueta, columnasDe, corrigiendo, csvPersonalizado, resumenRevision, textoAviso, estadoTrabajo, etiquetasDe, hayActivas, limpiarEtiqueta, nombreDescarga, ordenarCola, pasaFiltroEtiqueta, puestoEnCola, type TrabajoCola } from "@/lib/personalization-queue";
 import { costePersonalizar, fmtNum, notifyCoinsChanged, openCoinStore, parseCoinStatus, useCoinStatus } from "@/lib/coins";
 
 type Row = Record<string, string> & { __idx: number };
@@ -100,6 +101,7 @@ export default function Personalizacion() {
   /** Cola y registro: todas las listas de esta cuenta (en cola, generándose, terminadas), en vivo. */
   const [history, setHistory] = useState<TrabajoCola[]>([]);
   const [descargando, setDescargando] = useState<string | null>(null);
+  const [correccionAbierta, setCorreccionAbierta] = useState(false);
   const [cargandoEnvio, setCargandoEnvio] = useState<string | null>(null);
   const [emailColumn, setEmailColumn] = useState<string>("");
 
@@ -218,7 +220,7 @@ export default function Personalizacion() {
     if (!user) return;
     const { data } = await (supabase as any)
       .from("personalization_csv_jobs")
-      .select("id, filename, status, total, done, ok, failed, created_at, updated_at, columns, email_column, label")
+      .select("id, filename, status, total, done, ok, failed, created_at, updated_at, columns, email_column, label, aviso, rev_total, rev_hechos, rev_corregidos, rev_rehechos, rev_fallos")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(40);
@@ -231,6 +233,7 @@ export default function Personalizacion() {
 
   const hayActivos = hayActivas(history);
   const activos = history.filter((h) => estadoTrabajo(h).activo);
+  const avisoIa = activos.map((h) => textoAviso(h.aviso, coinSt?.free === true)).find(Boolean) || null;
   // Mientras haya listas en marcha: progreso en vivo y empujón al procesador (así no espera al
   // cron de cada minuto; el procesador lleva hasta 4 listas a la vez y el resto espera su turno).
   useEffect(() => {
@@ -693,12 +696,23 @@ export default function Personalizacion() {
                   </span>
                 </span>
               </div>
-              {hayActivos && (
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> generando…
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-3">
+                {hayActivos && !avisoIa && (
+                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> {activos.every((h) => estadoTrabajo(h).txt === "Corrigiendo") ? "corrigiendo…" : "generando…"}
+                  </span>
+                )}
+                <button type="button" onClick={() => setCorreccionAbierta(true)} className="soft-primary soft-primary-sm inline-flex items-center gap-2">
+                  <SpellCheck className="h-4 w-4" /> Corrección
+                </button>
+              </div>
             </div>
+
+            {avisoIa && (
+              <p role="status" className="mb-4 flex items-start gap-2.5 rounded-[10px] border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-[1.5] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {avisoIa}
+              </p>
+            )}
 
             {/* Filtro por etiqueta: sólo si alguna lista tiene una */}
             {etiquetasDe(history).length > 0 && (
@@ -744,7 +758,8 @@ export default function Personalizacion() {
                     const total = h.total || 0, done = h.done || 0, ok = h.ok || 0, failed = h.failed || 0;
                     const pct = total ? Math.round((done / total) * 100) : 0;
                     const when = h.created_at ? new Date(h.created_at) : null;
-                    const puedeReanudar = !est.activo && h.status !== "uploading" && total > 0 && done < total;
+                    const puedeReanudar = !est.activo && h.status !== "uploading" && total > 0 && (done < total || corrigiendo(h));
+                    const revision = resumenRevision(h);
                     return (
                       <tr key={h.id} className={`soft-row border-b border-border/70 last:border-0 ${jobId === h.id ? "bg-accent/50" : ""}`}>
                         <td className="max-w-[300px] px-4 py-3">
@@ -794,7 +809,7 @@ export default function Personalizacion() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <span className={`soft-state ${est.cls}`}>
-                            {est.txt === "Generando" && <Loader2 className="h-3 w-3 animate-spin" />}
+                            {(est.txt === "Generando" || est.txt === "Corrigiendo") && <Loader2 className="h-3 w-3 animate-spin" />}
                             {est.txt}{puesto ? ` · ${puesto}º` : ""}
                           </span>
                           {h.status === "sin_monedas" && (
@@ -811,6 +826,9 @@ export default function Personalizacion() {
                               <span className="text-success">✓ {ok.toLocaleString("es-ES")}</span>
                               {failed > 0 && <span className="text-destructive">✗ {failed.toLocaleString("es-ES")}</span>}
                             </div>
+                            {revision && (
+                              <p className={`text-[11.5px] tabular-nums ${corrigiendo(h) ? "text-primary" : "text-muted-foreground"}`}>{revision}</p>
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3">
@@ -1154,6 +1172,19 @@ export default function Personalizacion() {
           </CardContent>
         </Card>
       )}
+
+      <CorreccionDialog
+        open={correccionAbierta}
+        onOpenChange={setCorreccionAbierta}
+        listas={history.filter((h) => pasaFiltroEtiqueta(h, filtroEtiqueta))}
+        onStarted={() => {
+          // Los mensajes de la lista abierta en el editor van a cambiar: que se vuelvan a leer.
+          setResults({});
+          if (jobId) setJobStatus("pending");
+          kickProcessor(true);
+          void loadHistory();
+        }}
+      />
 
       {/* Saved prompts dialog */}
       <PromptWizard

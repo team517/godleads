@@ -157,3 +157,55 @@ export async function reintentarFallidos(db: any, id: string): Promise<number> {
   if (n) await db.from("personalization_csv_jobs").update({ status: "pending", updated_at: new Date().toISOString() }).eq("id", id);
   return n;
 }
+
+/* ── Corrección (26-12-2026): rehacer los que fallaron y revisar los que ya están escritos ── */
+
+export type ResumenCorreccion = Record<string, { errores: number; revisados: number }>;
+
+/** Cuántos leads de cada lista tienen error y cuántos están ya revisados. */
+export async function resumenCorreccion(db: any, ids: string[]): Promise<ResumenCorreccion> {
+  if (!ids.length) return {};
+  const filas = await conReintentos<{ job_id: string; errores: number; revisados: number }[]>(() => db.rpc("personalizacion_correccion_resumen", { p_jobs: ids }), 2);
+  return Object.fromEntries((filas || []).map((f) => [f.job_id, { errores: f.errores || 0, revisados: f.revisados || 0 }]));
+}
+
+/** Pone en marcha la corrección de una lista: entera (`idx` null) o sólo de los leads elegidos. */
+export async function corregirLista(db: any, id: string, idx: number[] | null): Promise<{ rehacer: number; revisar: number }> {
+  const r = await conReintentos<{ rehacer: number; revisar: number }>(() => db.rpc("personalizacion_corregir", { p_job: id, p_idx: idx }), 2);
+  return { rehacer: r?.rehacer || 0, revisar: r?.revisar || 0 };
+}
+
+export type FiltroLeads = "todos" | "error" | "sin_revisar" | "corregidos";
+export interface LeadLista {
+  idx: number; data: Record<string, unknown>; message: string | null; error: string | null; done: boolean;
+  revision: string | null; revisado_at: string | null; revision_nota: string | null; antes: string | null;
+}
+
+function filtrarLeads(q: any, filtro: FiltroLeads, busca: string, columna: string) {
+  // Sin hacer todavía = no hay nada que corregir: no salen.
+  let r = q.eq("done", true);
+  if (filtro === "error") r = r.not("error", "is", null);
+  if (filtro === "sin_revisar") r = r.is("error", null).is("revisado_at", null);
+  if (filtro === "corregidos") r = r.in("revision", ["corregido", "rehecho"]);
+  const texto = busca.trim().replace(/[%_\\,()]/g, " ").trim();
+  if (texto && columna) r = r.ilike(`data->>${columna}`, `%${texto}%`);
+  return r;
+}
+
+/** Una página de leads de la lista, para elegir a mano cuáles se corrigen. */
+export async function leadsDeLista(db: any, id: string, o: { filtro: FiltroLeads; busca: string; columna: string; pagina: number; porPagina: number }): Promise<{ leads: LeadLista[]; total: number }> {
+  const desde = o.pagina * o.porPagina;
+  const { data, error, count } = await filtrarLeads(
+    db.from("personalization_csv_rows").select("idx, data, message, error, done, revision, revisado_at, revision_nota, antes", { count: "exact" }).eq("job_id", id),
+    o.filtro, o.busca, o.columna,
+  ).order("idx", { ascending: true }).range(desde, desde + o.porPagina - 1);
+  if (error) throw new Error(error.message);
+  return { leads: (data || []) as LeadLista[], total: count || 0 };
+}
+
+/** Los números de TODOS los leads que salen con ese filtro (para «Elegir los 343»). */
+export async function idsDeLista(db: any, id: string, o: { filtro: FiltroLeads; busca: string; columna: string; total: number }): Promise<number[]> {
+  const filas = await paginas<{ idx: number }>(o.total, (a, b) =>
+    filtrarLeads(db.from("personalization_csv_rows").select("idx").eq("job_id", id), o.filtro, o.busca, o.columna).order("idx", { ascending: true }).range(a, b));
+  return filas.map((f) => f.idx);
+}

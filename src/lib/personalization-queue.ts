@@ -22,6 +22,14 @@ export interface TrabajoCola {
   email_column?: string | null;
   /** Etiqueta libre para saber de quién o para qué es la lista ("Lucy", "Juan software"…). */
   label?: string | null;
+  /** Por qué espera, si es la IA la que no puede (no es un error de los leads). */
+  aviso?: string | null;
+  /** Corrección: cuántos leads entran en ella y cómo va. */
+  rev_total?: number | null;
+  rev_hechos?: number | null;
+  rev_corregidos?: number | null;
+  rev_rehechos?: number | null;
+  rev_fallos?: number | null;
 }
 
 export type EstadoCola = {
@@ -38,9 +46,40 @@ export type ResultadosCsv = Record<string, { message: string; error?: string }>;
 
 const esActivo = (status: string) => status === "pending" || status === "running";
 
+/** ¿Le queda corrección por hacer? */
+export const corrigiendo = (h: Partial<TrabajoCola>) => h.rev_total != null && (h.rev_hechos || 0) < h.rev_total;
+/** Avisos que paran la lista de verdad ("ia_saturada" sólo la frena un momento). */
+export const enPausaPorIa = (aviso?: string | null) => !!aviso && aviso !== "ia_saturada";
+
+/** Qué decir cuando la IA no puede seguir. `equipo`: quien paga la IA de la plataforma. */
+export function textoAviso(aviso: string | null | undefined, equipo: boolean): string | null {
+  if (aviso === "clave_sin_saldo") return "Tu clave de IA se ha quedado sin saldo. Recárgala en tu proveedor (DeepSeek u OpenAI) y las listas seguirán solas.";
+  if (aviso === "clave_mala") return "Tu proveedor de IA rechaza la clave. Cámbiala en Ajustes → IA y las listas seguirán solas.";
+  if (aviso === "ia_sin_saldo") return equipo
+    ? "DeepSeek se ha quedado sin saldo. Recárgalo en platform.deepseek.com y las listas seguirán solas, sin perder ningún lead."
+    : "La IA está en pausa un momento. Tus listas seguirán solas, sin perder ningún lead.";
+  return null;
+}
+
+/** El resultado de la corrección en una línea; null si nunca se ha corregido. */
+export function resumenRevision(h: Partial<TrabajoCola>): string | null {
+  if (h.rev_total == null) return null;
+  const n = (x?: number | null) => (x || 0).toLocaleString("es-ES");
+  const partes = [
+    (h.rev_rehechos || 0) > 0 ? `${n(h.rev_rehechos)} ${h.rev_rehechos === 1 ? "rehecho" : "rehechos"}` : "",
+    (h.rev_corregidos || 0) > 0 ? `${n(h.rev_corregidos)} ${h.rev_corregidos === 1 ? "arreglado" : "arreglados"}` : "",
+    (h.rev_fallos || 0) > 0 ? `${n(h.rev_fallos)} sin poder revisar` : "",
+  ].filter(Boolean);
+  if (corrigiendo(h)) return [`Corrección ${n(h.rev_hechos)}/${n(h.rev_total)}`, ...partes].join(" · ");
+  return partes.length ? `Corregida: ${partes.join(" · ")}` : "Revisada: todo bien";
+}
+
 /** Lo que ve el usuario de cada lista. Entre tanda y tanda el servidor la deja en "pending": si ya
  *  tiene mensajes sigue siendo "Generando", no "En cola". */
-export function estadoTrabajo(h: Pick<TrabajoCola, "status" | "done">): EstadoCola {
+export function estadoTrabajo(h: Pick<TrabajoCola, "status" | "done"> & Partial<TrabajoCola>): EstadoCola {
+  // La IA no tiene saldo: la lista espera y sigue sola. No es un error ni se pierde ningún lead.
+  if (esActivo(h.status) && enPausaPorIa(h.aviso)) return { txt: "Esperando a la IA", cls: "soft-state-bad", activo: true, enCola: false };
+  if (esActivo(h.status) && corrigiendo(h)) return { txt: "Corrigiendo", cls: "soft-state-wait", activo: true, enCola: false };
   if (h.status === "uploading") return { txt: "Subiendo leads", cls: "soft-state-wait", activo: false, enCola: false };
   if (h.status === "running" || (h.status === "pending" && (h.done || 0) > 0)) return { txt: "Generando", cls: "soft-state-wait", activo: true, enCola: false };
   if (h.status === "pending") return { txt: "En cola", cls: "soft-state-wait", activo: true, enCola: true };

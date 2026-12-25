@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { cronOrServiceAuthorised, userFromRequest, unauthorized } from "../_shared/cron-auth.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
-import { PERSONALIZE_SYSTEM, promptForLead, generatePersonalized } from "../_shared/personalize-ai.ts";
+import { PERSONALIZE_SYSTEM, promptForLead, generatePersonalized, tipoFalloIa } from "../_shared/personalize-ai.ts";
+import { REVIEW_SYSTEM, defectosDe, revisarTexto } from "../_shared/personalize-review.ts";
 import { resolveAiKeyForUser } from "../_shared/ai-key.ts";
 import { cobrarMonedas, devolverMonedas, costePersonalizar, devolucionPersonalizar } from "../_shared/coins.ts";
 
@@ -23,10 +24,11 @@ const STALE_MS = 120_000;
  *  pasada ya hace 3 intentos seguidos, así que un lead sólo queda en error tras 12 intentos. */
 const MAX_INTENTOS = 4;
 /** Lo que hace falta del trabajo para procesarlo — SIN sus celdas pesadas (rows / results). */
-const JOB_COLS = "id, user_id, prompt, provider, storage, total, done, ok, failed, coins_charged, coins_ok_base, coins_settled";
+const JOB_COLS = "id, user_id, prompt, provider, storage, total, done, ok, failed, coins_charged, coins_ok_base, coins_settled, aviso, rev_todos, rev_desde, rev_total";
 
 type Results = Record<string, { message: string; error?: string }>;
-type Fila = { idx: number; data: Record<string, any>; attempts?: number };
+type Fila = { idx: number; data: Record<string, any>; attempts?: number; revision?: string | null; message?: string | null; esperas?: number };
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 serve(async (req) => {
@@ -77,11 +79,13 @@ serve(async (req) => {
       return { job_id: job.id, error: "DEEPSEEK_API_KEY missing" };
     }
     const system = PERSONALIZE_SYSTEM;
-    const gen = (p: string) => generatePersonalized({
+    const motor = {
       provider: provider as "claude" | "deepseek", deepseekKey: propia?.apiKey || deepseekKey, claudeKey: propia ? undefined : claudeKey,
-      ...(propia ? { baseUrl: propia.baseUrl, model: propia.model } : {}),
-      system, userPrompt: p, temperature: 0.7, retries: 2,
-    });
+      ...(propia ? { baseUrl: propia.baseUrl, model: propia.model } : {}), sabeEsperar: true,
+    };
+    const gen = (p: string) => generatePersonalized({ ...motor, system, userPrompt: p, temperature: 0.7, retries: 2 });
+    /** El corrector: lee el texto y contesta en JSON si está bien o cómo queda arreglado. */
+    const corrector = (p: string) => generatePersonalized({ ...motor, system: REVIEW_SYSTEM, userPrompt: p, temperature: 0, maxTokens: 2000, retries: 0, json: true });
     const porFilas = job.storage === "rows";
 
     // ── De dónde salen los leads pendientes y dónde se guarda cada mensaje ──
@@ -93,7 +97,7 @@ serve(async (req) => {
     if (porFilas) {
       // Cada lead es una fila: se piden sólo los que faltan, y sólo los de esta tanda.
       // Primero los que nunca se han intentado; los que fallaron, después (no frenan al resto).
-      const { data, error } = await db.from("personalization_csv_rows").select("idx, data, attempts")
+      const { data, error } = await db.from("personalization_csv_rows").select("idx, data, attempts, revision")
         .eq("job_id", job.id).eq("done", false)
         .order("attempts", { ascending: true }).order("idx", { ascending: true }).limit(MAX_ROWS);
       if (error) throw new Error(error.message);
@@ -120,6 +124,30 @@ serve(async (req) => {
       ok = done - failed;
     };
 
+    // ── Corrección (26-12-2026): rehacer los que fallaron y revisar los que ya están escritos ──
+    const corrige = porFilas && job.rev_total != null;
+    const filas = () => db.from("personalization_csv_rows");
+    /** Los que esperan revisión: los elegidos a mano y, si se pidió la lista entera, todos los no revisados. */
+    const porRevisar = (q: any) => {
+      const b = q.eq("job_id", job.id).eq("done", true).is("error", null);
+      return job.rev_todos ? b.is("revisado_at", null) : b.eq("revisar", true);
+    };
+    /** Cómo va la corrección, contado en la tabla. `faltan` = 0 cuando no hay nada que revisar. */
+    const recontarRevision = async (): Promise<{ faltan: number; campos: Record<string, number> }> => {
+      if (!corrige) return { faltan: 0, campos: {} };
+      const cuenta = async (q: any) => { const { count, error } = await q; if (error) throw new Error(error.message); return count || 0; };
+      const hechas = (estado: string) => cuenta(filas().select("idx", { count: "exact", head: true }).eq("job_id", job.id).gte("revisado_at", job.rev_desde).eq("revision", estado));
+      const [revisar, rehacer, corregidos, rehechos, fallos] = await Promise.all([
+        cuenta(porRevisar(filas().select("idx", { count: "exact", head: true }))),
+        cuenta((() => {
+          const q = filas().select("idx", { count: "exact", head: true }).eq("job_id", job.id).eq("done", false);
+          return job.rev_todos ? q : q.eq("revision", "rehacer"); // lista entera: también los que aún se escriben
+        })()),
+        hechas("corregido"), hechas("rehecho"), hechas("fallo"),
+      ]);
+      return { faltan: revisar, campos: { rev_hechos: Math.max(0, Number(job.rev_total) - revisar - rehacer), rev_corregidos: corregidos, rev_rehechos: rehechos, rev_fallos: fallos } };
+    };
+
     // Cobro de la lista entera, una sola vez (lo que queda por hacer cuando empieza).
     if (cobra && job.coins_charged == null) {
       await recontar();
@@ -137,25 +165,65 @@ serve(async (req) => {
 
     const startMs = Date.now();
     let processed = 0;
-    for (let i = 0; i < pendientes.length && processed < MAX_ROWS && (Date.now() - startMs) < MAX_MS; i += CONCURRENCY) {
-      // Respect a Stop pressed mid-run: re-read status each group (~5 rows apart) and, if the
-      // user cancelled, save whatever is done and BAIL — without ever writing "running" again.
-      // This clobber (progress write resurrecting a cancelled job) was why "Parar" no paraba.
+    /** Por qué se ha parado la tanda, si es la IA la que no puede (no es culpa de ningún lead). */
+    let aviso: string | null = null;
+    /** Cuántos a la vez. Si la última vez la IA no podía, se prueba con uno antes de lanzar el resto. */
+    let aLaVez = job.aviso ? 1 : CONCURRENCY;
+
+    /**
+     * Recorre una cola de leads por grupos. `hacer` devuelve lo que hay que apuntar de cada uno y
+     * `apuntar` lo guarda. Devuelve "parar" si han parado o borrado la lista.
+     * Sin saldo → se corta y la lista espera. Saturada → el lead vuelve a la cola y se va más despacio.
+     */
+    const recorrer = async <R>(cola: Fila[], hacer: (r: Fila) => Promise<R>, apuntar: (hechos: { r: Fila; s: PromiseSettledResult<R> }[]) => Promise<void>): Promise<"parar" | null> => {
+      while (cola.length && !aviso && processed < MAX_ROWS && (Date.now() - startMs) < MAX_MS) {
+        // Respect a Stop pressed mid-run: re-read status each group (~5 rows apart) and, if the
+        // user cancelled, save whatever is done and BAIL — without ever writing "running" again.
+        // This clobber (progress write resurrecting a cancelled job) was why "Parar" no paraba.
+        const { data: cur } = await jobs().select("status").eq("id", job.id).maybeSingle();
+        if (!cur || (cur as any).status === "cancelled") return "parar";
+        const chunk = cola.splice(0, aLaVez);
+        const settled = await Promise.allSettled(chunk.map(hacer));
+        const hechos: { r: Fila; s: PromiseSettledResult<R> }[] = [];
+        let saturada = false;
+        settled.forEach((s, j) => {
+          const tipo = s.status === "rejected" ? tipoFalloIa(s.reason) : null;
+          if (!tipo) { hechos.push({ r: chunk[j], s }); return; }
+          if (tipo === "saldo") aviso = propia ? "clave_sin_saldo" : "ia_sin_saldo";
+          else if (tipo === "clave") aviso = propia ? "clave_mala" : "ia_sin_saldo";
+          else {
+            saturada = true;
+            chunk[j].esperas = (chunk[j].esperas || 0) + 1;
+            if (chunk[j].esperas! >= 5) aviso = aviso || "ia_saturada"; else cola.push(chunk[j]);
+          }
+        });
+        if (hechos.length) { await apuntar(hechos); processed += hechos.length; }
+        if (saturada && !aviso) { aLaVez = Math.max(1, Math.floor(aLaVez / 2)); await esperar(2000 + Math.random() * 2000); }
+        else if (aLaVez < CONCURRENCY) aLaVez++;
+      }
+      return null;
+    };
+    const cortar = async () => {
       const { data: cur } = await jobs().select("status").eq("id", job.id).maybeSingle();
       if (!cur) return { job_id: job.id, deleted: true }; // lo han borrado del registro a mitad
-      if ((cur as any).status === "cancelled") {
-        await recontar();
-        await jobs().update({ ...(porFilas ? {} : { results }), done, ok, failed, updated_at: ahora() }).eq("id", job.id).eq("status", "cancelled");
-        return { job_id: job.id, cancelled: true };
-      }
-      const chunk = pendientes.slice(i, i + CONCURRENCY);
-      // UN lead = UNA llamada a la IA con SUS datos; el resultado se guarda en SU fila / su idx.
-      const settled = await Promise.allSettled(chunk.map((r) => gen(promptForLead(job.prompt, r.data))));
-      const salidas = settled.map((s, j) => {
-        const intentos = (chunk[j].attempts || 0) + 1;
+      await recontar();
+      const rev = await recontarRevision();
+      await jobs().update({ ...(porFilas ? {} : { results }), done, ok, failed, ...rev.campos, updated_at: ahora() }).eq("id", job.id).eq("status", "cancelled");
+      return { job_id: job.id, cancelled: true };
+    };
+
+    // 1) Los que faltan por escribir. UN lead = UNA llamada a la IA con SUS datos.
+    const escribir = async (r: Fila) => {
+      const texto = await gen(promptForLead(job.prompt, r.data));
+      // Al rehacer uno que falló se comprueba que no traiga huecos ni restos; si los trae, otra vez.
+      return r.revision === "rehacer" && defectosDe(texto).length ? await gen(promptForLead(job.prompt, r.data)) : texto;
+    };
+    if (await recorrer(pendientes, escribir, async (hechos) => {
+      const salidas = hechos.map(({ r, s }) => {
+        const intentos = (r.attempts || 0) + 1;
         const error = s.status === "fulfilled" ? null : String((s as PromiseRejectedResult).reason).slice(0, 200);
         return {
-          idx: chunk[j].idx, intentos,
+          idx: r.idx, intentos, rehacer: r.revision === "rehacer",
           message: s.status === "fulfilled" ? s.value : "",
           error,
           // Un fallo NO cierra el lead: se queda pendiente y se reintenta en otra pasada.
@@ -164,7 +232,10 @@ serve(async (req) => {
       });
       if (porFilas) {
         await Promise.all(salidas.map((o) =>
-          db.from("personalization_csv_rows").update({ message: o.message, error: o.error, done: o.cerrado, attempts: o.intentos }).eq("job_id", job.id).eq("idx", o.idx)));
+          filas().update({
+            message: o.message, error: o.error, done: o.cerrado, attempts: o.intentos,
+            ...(o.rehacer && o.cerrado ? { revision: o.error ? null : "rehecho", revisado_at: o.error ? null : ahora() } : {}),
+          }).eq("job_id", job.id).eq("idx", o.idx)));
         done += salidas.filter((o) => o.cerrado).length;
         failed += salidas.filter((o) => o.cerrado && o.error).length;
         ok = done - failed;
@@ -172,25 +243,50 @@ serve(async (req) => {
         for (const o of salidas) results[String(o.idx)] = o.error ? { message: "", error: o.error } : { message: o.message };
         await recontar();
       }
-      processed += chunk.length;
       // Progreso tras cada grupo → se ve en vivo y aguanta una caída.
       // `.neq(cancelled)` so a Stop that lands during the await above is never overwritten.
       await jobs().update({
         ...(porFilas ? {} : { results }), done, ok, failed, total,
-        status: done >= total ? "completed" : "running",
+        status: "running", ...(job.aviso ? { aviso: null } : {}),
         updated_at: ahora(),
       }).eq("id", job.id).neq("status", "cancelled");
+    })) return await cortar();
+
+    // 2) Los que hay que revisar: con lo que quede de tanda. El texto que hay no se toca hasta tener
+    //    uno mejor, así que la lista se puede descargar o enviar mientras tanto.
+    if (corrige && !aviso && processed < MAX_ROWS && (Date.now() - startMs) < MAX_MS) {
+      const { data, error } = await porRevisar(filas().select("idx, data, message")).order("idx", { ascending: true }).limit(MAX_ROWS - processed);
+      if (error) throw new Error(error.message);
+      let hechosTanda = 0;
+      const { campos } = await recontarRevision();
+      if (await recorrer((data || []) as Fila[], (r) => revisarTexto({
+        prompt: job.prompt, data: r.data, texto: r.message || "", preguntar: corrector, rehacer: () => gen(promptForLead(job.prompt, r.data)),
+      }), async (hechos) => {
+        await Promise.all(hechos.map(({ r, s }) => {
+          const v = s.status === "fulfilled" ? s.value : { estado: "fallo" as const, nota: "la IA no contestó" };
+          return filas().update({
+            revisar: false, revisado_at: ahora(), revision: v.estado,
+            revision_nota: v.estado === "ok" ? null : v.nota,
+            ...(v.estado === "corregido" ? { message: v.texto, antes: r.message || "" } : {}),
+          }).eq("job_id", job.id).eq("idx", r.idx).eq("done", true);
+        }));
+        hechosTanda += hechos.length;
+        await jobs().update({ status: "running", rev_hechos: (campos.rev_hechos || 0) + hechosTanda, ...(job.aviso ? { aviso: null } : {}), updated_at: ahora() })
+          .eq("id", job.id).neq("status", "cancelled");
+      })) return await cortar();
     }
 
     await recontar(); // el número exacto, por si otro proceso tocó el mismo trabajo
-    if (total > 0 && done >= total) {
-      await jobs().update({ status: "completed", done, ok, failed, total, updated_at: ahora() }).eq("id", job.id).neq("status", "cancelled");
+    const rev = await recontarRevision();
+    if (total > 0 && done >= total && rev.faltan === 0) {
+      await jobs().update({ status: "completed", done, ok, failed, total, ...rev.campos, rev_todos: false, aviso: null, updated_at: ahora() }).eq("id", job.id).neq("status", "cancelled");
       await liquidar(job.id);
     } else {
       // Tanda terminada y quedan leads: se SUELTA el trabajo (pending) para que la siguiente pasada
       // lo coja ya. Si se quedara en "running" habría que esperar a que se diera por parado.
-      await jobs().update({ status: "pending", done, ok, failed, total, updated_at: ahora() }).eq("id", job.id).eq("status", "running");
+      await jobs().update({ status: "pending", done, ok, failed, total, ...rev.campos, aviso, updated_at: ahora() }).eq("id", job.id).eq("status", "running");
     }
+    if (aviso) return { job_id: job.id, processed, done, total, aviso };
     return { job_id: job.id, processed, done, total };
   };
 
