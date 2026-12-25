@@ -1076,7 +1076,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     <>
     <div className="fc-root fc-seq relative">
       {steps.length === 0 ? (
-        <div className="fc-panel" style={{ maxWidth: 860, padding: "56px 24px", textAlign: "center", borderRadius: 18 }}>
+        <div className="fc-panel" style={{ maxWidth: 860, margin: "0 auto", padding: "56px 24px", textAlign: "center", borderRadius: 18 }}>
           <span style={{ margin: "0 auto", width: 56, height: 56, borderRadius: 16, background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)", display: "flex", alignItems: "center", justifyContent: "center" }}><GitBranch className="h-7 w-7" /></span>
           <p style={{ marginTop: 18, fontSize: 20, fontWeight: 600, color: "var(--dk-f-18181b)" }}>Todavía no hay ningún correo</p>
           <p style={{ marginTop: 4, fontSize: 15, color: "var(--dk-f-71717a)" }}>Empieza por el primer email y añade los seguimientos que quieras.</p>
@@ -1087,6 +1087,8 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
         </div>
       ) : (
         <div>
+          {/* Correo (860) + versiones (250) + hueco: el conjunto, centrado en la pantalla */}
+          <div style={{ maxWidth: 1138, margin: "0 auto" }}>
           {steps.map((step, i) => {
             const isSel = step.id === selectedStepId;
             const stepVersions = versionsOf(readState(step));
@@ -1445,6 +1447,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
             <button type="button" onClick={addStep} className="fc-add-step" aria-label="Añadir paso" title="Añadir paso">
               <Plus className="h-5 w-5" />
             </button>
+          </div>
           </div>
 
           {/* Barra de herramientas: actúa sobre el correo abierto */}
