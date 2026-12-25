@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback, ReactNode 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { readBootSnapshot, saveBootSnapshot } from "@/lib/boot-snapshot";
 import { PROFILE_BOOT_COLS, profileQueryKey, sharedQuery } from "@/lib/boot-queries";
 
 const INFINITE_COINS_EMAILS = ["hello@onepulso.blog", "eric@dekano-core.es", "alex@vioonyx.com"];
@@ -39,6 +40,27 @@ interface ProfileContextType {
 
 const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
 
+function toProfile(data: any): ProfileData {
+  const contactEmail = data.contact_email?.toLowerCase() ?? "";
+  return {
+    full_name: data.full_name,
+    avatar_url: (data as any).avatar_url,
+    company_name: data.company_name,
+    contact_email: data.contact_email,
+    allowed_routes: (data as any).allowed_routes,
+    paused_by_admin_at: (data as any).paused_by_admin_at ?? null,
+    paused_by_admin_reason: (data as any).paused_by_admin_reason ?? null,
+    birthday: (data as any).birthday ?? null,
+    coins: (data as any).coins ?? 0,
+    infiniteCoins: INFINITE_COINS_EMAILS.includes(contactEmail),
+    logo_url: (data as any).logo_url ?? null,
+    brand_color: (data as any).brand_color ?? null,
+    is_client_manager: (data as any).is_client_manager ?? false,
+    client_login_of: (data as any).client_login_of ?? null,
+    lead_finder_enabled: !!(data as any).lead_finder_enabled,
+  };
+}
+
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<ProfileData>({ full_name: null, avatar_url: null, company_name: null, contact_email: null, allowed_routes: null, birthday: null, coins: 0, infiniteCoins: false, logo_url: null, brand_color: null, is_client_manager: false, client_login_of: null, paused_by_admin_at: null, paused_by_admin_reason: null, lead_finder_enabled: false });
@@ -70,24 +92,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (data) {
-      const contactEmail = data.contact_email?.toLowerCase() ?? "";
-      setProfile({
-        full_name: data.full_name,
-        avatar_url: (data as any).avatar_url,
-        company_name: data.company_name,
-        contact_email: data.contact_email,
-        allowed_routes: (data as any).allowed_routes,
-        paused_by_admin_at: (data as any).paused_by_admin_at ?? null,
-        paused_by_admin_reason: (data as any).paused_by_admin_reason ?? null,
-        birthday: (data as any).birthday ?? null,
-        coins: (data as any).coins ?? 0,
-        infiniteCoins: INFINITE_COINS_EMAILS.includes(contactEmail),
-        logo_url: (data as any).logo_url ?? null,
-        brand_color: (data as any).brand_color ?? null,
-        is_client_manager: (data as any).is_client_manager ?? false,
-        client_login_of: (data as any).client_login_of ?? null,
-        lead_finder_enabled: !!(data as any).lead_finder_enabled,
-      });
+      const next = toProfile(data);
+      setProfile(next);
+      // Una cuenta pausada no se recuerda: se comprueba en cada entrada.
+      saveBootSnapshot(user.id, { profile: next.paused_by_admin_at ? null : next });
     }
   }, [user]);
 
@@ -100,7 +108,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setProfile(prev => ({ ...prev, ...updates }));
   }, [user]);
 
-  useEffect(() => { refreshProfile({ shared: true }); }, [refreshProfile]);
+  // Con lo de la última entrada se pinta ya; la lectura de siempre se hace igual, detrás.
+  useEffect(() => {
+    const saved = user ? readBootSnapshot<ProfileData>()?.profile : undefined;
+    if (saved) { setProfile(saved); setLoading(false); }
+    refreshProfile({ shared: true });
+  }, [refreshProfile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <ProfileContext.Provider value={{ profile, loading, refreshProfile, updateProfile }}>

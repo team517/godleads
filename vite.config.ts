@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { routePreload } from "./scripts/vite-route-preload";
 
 // Vendors that get their own chunk so the first load downloads them IN PARALLEL (HTTP/2) and they
 // stay CACHED across app deploys (only app code re-downloads).
@@ -30,6 +31,8 @@ export function chunkFor(id: string): string | undefined {
   if (REACT_VENDOR.has(pkg)) return "react-vendor";
   if (pkg.startsWith("@supabase/")) return "supabase";
   if (RADIX.has(pkg)) return "radix";
+  // Los iconos, juntos: cada uno salía en su propio archivo y el Unibox pedía unos 70 para abrirse.
+  if (pkg === "lucide-react") return "icons";
   return undefined;
 }
 
@@ -42,7 +45,7 @@ export default defineConfig(() => ({
       overlay: false,
     },
   },
-  plugins: [react()],
+  plugins: [react(), routePreload(path.resolve(__dirname, "./src/lib/route-prefetch.ts"))],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -55,6 +58,8 @@ export default defineConfig(() => ({
     rollupOptions: {
       output: {
         manualChunks: chunkFor,
+        // Los trozos minúsculos se juntan con quien los usa (menos peticiones por página).
+        experimentalMinChunkSize: 6_000,
       },
     },
   },

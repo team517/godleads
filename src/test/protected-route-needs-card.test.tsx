@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -17,13 +18,15 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invo
 
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 
-const pinta = () => render(<MemoryRouter initialEntries={["/dashboard"]}><ProtectedRoute><p>PANEL</p></ProtectedRoute></MemoryRouter>);
+const pinta = () => render(<MemoryRouter initialEntries={["/dashboard"]}><Suspense fallback={null}><ProtectedRoute><p>PANEL</p></ProtectedRoute></Suspense></MemoryRouter>);
 
 describe("ProtectedRoute — alta con tarjeta", () => {
-  it("sin plan ni prueba: 'Activa tu plan' (pago desde el primer día, 18-12-2026), nunca el panel", () => {
+  it("sin plan ni prueba: 'Activa tu plan' (pago desde el primer día, 18-12-2026), nunca el panel", async () => {
     st.needsCard = true; st.subscribed = false;
     pinta();
-    expect(screen.getByText("Activa tu plan")).toBeTruthy();
+    // La pantalla de pago baja sólo cuando toca (25-12-2026): mientras, tampoco se ve el panel.
+    expect(screen.queryByText("PANEL")).toBeNull();
+    expect(await screen.findByText("Activa tu plan", undefined, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText("PANEL")).toBeNull();
   });
   it("con la prueba de Stripe activa: entra al panel", () => {

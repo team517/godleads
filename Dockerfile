@@ -10,7 +10,7 @@ RUN npm ci
 # Las variables VITE_* se leen automáticamente del archivo .env del proyecto
 # y se "hornean" en el bundle durante el build.
 COPY . .
-RUN npm run build
+RUN npm run build && node scripts/precompress.mjs dist
 
 # ── Etapa 2: servir los estáticos con nginx ──
 FROM nginx:alpine

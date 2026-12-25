@@ -119,6 +119,8 @@ export function buildReplyAgentSystemPrompt(cfg: ReplyAgentConfig): string {
     `- No inventes precios, plazos, cifras ni funcionalidades que no estén en el contexto.\n` +
     `- No prometas nada que no esté en el contexto.\n` +
     `- Sin emojis.\n` +
+    `- Ortografía impecable: tildes, eñes y signos de su idioma, aunque el contexto o el estilo de arriba estén escritos sin ellos.\n` +
+    `- Los enlaces, completos y empezando por https://.\n` +
     `- Un único siguiente paso claro al final.\n` +
     `- Si el mensaje del lead es una respuesta automática, un rechazo, una petición de no volver a contactar o un rebote, responde EXACTAMENTE __SKIP__ y nada más.`
   );

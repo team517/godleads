@@ -45,6 +45,22 @@ const routeMap: Record<string, ImportThunk> = {
   "/admin":          () => import("@/pages/AdminPanel"),
   "/admin/clients":  () => import("@/pages/ClientPortal"),
   "/metrics":        () => import("@/pages/Metrics"),
+  "/ia":             () => import("@/pages/FunnyIA"),
+  "/empresas":       () => import("@/pages/Empresas"),
+  "/actividad":      () => import("@/pages/Actividad"),
+  "/creditos":       () => import("@/pages/FunnyCoins"),
+  "/peticiones":     () => import("@/pages/Peticiones"),
+  "/empezar":        () => import("@/pages/Empezar"),
+  // La web pública: todas sus direcciones son la misma página.
+  "/buscar-leads":   () => import("@/pages/Landing"),
+  "/agentes-ia":     () => import("@/pages/Landing"),
+  "/campanas":       () => import("@/pages/Landing"),
+  "/crm-ventas":     () => import("@/pages/Landing"),
+  "/precios":        () => import("@/pages/Landing"),
+  "/formacion":      () => import("@/pages/Landing"),
+  "/programa-partners": () => import("@/pages/Landing"),
+  "/cuentas-de-correo": () => import("@/pages/Landing"),
+  "/funny-ia":       () => import("@/pages/Landing"),
 };
 
 /**

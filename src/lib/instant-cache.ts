@@ -27,6 +27,8 @@ const PERSIST_KEYS = new Set([
   "mobile:rows2",
   "mobile:accounts",
   "mobile:templates",
+  // Perfil, rol y plan de la última entrada: el panel se pinta sin esperar a leerlos (boot-snapshot.ts).
+  "boot:account",
 ]);
 
 let boundUid: string | null = null;
@@ -46,6 +48,9 @@ function purgeDisk(onlyStale: boolean): void {
 
 /** Bind the cache to the signed-in user. Sign-out OR a different user → purge memory and disk,
  *  so another login on the same browser never sees (or paints) the previous user's data. */
+/** De quién es ahora la copia guardada. */
+export const cacheUser = (): string | null => boundUid;
+
 export function bindCacheUser(uid: string | null): void {
   if (boundUid === uid) return;
   const switching = boundUid !== null;

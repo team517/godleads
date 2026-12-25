@@ -7,13 +7,14 @@ import { useSubscription, PLAN_CONFIG } from "@/contexts/SubscriptionContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useState, useCallback, useEffect } from "react";
+import { Suspense, useState, useCallback, useEffect } from "react";
+import { lazyWithRetry } from "@/lib/lazy-retry";
 import { isPushSupported, subscribeToPush, unsubscribeFromPush, getPushState } from "@/lib/push-notifications";
 import { usePlanUsageAlert } from "@/hooks/usePlanUsageAlert";
 import { planAlertCopy } from "@/lib/plan-alerts";
 import { clientLogoutPath } from "@/lib/client-access";
 import { CoBrand } from "@/components/clients/CoBrand";
-import { CLIENT_WELCOME_EVENT } from "@/components/clients/ClientWelcome";
+import { CLIENT_WELCOME_EVENT } from "@/components/clients/client-welcome-event";
 import { useAgencyBrand } from "@/hooks/useAgencyBrand";
 import { toast } from "sonner";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -27,16 +28,18 @@ import { FunnyBill } from "@/components/funny-coins/FunnyBill";
 import CoinsWidget from "@/components/funny-coins/CoinsWidget";
 import { OPEN_CREDIT_STORE } from "@/lib/credits";
 import { OPEN_COIN_STORE, fmtNum, useCoinStatus } from "@/lib/coins";
-import { AccountSwitcherDialog } from "@/components/AccountSwitcherDialog";
 import { canUseAccountSwitcher, returnToOwnAccount, stateMatchesUser, useCanEnterMyClients, useImpersonation } from "@/lib/impersonation";
 import { canImpersonate } from "../../../supabase/functions/_shared/impersonation-rules";
-import { canReplayTour, isOwnClientAccount, openTour } from "@/lib/tour";
+import { canReplayTour, isOwnClientAccount, openTour } from "@/lib/tour-gate";
 import { openChatbot } from "@/lib/chatbot-events";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+
+// Sólo lo abre el equipo: baja al abrirlo, no en cada carga.
+const AccountSwitcherDialog = lazyWithRetry(() => import("@/components/AccountSwitcherDialog").then((m) => ({ default: m.AccountSwitcherDialog })));
 
 // Global notification volume state
 let _notifVolume = parseFloat(localStorage.getItem("notif_volume") ?? "0.3");
@@ -365,7 +368,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </div>
-        {switcherEnabled && <AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} />}
+        {switcherEnabled && switcherOpen && <Suspense fallback={null}><AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} /></Suspense>}
       </div>
     );
   }
@@ -510,7 +513,7 @@ export function Topbar({ onMenuToggle, isMobile, collapsed, onToggleCollapse, va
           </PopoverTrigger>
           <PopoverContent className="w-64 p-0" align="end">{accountBody}</PopoverContent>
         </Popover>
-        {switcherEnabled && <AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} />}
+        {switcherEnabled && switcherOpen && <Suspense fallback={null}><AccountSwitcherDialog open={switcherOpen} onOpenChange={setSwitcherOpen} current={insideClient} agencia={switcherAgencia} /></Suspense>}
       </div>
       </div>
     </header>

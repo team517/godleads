@@ -25,6 +25,7 @@ import { isImpersonating } from "@/lib/impersonation";
 import { brandBarHsl } from "@/lib/brandColor";
 import { cn } from "@/lib/utils";
 import { CoBrand, HEX6, type BrandSide } from "./CoBrand";
+import { CLIENT_WELCOME_EVENT } from "./client-welcome-event";
 
 /* Bienvenida de la cuenta de un cliente (12-11-2026): la primera vez que entra, "Bienvenido a
    <agencia>" con el logo y los colores de la agencia, su propio logo al lado, un mini tutorial de
@@ -32,7 +33,6 @@ import { CoBrand, HEX6, type BrandSide } from "./CoBrand";
    cuenta, así no se repite en otro dispositivo) y puede volver a abrirse desde su menú. Nunca sale
    cuando el equipo entra a mirar la cuenta del cliente. */
 
-export const CLIENT_WELCOME_EVENT = "fl:client-welcome";
 const META_KEY = "client_welcome_v1";
 const lsKey = (uid: string) => `fl_${META_KEY}_${uid}`;
 

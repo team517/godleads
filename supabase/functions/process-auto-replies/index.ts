@@ -12,6 +12,9 @@
 //     push-interested writes next to the category. A label written by whichever browser tab
 //     happened to open the Unibox (or no label at all) is not a decision, and this function
 //     sends email — it must not act on a guess.
+//   * 25-12-2026: también contesta a quien escribe SIN ser de una campaña. Esos correos no los juzga
+//     push-interested, así que los juzga este mismo agente (first-contact.ts) antes de buscar
+//     candidatas, con la misma marca. No vale para agentes con alcance "por campaña".
 //   * AUTH. The old function had none: anyone who knew the URL could make every active rule fire.
 //     Now it takes the cron shared secret or the service role key, like every other cron.
 //
@@ -19,7 +22,7 @@
 //   1. robot senders / system subjects        — never answer a machine
 //   2. the sender is one of our own mailboxes — never answer ourselves
 //   3. a human already replied in this thread — never talk over a person
-//   4. this agent already wrote to this address in the last 24 h — never double-tap
+//   4. this agent already answered this message (or 3 times this address in 24 h) — never double-tap
 //   (5 and 6 are checked before the message is claimed, because claiming marks it)
 //   5. the agent's daily cap                  — bounded blast radius per agent
 //   6. the mailbox's daily cap                — never blow a sending account's reputation
@@ -34,6 +37,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { replyTextForClassification, textFromHtml } from "../_shared/reply-text.ts";
 import { buildReplyAgentSystemPrompt, buildReplyAgentUserPrompt, REPLY_LENGTH_WORDS } from "../_shared/reply-agent.ts";
 import { repliesInScope } from "../_shared/reply-agent-scope.ts";
+import { alreadyAnswered, FIRST_CONTACT_LABEL, groupBySender, isRobotMail, judgeFirstContact, maybeFirstContact } from "../_shared/first-contact.ts";
+import { authorText } from "../_shared/classify.ts";
 import { sendSmtpReply } from "../_shared/smtp.ts";
 
 const corsHeaders = {
@@ -56,17 +61,17 @@ const MAX_CANDIDATES_SCANNED = 1000;
 /** How far back a reply is still worth answering. Older than this and a reply is a conversation,
  *  not a fresh lead — a human should handle it. */
 const LOOKBACK_HOURS = 24;
+/** Correos fuera de campaña que se juzgan por agente y pasada, y cuántos a la vez. */
+const MAX_FIRST_CONTACT = 25;
+const FIRST_CONTACT_PARALLEL = 5;
+/** Margen para que push-interested (cada minuto) juzgue antes lo que sí es de campaña. */
+const FIRST_CONTACT_WAIT_MS = 2 * 60_000;
+const UNJUDGED = `labels.is.null,labels.not.cs.{${AI_MARKER}}`;
+/** Contestar a una persona no compite con las campañas: un buzón que ya gastó su límite del día en
+ *  envíos aún puede mandar estas respuestas. Sin esto, quien escribía por la tarde esperaba a mañana. */
+const REPLY_MARGIN = 10;
 
-// Automated / notification SENDERS — NEVER let the AI reply to a robot. These are tested
-// against the FROM ADDRESS ONLY (not the body): a real prospect writing "book me on
-// calendly.com/juan" or "we pay via stripe" must still get a reply.
-const senderSkipPatterns = [
-  /^notifications?@/i, /^no-?reply/i, /^donotreply/i, /^do-not-reply/i, /^postmaster@/i,
-  /^mailer-daemon/i, /^bounces?[@+-]/i, /^alerts?@/i, /^support@.*\.(calendly|hubspot|intercom|zendesk)\./i,
-  /@(?:[a-z0-9-]+\.)*(calendly\.com|mailchimp\.com|sendgrid\.net|mailgun\.org|amazonses\.com|sparkpostmail\.com|hubspot\.com|intercom\.io|zendesk\.com|freshdesk\.com|stripe\.com|paypal\.com|docusign\.(?:com|net)|hellosign\.com|typeform\.com|acuityscheduling\.com|cal\.com)$/i,
-];
-// Automated SUBJECTS (system notifications), tested against the subject line only.
-const subjectSkipPatterns = [/^new\s+event:/i, /(verification|confirmation)\s*code/i, /^(your|tu) .*(code|código)/i];
+// Remitentes y asuntos automáticos: `isRobotMail` (../_shared/first-contact.ts).
 // The old "not interested / unsubscribe / out of office" body patterns are GONE on purpose: the
 // server's category already separates those (and they are in NEVER_REPLY), and the model gets a
 // final veto with __SKIP__. Matching "no me interesa" inside a body silently buried replies like
@@ -260,6 +265,57 @@ serve(async (req) => {
         const delayCutoff = new Date(Date.now() - delayMinutes * 60_000).toISOString();
         const lookbackFrom = new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString();
 
+        // Company name for the prompts — one lookup per user across the whole run.
+        if (!companyByUser.has(agent.user_id)) {
+          const { data: prof } = await admin.from("profiles").select("company_name").eq("user_id", agent.user_id).maybeSingle();
+          companyByUser.set(agent.user_id, String((prof as any)?.company_name || "").trim());
+        }
+        const company = companyByUser.get(agent.user_id) || "";
+
+        // ── c0. FUERA DE CAMPAÑA: juzgar lo que nadie ha juzgado ──────────────────────────────
+        // Lo que no es un posible cliente también se marca (sin categoría), para no volver a leerlo.
+        if (scopeType !== "campaign") {
+          const { data: loose, error: looseErr } = await admin
+            .from("inbox_messages").select("id, account_id, campaign_id")
+            .eq("user_id", agent.user_id)
+            .is("lead_id", null).is("campaign_id", null)
+            .eq("is_warmup", false).eq("is_archived", false).eq("auto_replied", false)
+            .gte("received_at", lookbackFrom).lte("received_at", delayCutoff)
+            .lte("created_at", new Date(Date.now() - FIRST_CONTACT_WAIT_MS).toISOString())
+            .or(UNJUDGED)
+            .order("received_at", { ascending: true }).limit(MAX_CANDIDATES_SCANNED);
+          if (looseErr) throw new Error(looseErr.message);
+          const ids = repliesInScope(
+            (loose || []) as { id: string; account_id: string | null; campaign_id: string | null }[],
+            { accountIds }, MAX_FIRST_CONTACT,
+          ).map((m) => m.id);
+          const { data: rows } = ids.length === 0 ? { data: [] } : await admin
+            .from("inbox_messages")
+            .select("id, from_email, from_name, subject, body_text, body_html, labels, in_reply_to, ref_chain, auto_signal, is_sent")
+            .in("id", ids);
+          const queue = ((rows || []) as any[]).slice();
+          const worker = async () => {
+            for (let m = queue.shift(); m && Date.now() - startedAt < RUN_BUDGET_MS / 2; m = queue.shift()) {
+              const text = authorText(replyTextForClassification(m.body_text, m.body_html));
+              const labels: string[] = m.labels || [];
+              let category: "interested" | "question" | "none" | null = "none";
+              if (!labels.some((l) => NEVER_REPLY.includes(l)) && maybeFirstContact(m, text, ourEmails)) {
+                category = await judgeFirstContact(DEEPSEEK_API_KEY, {
+                  company, businessContext: String(agent.business_context || agent.company_info || ""),
+                  fromName: m.from_name, subject: m.subject, text,
+                });
+              }
+              if (category === null) continue; // falló el modelo: se mira en la siguiente pasada
+              console.log(`fuera-de-campaña ${m.id} ${category}`);
+              if (dryRun) continue;
+              const kept = labels.filter((l) => !CATEGORY_LABELS.includes(l) || NEVER_REPLY.includes(l));
+              const next = [...new Set([...kept, FIRST_CONTACT_LABEL[category], AI_MARKER].filter(Boolean))];
+              await admin.from("inbox_messages").update({ labels: next }).eq("id", m.id).or(UNJUDGED);
+            }
+          };
+          await Promise.all(Array.from({ length: FIRST_CONTACT_PARALLEL }, worker));
+        }
+
         // Dos pasos: primero las candidatas de la cuenta (ligeras) y se aplica el alcance aquí; luego
         // el texto sólo de las que tocan. Con la lista de buzones en la consulta, una cuenta con
         // cientos de buzones recibía un 400 y el agente no contestaba nunca.
@@ -311,16 +367,9 @@ serve(async (req) => {
           .gte("created_at", todayStart.toISOString());
         let agentSentToday = Number(sentTodayCount) || 0;
 
-        // Company name for the prompt — one lookup per user across the whole run.
-        if (!companyByUser.has(agent.user_id)) {
-          const { data: prof } = await admin.from("profiles").select("company_name").eq("user_id", agent.user_id).maybeSingle();
-          companyByUser.set(agent.user_id, String((prof as any)?.company_name || "").trim());
-        }
-        const company = companyByUser.get(agent.user_id) || "";
-
         const [, maxWords] = REPLY_LENGTH_WORDS[String(agent.length || "medium")] || REPLY_LENGTH_WORDS.medium;
 
-        for (const msg of messages) {
+        for (const { latest: msg, earlier } of groupBySender(messages)) {
           if (Date.now() - startedAt > RUN_BUDGET_MS) { outOfTime = true; break; }
 
           try {
@@ -328,7 +377,7 @@ serve(async (req) => {
             const subject = String(msg.subject || "");
 
             // 1. robots -------------------------------------------------------------------------
-            const robot = senderSkipPatterns.some((p) => p.test(fromEmail)) || subjectSkipPatterns.some((p) => p.test(subject));
+            const robot = isRobotMail(fromEmail, subject);
             if (robot) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
 
             // 2. ourselves ----------------------------------------------------------------------
@@ -357,7 +406,7 @@ serve(async (req) => {
             if (!account) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
 
             // 6. the mailbox's daily cap. Also NOT marked — tomorrow it can still go out.
-            if (mode === "auto" && Number(account.daily_limit) > 0 && Number(account.sent_today || 0) >= Number(account.daily_limit)) {
+            if (mode === "auto" && Number(account.daily_limit) > 0 && Number(account.sent_today || 0) >= Number(account.daily_limit) + REPLY_MARGIN) {
               stat.skipped_by_rule++;
               continue;
             }
@@ -371,23 +420,32 @@ serve(async (req) => {
               if (!claimed || claimed.length === 0) { stat.skipped_by_rule++; continue; }
             }
 
+            // Los anteriores de la misma persona quedan atendidos con esta respuesta.
+            for (const e of earlier) await markDone(e.id);
+
             const { data: humanReply } = await admin
               .from("sent_emails").select("id")
               .eq("account_id", msg.account_id).eq("to_email", msg.from_email)
               .gt("sent_at", msg.received_at).limit(1);
             if (humanReply && humanReply.length > 0) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
 
-            // 4. this agent already wrote to this address in the last 24 h -----------------------
+            // 4. ya contestado: respondido después de que llegara, o 3 veces a esta dirección en 24 h --
             const since24h = new Date(Date.now() - 24 * 3600_000).toISOString();
             const { data: recent } = await admin
-              .from("auto_reply_log").select("id")
+              .from("auto_reply_log").select("sent_at, created_at")
               .eq("rule_id", agent.id).eq("to_email", msg.from_email).eq("status", "sent")
-              .gte("created_at", since24h).limit(1);
-            if (recent && recent.length > 0) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
+              .gte("created_at", since24h).limit(20);
+            const replies = ((recent || []) as any[]).map((l) => String(l.sent_at || l.created_at));
+            if (alreadyAnswered(replies, msg.received_at)) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
 
             // ── e. the text we judge and answer ───────────────────────────────────────────────
             const replyText = replyTextForClassification(msg.body_text, msg.body_html);
             if (!replyText || replyText.replace(/\s+/g, "").length < 2) { stat.skipped_by_rule++; await markDone(msg.id); continue; }
+
+            // Si escribió varias veces seguidas, el modelo lee también lo anterior.
+            const before = earlier.slice(-3)
+              .map((e: any) => replyTextForClassification(e.body_text, e.body_html).slice(0, 800)).filter(Boolean);
+            const threadText = before.length ? `${before.join("\n\n")}\n\n${replyText}` : replyText;
 
             // Thread context: the last thing WE sent this address from this mailbox.
             let ourLastEmail = "";
@@ -420,7 +478,7 @@ serve(async (req) => {
             });
             const userPrompt = buildReplyAgentUserPrompt({
               fromName: msg.from_name, fromEmail: msg.from_email, subject: msg.subject,
-              replyText, ourLastEmail, senderName,
+              replyText: threadText, ourLastEmail, senderName,
             });
 
             const chat: ChatMsg[] = [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }];

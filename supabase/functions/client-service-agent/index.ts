@@ -458,25 +458,9 @@ Devuelve solo el texto del email, sin comillas ni markdown.`;
     } else { prospectActive = false; }
   }
 
-  // FAN-OUT: on each real cron tick (the support@ customer-service run), kick a PROSPECT-ONLY pass
-  // for EVERY active auto_reply_rules rule (Asistente IA → Respuesta Automática). That is how e.g.
-  // the support@ USER's 119 cold-email mailboxes get answered without a separate cron.
-  // Fire-and-forget; the prospect-only runs never re-fan.
-  if (!prospectOnly && !dryRun) {
-    try {
-      const { data: rules } = await admin.from("auto_reply_rules").select("id, user_id").eq("is_active", true);
-      for (const r of (rules || []) as any[]) {
-        if (!r.user_id || r.user_id === ownerId) continue;
-        fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/client-service-agent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}` },
-          // Con el secreto del cron: la propia puerta de esta función rechaza la clave anon, así que
-          // este reparto devolvía 401 y las respuestas a prospectos nunca se generaban.
-          body: JSON.stringify({ secret: Deno.env.get("REPORTS_CRON_SECRET") || "", owner_user_id: r.user_id, prospect_only: true, rule_id: r.id, limit: 30 }),
-        }).catch(() => {});
-      }
-    } catch { /* */ }
-  }
+  // El reparto a los agentes de auto_reply_rules que había aquí se quitó el 25-12-2026: de eso se ocupa
+  // SÓLO process-auto-replies. Con los dos a la vez, éste reclamaba el correo antes que el agente (que se
+  // quedaba sin contestarlo) y enviaba solo aunque el agente estuviera en «borradores».
 
   // ── Deferred deliveries (later runs) ────────────────────────────────────────────────
   //  • "confirm"       → the "ya está aplicado" note after a copy_change ack (2-step, no two

@@ -3,7 +3,7 @@ import { Outlet, Navigate, useLocation } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
 import { Topbar } from "./Topbar";
 import { MobileBottomNav } from "./MobileBottomNav";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { KeepSessionBanner } from "@/components/KeepSessionBanner";
 import { SessionExpiredBanner } from "@/components/SessionExpiredBanner";
@@ -11,14 +11,20 @@ import { useProfile } from "@/contexts/ProfileContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUniboxUnreadWatcher } from "@/hooks/useUniboxUnreadWatcher";
 import { PushPrompt } from "@/components/PushPrompt";
-import { ProductTour } from "@/components/tour/ProductTour";
 import { PlanUsageBanner } from "@/components/PlanUsageBanner";
-import { ClientWelcome } from "@/components/clients/ClientWelcome";
+import { DeferredExtras } from "@/components/layout/DeferredExtras";
 import { useAgencyBrand } from "@/hooks/useAgencyBrand";
 import { ensurePushSubscription } from "@/lib/push-notifications";
 import { startVersionWatcher } from "@/lib/version-check";
 import { brandStyleFor } from "@/lib/brandColor";
 import { isInstalledApp, isPhoneDevice, mobileAppUrl, shouldOpenMobileApp, uniboxAllowed } from "@/lib/mobile-app";
+
+/** Mientras baja el código de una sección, el menú sigue en su sitio: sólo espera el hueco de la página. */
+const PageSpinner = () => (
+  <div className="flex items-center justify-center py-20">
+    <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+  </div>
+);
 
 export function AppLayout() {
   const isMobile = useIsMobile();
@@ -150,7 +156,7 @@ export function AppLayout() {
           {/* Aviso del 80 / 95 / 100 % de los envíos del mes (sólo el dueño del plan). */}
           <PlanUsageBanner />
           {pathAllowed
-            ? <div key={section} className="page-enter"><Outlet /></div>
+            ? <Suspense fallback={<PageSpinner />}><div key={section} className="page-enter"><Outlet /></div></Suspense>
             : <Navigate to={allowed![0]} replace />}
         </main>
       </div>
@@ -161,10 +167,7 @@ export function AppLayout() {
       {/* Token caducado: se dice en vez de enseñar listas vacías. */}
       <SessionExpiredBanner />
       <PushPrompt />
-      {/* Mini tutorial: se ofrece una vez a las cuentas nuevas con suscripción. */}
-      <ProductTour />
-      {/* Cuenta de un cliente: "Bienvenido a <agencia>" la primera vez que entra. */}
-      <ClientWelcome />
+      <DeferredExtras />
     </div>
   );
 }

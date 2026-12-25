@@ -1,6 +1,6 @@
 import { hasWarmupSubjectTag, isBounceOrFailure, isCertainWarmupSubject, isSharedMailDomain, isWarmupMessage } from "@/lib/inbox-filters";
 import { sentBodyHtml } from "@/lib/sent-body";
-import { useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from "react";
+import { Suspense, useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from "react";
 import { cacheGet, cacheSet } from "@/lib/instant-cache";
 import { pendingDomains, readLeadDomainMemo, resolveLeadDomains } from "@/lib/lead-domains";
 import { isCampaignRelevant, isOwnBrandDomain } from "@/lib/inbox-visibility";
@@ -46,7 +46,8 @@ import { CalendlyBookPanel } from "@/components/unibox/CalendlyBookPanel";
 import { ScheduleSendButton } from "@/components/unibox/ScheduleSendButton";
 import { ScheduledReplyCard, type ScheduledReply } from "@/components/unibox/ScheduledReplyCard";
 import { scheduleError, whenLabel } from "@/lib/schedule-send";
-import { LinkedInInbox, useLinkedInUnread } from "@/components/unibox/LinkedInInbox";
+import { useLinkedInUnread } from "@/lib/linkedin-unread";
+import { lazyWithRetry } from "@/lib/lazy-retry";
 import { LinkedInLogo } from "@/components/linkedin/LinkedInLogo";
 import { canUseLinkedIn } from "@/lib/linkedin";
 import { useSubscription } from "@/contexts/SubscriptionContext";
@@ -116,6 +117,9 @@ import {
 } from "@/lib/unibox-text";
 import type { MessageCategory, ParsedAttachment } from "@/lib/unibox-text";
 import { isAutoResent, reloadDelay } from "@/lib/unibox-text";
+
+// La bandeja de LinkedIn baja sólo al abrir su pestaña.
+const LinkedInInbox = lazyWithRetry(() => import("@/components/unibox/LinkedInInbox").then((m) => ({ default: m.LinkedInInbox })));
 
 /** isCertainWarmupSubject para el filtro del servidor (la misma regla que purge_old_warmup). */
 const WARMUP_CODE_PG_RE = "\\|([^|]*\\s)?(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,8}(\\s[^|]*)?$";
@@ -2862,7 +2866,9 @@ export default function Unibox() {
     setDeletingLead(false);
   };
 
-  if (loading) {
+  // La pestaña Campañas (la de entrada) tiene su propia consulta, mucho más corta: en cuanto llega se
+  // pinta, sin esperar a los más de mil correos del resto de pestañas.
+  if (loading && !(viewTab === "campaigns" && campaignItems.length > 0)) {
     return (
       <div className="flex items-center justify-center py-20">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -3123,8 +3129,8 @@ export default function Unibox() {
       </div>
 
       {viewTab === "linkedin" ? (
-        <LinkedInInbox />
-      ) : messages.length === 0 ? (
+        <Suspense fallback={<div className="flex flex-1 items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}><LinkedInInbox /></Suspense>
+      ) : messages.length === 0 && !loading ? (
         <EmptyShowcase
           variant="unibox"
           className="flex-1"

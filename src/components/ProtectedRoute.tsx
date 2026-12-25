@@ -3,15 +3,19 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { useProfile } from "@/contexts/ProfileContext";
-import { TrialExpiredScreen } from "@/components/TrialExpiredScreen";
 import { PausedByAdminScreen } from "@/components/PausedByAdminScreen";
-import { SubscriptionProblemScreen } from "@/components/SubscriptionProblemScreen";
-import { ActivateTrialScreen } from "@/components/signup/ActivateTrialScreen";
+import { lazyWithRetry } from "@/lib/lazy-retry";
 import { isAgencyAccount } from "@/lib/access";
 import { useWelcomeGate } from "@/hooks/useWelcomeGate";
 import { WELCOME_PATH, shouldShowWelcome } from "@/lib/first-run";
 import { mobileAppAllowed } from "@/lib/mobile-app";
 import { isImpersonating } from "@/lib/impersonation";
+
+// Pantallas de alta y de cobro: traen el alta entera y la librería de animaciones. Bajan sólo si a la
+// cuenta le toca verlas (el Suspense de App enseña el mismo círculo de carga mientras).
+const TrialExpiredScreen = lazyWithRetry(() => import("@/components/TrialExpiredScreen").then((m) => ({ default: m.TrialExpiredScreen })));
+const SubscriptionProblemScreen = lazyWithRetry(() => import("@/components/SubscriptionProblemScreen").then((m) => ({ default: m.SubscriptionProblemScreen })));
+const ActivateTrialScreen = lazyWithRetry(() => import("@/components/signup/ActivateTrialScreen").then((m) => ({ default: m.ActivateTrialScreen })));
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();

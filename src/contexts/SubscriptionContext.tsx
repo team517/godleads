@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback, ReactNode 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { decideAccess, type AccessDecision, type EntitlementInput } from "@/lib/access";
+import { readBootSnapshot, rememberableAccess, saveBootSnapshot } from "@/lib/boot-snapshot";
 import { PROFILE_BOOT_COLS, profileQueryKey, roleQueryKey, sharedQuery } from "@/lib/boot-queries";
 
 export type PlanTier = "free" | "starter" | "growth" | "scale";
@@ -232,8 +233,9 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const refreshSubscription = useCallback(async () => {
-    setLoading(true);
+  // `silent`: ya se está enseñando el panel con lo de la última entrada; se comprueba detrás.
+  const loadSubscription = useCallback(async (silent: boolean) => {
+    if (!silent) setLoading(true);
 
     if (!user) {
       resetSubscriptionState();
@@ -245,7 +247,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       // Tres lecturas EN PARALELO, compartidas con los demás lectores del arranque (boot-queries.ts).
       // La fila de user_entitlements la escribe el servidor (webhook de Stripe / check-subscription);
       // RLS sólo deja leer la propia.
-      const [{ data: roleData }, { data: profileCheck }, entRes] = await Promise.all([
+      const [{ data: roleData, error: roleError }, { data: profileCheck, error: profileError }, entRes] = await Promise.all([
         sharedQuery(roleQueryKey(user.id), () =>
           supabase.from("user_roles").select("role").eq("user_id", user.id).single()),
         sharedQuery<{ data: any; error: any }>(profileQueryKey(user.id), () =>
@@ -273,7 +275,11 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
       // Se decide YA con lo que hay (staff / free / fila del servidor / prueba de la plataforma).
       let decision = decideAccess(baseInput);
+      // Si una lectura falló, no se corrige a la baja lo que ya se estaba enseñando.
+      const failed = !!((roleError && roleError.code !== "PGRST116") || profileError || (entRes as any)?.error);
+      if (silent && failed) return;
       applyDecision(decision, ent);
+      if (!failed) saveBootSnapshot(user.id, { access: rememberableAccess(decision) ? { role: baseInput.role, decision, ent, entRow } : null });
 
       // Registro propio nuevo: si la fila falta o está vieja, se pregunta a Stripe en segundo plano y
       // se vuelve a decidir. Un fallo de esa llamada NUNCA empeora la decisión ya tomada.
@@ -295,22 +301,32 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
             };
             decision = decideAccess({ ...baseInput, entitlement: ent2, stripeSubscribed: !!data.subscribed });
             applyDecision(decision, ent2);
+            if (!rememberableAccess(decision)) saveBootSnapshot(user.id, { access: null });
           }
         }
       }
     } catch (e) {
       console.error("Sub check failed:", e);
-      resetSubscriptionState();
+      if (!silent) resetSubscriptionState();
     } finally {
       setLoading(false);
     }
   }, [user, resetSubscriptionState, applyDecision]);
 
+  const refreshSubscription = useCallback(() => loadSubscription(false), [loadSubscription]);
+
   // Reset state immediately when user changes, then fetch fresh data
   useEffect(() => {
     resetSubscriptionState();
-    setLoading(true);
-    refreshSubscription();
+    const saved = user ? readBootSnapshot()?.access : undefined;
+    if (saved) {
+      setRole(saved.role);
+      setCustomPlan(toCustomPlan(saved.entRow));
+      setHasStripeSubscription(!!(saved.entRow as any)?.stripe_subscription_id);
+      applyDecision(saved.decision, saved.ent);
+      setLoading(false);
+    } else setLoading(true);
+    void loadSubscription(!!saved);
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const limits = getPlanLimits(tier, isTrialing, customPlan);
