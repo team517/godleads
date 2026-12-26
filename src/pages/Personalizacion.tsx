@@ -699,7 +699,7 @@ export default function Personalizacion() {
               <div className="flex flex-wrap items-center gap-3">
                 {hayActivos && !avisoIa && (
                   <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> {activos.every((h) => estadoTrabajo(h).txt === "Corrigiendo") ? "corrigiendo…" : "generando…"}
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> {activos.every((h) => estadoTrabajo(h).txt === "Revisando") ? "revisando…" : "generando…"}
                   </span>
                 )}
                 <button type="button" onClick={() => setCorreccionAbierta(true)} className="soft-primary soft-primary-sm inline-flex items-center gap-2">
@@ -809,7 +809,7 @@ export default function Personalizacion() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <span className={`soft-state ${est.cls}`}>
-                            {(est.txt === "Generando" || est.txt === "Corrigiendo") && <Loader2 className="h-3 w-3 animate-spin" />}
+                            {(est.txt === "Generando" || est.txt === "Revisando") && <Loader2 className="h-3 w-3 animate-spin" />}
                             {est.txt}{puesto ? ` · ${puesto}º` : ""}
                           </span>
                           {h.status === "sin_monedas" && (

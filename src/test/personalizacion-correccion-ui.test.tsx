@@ -38,8 +38,8 @@ beforeEach(() => {
 describe("Corrección: qué se corrige", () => {
   it("de entrada van todas menos la que se paró a medias, y dice cuántos se rehacen y cuántos se revisan", async () => {
     const { onStarted, onOpenChange } = abrir();
-    await screen.findByText(/10 se rehacen · 150 se revisan · en 2 listas/);
-    fireEvent.click(screen.getByRole("button", { name: /Corregir 160/ }));
+    await screen.findByText(/10 con error se rehacen · 150 se revisan y sólo se arreglan los malos · en 2 listas/);
+    fireEvent.click(screen.getByRole("button", { name: /Revisar 160/ }));
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(corregidas()).toEqual([{ p_job: "alemania", p_idx: null }, { p_job: "italia", p_idx: null }]);
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -47,10 +47,10 @@ describe("Corrección: qué se corrige", () => {
 
   it("se puede quitar y volver a poner cualquiera", async () => {
     abrir({ listas: [LISTAS[1]] });
-    await screen.findByText(/60 se revisan · en 1 lista/);
+    await screen.findByText(/60 se revisan y sólo se arreglan los malos · en 1 lista/);
     fireEvent.click(screen.getByRole("checkbox", { name: /italia/ }));
     expect(screen.getByText(/Elige al menos una lista/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Corregir/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Revisar/ })).toBeDisabled();
   });
 
   it("leads sueltos: se eligen dentro de la lista y sólo se mandan esos", async () => {
@@ -61,7 +61,7 @@ describe("Corrección: qué se corrige", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Elegir lead1@x.es" }));
     fireEvent.click(screen.getByRole("button", { name: "Usar estos" }));
     expect(screen.getByText("Sólo 2 leads elegidos")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Corregir 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Revisar 2/ }));
     await waitFor(() => expect(corregidas()).toEqual([{ p_job: "alemania", p_idx: [1, 3] }]));
   });
 
@@ -78,7 +78,7 @@ describe("Corrección: qué se corrige", () => {
     h.rpc.mockImplementation(async (n: string, a: any) => (a?.p_job === "alemania" ? { data: null, error: { message: "nope" } } : antes(n, a)));
     const { onStarted } = abrir();
     await screen.findByText(/en 2 listas/);
-    fireEvent.click(screen.getByRole("button", { name: /Corregir 160/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Revisar 160/ }));
     await waitFor(() => expect(onStarted).toHaveBeenCalled(), { timeout: 8000 });
     expect(corregidas().some((c) => c.p_job === "italia")).toBe(true);
   }, 12000);
@@ -93,11 +93,12 @@ describe("Corrección: lo que se ve en la cola", () => {
   });
   it("estado y resultado", () => {
     const enMarcha = lista("a", { status: "pending", rev_total: 100, rev_hechos: 40, rev_corregidos: 3 });
-    expect(estadoTrabajo(enMarcha)).toMatchObject({ txt: "Corrigiendo", activo: true });
-    expect(resumenRevision(enMarcha)).toBe("Corrección 40/100 · 3 arreglados");
+    expect(estadoTrabajo(enMarcha)).toMatchObject({ txt: "Revisando", activo: true });
+    expect(resumenRevision(enMarcha)).toBe("Revisados 40/100 · 37 ya estaban bien · 3 arreglados");
     expect(corrigiendo(lista("b"))).toBe(false);
     expect(resumenRevision(lista("b"))).toBeNull();
     expect(resumenRevision(lista("c", { rev_total: 5, rev_hechos: 5 }))).toBe("Revisada: todo bien");
+    expect(resumenRevision(lista("e", { rev_total: 50, rev_hechos: 50, rev_corregidos: 2, rev_rehechos: 7, rev_fallos: 1 }))).toBe("Revisada: 40 ya estaban bien · 7 rehechos · 2 arreglados · 1 sin poder revisar");
     expect(estadoTrabajo(lista("d", { rev_total: 5, rev_hechos: 5 })).txt).toBe("Completada");
   });
   it("sin saldo en la IA: se dice, y no se enseña a un cliente de quién es la cuenta", () => {

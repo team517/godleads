@@ -97,7 +97,7 @@ export default function CorreccionDialog({ open, onOpenChange, listas, onStarted
     setEnviando(false);
     if (fallos.length) toast.error(`No se pudo empezar en ${fallos.length} ${fallos.length === 1 ? "lista" : "listas"}. ${fallos[0]}`, { duration: 10000 });
     if (rehacer + revisar > 0) {
-      toast.success(`Corrección en marcha: ${num(rehacer)} se rehacen y ${num(revisar)} se revisan. Puedes cerrar el PC.`);
+      toast.success(`Revisión en marcha. ${rehacer ? `${num(rehacer)} con error se escriben de nuevo; del resto, sólo` : "Sólo"} se arreglan los que estén mal. Puedes cerrar el PC.`);
       onStarted(); onOpenChange(false);
     } else if (!fallos.length) toast.info("Ya estaba todo revisado.");
   };
@@ -121,7 +121,7 @@ export default function CorreccionDialog({ open, onOpenChange, listas, onStarted
             <DialogHeader className="border-b border-border px-6 pb-4 pt-6 text-left">
               <DialogTitle className="flex items-center gap-2.5 font-display text-[19px]"><SpellCheck className="h-5 w-5 text-primary" /> Corrección</DialogTitle>
               <DialogDescription className="text-[13px] leading-[1.5]">
-                Los que salieron con error se hacen de nuevo. El resto se revisa uno a uno con los datos del lead y sólo se cambia si hay algún fallo.
+                Es una revisión: se lee cada mensaje y sólo se arreglan los que estén mal. Los que están bien se quedan igual.
               </DialogDescription>
             </DialogHeader>
 
@@ -168,13 +168,13 @@ export default function CorreccionDialog({ open, onOpenChange, listas, onStarted
               <p className="text-[13px] text-muted-foreground" aria-live="polite">
                 {total.leads === 0 ? "Elige al menos una lista con algo que corregir." : (
                   <>{[
-                    total.rehacer ? `${num(total.rehacer)} se rehacen` : "", total.revisar ? `${num(total.revisar)} se revisan` : "",
+                    total.rehacer ? `${num(total.rehacer)} con error se rehacen` : "", total.revisar ? `${num(total.revisar)} se revisan y sólo se arreglan los malos` : "",
                     total.aMano ? `${num(total.aMano)} elegidos a mano` : "",
                   ].filter(Boolean).join(" · ")} · en {num(total.listasN)} {total.listasN === 1 ? "lista" : "listas"}</>
                 )}
               </p>
               <button type="button" onClick={() => void empezar()} disabled={!total.leads || enviando || cargando} className="soft-primary soft-primary-sm inline-flex items-center gap-2 disabled:pointer-events-none disabled:opacity-50">
-                {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <SpellCheck className="h-4 w-4" />} Corregir {total.leads ? num(total.leads) : ""}
+                {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <SpellCheck className="h-4 w-4" />} Revisar {total.leads ? num(total.leads) : ""}
               </button>
             </div>
           </>
@@ -224,7 +224,7 @@ function ElegirLeads({ lista, inicial, onVolver, onAceptar }: { lista: TrabajoCo
           <button type="button" onClick={onVolver} className="soft-action shrink-0" aria-label="Volver a las listas"><ArrowLeft className="h-4 w-4" /></button>
           <span className="truncate">{lista.filename || "Lista"}</span>
         </DialogTitle>
-        <DialogDescription className="sr-only">Elige los leads que quieres corregir.</DialogDescription>
+        <DialogDescription className="sr-only">Elige los leads que quieres revisar.</DialogDescription>
         <div className="flex flex-wrap items-center gap-2 pt-2">
           {FILTROS.map((f) => (
             <button key={f.id} type="button" aria-pressed={filtro === f.id} onClick={() => { setFiltro(f.id); setPagina(0); }}
@@ -294,7 +294,7 @@ function ElegirLeads({ lista, inicial, onVolver, onAceptar }: { lista: TrabajoCo
       </ul>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-        <p className="text-[13px] text-muted-foreground" aria-live="polite">{sel.size ? `${num(sel.size)} ${sel.size === 1 ? "elegido" : "elegidos"}` : "Sin elegir ninguno se corrige la lista entera."}</p>
+        <p className="text-[13px] text-muted-foreground" aria-live="polite">{sel.size ? `${num(sel.size)} ${sel.size === 1 ? "elegido" : "elegidos"}` : "Sin elegir ninguno se revisa la lista entera."}</p>
         <button type="button" onClick={() => onAceptar([...sel].sort((a, b) => a - b))} className="soft-primary soft-primary-sm inline-flex items-center gap-2">
           {sel.size ? "Usar estos" : "Volver"}
         </button>

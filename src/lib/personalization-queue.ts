@@ -65,13 +65,17 @@ export function textoAviso(aviso: string | null | undefined, equipo: boolean): s
 export function resumenRevision(h: Partial<TrabajoCola>): string | null {
   if (h.rev_total == null) return null;
   const n = (x?: number | null) => (x || 0).toLocaleString("es-ES");
+  // Lo primero, cuántos se quedan como estaban: revisar no es rehacer.
+  const bien = Math.max(0, (h.rev_hechos || 0) - (h.rev_corregidos || 0) - (h.rev_rehechos || 0) - (h.rev_fallos || 0));
   const partes = [
+    bien > 0 ? `${n(bien)} ${bien === 1 ? "ya estaba" : "ya estaban"} bien` : "",
     (h.rev_rehechos || 0) > 0 ? `${n(h.rev_rehechos)} ${h.rev_rehechos === 1 ? "rehecho" : "rehechos"}` : "",
     (h.rev_corregidos || 0) > 0 ? `${n(h.rev_corregidos)} ${h.rev_corregidos === 1 ? "arreglado" : "arreglados"}` : "",
     (h.rev_fallos || 0) > 0 ? `${n(h.rev_fallos)} sin poder revisar` : "",
   ].filter(Boolean);
-  if (corrigiendo(h)) return [`Corrección ${n(h.rev_hechos)}/${n(h.rev_total)}`, ...partes].join(" · ");
-  return partes.length ? `Corregida: ${partes.join(" · ")}` : "Revisada: todo bien";
+  if (corrigiendo(h)) return [`Revisados ${n(h.rev_hechos)}/${n(h.rev_total)}`, ...partes].join(" · ");
+  const cambios = (h.rev_rehechos || 0) + (h.rev_corregidos || 0) + (h.rev_fallos || 0);
+  return cambios ? `Revisada: ${partes.join(" · ")}` : "Revisada: todo bien";
 }
 
 /** Lo que ve el usuario de cada lista. Entre tanda y tanda el servidor la deja en "pending": si ya
@@ -79,7 +83,7 @@ export function resumenRevision(h: Partial<TrabajoCola>): string | null {
 export function estadoTrabajo(h: Pick<TrabajoCola, "status" | "done"> & Partial<TrabajoCola>): EstadoCola {
   // La IA no tiene saldo: la lista espera y sigue sola. No es un error ni se pierde ningún lead.
   if (esActivo(h.status) && enPausaPorIa(h.aviso)) return { txt: "Esperando a la IA", cls: "soft-state-bad", activo: true, enCola: false };
-  if (esActivo(h.status) && corrigiendo(h)) return { txt: "Corrigiendo", cls: "soft-state-wait", activo: true, enCola: false };
+  if (esActivo(h.status) && corrigiendo(h)) return { txt: "Revisando", cls: "soft-state-wait", activo: true, enCola: false };
   if (h.status === "uploading") return { txt: "Subiendo leads", cls: "soft-state-wait", activo: false, enCola: false };
   if (h.status === "running" || (h.status === "pending" && (h.done || 0) > 0)) return { txt: "Generando", cls: "soft-state-wait", activo: true, enCola: false };
   if (h.status === "pending") return { txt: "En cola", cls: "soft-state-wait", activo: true, enCola: true };
