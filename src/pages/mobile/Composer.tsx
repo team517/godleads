@@ -1,3 +1,4 @@
+import { TextoFunny, TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bold, ChevronDown, Italic, Link2, Loader2, Paperclip, Search, Send, Smile, Trash2, Underline, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -231,6 +232,7 @@ export function Composer(p: Props) {
 
   /* «Escribir con Funny»: la misma IA del Unibox de escritorio escribe la respuesta al último mensaje. */
   const [funnyBusy, setFunnyBusy] = useState(false);
+  const [funnyText, setFunnyText] = useState(""); // lo que el logo está escribiendo encima del cuadro
   const canFunny = p.mode === "reply" && source._type === "received" && !!source.id;
   const writeWithFunny = async () => {
     if (!canFunny || funnyBusy) return;
@@ -250,6 +252,7 @@ export function Composer(p: Props) {
         el.innerHTML = sourceToHtml(text);
         setEmpty(false);
         saveDraft();
+        setFunnyText(text);
         focusEnd(el);
         p.onNotice("Funny ha escrito la respuesta. Revísala antes de enviar.");
       }
@@ -333,17 +336,22 @@ export function Composer(p: Props) {
         </div>
 
         {/* Cuerpo + cita */}
-        <div className="m-ring m-scroll min-h-[90px] flex-1 rounded-[18px] px-4 py-3.5" onClick={(e) => { if (e.target === e.currentTarget) focusEnd(editorRef.current); }}>
+        <div className="m-ring m-scroll relative min-h-[90px] flex-1 rounded-[18px] px-4 py-3.5" onClick={(e) => { if (e.target === e.currentTarget) focusEnd(editorRef.current); }}>
+          {(funnyBusy || funnyText) && (
+            <div className="absolute inset-x-4 top-3.5 z-[1]" onPointerDown={() => setFunnyText("")}>
+              {funnyBusy ? <TintaFunny /> : <TextoFunny texto={funnyText} onFin={() => setFunnyText("")} className="m-editor whitespace-pre-wrap" />}
+            </div>
+          )}
           <div
             ref={editorRef}
-            className="m-editor"
+            className={`m-editor ${funnyBusy || funnyText ? "fe-oculto" : ""}`}
             contentEditable
             suppressContentEditableWarning
             role="textbox"
             aria-multiline="true"
             aria-label={p.mode === "reply" ? "Respuesta" : "Nota del reenvío"}
             data-placeholder={p.mode === "reply" ? "Escribe tu respuesta…" : "Añade una nota (opcional)…"}
-            onInput={(e) => { setEmpty(!(e.currentTarget.textContent || "").trim()); saveDraft(); }}
+            onInput={(e) => { setFunnyText(""); setEmpty(!(e.currentTarget.textContent || "").trim()); saveDraft(); }}
             onPaste={(e) => {
               // Se pega como texto (los estilos de otra web estropeaban el correo).
               e.preventDefault();

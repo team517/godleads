@@ -21,6 +21,8 @@ import { Textarea } from "@/components/ui/textarea";
 import RichReplyEditor, { type RichReplyHandle } from "@/components/unibox/RichReplyEditor";
 import { buildForwardHtml, forwardSubject, plainToForwardHtml } from "@/lib/forward";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { CasaFunny, TextoFunny, TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
+import { datosClave } from "@/components/funny-escribe/datos";
 import { Search, Archive, ArchiveRestore, RefreshCw, Send, Inbox as InboxIcon, Mail, MailOpen, User, Sparkles, X, Loader2, Bell, Clock, Trash2, ArchiveX, Link2, Megaphone, ArrowLeft, Languages, Ban, ShieldBan, Globe, Forward, UserX, Paperclip, FileText, FolderInput, Maximize2, Minimize2, Download, Check, Pencil, Star, CalendarClock, MoreHorizontal, CalendarDays, Reply } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -677,6 +679,11 @@ export default function Unibox() {
   // La tarjeta «Respuesta sugerida por Funny» va al final de la conversación: se baja hasta ella
   // en cuanto Funny empieza a escribir y cuando llega la respuesta.
   const aiCardRef = useRef<HTMLDivElement>(null);
+  // Animación «Funny escribiendo»: leyendo el correo → escribiendo → lista.
+  const [aiLee, setAiLee] = useState(false);
+  const [aiEscribe, setAiEscribe] = useState(false);
+  const [aiDatos, setAiDatos] = useState<string[]>([]);
+  const aiLeeReloj = useRef(0);
   const [aiPrompts, setAiPrompts] = useState<any[]>([]);
   const [accountsMap, setAccountsMap] = useState<Record<string, string[]>>({});
   const [accountEmailMap, setAccountEmailMap] = useState<Record<string, string>>({});
@@ -1091,6 +1098,12 @@ export default function Unibox() {
     if (!selected) return;
     setAiLoading(true);
     setAiSuggestion("");
+    // Funny primero «lee» (recoge los datos del correo del lead) y luego se pone a escribir.
+    setAiDatos(datosClave(cleanBodyText(selected.body_text || selected.body_preview || "")));
+    setAiLee(true);
+    setAiEscribe(false);
+    window.clearTimeout(aiLeeReloj.current);
+    aiLeeReloj.current = window.setTimeout(() => setAiLee(false), 1500);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-reply`, {
@@ -1103,6 +1116,7 @@ export default function Unibox() {
         toast.error(result.error);
       } else {
         setAiSuggestion(result.suggestion);
+        setAiEscribe(!!result.suggestion);
         setAiPromptName(result.prompt_name || "IA");
       }
     } catch (e: any) {
@@ -3814,21 +3828,23 @@ export default function Unibox() {
                     {/* Respuesta sugerida por Funny (diseño): borde degradado, «Usar respuesta» la pasa al
                         cuadro de abajo y «Otra versión» pide otra a la IA */}
                     {(aiLoading || aiSuggestion) && (
-                      <div ref={aiCardRef} className="scroll-mb-3 rounded-2xl bg-[linear-gradient(120deg,#03E4FF,#1D33FD,#6A1BFD,#D001FB)] p-[2px]">
+                      <div ref={aiCardRef} className={`fe-luz scroll-mb-3 ${aiLoading || aiEscribe ? "on" : ""}`}>
                         <div className="rounded-[14px] bg-card px-4 py-3.5">
                           <div className="mb-2 flex items-center gap-2">
-                            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-[7px] bg-[linear-gradient(135deg,#1D33FD,#6A1BFD)] text-white"><Sparkles className="h-3.5 w-3.5" /></span>
-                            <b className="text-[14px] font-bold text-foreground">Respuesta sugerida por Funny</b>
+                            <CasaFunny fase={aiLoading ? (aiLee ? "lee" : "fuera") : aiEscribe ? "fuera" : "lista"} datos={aiDatos} />
+                            <b className="text-[14px] font-bold text-foreground" role="status">
+                              {aiLoading && aiLee ? `Funny está leyendo a ${(selected.from_name || selected.from_email || "").split(/[\s@]/)[0]}…` : aiLoading || aiEscribe ? "Funny está escribiendo…" : "Respuesta sugerida por Funny"}
+                            </b>
                             {aiPromptName && !aiLoading && <span className="ml-auto hidden truncate text-[12.5px] text-[#8A8A96] sm:inline">con «{aiPromptName}»</span>}
                             <Button variant="ghost" size="icon" className={`h-6 w-6 flex-shrink-0 ${aiPromptName && !aiLoading ? "sm:ml-0 ml-auto" : "ml-auto"}`} onClick={() => setAiSuggestion("")} title="Descartar">
                               <X className="h-3.5 w-3.5" />
                             </Button>
                           </div>
                           {aiLoading ? (
-                            <p className="flex items-center gap-2 text-[14px] text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin text-primary" /> Funny está escribiendo una respuesta…</p>
+                            <TintaFunny estado={aiLee ? "vacia" : "escribe"} />
                           ) : (
                             <>
-                              <p className="whitespace-pre-wrap text-[14.5px] leading-[1.6] text-[#27272A] dark:text-foreground/90">{aiSuggestion}</p>
+                              <TextoFunny key={aiSuggestion} texto={aiSuggestion} onFin={() => setAiEscribe(false)} className="whitespace-pre-wrap text-[14.5px] leading-[1.6] text-[#27272A] dark:text-foreground/90" />
                               <div className="mt-3 flex flex-wrap gap-2">
                                 <button type="button" className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[13.5px] font-bold ${UB_GRAD_BTN}`}
                                   onClick={() => { setReplySource(aiSuggestion); setAiSuggestion(""); setTimeout(() => replyRef.current?.focus(), 0); }}>

@@ -17,6 +17,7 @@ import {
   type AiCard, type AiChat, type AiMessage, type PreparedFile,
 } from "@/lib/funny-ai";
 import { detalleAccion, type ActionCard, type Modo } from "../../supabase/functions/_shared/funny-ai-rules";
+import { FunnyPensando, RevelaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import "@/components/funny-ia/funny-ia.css";
 
 /* Funny IA · diseño «cuentas y funny ia» (18-12-2026), calcado de FunnyIA.dc.html: columna con
@@ -95,6 +96,7 @@ export default function FunnyIA() {
   const [tool, setTool] = useState<Modo | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [sending, setSending] = useState(false);
+  const [escribe, setEscribe] = useState<string | null>(null); // la respuesta que el logo está escribiendo
   const [deciding, setDeciding] = useState<string | null>(null);
   const [menu, setMenu] = useState<"mode" | "more" | null>(null);
   const [biz, setBiz] = useState(false);
@@ -201,7 +203,9 @@ export default function FunnyIA() {
       setPending(null);
       setTool(null);
       setChatId(r.chat_id);
-      setMessages((p) => [...p.filter((m) => m.id !== temp.id), ...visibles(r.messages)]);
+      const nuevos = visibles(r.messages);
+      setEscribe([...nuevos].reverse().find((m) => m.role === "assistant" && m.content?.trim())?.id || null);
+      setMessages((p) => [...p.filter((m) => m.id !== temp.id), ...nuevos]);
       if (r.actions?.length) setActions((p) => ({ ...p, ...Object.fromEntries(r.actions.map((a) => [a.id, a])) }));
       void loadChats(); void loadPendingN();
     } catch (e) {
@@ -455,7 +459,7 @@ export default function FunnyIA() {
                             {think[m.id] && <div className="gp-steps">{m.meta!.steps!.map((s) => <div key={s}><span style={{ color: "var(--dk-f-16a34a)", display: "flex" }}>{ico(D.check, 13, 3)}</span>{s}</div>)}</div>}
                           </>
                         )}
-                        {m.content?.trim() && <div className="txt"><ChatbotMarkdown>{m.content}</ChatbotMarkdown></div>}
+                        {m.content?.trim() && <div className="txt"><RevelaFunny activo={escribe === m.id} onFin={() => setEscribe(null)}><ChatbotMarkdown>{m.content}</ChatbotMarkdown></RevelaFunny></div>}
                         {((m.cards || []) as AiCard[]).map((c, i) => {
                           if (c.type === "metrics") return <MetricsCardView key={i} card={c} />;
                           if (c.type === "replies") return <RepliesCardView key={i} card={c} />;
@@ -478,7 +482,7 @@ export default function FunnyIA() {
                   ))
                 )}
                 {sending && (
-                  <div className="gp-ai"><img src={FIA_LOGO} alt="" /><div className="body" style={{ paddingTop: 5 }}><span className="gp-shim" style={{ fontSize: 15, fontWeight: 600 }}>Pensando…</span></div></div>
+                  <div className="gp-ai"><div className="body"><FunnyPensando /></div></div>
                 )}
                 <div ref={endRef} />
               </div>

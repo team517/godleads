@@ -1,3 +1,4 @@
+import { FunnyPensando } from "@/components/funny-escribe/FunnyEscribe";
 import { useState, useRef, useEffect, useCallback, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1064,11 +1065,15 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 
         {isLoading && messages[messages.length - 1]?.role !== "assistant" && (
           <div className="flc-row-ai">
-            <BotAvatar team={teamOpen} />
-            <span className="flc-typing" role="status">
-              <span className="flc-dots" aria-hidden="true"><i /><i /><i /></span>
-              {teamOpen ? "Enviando…" : viaPulseBot ? "Revisando tu campaña…" : "Funny está escribiendo…"}
-            </span>
+            {teamOpen ? (
+              <>
+                <BotAvatar team />
+                <span className="flc-typing" role="status">
+                  <span className="flc-dots" aria-hidden="true"><i /><i /><i /></span>
+                  Enviando…
+                </span>
+              </>
+            ) : <FunnyPensando className="text-[13.5px]">{viaPulseBot ? "Revisando tu campaña…" : "Funny está escribiendo…"}</FunnyPensando>}
           </div>
         )}
 

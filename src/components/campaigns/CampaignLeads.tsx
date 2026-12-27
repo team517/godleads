@@ -1,3 +1,4 @@
+import { JineteFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useFileDrop } from "@/hooks/useFileDrop";
@@ -1319,10 +1320,13 @@ export default function CampaignLeads({ campaignId }: Props) {
             {personalizeProgress.running && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm text-muted-foreground">
-                  <span>Generando...</span>
+                  <span role="status">Funny está escribiendo…</span>
                   <span>{personalizeProgress.current} / {personalizeProgress.total}</span>
                 </div>
-                <Progress value={(personalizeProgress.current / personalizeProgress.total) * 100} />
+                <div className="fe-barra pt-2">
+                  <Progress value={(personalizeProgress.current / personalizeProgress.total) * 100} />
+                  <JineteFunny pct={personalizeProgress.total ? (personalizeProgress.current / personalizeProgress.total) * 100 : 0} size={20} />
+                </div>
               </div>
             )}
             <div className="rounded-md bg-muted/50 p-3 space-y-1 text-sm">

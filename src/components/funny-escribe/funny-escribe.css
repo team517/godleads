@@ -1,0 +1,111 @@
+/* «Funny escribiendo» (27-12-2026): el logo de Funny es quien escribe. Diseño aprobado en el lienzo
+   (Portal → «Funny escribiendo»). Sólo transform/opacity en los bucles, para que no pese. */
+@property --fe-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+.fe-logo { display: block; flex: none; object-fit: contain; pointer-events: none; user-select: none; }
+.fe-salto { display: block; animation: fe-salto .34s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes fe-salto { 0%, 100% { transform: translateY(1px) rotate(-7deg) scale(1.05, .93); } 50% { transform: translateY(-7px) rotate(7deg) scale(.97, 1.05); } }
+
+/* Luz de la marca girando alrededor del cuadro */
+.fe-luz { padding: 2px; border-radius: 16px; background: linear-gradient(120deg, #00CFFF, #1D33FD, #6A1BFD, #BE04FA); }
+.fe-luz.on { background: conic-gradient(from var(--fe-a), #00CFFF, #0E96FE, #1D33FD, #6A1BFD, #BE04FA, #DDE3FF 78%, #00CFFF); box-shadow: 0 10px 34px -8px rgba(29, 51, 253, .28); animation: fe-gira 2.6s linear infinite; }
+@keyframes fe-gira { to { --fe-a: 360deg; } }
+
+/* Mientras se espera: el logo va dejando tinta línea a línea */
+.fe-tinta { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 10px 26px 6px 0; }
+.fe-linea { position: relative; display: block; height: 9px; }
+.fe-linea::before, .fe-linea i { content: ""; position: absolute; inset: 0; border-radius: 9px; -webkit-mask: var(--fe-m); mask: var(--fe-m); }
+.fe-linea::before { background: #EEEEF6; }
+.fe-linea i { background: linear-gradient(90deg, #BE04FA, #6A1BFD 30%, #1D33FD 62%, #00CFFF); transform-origin: 0 50%; clip-path: inset(0 100% 0 0); }
+.fe-linea:nth-child(1) { width: 94%; --fe-m: linear-gradient(90deg, #000 17%, #0000 17% 18.6%, #000 18.6% 41%, #0000 41% 42.6%, #000 42.6% 71%, #0000 71% 72.6%, #000 72.6%); }
+.fe-linea:nth-child(2) { width: 84%; --fe-m: linear-gradient(90deg, #000 28%, #0000 28% 29.8%, #000 29.8% 49%, #0000 49% 50.8%, #000 50.8% 82%, #0000 82% 83.8%, #000 83.8%); }
+.fe-linea:nth-child(3) { width: 56%; --fe-m: linear-gradient(90deg, #000 38%, #0000 38% 40.6%, #000 40.6% 66%, #0000 66% 68.6%, #000 68.6%); }
+.fe-tinta[data-n="3"] .fe-linea:nth-child(1) i { animation: fe-t1 3.2s linear infinite; }
+.fe-tinta[data-n="3"] .fe-linea:nth-child(2) i { animation: fe-t2 3.2s linear infinite; }
+.fe-tinta[data-n="3"] .fe-linea:nth-child(3) i { animation: fe-t3 3.2s linear infinite; }
+@keyframes fe-t1 { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 30%, 88% { clip-path: inset(0 0 0 0); opacity: 1; } 97%, 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+@keyframes fe-t2 { 0%, 34% { clip-path: inset(0 100% 0 0); opacity: 1; } 62%, 88% { clip-path: inset(0 0 0 0); opacity: 1; } 97%, 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+@keyframes fe-t3 { 0%, 66% { clip-path: inset(0 100% 0 0); opacity: 1; } 86%, 88% { clip-path: inset(0 0 0 0); opacity: 1; } 97%, 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+.fe-viaje { position: absolute; left: -4px; right: 26px; top: 3px; height: 22px; animation: fe-v3 3.2s linear infinite; }
+@keyframes fe-v3 {
+  0% { transform: translate(0, 0); } 30% { transform: translate(94%, 0); }
+  34% { transform: translate(0, 23px); } 62% { transform: translate(84%, 23px); }
+  66% { transform: translate(0, 46px); } 86%, 91% { transform: translate(56%, 46px); }
+  100% { transform: translate(0, 0); }
+}
+.fe-tinta[data-n="1"] { padding: 8px 26px 4px 0; justify-content: center; }
+.fe-capa > .fe-tinta { height: 100%; padding: 0 26px 0 0 !important; }
+.fe-tinta[data-n="1"] .fe-linea:nth-child(1) i { animation: fe-u1 1.7s linear infinite; }
+.fe-tinta[data-n="1"] .fe-viaje { top: calc(50% - 11px); animation: fe-v1 1.7s linear infinite; }
+@keyframes fe-u1 { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 70%, 78% { clip-path: inset(0 0 0 0); opacity: 1; } 94%, 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+@keyframes fe-v1 { 0% { transform: translateX(0); } 70%, 78% { transform: translateX(94%); } 100% { transform: translateX(0); } }
+/* Quieta: ya escrita (seca) o todavía por escribir */
+.fe-tinta.seca .fe-linea i { animation: none !important; clip-path: none; background: #C9CBDD; }
+.fe-tinta.vacia .fe-linea i { display: none; }
+
+/* El texto de verdad: la palabra sale en color y se seca */
+.fe-texto { position: relative; }
+.fe-pluma { position: absolute; left: 0; top: 0; z-index: 2; will-change: transform; }
+.fe-cola { position: absolute; inset: 0; pointer-events: none; user-select: none; background-repeat: no-repeat; background-size: 0 0; -webkit-background-clip: text; background-clip: text; }
+.fe-cola, .fe-cola * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+.fe-cola * { background: none !important; }
+.fe-cola :is(img, svg, video) { visibility: hidden; }
+
+/* Chispas al terminar */
+.fe-casa { position: relative; display: inline-flex; flex: none; }
+.fe-casa.llega > img { animation: fe-llega .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes fe-llega { 0% { transform: translateY(-9px) scale(.6) rotate(-14deg); opacity: 0; } 55% { transform: translateY(1px) scale(1.12, .92); opacity: 1; } 100% { transform: none; } }
+.fe-casa > i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--c); opacity: 0; animation: fe-chispa .75s .12s cubic-bezier(.15, .8, .4, 1) both; }
+@keyframes fe-chispa { 0% { transform: translate(0, 0) scale(.4); opacity: 1; } 60% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) scale(0); opacity: 0; } }
+
+/* Datos del lead que el logo recoge antes de escribir */
+.fe-dato { position: absolute; left: 0; top: 0; z-index: 3; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; line-height: 1.4; color: #fff; background: linear-gradient(90deg, #0E96FE, #1D33FD 45%, #6A1BFD); box-shadow: 0 8px 18px rgba(29, 51, 253, .3); pointer-events: none; opacity: 0; transform-origin: 0 50%; animation: fe-dato 1.15s var(--d) cubic-bezier(.5, 0, .7, .4) both; }
+@keyframes fe-dato { 0% { opacity: 0; transform: translate(var(--x), -46px) scale(.8); } 22%, 42% { opacity: 1; transform: translate(var(--x), -58px) scale(1); } 92% { opacity: 1; transform: translate(4px, 2px) scale(.3); } 100% { opacity: 0; transform: translate(6px, 4px) scale(.1); } }
+.fe-casa.come > img { animation: fe-come 1.15s .05s ease-in-out both; }
+@keyframes fe-come { 0%, 78% { transform: none; } 86% { transform: scale(1.28, .8); } 93% { transform: scale(.88, 1.18); } 100% { transform: none; } }
+
+/* Pensando: malabares con tres bolitas */
+.fe-pensando { display: inline-flex; align-items: center; gap: 10px; min-height: 34px; }
+.fe-malabar { position: relative; width: 34px; height: 34px; flex: none; }
+.fe-malabar > img { position: absolute; left: 6px; bottom: 0; animation: fe-late .52s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+@keyframes fe-late { from { transform: rotate(-6deg) scale(1.04, .95); } to { transform: rotate(6deg) scale(.98, 1.04); } }
+.fe-malabar > i { position: absolute; left: 14px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--c); animation: fe-bola 1.56s var(--d) linear infinite; }
+@keyframes fe-bola { 0% { transform: translate(-13px, 6px); } 14% { transform: translate(-9px, -4px); } 27% { transform: translate(0, -9px); } 40% { transform: translate(9px, -4px); } 54% { transform: translate(13px, 6px); } 78% { transform: translate(0, 11px); } 100% { transform: translate(-13px, 6px); } }
+.fe-brillo { font-weight: 600; background: linear-gradient(90deg, #71717A 30%, #1D33FD 45%, #BE04FA 55%, #71717A 70%) 0 0 / 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fe-brillo 1.9s linear infinite; }
+.dark .fe-brillo { background-image: linear-gradient(90deg, #9FA9C2 30%, #8C9BFF 45%, #E08BFF 55%, #9FA9C2 70%); }
+@keyframes fe-brillo { from { background-position: 100% 0; } to { background-position: -60% 0; } }
+
+/* Capa encima de un cuadro de texto: el texto de verdad se esconde mientras Funny lo escribe */
+.fe-cubierto { color: transparent !important; caret-color: transparent !important; }
+.fe-cubierto::placeholder { color: transparent !important; }
+.fe-oculto { opacity: 0 !important; }
+
+/* El logo montado en la punta de una barra de progreso */
+.fe-barra { position: relative; }
+.fe-barra > .fe-jinete { position: absolute; bottom: 1px; margin-left: -8px; transition: left .5s ease; }
+
+/* La secuencia entera: una tarjeta por correo */
+.fe-seq { display: flex; flex-direction: column; gap: 10px; }
+.fe-seq-c { border: 1px solid #ECECF4; border-radius: 14px; padding: 12px 16px 14px; background: #fff; transition: border-color .3s, box-shadow .3s, opacity .3s; }
+.fe-seq-c.on { border-color: #C9CBF5; box-shadow: 0 12px 28px -10px rgba(29, 51, 253, .28); }
+.fe-seq-c.luego { opacity: .6; }
+.fe-seq-t { font-size: 13px; font-weight: 700; color: #18181B; margin-bottom: 4px; }
+
+.dark .fe-linea::before { background: #252C3F; }
+.dark .fe-tinta.seca .fe-linea i { background: #4A546E; }
+.dark .fe-seq-c { background: #161B2A; border-color: #313A4E; }
+.dark .fe-seq-c.on { border-color: #4B57A8; }
+.dark .fe-seq-t { color: #EEF1F8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fe-salto, .fe-luz.on, .fe-tinta i, .fe-viaje, .fe-malabar > img, .fe-malabar > i, .fe-brillo, .fe-casa > img { animation: none !important; }
+  .fe-linea i { clip-path: none; opacity: .5; }
+  .fe-dato, .fe-casa > i { display: none; }
+}
+
+/* Encima del asunto y del cuerpo del editor de campañas: misma letra que el cuadro de debajo */
+.fe-capa { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.fc-escribe-asunto { overflow: hidden; white-space: pre; font-size: 16px; font-weight: 600; line-height: 44px; color: #18181B; }
+.fc-body .fc-escribe-cuerpo { position: absolute; z-index: 1; color: #3F3F46; }
+.dark .fc-escribe-asunto, .dark .fc-body .fc-escribe-cuerpo { color: hsl(var(--foreground)); }
+.fe-encima { position: absolute !important; inset: 0; z-index: 1; margin: 0 !important; overflow: hidden; pointer-events: none; background: transparent !important; border-color: transparent !important; box-shadow: none !important; }

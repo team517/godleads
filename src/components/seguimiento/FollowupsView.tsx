@@ -1,3 +1,4 @@
+import { CuadroFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Loader2 } from "lucide-react";
 import type { EnvioReciente } from "@/lib/seguimiento-log";
@@ -472,7 +473,9 @@ function ImportedThread(p: FollowupsViewProps) {
           </span>
         </div>
         <input className="seg-field" value={c.subject} onChange={(e) => c.setSubject(e.target.value)} placeholder="Asunto" aria-label="Asunto" />
-        <textarea className="seg-ta" value={c.body} onChange={(e) => c.setBody(e.target.value)} placeholder="Escribe el mensaje… o elige un tono y Funny te lo propone" aria-label="Mensaje" />
+        <CuadroFunny escribiendo={c.aiLoading} texto={c.body} capa="seg-ta">
+          {(clase, para) => <textarea className={`seg-ta ${clase}`} value={c.body} onPointerDown={para} onChange={(e) => { para(); c.setBody(e.target.value); }} placeholder="Escribe el mensaje… o elige un tono y Funny te lo propone" aria-label="Mensaje" />}
+        </CuadroFunny>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="seg-btn" disabled={c.sending} onClick={c.onSendNow} style={{ padding: "9px 14px", fontSize: 14 }}>{c.sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ic d={D.send} size={15} />}Enviar ahora</button>
           <span style={{ width: 1, height: 26, background: "var(--dk-b-ececf2)", margin: "0 2px" }} />

@@ -1,3 +1,4 @@
+import { FunnyMini, SecuenciaFunny, TextoFunny, TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { useState, useEffect, useRef, useReducer } from "react";
 import { contarColumnas, corregirVariablesEnTexto, type EstadisticaColumna } from "@/lib/variable-resolver";
 import { textToHtmlBody, htmlToPlainText } from "@/lib/mime-headers";
@@ -489,15 +490,25 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
       }
 
       toast.success(`${aiSteps.length} pasos generados con IA`);
-      setShowAiGenerate(false);
       setSelectedStepId(null);
-      load();
+      await load();
+      setShowAiGenerate(false);
+      if (!showPreview) setEscribe(Object.fromEntries(nuevos.map((n: { subject: string }, i: number) => [i, n.subject.trim() ? "asunto-y-cuerpo" : "cuerpo"])));
     } catch (e: any) {
       toast.error(e.message || "Error al generar secuencia");
     } finally {
       setAiGenerating(false);
     }
   };
+
+  /* «Funny escribiendo»: qué trozo se está escribiendo en cada correo (por su posición). El texto
+     ya está guardado; esto sólo lo enseña apareciendo. En cuanto se toca un cuadro, se quita. */
+  const [escribe, setEscribe] = useState<Record<number, "asunto" | "asunto-y-cuerpo" | "cuerpo">>({});
+  const finEscribe = (i: number) => setEscribe((p) => {
+    const { [i]: va, ...resto } = p;
+    return va === "asunto-y-cuerpo" ? { ...resto, [i]: "cuerpo" } : resto;
+  });
+  const dejaDeEscribir = () => setEscribe((p) => (Object.keys(p).length ? {} : p));
 
   const selectedStep = steps.find(s => s.id === selectedStepId);
 
@@ -953,6 +964,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
       const ajustado = ajustarVariablesIA(one.subject || "", one.body || "");
       if (position === 1 && ajustado.subject) setCurrentSubject(ajustado.subject);
       if (ajustado.body) setCurrentBody(ajustado.body);
+      if (!showPreview && ajustado.body) setEscribe({ [position - 1]: position === 1 && ajustado.subject ? "asunto-y-cuerpo" : "cuerpo" });
       setAiOneOpen(false);
       setAiOneContext("");
       toast.success("Correo escrito con IA");
@@ -1192,12 +1204,17 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                     <div style={{ flex: "1 1 560px", maxWidth: 860, minWidth: 0 }}>
                       <div className={`fc-subject ${isSel ? "sel" : ""}`}>
                         <span className="fc-subject-in">
-                          <span className="fc-subject-hl" aria-hidden ref={isSel ? subjectHlRef : undefined} dangerouslySetInnerHTML={{ __html: highlightVars(subject || "") }} />
+                          {generatingSubject && isSel
+                            ? <span className="fe-capa"><TintaFunny lineas={1} /></span>
+                            : (escribe[i] === "asunto" || escribe[i] === "asunto-y-cuerpo") && <TextoFunny texto={subject} size={18} espera={i * 180} onFin={() => finEscribe(i)} className="fe-capa fc-escribe-asunto" />}
+                          <span className={`fc-subject-hl ${(generatingSubject && isSel) || escribe[i] === "asunto" || escribe[i] === "asunto-y-cuerpo" ? "fe-oculto" : ""}`} aria-hidden ref={isSel ? subjectHlRef : undefined} dangerouslySetInnerHTML={{ __html: highlightVars(subject || "") }} />
                           <input
                             id={isSel ? "seq-subject-editor" : undefined}
                             value={subject || ""}
+                            className={(generatingSubject && isSel) || escribe[i] === "asunto" || escribe[i] === "asunto-y-cuerpo" ? "fe-cubierto" : undefined}
+                            onPointerDown={dejaDeEscribir}
                             onFocus={() => openStep(step)}
-                            onChange={(e) => setFieldOf(step, "subject", e.target.value)}
+                            onChange={(e) => { dejaDeEscribir(); setFieldOf(step, "subject", e.target.value); }}
                             onScroll={(e) => syncSubjectScroll(e.currentTarget)}
                             onKeyUp={(e) => syncSubjectScroll(e.currentTarget)}
                             onBlur={flushSaves}
@@ -1252,7 +1269,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                               const { data, error } = await supabase.functions.invoke("generate-subject", { body: { body, variables: vars } });
                               if (error) throw error;
                               if (data?.error) throw new Error(data.error);
-                              if (data?.subject) { setFieldOf(step, "subject", data.subject); toast.success("Asunto generado con IA"); }
+                              if (data?.subject) { setFieldOf(step, "subject", data.subject); setEscribe({ [i]: "asunto" }); toast.success("Asunto generado con IA"); }
                             } catch (err: any) {
                               toast.error(err.message || "Error al generar asunto");
                             } finally {
@@ -1313,14 +1330,17 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                           </div>
                         ) : (
                           <>
-                            <div className="fc-body-hl" aria-hidden dangerouslySetInnerHTML={{ __html: highlightVars(body) + "\n" }} />
+                            <div className={`fc-body-hl ${escribe[i] === "cuerpo" || escribe[i] === "asunto-y-cuerpo" ? "fe-oculto" : ""}`} aria-hidden dangerouslySetInnerHTML={{ __html: highlightVars(body) + "\n" }} />
+                            {escribe[i] === "cuerpo" && <TextoFunny texto={body} size={24} onFin={() => finEscribe(i)} className="fc-body-hl fc-escribe-cuerpo" />}
                             <textarea
                               id={isSel ? "seq-body-editor" : undefined}
                               ref={(el) => { if (isSel) bodyRef.current = el; growBody(el); }}
                               value={body}
+                              className={escribe[i] === "cuerpo" || escribe[i] === "asunto-y-cuerpo" ? "fe-cubierto" : undefined}
+                              onPointerDown={dejaDeEscribir}
                               onFocus={() => openStep(step)}
                               onBlur={flushSaves}
-                              onChange={(e) => { setFieldOf(step, "body", e.target.value); growBody(e.target); }}
+                              onChange={(e) => { dejaDeEscribir(); setFieldOf(step, "body", e.target.value); growBody(e.target); }}
                               placeholder={isSel ? `Escribe tu email...\n\nVariables de tus leads: ${dynamicVars.map(v => v.tag).join(", ") || "importa leads para ver las variables disponibles"}` : "Escribe tu email..."}
                             />
                           </>
@@ -1559,9 +1579,18 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
           <p className="text-[13px] text-muted-foreground">
             Se escribe calcando los correos que mejor funcionan (el inicial o su follow-up, según la posición de este paso). Cuéntale qué vendes, a quién, tu resultado típico, qué demo puedes enseñar y, si quieres, tu enlace de reserva y quién firma. Sólo se cambia ESTE paso.
           </p>
+          {aiOneRunning && (
+            <div className="fe-luz on" role="status" aria-label="Funny está escribiendo el correo">
+              <div className="rounded-[14px] bg-card px-4 py-3.5">
+                <b className="mb-1 block text-[14px] font-bold text-foreground">Funny está escribiendo…</b>
+                <TintaFunny />
+              </div>
+            </div>
+          )}
           <Textarea
             value={aiOneContext}
             onChange={(e) => setAiOneContext(e.target.value)}
+            className={aiOneRunning ? "hidden" : undefined}
             rows={5}
             placeholder="Ej.: vendemos mantenimiento informático a talleres; conseguimos que no pierdan ni un día de trabajo por averías; demo: un plan de mantenimiento hecho para su taller; reserva: https://calendly.com/..."
           />
@@ -1569,7 +1598,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
         <DialogFooter>
           <Button variant="outline" onClick={() => setAiOneOpen(false)}>Cancelar</Button>
           <Button onClick={writeStepWithAI} disabled={aiOneRunning} className="gap-1.5">
-            {aiOneRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Escribir
+            {aiOneRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {aiOneRunning ? "Escribiendo…" : "Escribir"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1730,10 +1759,11 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" /> Crear secuencia con IA
+            {aiGenerating ? <FunnyMini size={20} /> : <Sparkles className="h-5 w-5 text-primary" />} {aiGenerating ? "Funny está escribiendo tu secuencia" : "Crear secuencia con IA"}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
+        {aiGenerating && <SecuenciaFunny correos={parseInt(aiNumSteps) || 3} />}
+        <div className={aiGenerating ? "hidden" : "space-y-4"}>
           <div className="space-y-2">
             <Label>Contexto de tu campaña</Label>
             <Textarea
@@ -1794,7 +1824,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
           <Button variant="outline" onClick={() => setShowAiGenerate(false)}>Cancelar</Button>
           <Button onClick={generateWithAI} disabled={aiGenerating || !aiContext.trim()} variant={!aiContext.trim() ? "secondary" : "default"} className="gap-1.5">
             {aiGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-            {aiGenerating ? "Generando..." : "Generar secuencia"}
+            {aiGenerating ? "Escribiendo…" : "Generar secuencia"}
           </Button>
         </DialogFooter>
       </DialogContent>

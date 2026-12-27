@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import PromptWizard from "@/components/personalizacion/PromptWizard";
 import CorreccionDialog from "@/components/personalizacion/CorreccionDialog";
 import { crearTrabajo, leerResultados, leerTrabajo, reintentarFallidos } from "@/lib/personalization-store";
+import { FunnyMini, JineteFunny, RevelaFunny, TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { colorEtiqueta, columnasDe, corrigiendo, csvPersonalizado, resumenRevision, textoAviso, estadoTrabajo, etiquetasDe, hayActivas, limpiarEtiqueta, nombreDescarga, ordenarCola, pasaFiltroEtiqueta, puestoEnCola, type TrabajoCola } from "@/lib/personalization-queue";
 import { costePersonalizar, fmtNum, notifyCoinsChanged, openCoinStore, parseCoinStatus, useCoinStatus } from "@/lib/coins";
 
@@ -119,6 +120,7 @@ export default function Personalizacion() {
 
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<string>("");
+  const [previewEscribe, setPreviewEscribe] = useState(false);
 
   // Server-side job — keeps running even if the tab/PC is closed.
   const [jobId, setJobId] = useState<string | null>(null);
@@ -392,6 +394,7 @@ export default function Personalizacion() {
       const r = json.results?.[0];
       if (r?.error) toast.error(`Error de la IA: ${r.error}`);
       setPreview(r?.message || "");
+      setPreviewEscribe(!!r?.message);
     } catch (e: any) {
       const msg = /failed to fetch|networkerror|load failed/i.test(e?.message || "")
         ? "La función IA no está desplegada aún (personalize-batch). Despliégala para usar la personalización."
@@ -699,7 +702,7 @@ export default function Personalizacion() {
               <div className="flex flex-wrap items-center gap-3">
                 {hayActivos && !avisoIa && (
                   <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> {activos.every((h) => estadoTrabajo(h).txt === "Revisando") ? "revisando…" : "generando…"}
+                    <FunnyMini /> {activos.every((h) => estadoTrabajo(h).txt === "Revisando") ? "revisando…" : "generando…"}
                   </span>
                 )}
                 <button type="button" onClick={() => setCorreccionAbierta(true)} className="soft-primary soft-primary-sm inline-flex items-center gap-2">
@@ -809,7 +812,7 @@ export default function Personalizacion() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <span className={`soft-state ${est.cls}`}>
-                            {(est.txt === "Generando" || est.txt === "Revisando") && <Loader2 className="h-3 w-3 animate-spin" />}
+                            {est.txt === "Revisando" && <Loader2 className="h-3 w-3 animate-spin" />}
                             {est.txt}{puesto ? ` · ${puesto}º` : ""}
                           </span>
                           {h.status === "sin_monedas" && (
@@ -818,8 +821,11 @@ export default function Personalizacion() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="w-48 space-y-1">
-                            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                              <div className={`h-full rounded-full transition-[width] duration-500 ${h.status === "completed" ? "bg-success" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+                            <div className="fe-barra">
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                                <div className={`h-full rounded-full transition-[width] duration-500 ${h.status === "completed" ? "bg-success" : est.txt === "Generando" ? "bg-[linear-gradient(90deg,#00CFFF,#1D33FD_55%,#BE04FA)]" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+                              </div>
+                              {est.txt === "Generando" && <JineteFunny pct={pct} />}
                             </div>
                             <div className="flex flex-wrap gap-x-2 text-[11.5px] tabular-nums text-muted-foreground">
                               <span>{done.toLocaleString("es-ES")}/{total.toLocaleString("es-ES")} · {pct}%</span>
@@ -1079,10 +1085,16 @@ export default function Personalizacion() {
                 {previewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Previsualizar 1 lead
               </Button>
             </div>
-            {preview && (
-              <div className="rounded-md border border-primary/20 bg-primary/5 p-3">
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Vista previa (lead 1)</p>
-                <div className="text-sm text-foreground whitespace-pre-wrap break-words [&_p]:my-1" dangerouslySetInnerHTML={{ __html: preview }} />
+            {(previewing || preview) && (
+              <div className={`fe-luz ${previewing || previewEscribe ? "on" : ""}`}>
+                <div className="rounded-[14px] bg-card px-4 py-3.5">
+                  <p className="mb-1 text-[13px] font-bold text-foreground" role="status">{previewing || previewEscribe ? "Funny está escribiendo…" : "Vista previa (lead 1)"}</p>
+                  {previewing ? <TintaFunny /> : (
+                    <RevelaFunny activo={previewEscribe} onFin={() => setPreviewEscribe(false)}>
+                      <div className="text-sm text-foreground whitespace-pre-wrap break-words [&_p]:my-1" dangerouslySetInnerHTML={{ __html: preview }} />
+                    </RevelaFunny>
+                  )}
+                </div>
               </div>
             )}
           </CardContent>
@@ -1123,14 +1135,17 @@ export default function Personalizacion() {
             )}
             {(running || prog.done > 0) && (
               <div className="space-y-1.5">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${progressPct}%` }} />
+                <div className={running ? "fe-barra pt-3" : "fe-barra"}>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div className={`h-full rounded-full transition-[width] duration-300 ${running ? "bg-[linear-gradient(90deg,#00CFFF,#1D33FD_55%,#BE04FA)]" : "bg-primary"}`} style={{ width: `${progressPct}%` }} />
+                  </div>
+                  {running && <JineteFunny pct={progressPct} size={20} />}
                 </div>
                 <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                   <span>{prog.done}/{prog.total} ({progressPct}%)</span>
                   <span className="text-success">✓ {prog.ok}</span>
                   {prog.failed > 0 && <span className="text-destructive">✗ {prog.failed}</span>}
-                  {running && <span className="inline-flex items-center gap-1 text-primary"><Loader2 className="h-3 w-3 animate-spin" /> generando… (puedes cerrar el PC)</span>}
+                  {running && <span className="inline-flex items-center gap-1 text-primary">generando… (puedes cerrar el PC)</span>}
                   {jobStatus === "completed" && <span className="font-semibold text-success">✓ terminado</span>}
                   {jobStatus === "cancelled" && <span className="text-warning">parado</span>}
                 </div>

@@ -1,4 +1,5 @@
 /* Paso «Seguimiento»: la lista de lo que sale solo y el editor de cada correo (cuándo, qué dice y su botón). */
+import { TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { Fragment, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AdminApi, Face } from "@/lib/booking-api";
@@ -89,6 +90,7 @@ export function FunnySecuencia({ l, api, set, onSel }: { l: BookingLink; api: Pi
         <img src={FUNNY} alt="" style={{ width: 34, height: 34, borderRadius: 10 }} />
         <input className="rz-bare" aria-label="Cómo quieres la secuencia" maxLength={500} disabled={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder="Opcional: «3 días y 1 hora antes»" style={{ flex: "1 1 200px", fontSize: 15, minHeight: 40 }} />
         <button type="submit" className="ag-btn" disabled={busy} style={{ minHeight: 44 }}>{busy ? <Spin /> : <Ic n="spark" />}{busy ? "Funny está escribiendo…" : "Que la escriba Funny"}</button>
+        {busy && <div style={{ flex: "1 1 100%", paddingLeft: 4 }}><TintaFunny /></div>}
       </div>
     </form>
   );

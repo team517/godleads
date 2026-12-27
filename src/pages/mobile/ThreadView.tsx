@@ -1,3 +1,4 @@
+import { TextoFunny, TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, Copy, FileText, Folder, Forward, Loader2, MoreHorizontal, Paperclip, RefreshCw, Reply, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -185,6 +186,7 @@ export function ThreadView(p: Props) {
 function FunnyProposal({ messageId, name, onUse, onError }: { messageId: string; name: string; onUse: (body: string) => void; onError: (t: string) => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [writing, setWriting] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const first = (name || "").split(/\s+/)[0] || "";
   // Al llegar la propuesta, que se vea entera (con «Usar respuesta»).
@@ -202,7 +204,7 @@ function FunnyProposal({ messageId, name, onUse, onError }: { messageId: string;
       }
       const suggestion = String((data as { suggestion?: string } | null)?.suggestion || "").trim();
       if (msg || !suggestion) onError(msg || "Funny no ha encontrado qué proponer.");
-      else setText(suggestion);
+      else { setWriting(true); setText(suggestion); }
     } catch {
       onError("Sin conexión. Inténtalo otra vez.");
     }
@@ -213,9 +215,11 @@ function FunnyProposal({ messageId, name, onUse, onError }: { messageId: string;
     <div ref={boxRef} className="m-ring m-fade-in mt-4 scroll-mb-4 rounded-[20px] p-3.5">
       <div className="flex items-center gap-2">
         <span className="m-gradient flex h-[26px] w-[26px] items-center justify-center rounded-[8px] text-white" style={{ boxShadow: "none" }}><Spark size={14} /></span>
-        <span className="text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-[#6A1BFD]">Funny te propone</span>
+        <span className="text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-[#6A1BFD]">{busy || writing ? "Funny está escribiendo…" : "Funny te propone"}</span>
       </div>
-      {!text ? (
+      {busy ? (
+        <TintaFunny className="mt-3" />
+      ) : !text ? (
         <>
           <p className="mt-2.5 text-[14px] leading-[1.45] text-[#3F3F46]">
             Prepara una respuesta para {first || "este contacto"} con el tono de tu negocio. La revisas antes de enviarla.
@@ -228,7 +232,7 @@ function FunnyProposal({ messageId, name, onUse, onError }: { messageId: string;
         </>
       ) : (
         <>
-          <p className="mt-2.5 max-h-[220px] overflow-y-auto whitespace-pre-wrap text-[14.5px] leading-[1.5] text-[#18181B] [overflow-wrap:anywhere]">{text}</p>
+          <TextoFunny key={text} texto={text} onFin={() => setWriting(false)} className={`mt-2.5 whitespace-pre-wrap text-[14.5px] leading-[1.5] text-[#18181B] [overflow-wrap:anywhere] ${writing ? "" : "max-h-[220px] overflow-y-auto"}`} />
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => onUse(text)}
               className="m-press m-gradient flex h-[42px] flex-1 items-center justify-center rounded-[13px] text-[14.5px] font-bold text-white">
