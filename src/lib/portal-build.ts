@@ -1,4 +1,4 @@
-// "Construyendo tu portal": la pantalla que ve quien termina la bienvenida. Cada paso hace algo
+// «Preparando tu portal»: la pantalla que ve quien termina la bienvenida. Cada paso hace algo
 // de verdad: el primero guarda sus respuestas y los demás descargan de antemano el código de cada
 // sección del panel, así que al entrar Leads, Campañas, Cuentas o el Unibox abren al instante.
 

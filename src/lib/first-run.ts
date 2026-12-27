@@ -31,19 +31,19 @@ export interface Choice { id: string; label: string }
 
 /** Paso 1 — cómo nos ha encontrado. El orden es el del diseño. */
 export const SOURCES: Choice[] = [
-  { id: "ai", label: "ChatGPT / Cualquier IA" },
+  { id: "ai", label: "ChatGPT / IA" },
   { id: "linkedin", label: "LinkedIn" },
   { id: "instagram", label: "Instagram" },
-  { id: "email", label: "Email" },
-  { id: "blog", label: "Blog / Artículo" },
-  { id: "facebook", label: "Facebook" },
   { id: "google", label: "Google" },
   { id: "youtube", label: "YouTube" },
-  { id: "podcast", label: "Podcast" },
-  { id: "reddit", label: "Reddit" },
   { id: "tiktok", label: "TikTok" },
+  { id: "facebook", label: "Facebook" },
   { id: "x", label: "X (Twitter)" },
-  { id: "friend", label: "A través de un amigo" },
+  { id: "reddit", label: "Reddit" },
+  { id: "email", label: "Email" },
+  { id: "blog", label: "Blog o artículo" },
+  { id: "podcast", label: "Podcast" },
+  { id: "friend", label: "Por un amigo" },
   { id: "other", label: "Otro" },
   { id: "private", label: "Prefiero no decirlo" },
 ];
@@ -85,4 +85,22 @@ export function normalizeWebsite(raw: string | null | undefined): string | null 
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || host.startsWith(".") || host.includes("..")) return null;
   const path = url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "");
   return `${url.protocol}//${host}${path}${url.search}`;
+}
+
+/** Segundos niveles que no son la empresa: "acme.co.uk", "acme.com.es". */
+const SEGUNDO_NIVEL = new Set(["co", "com", "org", "net", "gob", "gov", "edu", "ac"]);
+
+/** El dominio tal y como lo ha escrito, sin protocolo ni ruta. Para enseñarlo, no para guardarlo. */
+export function hostFromWebsite(raw: string | null | undefined): string {
+  return String(raw ?? "").trim().toLowerCase().replace(/\s+/g, "").replace(/^https?:\/\//, "").split(/[/?#:]/)[0];
+}
+
+/** Nombre de empresa a partir de su web: "www.mi-taller.com" → "Mi taller". "" si aún no hay nada. */
+export function companyFromWebsite(raw: string | null | undefined): string {
+  const partes = hostFromWebsite(raw).split(".").filter(Boolean);
+  if (partes[0] === "www") partes.shift();
+  if (partes.length > 1) partes.pop();                                                  // la extensión
+  if (partes.length > 1 && SEGUNDO_NIVEL.has(partes[partes.length - 1])) partes.pop();  // .co(.uk), .com(.es)
+  const n = (partes[partes.length - 1] ?? "").replace(/-+/g, " ").trim();
+  return n ? n[0].toUpperCase() + n.slice(1) : "";
 }

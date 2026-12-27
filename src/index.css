@@ -1102,57 +1102,12 @@ main table > tbody > tr:nth-child(n+8) { animation-delay: .21s; }
 /* Bienvenida del primer acceso: las piezas que flotan alrededor y el camino de puntos. */
 @keyframes wvFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 @keyframes wvDash { to { stroke-dashoffset: -220; } }
-/* Construyendo tu portal: la baldosa de la chispa respira mientras carga. */
-@keyframes pbBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
-.pb-breathe { animation: pbBreathe 2.6s ease-in-out infinite; }
 .wv-float { animation: wvFloat 7s ease-in-out infinite; }
 .wv-dash { stroke-dasharray: 3 8; stroke-linecap: round; animation: wvDash 16s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .stagger > *, tbody.rows-in > tr, main table > tbody > tr, .live-dot, .chip-pop, .skeleton-shimmer, .topbar-sheen::after, .wv-float, .wv-dash, .pb-breathe { animation: none !important; }
+  .page-enter, .stagger > *, tbody.rows-in > tr, main table > tbody > tr, .live-dot, .chip-pop, .skeleton-shimmer, .topbar-sheen::after, .wv-float, .wv-dash { animation: none !important; }
   .lift, .collapse-grid { transition: none !important; }
-}
-
-/* ── Bienvenida a pantalla completa (11-11-2026) ─────────────────────────────────────────
-   Cada paso cabe entero en la ventana, sin bajar, en ordenador y en móvil: los tamaños salen del
-   alto de la pantalla (dvh) con un mínimo y un máximo. Sólo dentro de .wv-page. */
-.wv-page { --wv-badge: clamp(52px, 10dvh, 100px); }
-.wv-page .wv-badge { margin-bottom: clamp(10px, 2.2dvh, 22px); }
-.wv-page .wv-h1 { font-size: clamp(27px, min(4.3vw, 5.4dvh), 56px); line-height: 1.07; letter-spacing: -0.035em; }
-.wv-page .wv-sub { max-width: 620px; font-size: clamp(15px, min(1.8vw, 2.4dvh), 22px); line-height: 1.4; margin-top: clamp(6px, 1.3dvh, 14px); margin-bottom: clamp(14px, 3.4dvh, 40px); }
-.wv-page .wv-cta { margin-top: clamp(16px, 4dvh, 48px); }
-.wv-page .soft-cta { height: clamp(50px, 7dvh, 70px); font-size: clamp(16px, 2.2dvh, 20px); border-radius: 16px; }
-.wv-page .wv-card { padding: clamp(14px, 2.6dvh, 28px) clamp(16px, 2.4vw, 28px); }
-.wv-page .wv-field { height: clamp(52px, 7dvh, 70px); }
-.wv-page .wv-options { gap: clamp(8px, 1.6dvh, 16px); }
-.wv-page .wv-options .soft-option { height: clamp(52px, 7.2dvh, 74px); }
-.wv-page .wv-options .soft-option-icon { flex-basis: clamp(36px, 5dvh, 50px); width: clamp(36px, 5dvh, 50px); height: clamp(36px, 5dvh, 50px); border-radius: 13px; }
-.wv-page .wv-options-sm .soft-option-sm { height: clamp(44px, 5.8dvh, 60px); }
-.wv-page .wv-options-sm .soft-option-sm .soft-option-icon { flex-basis: clamp(28px, 4dvh, 38px); width: clamp(28px, 4dvh, 38px); height: clamp(28px, 4dvh, 38px); border-radius: 10px; }
-.wv-page .wv-card-icon { flex: 0 0 clamp(40px, 5.4dvh, 52px); width: clamp(40px, 5.4dvh, 52px); height: clamp(40px, 5.4dvh, 52px); }
-/* Móviles bajos (iPhone SE…): sin el icono de arriba para que quepa todo. */
-@media (max-width: 640px) and (max-height: 700px) { .wv-page .wv-badge { display: none; } }
-/* Los iconos flotantes del fondo sólo en pantallas anchas (.soft-float pisaba el `hidden`). */
-@media (max-width: 1023px) { .wv-page .soft-float { display: none; } }
-@media (max-width: 640px) {
-  .wv-page { --wv-badge: clamp(40px, 6.5dvh, 60px); }
-  .wv-page .wv-footer { display: none; }
-  .wv-page .wv-badge-optional { display: none; }
-  .wv-page .wv-h1 { font-size: clamp(25px, 4dvh, 32px); }
-  .wv-page .wv-sub { font-size: 15px; margin-bottom: clamp(12px, 2.2dvh, 20px); }
-  .wv-page .wv-cta { margin-top: clamp(14px, 2.6dvh, 24px); }
-  .wv-page .soft-cta { height: 52px; font-size: 16px; }
-  .wv-page .wv-card { padding: 11px 13px; }
-  .wv-page .wv-options-sm { gap: 6px; }
-  .wv-page .wv-options-sm .soft-option-sm { height: 40px; font-size: 13px; padding: 0 9px; gap: 7px; border-radius: 12px; }
-  .wv-page .wv-options-sm .soft-option-sm .soft-option-icon { flex-basis: 24px; width: 24px; height: 24px; border-radius: 8px; }
-  .wv-page .wv-options-sm .soft-option-sm .soft-option-icon svg { width: 15px; height: 15px; }
-  .wv-page .wv-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .wv-page .wv-options .soft-option { min-width: 0; height: 52px; padding: 0 10px; gap: 9px; font-size: 13.5px; line-height: 1.2; border-radius: 14px; }
-  .wv-page .wv-options .soft-option-icon { flex-basis: 32px; width: 32px; height: 32px; border-radius: 10px; }
-  .wv-page .wv-options .soft-option-icon svg { width: 18px; height: 18px; }
-  .wv-page .wv-options-sm .soft-option-sm { height: 40px; }
-  .wv-page .wv-options .soft-option > svg:last-child { width: 16px; height: 16px; }
 }
 
 /* ── Zona siempre clara (12-11-2026) ──────────────────────────────────────────────────────

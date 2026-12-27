@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  GOALS, MAX_GOALS, SOURCES, WELCOME_PATH, normalizeWebsite, shouldShowWelcome, toggleGoal, welcomeDoneKey,
+  GOALS, MAX_GOALS, SOURCES, WELCOME_PATH, companyFromWebsite, hostFromWebsite, normalizeWebsite, shouldShowWelcome, toggleGoal, welcomeDoneKey,
 } from "@/lib/first-run";
 
 describe("a quién se le enseña la bienvenida", () => {
@@ -62,5 +62,27 @@ describe("la web de la empresa", () => {
     expect(normalizeWebsite("acme")).toBeNull();
     expect(normalizeWebsite("acme..es")).toBeNull();
     expect(normalizeWebsite(null)).toBeNull();
+  });
+});
+
+describe("la empresa que enseña el panel", () => {
+  it("saca el nombre de la web, la escriba como la escriba", () => {
+    expect(companyFromWebsite("https://www.mi-taller.com/precios")).toBe("Mi taller");
+    expect(companyFromWebsite(" Acme.ES ")).toBe("Acme");
+    expect(companyFromWebsite("tienda.acme.com")).toBe("Acme");
+    expect(companyFromWebsite("acme.co.uk")).toBe("Acme");
+    expect(companyFromWebsite("www.acme.com.es")).toBe("Acme");
+    expect(companyFromWebsite("co.com")).toBe("Co");
+  });
+  it("a medio escribir tampoco se rompe", () => {
+    expect(companyFromWebsite("")).toBe("");
+    expect(companyFromWebsite(null)).toBe("");
+    expect(companyFromWebsite("https://")).toBe("");
+    expect(companyFromWebsite("ac")).toBe("Ac");
+    expect(companyFromWebsite("www.")).toBe("");
+    expect(companyFromWebsite("--")).toBe("");
+  });
+  it("el dominio sale limpio", () => {
+    expect(hostFromWebsite("HTTPS://Acme.ES/precios?x=1")).toBe("acme.es");
   });
 });

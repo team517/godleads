@@ -9,7 +9,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { GmailLogo, OutlookLogo } from "@/components/accounts/AddAccountDialog";
+import { GmailLogo, OutlookLogo } from "@/components/brand/MailLogos";
 import { configVerdict, type ConfigLevel, type DomainAuthLike } from "@/lib/account-health";
 import { cn } from "@/lib/utils";
 
