@@ -19,6 +19,8 @@ const Install = () => {
   const [isIOS, setIsIOS] = useState(false);
   const [showManualSteps, setShowManualSteps] = useState(false);
 
+  useEffect(() => { document.title = "Instalar la app · Funnyleads"; }, []);
+
   useEffect(() => {
     const ua = navigator.userAgent;
     const ios = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
@@ -68,7 +70,7 @@ const Install = () => {
           </div>
           <h1 className="text-3xl font-light tracking-tight text-foreground">¡App instalada!</h1>
           <p className="text-muted-foreground">
-            GodLeads ya está en tu pantalla de inicio. Ábrela desde ahí para la mejor experiencia.
+            Funnyleads ya está en tu pantalla de inicio. Ábrela desde ahí para la mejor experiencia.
           </p>
         </div>
       </div>
@@ -85,7 +87,7 @@ const Install = () => {
 
         {/* Header */}
         <div className="space-y-3">
-          <h1 className="text-3xl font-light tracking-tight text-foreground">Descargar GodLeads</h1>
+          <h1 className="text-3xl font-light tracking-tight text-foreground">Descargar Funnyleads</h1>
           <p className="text-muted-foreground">
             Instala la app en tu dispositivo para acceder rápido a tu Unibox y campañas.
           </p>

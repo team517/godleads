@@ -24,7 +24,7 @@ const BENEFITS = [
   {
     icon: Megaphone,
     title: "Materiales de marketing",
-    description: "Recibe banners, landing pages, copys y recursos listos para promocionar GodLeads en tus canales.",
+    description: "Recibe banners, landing pages, copys y recursos listos para promocionar Funnyleads en tus canales.",
   },
   {
     icon: Gift,
@@ -39,7 +39,7 @@ const BENEFITS = [
   {
     icon: Handshake,
     title: "Co-branding y colaboraciones",
-    description: "Posibilidad de crear contenido conjunto, webinars y casos de éxito con la marca GodLeads.",
+    description: "Posibilidad de crear contenido conjunto, webinars y casos de éxito con la marca Funnyleads.",
   },
 ];
 
@@ -94,7 +94,7 @@ export default function Partners() {
           Programa de Partners
         </div>
         <h1 className="text-3xl md:text-4xl font-display font-semibold tracking-[-0.035em] text-foreground">
-          ¿Quieres ser Partner de GodLeads?
+          ¿Quieres ser Partner de Funnyleads?
         </h1>
         <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
           Únete a nuestro programa de partners y gana comisiones recurrentes recomendando 

@@ -46,7 +46,7 @@ export default function BirthdayModal() {
             <PartyPopper className="h-8 w-8 text-warning" />
             <Gift className="h-8 w-8 text-primary" />
           </div>
-          <DialogTitle className="text-xl">¡Bienvenido a GodLeads! 🎉</DialogTitle>
+          <DialogTitle className="text-xl">¡Bienvenido a Funnyleads! 🎉</DialogTitle>
           <DialogDescription className="text-center">
             Queremos celebrar contigo. Dinos cuándo es tu aniversario y te regalaremos{" "}
             <span className="inline-flex items-center gap-1 font-bold text-warning">

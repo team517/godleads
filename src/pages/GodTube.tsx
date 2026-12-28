@@ -196,7 +196,7 @@ const GodTube = () => {
       {officialVideos.length > 0 && (
         <section>
           <div className="flex items-center gap-2 mb-4">
-            <h2 className="font-display text-lg font-semibold tracking-[-0.03em] text-foreground">Tutoriales GodLeads</h2>
+            <h2 className="font-display text-lg font-semibold tracking-[-0.03em] text-foreground">Tutoriales Funnyleads</h2>
             <span className="bg-primary text-primary-foreground text-[9px] font-bold rounded-full px-2 py-0.5">Oficial</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
