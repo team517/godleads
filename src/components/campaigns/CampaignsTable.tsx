@@ -4,6 +4,7 @@ import { es } from "date-fns/locale";
 import {
   AlertTriangle,
   Building2,
+  CalendarClock,
   ChevronRight,
   Clock,
   Copy,
@@ -37,6 +38,7 @@ import CampaignProgressRing from "@/components/campaigns/CampaignProgressRing";
 import BulkEditCampaigns from "@/components/campaigns/BulkEditCampaigns";
 import { MoveIcon, MoveToFolderMenu, useOpenFolders, type FolderActions } from "@/components/campaigns/CampaignFolders";
 import { folderTotals, groupByFolder, type CampaignFolder } from "@/lib/campaign-folders";
+import { myZone, shortStart, type CampaignStart, type StartMap } from "@/lib/campaign-start";
 import "./campaigns-design.css";
 
 export type CampaignMetrics = {
@@ -75,6 +77,8 @@ export interface CampaignsTableProps {
   healthFor?: (id: string) => CampaignHealthRow | null;
   onSelect: (id: string) => void;
   onToggleStatus: (campaign: any) => void;
+  /** Campañas programadas («Programar campaña»): fecha de arranque por id. */
+  starts?: StartMap | null;
   onDuplicate: (campaign: any) => void;
   onRemix: (campaign: any) => void;
   onDelete: (id: string) => void;
@@ -156,6 +160,18 @@ export function CampaignHealthChip({ reason, compact }: { reason: HealthReason |
     >
       <Icon className="h-3 w-3" aria-hidden />
       {reason.label}
+    </span>
+  );
+}
+
+/** «Empieza el lun 4 ene, 9:00» junto al estado, o el aviso de que a su hora no pudo arrancar. */
+export function StartLabel({ campaign, start }: { campaign: any; start?: CampaignStart | null }) {
+  if (!start || campaign.status === "active" || campaign.status === "completed") return null;
+  const failed = start.status === "failed";
+  return (
+    <span className={cn("fc-pill", failed ? "fc-pill-fail" : "fc-pill-sched")} style={{ fontSize: 12 }} title={failed ? start.error || undefined : "Campaña programada"}>
+      {failed ? <AlertTriangle className="h-3 w-3" aria-hidden /> : <CalendarClock className="h-3 w-3" aria-hidden />}
+      {failed ? "No empezó a su hora" : `Empieza el ${shortStart(Date.parse(start.run_at), myZone())}`}
     </span>
   );
 }
@@ -294,6 +310,7 @@ export default function CampaignsTable({
   healthFor,
   onSelect,
   onToggleStatus,
+  starts,
   onDuplicate,
   onRemix,
   onDelete,
@@ -519,6 +536,7 @@ export default function CampaignsTable({
                   <span className="h-[7px] w-[7px] rounded-full" style={{ background: statusFg[status] }} />
                   {(campaign as any).admin_paused ? "Pausada por el admin" : status === "paused" && (campaign as any).auto_paused_reason ? "Pausada automáticamente" : pill.label}
                 </span>
+                <StartLabel campaign={campaign} start={starts?.[campaign.id]} />
                 <span className="font-medium text-[#71717A] dark:text-muted-foreground">
                   · {steps} {steps === 1 ? "secuencia" : "secuencias"}
                   {created && !isNaN(created.getTime()) && (

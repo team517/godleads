@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Route, Routes, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import CampaignDetail, { type CampaignTab } from "@/components/campaigns/CampaignDetail";
@@ -13,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 const CAMPAIGNS = [
   { id: "d1", name: "SaaS Founders · Madrid", status: "active", created_at: "2026-11-20T10:00:00Z" },
-  { id: "d2", name: "Agencias de marketing · Barcelona", status: "paused", created_at: "2026-11-02T09:30:00Z" },
+  { id: "d2", name: "Agencias de marketing · Barcelona", status: "paused", timezone: "Europe/Madrid", created_at: "2026-11-02T09:30:00Z" },
   { id: "d3", name: "Reactivación · Q4", status: "draft", created_at: "2026-12-15T16:10:00Z" },
 ];
 const METRICS: Record<string, any> = {
@@ -23,6 +24,8 @@ const METRICS: Record<string, any> = {
 };
 const PROGRESS: Record<string, { sent: number; total: number }> = { d1: { sent: 1248, total: 2000 }, d2: { sent: 760, total: 900 }, d3: { sent: 0, total: 640 } };
 const noop = () => {};
+// «Programar campaña»: ?start=1 la enseña ya programada; ?start=mal, la que no pudo arrancar.
+const soon = () => { const d = new Date(); d.setDate(d.getDate() + 7); d.setHours(9, 0, 0, 0); return d.toISOString(); };
 
 /* Datos de ejemplo SÓLO para estas campañas de muestra (ids «d…»): se sirven en lugar de pedirlos al
    servidor, para ver el editor, la analítica y las opciones rellenos. El resto va al cliente de siempre. */
@@ -72,6 +75,9 @@ if (import.meta.env.DEV && !w.__fcVistaPatched) {
 function Vista() {
   const [sp] = useSearchParams();
   const v = sp.get("v") || "detalle";
+  const id = sp.get("id") || "d1";
+  const st0 = sp.get("start");
+  const [start, setStart] = useState<any>(st0 ? { campaign_id: id, run_at: soon(), status: st0 === "mal" ? "failed" : "scheduled", error: st0 === "mal" ? "No tenía ningún lead." : null } : null);
   if (v === "crear") return <CampaignCreateChooser creating={false} onCreate={noop} onBack={noop} />;
   if (v === "lista") {
     return (
@@ -84,11 +90,12 @@ function Vista() {
           <button type="button" className="fc-btn" style={{ marginLeft: "auto" }}>Crear campaña</button>
         </div>
         <CampaignsTable campaigns={CAMPAIGNS} progressMap={PROGRESS} metricsFor={(id) => METRICS[id]} onSelect={noop}
+          starts={{ d2: { campaign_id: "d2", run_at: soon(), status: "scheduled", error: null }, d3: { campaign_id: "d3", run_at: soon(), status: "failed", error: "No tenía ningún lead." } }}
           onToggleStatus={noop} onDuplicate={noop} onRemix={noop} onDelete={noop} />
       </div>
     );
   }
-  const c = CAMPAIGNS.find((x) => x.id === (sp.get("id") || "d1")) || CAMPAIGNS[0];
+  const c = CAMPAIGNS.find((x) => x.id === id) || CAMPAIGNS[0];
   return (
     <CampaignDetail
       campaign={c}
@@ -98,6 +105,9 @@ function Vista() {
       progress={PROGRESS[c.id]}
       onBack={noop}
       onToggleStatus={noop}
+      start={start}
+      onSchedule={async (t) => { setStart({ campaign_id: id, run_at: new Date(t).toISOString(), status: "scheduled", error: null }); return true; }}
+      onCancelStart={async () => { setStart(null); return true; }}
       initialTab={(sp.get("tab") as CampaignTab) || "editor"}
     />
   );

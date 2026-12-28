@@ -1,5 +1,5 @@
 import { useState, useEffect, lazy, Suspense, useCallback, type ReactNode } from "react";
-import { ChevronRight, MoreHorizontal, Pause, Play, Redo2, SendHorizonal, ShieldCheck, Sparkles, Undo2, AlertTriangle } from "lucide-react";
+import { CalendarClock, ChevronRight, MoreHorizontal, Pause, Play, Redo2, SendHorizonal, ShieldCheck, Sparkles, Undo2, AlertTriangle } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
 import { useAuth } from "@/contexts/AuthContext";
 import { canUseSchedule } from "@/lib/campaign-schedule";
 import { allTermsAccepted, readLaunchTerms, writeLaunchTerms } from "@/lib/launch-terms";
+import { myZone, shortStart, longWhen, type CampaignStart } from "@/lib/campaign-start";
 import "./campaigns-design.css";
 
 /* Ficha de una campaña con el diseño de Funnyleads (18-12-2026): ruta «Campañas › nombre · estado»,
@@ -27,6 +28,7 @@ const CampaignOptions = lazy(() => import("./CampaignOptions"));
 const CampaignCRM = lazy(() => import("./CampaignCRM"));
 const CampaignUnsubscribes = lazy(() => import("./CampaignUnsubscribes"));
 const CampaignProgramacion = lazy(() => import("./CampaignProgramacion"));
+const CampaignStartDialog = lazy(() => import("./CampaignStartDialog"));
 
 export type CampaignTab = "analytics" | "leads" | "editor" | "programacion" | "settings";
 type Command = { type: "undo" | "redo" | "fix" | "generate" | "test" | "save"; n: number };
@@ -63,6 +65,10 @@ interface Props {
   onRetryMetrics?: () => void;
   onBack: () => void;
   onToggleStatus: () => void;
+  /** «Programar campaña»: la fecha puesta (o null). Sin `onSchedule` no sale el botón. */
+  start?: CampaignStart | null;
+  onSchedule?: (t: number) => Promise<boolean>;
+  onCancelStart?: () => Promise<boolean>;
   /** Tras "Reiniciar analíticas": la página vuelve a pedir las métricas de las campañas. */
   onMetricsStale?: () => void;
   /** Pestaña con la que se abre (por defecto la Secuencia). */
@@ -73,7 +79,7 @@ interface Props {
 
 const Loading = () => <div className="py-12 text-center text-sm text-muted-foreground">Cargando…</div>;
 
-export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, progress, metricsError, onRetryMetrics, onBack, onToggleStatus, onMetricsStale, initialTab, initialCommand }: Props) {
+export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, progress, metricsError, onRetryMetrics, onBack, onToggleStatus, start = null, onSchedule, onCancelStart, onMetricsStale, initialTab, initialCommand }: Props) {
   const campaignId: string = campaign.id;
   const { user } = useAuth();
   const scheduleOn = canUseSchedule(user?.email);
@@ -95,10 +101,11 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
   // «Antes de lanzar»: las 3 condiciones, por campaña (en este navegador).
   const [terms, setTerms] = useState<boolean[]>(() => readLaunchTerms(campaignId));
   const [blocked, setBlocked] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
 
   useEffect(() => {
     setTab(initialTab ?? "editor"); setPreview(false); setCommand(initialCommand ? { type: initialCommand, n: 1 } : null);
-    setTerms(readLaunchTerms(campaignId)); setBlocked(false);
+    setTerms(readLaunchTerms(campaignId)); setBlocked(false); setStartOpen(false);
     supabase.from("campaigns").select("crm_enabled").eq("id", campaignId).single().then(({ data }) => {
       if (data) setCrmEnabled((data as any).crm_enabled ?? false);
     });
@@ -139,6 +146,16 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
     onToggleStatus();
   };
 
+  // Programar: sólo lo que aún no está en marcha. En un borrador, las mismas 3 condiciones que al lanzar.
+  const canSchedule = !!onSchedule && !active && campaign.status !== "completed" && !campaign.admin_paused;
+  const planned = canSchedule && start?.status === "scheduled" ? start : null;
+  const failed = canSchedule && start?.status === "failed" ? start : null;
+  const tz = myZone();
+  const openStart = () => {
+    if (needsTerms) { setTab("settings"); setBlocked(true); return; }
+    setStartOpen(true);
+  };
+
   return (
     <div className="fc-root fc-bleed" data-tour-campaign={campaign.id}>
       <div className="fc-px" style={{ paddingTop: 18 }}>
@@ -147,9 +164,17 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
           <ChevronRight className="h-3.5 w-3.5" aria-hidden />
           <span className="min-w-0">{nameSlot}</span>
           <span className={cn("fc-pill", st.cls)}>{st.label}</span>
+          {planned && <span className="fc-pill fc-pill-sched"><CalendarClock className="h-[13px] w-[13px]" aria-hidden />Empieza el {shortStart(Date.parse(planned.run_at), tz)}</span>}
           <CampaignHealthChip reason={campaignHealthReason(campaign.status, health)} compact />
-          <span style={{ marginLeft: "auto", display: "flex", gap: 10, alignItems: "center" }}>
+          <span className="fc-acts">
             <button type="button" className="fc-ghost" onClick={save}>Guardar</button>
+            {canSchedule && (
+              <button type="button" className={cn("fc-ghost", planned && "on")} onClick={openStart} aria-label={planned ? "Cambiar la fecha programada" : "Programar campaña"}
+                title={planned ? "Cambiar o quitar la fecha programada" : "Elige qué día y a qué hora empieza sola"}>
+                <CalendarClock className="h-[16px] w-[16px]" aria-hidden />
+                {planned ? "Programada" : <><span className="fc-long">Programar campaña</span><span className="fc-short">Programar</span></>}
+              </button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" aria-label="Más opciones" title="Más opciones" className="fc-icon-btn" style={{ width: 40, height: 40, borderRadius: 11 }}>
@@ -181,7 +206,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
                 {isDraft
                   ? <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l14-7-5 14-2-6z" /></svg>
                   : <Play className="h-[15px] w-[15px]" />}
-                {launchLabel}
+                {isDraft ? <span>Lanzar<span className="fc-long"> campaña</span></span> : launchLabel}
               </button>
             )}
           </span>
@@ -200,8 +225,20 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
       {blocked && needsTerms && tab === "settings" && (
         <div className="fc-px"><div className="fc-banner fc-banner-warn" style={{ marginTop: 16 }} role="alert">
           <AlertTriangle className="h-[18px] w-[18px] shrink-0" />
-          Acepta las 3 condiciones de «Antes de lanzar» para poder lanzar la campaña.
+          Acepta las 3 condiciones de «Antes de lanzar» para poder lanzar o programar la campaña.
         </div></div>
+      )}
+      {failed && (
+        <div className="fc-px"><div className="fc-banner fc-banner-fail" style={{ marginTop: 16 }} role="alert">
+          <AlertTriangle className="h-[18px] w-[18px] shrink-0" />
+          <span>Estaba programada para el {longWhen(Date.parse(failed.run_at), tz)}, pero no ha empezado: {(failed.error || "ha fallado al lanzarla.").replace(/^./, (x) => x.toLowerCase())}</span>
+          <button type="button" onClick={openStart}>Elegir otra fecha</button>
+        </div></div>
+      )}
+      {canSchedule && startOpen && (
+        <Suspense fallback={null}>
+          <CampaignStartDialog open onOpenChange={setStartOpen} campaign={campaign} start={start} onSave={onSchedule!} onCancelStart={onCancelStart ?? (async () => true)} />
+        </Suspense>
       )}
 
       <div key={tab} className="fc-view" data-tour="campaign-body">

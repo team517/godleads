@@ -22,10 +22,11 @@ import CampaignCreateChooser, { type CreateMode, type CreateKind } from "@/compo
 import "@/components/campaigns/campaigns-design.css";
 import CampaignMetricsInline from "@/components/campaigns/CampaignMetricsInline";
 import CampaignProgressRing from "@/components/campaigns/CampaignProgressRing";
-import CampaignsTable, { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
+import CampaignsTable, { CampaignHealthChip, StartLabel } from "@/components/campaigns/CampaignsTable";
 import { FolderDialog, MoveIcon, MoveToFolderMenu, useOpenFolders, type FolderActions } from "@/components/campaigns/CampaignFolders";
 import { useCampaignFolders } from "@/hooks/useCampaignFolders";
 import { folderTotals, groupByFolder, type CampaignFolder } from "@/lib/campaign-folders";
+import { cancelStart, loadStarts, longWhen, myZone, saveStart, type StartMap } from "@/lib/campaign-start";
 
 /** Lo que la lista y sus acciones usan de cada campaña (tabla, tarjetas, duplicar, remix, ficha).
  *  Antes era `*`: cada visita bajaba también la firma HTML y toda la configuración de envío de
@@ -122,6 +123,8 @@ export default function Campaigns() {
   const [remixRunning, setRemixRunning] = useState(false);
   const [remixProgress, setRemixProgress] = useState<{ phase: string; current: number; total: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // «Programar campaña»: fecha de arranque por campaña. null = no se ha podido leer (sin botón).
+  const [starts, setStarts] = useState<StartMap | null>(null);
   // Fallo de la RPC de métricas (timeout, token caducado): se dice y se ofrece reintentar en vez de
   // dejar las columnas en "—" o en ceros para siempre.
   const [metricsError, setMetricsError] = useState<string | null>(null);
@@ -183,6 +186,7 @@ export default function Campaigns() {
     setCampaigns(rows);
     cacheSet("campaigns:list", rows);
     setLoading(false);
+    void loadStarts(supabase as any, user.id).then(setStarts).catch(() => setStarts(null));
     await reloadMetrics(rows);
   };
 
@@ -355,46 +359,84 @@ export default function Campaigns() {
     load();
   };
 
+  /** Lo que le falta a la campaña para poder arrancar (cuentas, leads, mensajes). null = está lista. */
+  const launchProblem = async (campaign: any): Promise<string | null> => {
+    // Read account_tags FRESH from the DB. The in-memory campaign object comes
+    // from the list load() and is NOT refreshed when the user changes the
+    // sending accounts/tag in the Options tab (that saves to the DB directly),
+    // so trusting campaign.account_tags here made a valid tag-only selection
+    // fail launch with "Asigna al menos una cuenta…".
+    // Cada comprobación es un COUNT (head:true): no se traen filas y, sobre todo, un fallo de
+    // la consulta ya no se lee como "no hay cuentas/leads/pasos" (mensaje engañoso: lo que
+    // pasaba era que no se pudo preguntar).
+    const [freshRes, caRes, clRes, stRes] = await Promise.all([
+      supabase.from("campaigns").select("account_tags").eq("id", campaign.id).single(),
+      supabase.from("campaign_accounts").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
+      supabase.from("campaign_leads").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
+      supabase.from("campaign_steps").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
+    ]);
+    if (freshRes.error) return `No se pudo leer la campaña: ${freshRes.error.message}`;
+    if (caRes.error) return `No se pudieron leer las cuentas asignadas: ${caRes.error.message}`;
+    if (clRes.error) return `No se pudieron leer los leads: ${clRes.error.message}`;
+    if (stRes.error) return `No se pudieron leer los pasos: ${stRes.error.message}`;
+
+    // Cuentas directas o por tag, AUNQUE ahora no funcionen (15-10-2026): la campaña se puede
+    // activar igual y empieza a enviar en cuanto alguna se reconecta (se avisa abajo).
+    const accountTags: string[] = (freshRes.data?.account_tags as string[] | null) || [];
+    let hasAccounts = (caRes.count || 0) > 0;
+    if (!hasAccounts && accountTags.length > 0) {
+      const { count, error: tagErr } = await supabase
+        .from("email_accounts")
+        .select("id", { count: "exact", head: true })
+        .overlaps("tags", accountTags);
+      if (tagErr) return `No se pudieron leer las cuentas del tag: ${tagErr.message}`;
+      hasAccounts = (count || 0) > 0;
+    }
+
+    if (!hasAccounts) return "Asigna al menos una cuenta de email o un tag con cuentas";
+    if (!(clRes.count || 0)) return "Asigna al menos un lead";
+    if (!(stRes.count || 0)) return "Añade al menos un paso de email";
+    return null;
+  };
+
+  // Programar: mismas comprobaciones que al lanzar (y el servidor las repite a la hora de arrancar).
+  const handleSchedule = async (campaign: any, t: number): Promise<boolean> => {
+    if (!user) return false;
+    const problem = await launchProblem(campaign);
+    if (problem) { toast.error(problem); return false; }
+    const error = await saveStart(supabase as any, user.id, campaign.id, t);
+    if (error) { toast.error(error); return false; }
+    setStarts((m) => ({ ...(m || {}), [campaign.id]: { campaign_id: campaign.id, run_at: new Date(t).toISOString(), status: "scheduled", error: null } }));
+    toast.success("Campaña programada", { description: `Empezará sola el ${longWhen(t, myZone())}.` });
+    return true;
+  };
+  const handleCancelStart = async (campaign: any): Promise<boolean> => {
+    const error = await cancelStart(supabase as any, campaign.id);
+    if (error) { toast.error(error); return false; }
+    setStarts((m) => { const next = { ...(m || {}) }; delete next[campaign.id]; return next; });
+    toast.success("Programación quitada", { description: "La campaña ya no empezará sola." });
+    return true;
+  };
+
+  // Con la pantalla abierta, cuando a la próxima le llega la hora se recarga: se ve pasar a «Activa».
+  useEffect(() => {
+    const due = Object.values(starts || {}).filter((s) => s.status === "scheduled").map((s) => Date.parse(s.run_at))
+      .filter((t) => t > Date.now() - 5 * 60_000); // una atrasada de más no recarga en bucle
+    if (!due.length) return;
+    const wait = Math.max(20_000, Math.min(...due) + 65_000 - Date.now());
+    if (wait > 86_400_000) return;
+    const id = setTimeout(() => { void load(); }, wait);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [starts]);
+
   const handleStatusToggle = async (campaign: any) => {
     // Pausada por el administrador (Portal de Clientes): sólo él la reanuda. La base lo impide igual.
     if (campaign.admin_paused) { toast.error("Esta campaña está pausada por el administrador. Contacta con tu responsable de cuenta."); return; }
     const newStatus = campaign.status === "active" ? "paused" : "active";
     if (newStatus === "active") {
-      // Read account_tags FRESH from the DB. The in-memory campaign object comes
-      // from the list load() and is NOT refreshed when the user changes the
-      // sending accounts/tag in the Options tab (that saves to the DB directly),
-      // so trusting campaign.account_tags here made a valid tag-only selection
-      // fail launch with "Asigna al menos una cuenta…".
-      // Cada comprobación es un COUNT (head:true): no se traen filas y, sobre todo, un fallo de
-      // la consulta ya no se lee como "no hay cuentas/leads/pasos" (mensaje engañoso: lo que
-      // pasaba era que no se pudo preguntar).
-      const [freshRes, caRes, clRes, stRes] = await Promise.all([
-        supabase.from("campaigns").select("account_tags").eq("id", campaign.id).single(),
-        supabase.from("campaign_accounts").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
-        supabase.from("campaign_leads").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
-        supabase.from("campaign_steps").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
-      ]);
-      if (freshRes.error) { toast.error(`No se pudo leer la campaña: ${freshRes.error.message}`); return; }
-      if (caRes.error) { toast.error(`No se pudieron leer las cuentas asignadas: ${caRes.error.message}`); return; }
-      if (clRes.error) { toast.error(`No se pudieron leer los leads: ${clRes.error.message}`); return; }
-      if (stRes.error) { toast.error(`No se pudieron leer los pasos: ${stRes.error.message}`); return; }
-
-      // Cuentas directas o por tag, AUNQUE ahora no funcionen (15-10-2026): la campaña se puede
-      // activar igual y empieza a enviar en cuanto alguna se reconecta (se avisa abajo).
-      const accountTags: string[] = (freshRes.data?.account_tags as string[] | null) || [];
-      let hasAccounts = (caRes.count || 0) > 0;
-      if (!hasAccounts && accountTags.length > 0) {
-        const { count, error: tagErr } = await supabase
-          .from("email_accounts")
-          .select("id", { count: "exact", head: true })
-          .overlaps("tags", accountTags);
-        if (tagErr) { toast.error(`No se pudieron leer las cuentas del tag: ${tagErr.message}`); return; }
-        hasAccounts = (count || 0) > 0;
-      }
-
-      if (!hasAccounts) { toast.error("Asigna al menos una cuenta de email o un tag con cuentas"); return; }
-      if (!(clRes.count || 0)) { toast.error("Asigna al menos un lead"); return; }
-      if (!(stRes.count || 0)) { toast.error("Añade al menos un paso de email"); return; }
+      const problem = await launchProblem(campaign);
+      if (problem) { toast.error(problem); return; }
     }
     // Check the write: a rejected status change used to toast "activada" while the
     // campaign stayed paused (and the card flipped back on the next load()).
@@ -584,6 +626,9 @@ export default function Campaigns() {
         onRetryMetrics={() => { void reloadMetrics(); }}
         onBack={() => { setSelectedId(null); setOpenWith(null); }}
         onToggleStatus={() => handleStatusToggle(selectedCampaign)}
+        start={starts?.[selectedCampaign.id] ?? null}
+        onSchedule={starts ? (t) => handleSchedule(selectedCampaign, t) : undefined}
+        onCancelStart={() => handleCancelStart(selectedCampaign)}
         onMetricsStale={() => { void reloadMetrics(undefined, true); }}
       />
     );
@@ -613,6 +658,7 @@ export default function Campaigns() {
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-semibold text-[15px] line-clamp-2 break-words">{campaign.name}</h3>
                 <Badge variant={status.variant} className="text-[10.5px] font-semibold">{status.label}</Badge>
+                <StartLabel campaign={campaign} start={starts?.[campaign.id]} />
                 <CampaignHealthChip reason={campaignHealthReason(campaign.status, healthMap[campaign.id])} compact />
                 {(() => {
                   const mgr = (campaign as any).manager_id ? managers.find((m) => m.id === (campaign as any).manager_id) : null;
@@ -722,6 +768,7 @@ export default function Campaigns() {
             healthFor={(id) => healthMap[id] ?? null}
             onSelect={setSelectedId}
             onToggleStatus={handleStatusToggle}
+            starts={starts}
             onDuplicate={handleDuplicate}
             onRemix={(c) => setRemixDest(c)}
             onDelete={handleDelete}
