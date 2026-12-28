@@ -64,18 +64,44 @@
     b.innerHTML = BURGER;
     h.appendChild(b);
   }
+
+  /* ── Idioma (28-12-2026): banderas de España y Reino Unido en el menú ─────────────────────────
+     Cada página existe en los dos idiomas; scripts/build-landing.mjs deja en <html> su dirección en
+     cada uno (data-fl-es / data-fl-en). La elección se recuerda para la próxima visita. */
+  var FLAGS = {
+    es: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#C60B1E" d="M0 0h24v24H0z"/><path fill="#FFC400" d="M0 6h24v12H0z"/></svg>',
+    en: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#012169" d="M0 0h24v24H0z"/><path stroke="#fff" stroke-width="5" d="M0 0l24 24M24 0L0 24"/><path stroke="#C8102E" stroke-width="2" d="M0 0l24 24M24 0L0 24"/><path stroke="#fff" stroke-width="8" d="M12 0v24M0 12h24"/><path stroke="#C8102E" stroke-width="4.6" d="M12 0v24M0 12h24"/></svg>'
+  };
+  var LANGS = [['es', 'Español'], ['en', 'English']];
+  var LANG = document.documentElement.lang === 'en' ? 'en' : 'es';
+  function langLinks(withName) {
+    return LANGS.map(function (l) {
+      var on = l[0] === LANG;
+      return '<a href="' + (document.documentElement.getAttribute('data-fl-' + l[0]) || '/') + '" lang="' + l[0] + '" hreflang="' + l[0] + '" data-fl-lang="' + l[0] + '"' +
+        (on ? ' aria-current="true"' : '') + ' title="' + l[1] + '"' + (withName ? '' : ' aria-label="' + l[1] + '"') + '><i>' + FLAGS[l[0]] + '</i>' + (withName ? l[1] : '') + '</a>';
+    }).join('');
+  }
+  function langSwitch() {
+    var box = document.querySelector('header>nav~div');
+    if (!box || box.querySelector('.fl-lang')) return;
+    var d = document.createElement('div');
+    d.className = 'fl-lang';
+    d.setAttribute('role', 'group'); d.setAttribute('aria-label', 'Idioma');
+    d.innerHTML = langLinks(false);
+    box.insertBefore(d, box.firstChild);
+  }
   function toggleMobile(btn) {
     var cur = document.querySelector('.fl-mnav');
     if (cur) { cur.parentNode.removeChild(cur); btn.innerHTML = BURGER; btn.setAttribute('aria-expanded', 'false'); return; }
-    var here = location.pathname.replace(/\/+$/, '') || '/';
-    var page = document.documentElement.getAttribute('data-fl-page') || '';
+    var here = parentPath();
     var nav = document.createElement('nav');
     nav.className = 'fl-mnav';
     nav.setAttribute('aria-label', 'Menú');
     nav.innerHTML = MOBILE_LINKS.map(function (l) {
-      var on = l[0] === here || (page && l[0].indexOf(page) === 1);
+      var on = l[0] === here || (l[0] === '/formacion' && here.indexOf('/formacion/') === 0);
       return '<a href="' + l[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + l[1] + '</a>';
-    }).join('') + '<a href="/auth" class="fl-mnav-login">Entrar</a>';
+    }).join('') + '<a href="/auth" class="fl-mnav-login">Entrar</a>' +
+      '<div class="fl-mlang" role="group" aria-label="Idioma">' + langLinks(true) + '</div>';
     var r = closest(btn, 'header').getBoundingClientRect();
     nav.style.top = Math.round(r.bottom + window.scrollY) + 'px';
     document.body.appendChild(nav);
@@ -159,7 +185,7 @@
     if (askBtn) { e.preventDefault(); e.stopPropagation(); askFunny(closest(askBtn, '.cu-ask')); return; }
     // «Pedir presupuesto» del configurador: el pedido va al formulario de propuesta, ya escrito.
     var orderBtn = closest(t, '#calc button');
-    if (orderBtn && /Pedir presupuesto/.test(orderBtn.textContent || '')) { e.preventDefault(); e.stopPropagation(); pedirPresupuesto(); return; }
+    if (orderBtn && orderBtn.textContent.indexOf('Pedir presupuesto') >= 0) { e.preventDefault(); e.stopPropagation(); pedirPresupuesto(); return; }
     var burger = closest(t, '.fl-burger');
     if (burger) { e.preventDefault(); e.stopPropagation(); toggleMobile(burger); return; }
     var trigger = closest(t, '[data-fl-menu]');
@@ -170,6 +196,9 @@
     }
     var a = closest(t, 'a[href]');
     if (!a) { if (open && !closest(t, '.fl-menu')) closeMenu(); return; }
+    // Banderas: se recuerda el idioma y se abre esta misma página en él.
+    var lang = a.getAttribute('data-fl-lang');
+    if (lang) { try { localStorage.setItem('fl:lang', lang); } catch (_) { /* sin almacenamiento */ } }
     var act = a.getAttribute('data-fl-go');
     if (act === 'chat') { e.preventDefault(); closeMenu(); var a1 = app(); if (a1) a1.openChat(); return; }
     if (act === 'next') { e.preventDefault(); scrollNext(a); return; }
@@ -298,6 +327,7 @@
     // el envío: la validación la hace el submit de arriba (nombre y email).
     [].forEach.call(document.querySelectorAll('form'), function (f) { f.noValidate = true; });
     mobileMenu();
+    langSwitch();
     rellenarPedido();
     autoplayVideos();
     // Llegada desde otra página con /precios#propuesta: al formulario, una vez.
@@ -322,29 +352,39 @@
     /* Menú de Formación: las portadas de las guías en pequeño (las mismas de la landing). */
     + '.fl-menu .bp-pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:800;letter-spacing:.02em} .fl-menu .bp-free{background:#E7F8EE;color:#067647} .fl-menu .bp-lock{background:#18181B;color:#FFFFFF} .fl-menu .bp-mini{width:74px;height:104px;border-radius:6px 10px 10px 6px;flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#FFFFFF;font-weight:800;box-shadow:0 10px 20px rgba(11,11,30,.18);line-height:1} .fl-menu .bk-cv{position:absolute;inset:0;box-sizing:border-box;padding:20px 20px 16px 28px;border-radius:2px 6px 6px 2px;color:#FFFFFF;display:flex;flex-direction:column;overflow:hidden;transform:translateZ(40px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),inset -2px 0 4px rgba(0,0,0,.10)} .fl-menu .bk-cv:before{content:"";position:absolute;left:7px;top:0;bottom:0;width:8px;background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(255,255,255,.24) 45%,rgba(0,0,0,.12));pointer-events:none} .fl-menu .bk-cv:after{content:"";position:absolute;inset:0;background:linear-gradient(118deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 34%,rgba(0,0,0,0) 70%,rgba(0,0,0,.16) 100%),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,rgba(0,0,0,0) 1px 3px);pointer-events:none} .fl-menu .bk-cv>*{position:relative} .fl-menu .bkx{padding:14px 14px 0 24px!important;text-align:center} .fl-menu .bkx-top{display:flex;align-items:center;justify-content:space-between} .fl-menu .bkx-top img{width:20px;height:20px;border-radius:6px;display:block;box-shadow:0 3px 8px rgba(0,0,0,.22)} .fl-menu .bkx-tag{border:1.5px solid rgba(255,255,255,.92);border-radius:5px;padding:3px 7px 2px;font-size:9px;font-weight:800;letter-spacing:.14em;line-height:1.2} .fl-menu .bkx-l1{margin-top:14px;font-weight:800;letter-spacing:.02em;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.10)} .fl-menu .bkx-l2{margin-top:3px;font-weight:900;letter-spacing:-.03em;line-height:.92;color:#FFFFFF;text-shadow:0 3px 0 rgba(0,0,0,.12),0 10px 24px rgba(0,0,0,.18)} .fl-menu .bkx-obj{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:0 -6px} .fl-menu .bkx-obj svg{display:block;width:100%;height:auto;max-height:100%;filter:drop-shadow(0 12px 12px rgba(0,0,0,.32))} .fl-menu .bkx-by{font-size:10.5px;font-weight:800;letter-spacing:.42em;padding-left:.42em;margin:2px 0 9px} .fl-menu .bkx-band{margin:0 -14px 0 -24px;padding:9px 14px 13px 24px;border-top:2px solid rgba(255,255,255,.9);font-size:9.6px;font-weight:600;line-height:1.38;letter-spacing:.015em;text-transform:uppercase} .fl-menu .bkx-band b{font-weight:900} .fl-menu .fm-row:hover{background:#FFFFFF;box-shadow:0 0 0 1px #ECECEE}'
     + '.fl-burger{display:none}'
+    /* Banderas de idioma: la activa, con aro azul; en pantallas justas sólo se ve la otra (para cambiar). */
+    + '.fl-lang{display:flex;align-items:center;gap:4px;padding:3px;border:1px solid #E4E4E7;border-radius:999px;background:#fff;flex:none}'
+    + '.fl-lang a{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;opacity:.55;transition:opacity .15s ease,background .15s ease}'
+    + '.fl-lang a:hover,.fl-lang a:focus-visible{opacity:1;background:#F4F4F8}'
+    + '.fl-lang a[aria-current]{opacity:1;background:#EEF0FF;box-shadow:inset 0 0 0 1.5px #1D33FD}'
+    + '.fl-lang i,.fl-mlang i{display:block;width:20px;height:20px;border-radius:50%;overflow:hidden;flex:none;box-shadow:0 0 0 1px rgba(11,11,30,.12)}'
+    + '.fl-lang svg,.fl-mlang svg{display:block;width:100%;height:100%}'
     /* Menú en una sola fila: «Entrar» y «Pide tu propuesta» a la altura de los enlaces, algo más separados.
        Por debajo de 820 px se usa el menú de móvil. */
     + '@media (min-width:820px){'
     +   'header{flex-wrap:nowrap!important}'
     +   'header>nav{flex-wrap:nowrap!important;white-space:nowrap;min-width:0}'
-    +   'header>nav~div{flex:none;gap:14px!important;padding-left:28px}'
+    +   'header>nav~div{flex:none;gap:10px!important;padding-left:20px}'
     +   'header>nav~div a{white-space:nowrap}'
     + '}'
     + '@media (min-width:1360px){header{max-width:1320px!important}}'
-    + '@media (min-width:820px) and (max-width:1359px){'
+    + '@media (min-width:1480px){header>nav>a{padding:8px 10px!important}}'
+    + '@media (min-width:820px) and (max-width:1479px){'
     +   'header{gap:14px!important;padding-left:24px!important;padding-right:24px!important}'
     +   'header>nav{margin-left:0!important;gap:0!important}'
     +   'header>nav>a{padding:8px 8px!important;font-size:15px}'
-    +   'header>nav~div{gap:10px!important;padding-left:12px}'
+    +   'header>nav~div{gap:8px!important;padding-left:10px}'
     + '}'
-    + '@media (min-width:820px) and (max-width:1169px){'
+    + '@media (min-width:820px) and (max-width:1239px){'
+    +   '.fl-lang{padding:0;border:0;background:none}.fl-lang a{width:34px;height:34px;opacity:1}.fl-lang a[aria-current]{display:none}'
     +   'header>a:first-child{font-size:0!important;gap:0!important}'
     +   'header>nav>a{padding:7px 6px!important;font-size:14px}'
     + '}'
     + '@media (min-width:820px) and (max-width:1019px){header>nav~div a[href="/auth"]{display:none!important}}'
     + '@media (min-width:820px) and (max-width:959px){'
+    +   'header{gap:8px!important}header>nav~div{gap:6px!important;padding-left:4px}'
     +   'header>nav>a{padding:6px 4px!important;font-size:13px}'
-    +   'header>nav~div a.fbtn{padding:9px 14px!important;font-size:14px!important}'
+    +   'header>nav~div a.fbtn{padding:9px 12px!important;font-size:13px!important}'
     + '}'
     + '@media (max-width:819px){'
     +   'header{flex-wrap:nowrap!important;gap:10px!important;padding:16px 18px!important;justify-content:space-between}'
@@ -356,7 +396,13 @@
     +   '.fl-mnav{position:absolute;left:12px;right:12px;z-index:70;display:flex;flex-direction:column;padding:8px;background:#fff;border:1px solid #ECECF2;border-radius:18px;box-shadow:0 16px 34px rgba(29,51,253,.12);font-family:Figtree,Inter,sans-serif;animation:flMenuIn .18s ease both}'
     +   '.fl-mnav a{padding:13px 14px;border-radius:12px;font-size:17px;font-weight:500;color:#18181B;text-decoration:none}'
     +   '.fl-mnav a[aria-current]{background:#EEF0FF;color:#1D33FD;font-weight:600}'
+    +   '.fl-lang{padding:0;border:0;background:none}.fl-lang a{width:42px;height:42px;opacity:1;border-radius:12px;border:1px solid #E4E4E7;background:#fff;box-sizing:border-box}.fl-lang a[aria-current]{display:none}'
+    +   '.fl-lang i{width:22px;height:22px}'
+    +   '.fl-mlang{display:flex;gap:8px;padding:8px 6px 4px}.fl-mlang a{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;border:1px solid #ECECF2;font-size:15px}'
+    +   '.fl-mlang a[aria-current]{box-shadow:inset 0 0 0 1.5px #1D33FD}'
     +   '.fl-mnav .fl-mnav-login{margin-top:6px;border-top:1px solid #F0F0F4;border-radius:0 0 12px 12px;color:#1D33FD;font-weight:600}'
-    + '}';
+    + '}'
+    // En el teléfono no cabían nombre, bandera, botón y menú: queda el logo sin el nombre.
+    + '@media (max-width:479px){header>a:first-child{font-size:0!important;gap:0!important}header>a:first-child img{width:34px!important}}';
   (document.head || document.documentElement).appendChild(st);
 })();

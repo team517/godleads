@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { routePreload } from "./scripts/vite-route-preload";
+import { paginasWeb } from "./scripts/paginas-web";
 
 // Vendors that get their own chunk so the first load downloads them IN PARALLEL (HTTP/2) and they
 // stay CACHED across app deploys (only app code re-downloads).
@@ -45,7 +46,7 @@ export default defineConfig(() => ({
       overlay: false,
     },
   },
-  plugins: [react(), routePreload(path.resolve(__dirname, "./src/lib/route-prefetch.ts"))],
+  plugins: [react(), routePreload(path.resolve(__dirname, "./src/lib/route-prefetch.ts")), paginasWeb()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

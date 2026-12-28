@@ -32,7 +32,7 @@ function recognitionCtor(): (new () => Recognition) | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
-export function useDictation(onText: (text: string) => void) {
+export function useDictation(onText: (text: string) => void, idioma: "es-ES" | "en-GB" = "es-ES") {
   const [listening, setListening] = useState(false);
   const [oyendo, setOyendo] = useState("");
   const recRef = useRef<Recognition | null>(null);
@@ -50,7 +50,7 @@ export function useDictation(onText: (text: string) => void) {
     const t0 = Date.now();
     let escritos = 0;   // hasta qué resultado se ha escrito ya: algunos navegadores repiten los anteriores
     let provisional = "";
-    rec.lang = "es-ES";
+    rec.lang = idioma;
     // En Chrome de Android «continuous» repite cada frase varias veces: allí va frase a frase y se vuelve a encender.
     rec.continuous = !/Android/i.test(navigator.userAgent);
     rec.interimResults = true;

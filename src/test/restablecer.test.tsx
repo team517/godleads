@@ -41,7 +41,7 @@ describe("/restablecer — pedir el enlace", () => {
     pinta("/restablecer", { email: "Ana@Acme.com " });
     expect((screen.getByLabelText("Email de trabajo") as HTMLInputElement).value.trim()).toBe("Ana@Acme.com");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enviarme el enlace" })); });
-    expect(sb.invoke).toHaveBeenCalledWith("signup-flow", { body: { action: "reset_request", email: "ana@acme.com" } });
+    expect(sb.invoke).toHaveBeenCalledWith("signup-flow", { body: { action: "reset_request", email: "ana@acme.com", lang: "es" } });
     expect(screen.getByText("Revisa tu correo")).toBeTruthy();
     expect(screen.getByText(/Si hay una cuenta con/)).toBeTruthy();
   });

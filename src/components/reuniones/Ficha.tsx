@@ -93,7 +93,7 @@ export function Ficha({ m, home, tz, api, href, onClose, onChanged }: { m: MeetI
           {b && live && b.link_type !== "grupo" && b.link_type !== "equipo" && (home?.members.length || 0) > 1 && <button type="button" className="ag-ghost" style={ghost} disabled={!!busy} onClick={() => setMode("pass")}><Ic n="swap" />Pasar a otro</button>}
           {b && live && <button type="button" className="ag-ghost" style={ghost} onClick={() => void copyText(manageUrl(b.manage_token), "Copiado: con ese enlace puede cambiar la hora o cancelar")}><Ic n="link" />Su enlace</button>}
           {!m.inner && <Link className="ag-ghost" style={{ ...ghost, textDecoration: "none", color: "inherit" }} to={href(`/crm?email=${encodeURIComponent(m.email)}`)}><Ic n="users" />Ver en el CRM</Link>}
-          {b && live && <button type="button" className="ag-ghost rz-danger" style={ghost} disabled={!!busy} onClick={() => setAsk("cancel")}><Ic n="x" />Cancelar</button>}
+          {b && live && <button type="button" className="ag-ghost rz-danger" style={ghost} disabled={!!busy} onClick={() => setAsk("cancel")}><Ic n="x" />Cancelar reunión</button>}
         </div>
       </>}
 

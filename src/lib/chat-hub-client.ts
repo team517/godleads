@@ -125,13 +125,13 @@ export function teamContact(o: { conversationId: string; visitorId: string | nul
 }
 
 /** Tiempo relativo corto ("ahora", "hace 5 min", "hace 2 h", "3 nov"). */
-export function haceCuanto(iso: string | null | undefined, nowMs = Date.now()): string {
+export function haceCuanto(iso: string | null | undefined, nowMs = Date.now(), en = false): string {
   if (!iso) return "";
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return "";
   const s = Math.max(0, Math.round((nowMs - t) / 1000));
-  if (s < 60) return "ahora";
-  if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
-  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
-  return new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  if (s < 60) return en ? "now" : "ahora";
+  if (s < 3600) return en ? `${Math.floor(s / 60)} min ago` : `hace ${Math.floor(s / 60)} min`;
+  if (s < 86400) return en ? `${Math.floor(s / 3600)} h ago` : `hace ${Math.floor(s / 3600)} h`;
+  return new Date(t).toLocaleDateString(en ? "en-GB" : "es-ES", { day: "numeric", month: "short" });
 }

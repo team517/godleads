@@ -24,7 +24,7 @@ function teaseYaVisto(): boolean {
   try { return sessionStorage.getItem(TEASE_KEY) === "1"; } catch { return true; }
 }
 
-export function FunnyFab({ unread = 0, onOpen, onWarm }: { unread?: number; onOpen: () => void; onWarm?: () => void }) {
+export function FunnyFab({ unread = 0, onOpen, onWarm, en = false }: { unread?: number; onOpen: () => void; onWarm?: () => void; en?: boolean }) {
   // La burbuja sale una vez por pestaña: al cerrar el chat no vuelve a aparecer.
   const [tease, setTease] = useState(() => !teaseYaVisto());
   useEffect(() => {
@@ -37,8 +37,8 @@ export function FunnyFab({ unread = 0, onOpen, onWarm }: { unread?: number; onOp
   const abrir = () => { setTease(false); onOpen(); };
   const n = unread > 9 ? "9+" : String(unread);
   const textoTease = unread > 0
-    ? `El equipo te ha respondido${unread > 1 ? ` (${unread} mensajes)` : ""}. ¿Lo vemos?`
-    : "Hola, soy Funny. ¿Te ayudo a conseguir más reuniones?";
+    ? en ? `The team has replied${unread > 1 ? ` (${unread} messages)` : ""}. Take a look?` : `El equipo te ha respondido${unread > 1 ? ` (${unread} mensajes)` : ""}. ¿Lo vemos?`
+    : en ? "Hi, I'm Funny. Want help getting more meetings?" : "Hola, soy Funny. ¿Te ayudo a conseguir más reuniones?";
 
   return (
     <div className="flc-dock">
@@ -53,7 +53,7 @@ export function FunnyFab({ unread = 0, onOpen, onWarm }: { unread?: number; onOp
         onClick={abrir}
         onMouseEnter={onWarm}
         onFocus={onWarm}
-        aria-label={unread > 0 ? `Abrir el chat: ${unread} respuesta(s) nueva(s) del equipo` : "Abrir chat con Funny"}
+        aria-label={unread > 0 ? (en ? `Open the chat: ${unread} new replies from the team` : `Abrir el chat: ${unread} respuesta(s) nueva(s) del equipo`) : en ? "Open chat with Funny" : "Abrir chat con Funny"}
       >
         <img src={FUNNY_ICON_SRC} alt="" width={64} height={64} draggable={false} />
         {unread > 0 && <span className="flc-badge" aria-hidden="true">{n}</span>}

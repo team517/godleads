@@ -156,6 +156,7 @@ serve(async (req) => {
 
     if (action === "reset_request") {
       const email = String(body.email || "").trim().toLowerCase();
+      const lang = body.lang === "en" ? "en" : "es"; // idioma de la pantalla (web en inglés, 28-12-2026)
       // Misma respuesta exista o no la cuenta (no se revela quién está registrado).
       const ok = json({ ok: true });
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return json({ error: "Escribe un email válido." }, 400);
@@ -179,8 +180,8 @@ serve(async (req) => {
       const { data: u } = await db.auth.admin.getUserById(existing.id);
       const name = String((u?.user?.user_metadata as any)?.full_name || "");
       const r = await sendSmtpReply((acc as any).smtp_host, (acc as any).smtp_port || 587, (acc as any).smtp_username || (acc as any).email,
-        (acc as any).smtp_password, (acc as any).email, email, "Restablece tu contraseña de Funnyleads",
-        resetEmailHtml({ name, link: `${origin}/restablecer?t=${token}` }), null, null, "Funnyleads");
+        (acc as any).smtp_password, (acc as any).email, email, lang === "en" ? "Reset your Funnyleads password" : "Restablece tu contraseña de Funnyleads",
+        resetEmailHtml({ name, lang, link: `${origin}/restablecer?t=${token}${lang === "en" ? "&lang=en" : ""}` }), null, null, "Funnyleads");
       if (!r.ok) { console.error("[signup-flow] reset envío fallido:", r.error); return json({ error: "mail_unavailable" }, 502); }
       return ok;
     }

@@ -1,10 +1,11 @@
 {
   "name": "web",
+  "en": "4327328db98fd1bf94e31412a77bbb6cb9a3c1d5d00581672192b0ba58104b98",
   "files": [
     {
       "path": "agentes-ia.html",
-      "size": 134101,
-      "sha256": "e837a20a61cb0dab7b0c9bed2ecaf5836c6935076be2f709543dd610ebc3ba8b"
+      "size": 134084,
+      "sha256": "172d80d40b8f7d710d79b245068d21d2447bc22593e0ea5b045343e7159e4e0f"
     },
     {
       "path": "assets/funnyleads-app-icon.png",
@@ -229,23 +230,23 @@
     },
     {
       "path": "index.html",
-      "size": 88195,
-      "sha256": "c4c4cb47c40ff894223d4fe6d973eea25bbfee3de88cbaeab1fae7fd43bdcd7b"
+      "size": 88196,
+      "sha256": "48389ec30b7dc8b873660f9749e05a79e96a975b11bf793dffdbb1a7cd512a9c"
     },
     {
       "path": "partners.html",
-      "size": 80246,
-      "sha256": "3dd06cebcdb370b77ee46d02e529ea91fd5f488410d0556491909e5d6b81dc16"
+      "size": 80441,
+      "sha256": "b8430a1e246405f4dd0e68295c3ac056e664d0d4099465b122120c6738ac82bb"
     },
     {
       "path": "precios.html",
-      "size": 56578,
-      "sha256": "a3ac4f2d4f3534e231fe7349734bf85b8a9fc9d53e62b4f5dd032ec6905dbd23"
+      "size": 57015,
+      "sha256": "80c097230b4923db8071106c4bbfcb25e0405af39b2f3fb621e72ea798106a18"
     },
     {
       "path": "web.js",
-      "size": 52806,
-      "sha256": "3fffd94888614cc3168af82d84dad4b8b3b4ba38f5cb206ed73712fdf773b145"
+      "size": 56794,
+      "sha256": "c1f1bd02cd2d53c77cc77bb5a9485db00d16aa74c1a1912687bf78c9d3491ced"
     }
   ]
 }

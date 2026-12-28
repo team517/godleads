@@ -80,7 +80,7 @@ const Welcome = lazyWithRetry(() => import("./pages/Welcome"));
 
 // En la portada (01-12-2026): la misma pantalla con el logo que se ve al abrir la web y dentro de la
 // landing (public/brand/loader.css), para que no salga un spinner entre una y otra.
-const PageLoader = () => (typeof window !== "undefined" && window.location.pathname === "/" ? (
+const PageLoader = () => (typeof window !== "undefined" && /^\/(en(\/|$)|$)/.test(window.location.pathname) ? (
   <div className="fl-ld-screen" aria-hidden="true">
     <div className="fl-ld">
       <div className="fl-ld-ring"><img src="/brand/funnyleads-logo.webp?v=4" alt="" width={92} height={92} /></div>
@@ -123,6 +123,8 @@ const App = () => (
               <Route path="/programa-partners" element={<Landing />} />
               <Route path="/cuentas-de-correo" element={<Landing />} />
               <Route path="/funny-ia" element={<Landing />} />
+              {/* La misma web en inglés: /en, /en/pricing… (landing-src/web-en/rutas.json). */}
+              <Route path="/en/*" element={<Landing />} />
               <Route path="/reunion/:slug?" element={<Reunion />} />
               <Route path="/install" element={<Install />} />
               <Route path="/auth" element={<Auth />} />

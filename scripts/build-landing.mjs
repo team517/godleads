@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { traduce } from "./web-i18n.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_DIR = join(root, "landing-src");
@@ -41,6 +42,37 @@ export function assembleLanding() {
 const WEB_SRC = join(root, "landing-src", "web");
 const WEB_OUT = join(root, "public", "landing", "web");
 const WEB_PART = 1_400_000;
+
+/* ── La web en inglés (28-12-2026) ─────────────────────────────────────────────────────────────────
+   Cada página y script tiene su versión «en-…», generada aquí con los diccionarios de landing-src/web-en/
+   (ver scripts/web-i18n.mjs): textos.json (español → inglés), por-archivo.json (excepciones de un archivo),
+   rutas.json (dirección en español → en inglés) y archivos.json (página → su dirección). Si se añade o cambia un texto en español y no se traduce,
+   --web-manifest falla y dice cuál falta. */
+const EN_SRC = join(root, "landing-src", "web-en");
+const EN_FILES = ["archivos.json", "por-archivo.json", "rutas.json", "textos.json"];
+const EN_SCRIPTS = ["web.js", "crm-video.js"];
+const esTraducible = (p) => p.endsWith(".html") || EN_SCRIPTS.includes(p);
+const enJson = (f) => JSON.parse(readFileSync(join(EN_SRC, f), "utf-8"));
+const huellaEn = () => sha256(Buffer.concat([...EN_FILES.map((f) => readFileSync(join(EN_SRC, f))), readFileSync(join(root, "scripts", "web-i18n.mjs"))]));
+
+/** Versiones en inglés de una lista de archivos [{path, buf}] y los textos que faltan por traducir. */
+export function webEnIngles(files) {
+  const textos = enJson("textos.json"), propios = enJson("por-archivo.json"), rutas = enJson("rutas.json");
+  const out = [], faltan = [];
+  for (const f of files.filter((x) => esTraducible(x.path))) {
+    const js = f.path.endsWith(".js");
+    const r = traduce(f.buf.toString("utf-8"), js ? "js" : "html", { textos, propios: propios[f.path], rutas, conRutas: f.path === "web.js" });
+    // crm-video.js lleva dentro React: sus mensajes internos ya están en inglés.
+    faltan.push(...r.faltan.filter((k) => f.path !== "crm-video.js" || /[áéíóúñ¿¡€]/i.test(k)).map((k) => `${f.path}: ${k}`));
+    let txt = r.out;
+    if (!js) {
+      txt = txt.replace('<html lang="es"', '<html lang="en"');
+      for (const s of EN_SCRIPTS) txt = txt.replace(`<script src="${s}"></script>`, `<script src="en-${s}"></script>`);
+    }
+    out.push({ path: `en-${f.path}`, buf: Buffer.from(txt, "utf-8") });
+  }
+  return { files: out, faltan };
+}
 
 function walk(dir, base = dir) {
   const out = [];
@@ -73,7 +105,9 @@ export function webManifest() {
     }
     files.push(entry);
   }
-  writeFileSync(join(WEB_SRC, "manifest.json"), JSON.stringify({ name: "web", files }, null, 2) + "\n");
+  const { faltan } = webEnIngles(files.filter((f) => esTraducible(f.path)).map((f) => ({ path: f.path, buf: readFileSync(join(WEB_SRC, f.path)) })));
+  if (faltan.length) throw new Error(`web: faltan ${faltan.length} textos en inglés (landing-src/web-en/textos.json):\n${faltan.join("\n")}`);
+  writeFileSync(join(WEB_SRC, "manifest.json"), JSON.stringify({ name: "web", en: huellaEn(), files }, null, 2) + "\n");
   console.log(`web: manifiesto con ${files.length} archivos`);
 }
 
@@ -89,27 +123,31 @@ export function assembleWeb() {
     if (sha256(buf) !== f.sha256) throw new Error(`web: ${f.path} la huella SHA-256 no coincide (¿falta --web-manifest?)`);
     out.push({ path: f.path, buf });
   }
+  if (manifest.en !== huellaEn()) throw new Error("web: los textos en inglés han cambiado (¿falta --web-manifest?)");
   return { manifest, files: out };
 }
 
 function writeWeb() {
   const { manifest, files } = assembleWeb();
-  const ver = (p) => (manifest.files.find((f) => f.path === p)?.sha256 || "").slice(0, 12);
+  const ver = (p) => (p.startsWith("en-") ? manifest.en.slice(0, 6) : "") + (manifest.files.find((f) => f.path === p.replace(/^en-/, ""))?.sha256 || "").slice(0, 12);
+  const { files: enIngles } = webEnIngles(files);
+  const rutas = enJson("rutas.json"), deArchivo = enJson("archivos.json");
   rmSync(WEB_OUT, { recursive: true, force: true });
-  for (const f of files) {
+  for (const f of [...files, ...enIngles]) {
     let buf = f.buf;
     if (f.path.endsWith(".html")) {
+      // Las banderas del menú necesitan saber la dirección de esta página en cada idioma.
+      const es = deArchivo[f.path.replace(/^en-/, "")];
       buf = Buffer.from(buf.toString("utf-8")
-        .replace('<script src="web.js"></script>', `<script src="web.js?v=${ver("web.js")}"></script>`)
-        .replace('<script src="funny-runtime.js"></script>', `<script src="funny-runtime.js?v=${ver("funny-runtime.js")}"></script>`)
-        .replace('<script src="crm-video.js"></script>', `<script src="crm-video.js?v=${ver("crm-video.js")}"></script>`)
+        .replace("<html ", `<html data-fl-es="${es}" data-fl-en="${rutas[es]}" `)
+        .replace(/<script src="((?:en-)?(?:web|funny-runtime|crm-video)\.js)"><\/script>/g, (_, s) => `<script src="${s}?v=${ver(s)}"></script>`)
         .replace('<link rel="stylesheet" href="crm-video.css">', `<link rel="stylesheet" href="crm-video.css?v=${ver("crm-video.css")}">`), "utf-8");
     }
     const dest = join(WEB_OUT, f.path);
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, buf);
   }
-  console.log(`web: ${files.length} archivos montados (huellas verificadas)`);
+  console.log(`web: ${files.length} archivos montados (huellas verificadas) y ${enIngles.length} en inglés`);
 }
 
 const splitArg = process.argv.indexOf("--split");

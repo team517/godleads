@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { callChatHub, visitorId } from "@/lib/chat-hub-client";
 import { CHAT_STATE_EVENT, openChatbot } from "@/lib/chatbot-events";
-import { cuerpoSolicitudWeb, webPageFor, webPageSrc, WEB_PAGES, type WebRequest } from "@/lib/web-site";
+import { cuerpoSolicitudWeb, webAlternates, webPageFor, webPages, webPageSrc, type WebRequest } from "@/lib/web-site";
+import { anotaLang, langElegido, type WebLang } from "@/lib/web-lang";
 
 /* =============================================================================
    Web pública de Funnyleads (18-12-2026): diseño «Funnyleads rebranding».
@@ -16,28 +17,65 @@ import { cuerpoSolicitudWeb, webPageFor, webPageSrc, WEB_PAGES, type WebRequest 
    · openChat(texto?): el botón de Funny abre el chat de verdad (y el de la página se esconde mientras);
      con texto, lo deja escrito (p. ej. «¿Qué plan de cuentas me conviene?» en Cuentas de correo);
    · request(datos): los formularios llegan al equipo (Mensajes + email), como «Hablar con el equipo».
+   Idiomas (28-12-2026): cada página tiene su versión en inglés en /en/… (banderas del menú).
    Para cambiar una página: landing-src/web/ y `node scripts/build-landing.mjs --web-manifest`.
    ========================================================================== */
 
 type FlWeb = { go: (to: string) => void; openChat: (text?: string) => void; request: (r: WebRequest) => void; ready: (doc: Document) => void };
 
+const SITE = "https://www.funnyleads.com";
+/** El título de index.html: cada página de la web llega ya con el suyo (scripts/paginas-web.ts) y al salir se vuelve a este. */
+const TITULO_APP = "Funnyleads — Cold email que llega a la bandeja principal";
+/** Sólo al abrir la web por la portada: quien eligió inglés la otra vez la vuelve a ver en inglés. */
+let primeraVista = true;
+
+/** Pone (o crea) una etiqueta <link> en la cabecera y devuelve cómo dejarla como estaba. */
+function ponLink(rel: string, href: string, hreflang?: string): () => void {
+  const sel = `link[rel="${rel}"]${hreflang ? `[hreflang="${hreflang}"]` : ""}`;
+  const previo = document.head.querySelector<HTMLLinkElement>(sel);
+  if (previo) { const antes = previo.getAttribute("href") ?? ""; previo.setAttribute("href", href); return () => previo.setAttribute("href", antes); }
+  const el = document.createElement("link");
+  el.rel = rel; el.href = href; if (hreflang) el.hreflang = hreflang;
+  document.head.appendChild(el);
+  return () => el.remove();
+}
+
 export default function Landing() {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const page = webPageFor(location.pathname) ?? WEB_PAGES[0];
+  // La dirección manda (no lo último visto): /precios es español aunque se venga de /en/pricing.
+  const lang: WebLang = /^\/en(\/|$)/.test(location.pathname) ? "en" : "es";
+  const page = webPageFor(location.pathname) ?? webPages(lang)[0];
   const src = webPageSrc(page);
   const [ready, setReady] = useState(false);
   const chatOpen = useRef(false);
 
   useEffect(() => {
-    const prev = document.title;
     document.title = page.title;
     const meta = document.querySelector('meta[name="description"]');
     const prevDesc = meta?.getAttribute("content") ?? null;
     meta?.setAttribute("content", page.description);
-    return () => { document.title = prev; if (meta && prevDesc !== null) meta.setAttribute("content", prevDesc); };
+    return () => { document.title = TITULO_APP; if (meta && prevDesc !== null) meta.setAttribute("content", prevDesc); };
   }, [page]);
+
+  // Idioma de la página y, para Google, su dirección buena y la de la misma página en el otro idioma.
+  useEffect(() => {
+    const alt = webAlternates(page);
+    const url = (p: string) => SITE + p;
+    anotaLang(lang);
+    document.documentElement.lang = lang;
+    const quita = [ponLink("canonical", url(page.path)), ponLink("alternate", url(alt.es), "es"), ponLink("alternate", url(alt.en), "en"), ponLink("alternate", url(alt.es), "x-default")];
+    return () => { document.documentElement.lang = "es"; quita.forEach((q) => q()); };
+  }, [page, lang]);
+
+  useEffect(() => {
+    const irAIngles = primeraVista && location.pathname === "/" && langElegido() === "en";
+    primeraVista = false;
+    if (irAIngles) navigate({ pathname: "/en", search: location.search, hash: location.hash }, { replace: true });
+    // Una dirección de /en/ que no existe: a la portada en inglés.
+    else if (!webPageFor(location.pathname)) navigate(webPages(lang)[0].path, { replace: true });
+  }, [location, lang, navigate]);
 
   // El diseño es en claro: con el modo oscuro del navegador, el chat salía oscuro encima.
   useEffect(() => {
@@ -69,14 +107,16 @@ export default function Landing() {
       openChat: (text) => { chatOpen.current = true; syncChatClass(); openChatbot(typeof text === "string" ? text.slice(0, 500) : undefined); },
       request: (r) => {
         callChatHub(cuerpoSolicitudWeb(r, visitorId())).catch(() => {
-          toast.error("No se ha podido enviar. Escríbenos por el chat de Funny y te respondemos enseguida.");
+          toast.error(lang === "en"
+            ? "It couldn't be sent. Message us in the Funny chat and we'll reply right away."
+            : "No se ha podido enviar. Escríbenos por el chat de Funny y te respondemos enseguida.");
         });
       },
       ready: () => { setReady(true); syncChatClass(); },
     };
     (window as unknown as { __flWeb?: FlWeb }).__flWeb = api;
     return () => { delete (window as unknown as { __flWeb?: FlWeb }).__flWeb; };
-  }, [navigate, syncChatClass]);
+  }, [navigate, syncChatClass, lang]);
 
   // Si algo impide que la página avise, se enseña igualmente a los pocos segundos.
   useEffect(() => {
@@ -92,8 +132,9 @@ export default function Landing() {
         <h1>{page.title}</h1>
         <p>{page.description}</p>
         <nav>
-          {WEB_PAGES.map((w) => <a key={w.path} href={w.path}>{w.title}</a>)}
-          <a href="/auth">Entrar</a> · <a href="/precios#propuesta">Pide tu propuesta</a>
+          {webPages(lang).map((w) => <a key={w.path} href={w.path}>{w.title}</a>)}
+          <a href="/auth">{lang === "en" ? "Log in" : "Entrar"}</a> · <a href={lang === "en" ? "/en/pricing#propuesta" : "/precios#propuesta"}>{lang === "en" ? "Get your proposal" : "Pide tu propuesta"}</a>
+          <a href={webAlternates(page)[lang === "en" ? "es" : "en"]} hrefLang={lang === "en" ? "es" : "en"}>{lang === "en" ? "Español" : "English"}</a>
         </nav>
       </section>
       <div

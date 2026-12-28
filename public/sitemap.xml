@@ -1,64 +1,213 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<!-- Cada página de la web, en español y en inglés (28-12-2026). -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://www.funnyleads.com/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/" />
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://www.funnyleads.com/en</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/" />
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://www.funnyleads.com/buscar-leads</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/buscar-leads" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/find-leads" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/buscar-leads" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/find-leads</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/buscar-leads" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/find-leads" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/buscar-leads" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/agentes-ia</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/agentes-ia" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/ai-agents" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/agentes-ia" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/ai-agents</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/agentes-ia" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/ai-agents" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/agentes-ia" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/campanas</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/campanas" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/campaigns" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/campanas" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/campaigns</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/campanas" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/campaigns" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/campanas" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/crm-ventas</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/crm-ventas" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/crm" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/crm-ventas" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/crm</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/crm-ventas" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/crm" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/crm-ventas" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/precios</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/precios" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/precios" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/precios" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/precios" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/formacion</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/academy</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/formacion/propuestas-5m</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion/propuestas-5m" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy/5m-proposals" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion/propuestas-5m" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/academy/5m-proposals</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion/propuestas-5m" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy/5m-proposals" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion/propuestas-5m" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/formacion/maquina-de-ventas</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion/maquina-de-ventas" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy/sales-machine" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion/maquina-de-ventas" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/academy/sales-machine</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion/maquina-de-ventas" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy/sales-machine" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion/maquina-de-ventas" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/formacion/mejora-tu-vida</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion/mejora-tu-vida" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy/improve-your-life" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion/mejora-tu-vida" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/academy/improve-your-life</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/formacion/mejora-tu-vida" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/academy/improve-your-life" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/formacion/mejora-tu-vida" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/programa-partners</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/programa-partners" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/partners" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/programa-partners" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/partners</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/programa-partners" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/partners" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/programa-partners" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/cuentas-de-correo</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/cuentas-de-correo" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/email-accounts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/cuentas-de-correo" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.funnyleads.com/en/email-accounts</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/cuentas-de-correo" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/email-accounts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/cuentas-de-correo" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://www.funnyleads.com/funny-ia</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/funny-ia" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/funny-ai" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/funny-ia" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/funny-ai</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/funny-ia" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/funny-ai" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/funny-ia" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.funnyleads.com/auth</loc>

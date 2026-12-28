@@ -76,7 +76,8 @@ export function verificationEmailHtml(o: { name: string; link: string }): string
 }
 
 /** Correo «Restablece tu contraseña» (18-12-2026), mismo estilo que el de verificación. */
-export function resetEmailHtml(o: { name: string; link: string }): string {
+export function resetEmailHtml(o: { name: string; link: string; lang?: "es" | "en" }): string {
+  const t = (es: string, en: string) => (o.lang === "en" ? en : es);
   const first = esc((o.name || "").trim().split(/\s+/)[0] || "");
   const link = esc(o.link);
   return `<!doctype html><html><body style="margin:0;padding:0;background:#F6F4FC;">
@@ -85,15 +86,15 @@ export function resetEmailHtml(o: { name: string; link: string }): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #E6E3F0;border-radius:16px;">
 <tr><td style="padding:32px 32px 8px 32px;">
 <p style="margin:0 0 20px 0;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0F172B;">Funnyleads</p>
-<h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;font-weight:700;color:#0F172B;">${first ? `Hola ${first}, ` : ""}restablece tu contraseña</h1>
-<p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#45556C;">Has pedido una contraseña nueva para tu cuenta de Funnyleads. Pulsa el botón y elige una.</p>
+<h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;font-weight:700;color:#0F172B;">${first ? t(`Hola ${first}, restablece tu contraseña`, `Hi ${first}, reset your password`) : t("restablece tu contraseña", "Reset your password")}</h1>
+<p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#45556C;">${t("Has pedido una contraseña nueva para tu cuenta de Funnyleads. Pulsa el botón y elige una.", "You asked for a new password for your Funnyleads account. Press the button and choose one.")}</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:12px;background:#1D33FD;">
-<a href="${link}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">Elegir contraseña nueva</a>
+<a href="${link}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">${t("Elegir contraseña nueva", "Choose a new password")}</a>
 </td></tr></table>
-<p style="margin:24px 0 0 0;font-size:13px;line-height:1.6;color:#65768D;">Si el botón no funciona, copia este enlace en tu navegador:<br><a href="${link}" style="color:#1D33FD;word-break:break-all;">${link}</a></p>
+<p style="margin:24px 0 0 0;font-size:13px;line-height:1.6;color:#65768D;">${t("Si el botón no funciona, copia este enlace en tu navegador:", "If the button doesn't work, copy this link into your browser:")}<br><a href="${link}" style="color:#1D33FD;word-break:break-all;">${link}</a></p>
 </td></tr>
 <tr><td style="padding:20px 32px 28px 32px;">
-<p style="margin:0;font-size:12px;line-height:1.6;color:#94A0B4;">El enlace caduca en 1 hora y sólo sirve una vez. Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.</p>
+<p style="margin:0;font-size:12px;line-height:1.6;color:#94A0B4;">${t("El enlace caduca en 1 hora y sólo sirve una vez. Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.", "The link expires in 1 hour and works only once. If you didn't ask for it, ignore this email: your password stays the same.")}</p>
 </td></tr>
 </table>
 </td></tr></table>

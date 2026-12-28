@@ -5,26 +5,29 @@ import { AiTile, TeamStack } from "@/components/chatbot/chat-ui";
 
 /* Pestaña "Mensajes" del chat: las conversaciones guardadas (con el Asistente IA y con el equipo),
    la más reciente arriba, y "Nueva conversación". Sustituye al antiguo panel de historial. */
-export function ChatMessagesList({ conversations, currentId, unreadId, loading, isVisitor, onOpen, onNew, onDelete }: {
+export function ChatMessagesList({ conversations, currentId, unreadId, loading, isVisitor, en = false, onOpen, onNew, onDelete }: {
   conversations: ChatConversation[];
   currentId: string | null;
   /** Conversación con respuestas del equipo sin leer (se pinta en negrita). */
   unreadId: string | null;
   loading: boolean;
   isVisitor: boolean;
+  /** Visitante de la web en inglés. */
+  en?: boolean;
   onOpen: (c: ChatConversation) => void;
   onNew: () => void;
   onDelete?: (id: string) => void;
 }) {
+  const t = (es: string, ing: string) => (en ? ing : es);
   return (
-    <div className="flex min-h-0 flex-1 flex-col" aria-label="Mensajes">
+    <div className="flex min-h-0 flex-1 flex-col" aria-label={t("Mensajes", "Messages")}>
       <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-5">
-        <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#18181B] dark:text-[#EFF1F5]">Tus conversaciones</h2>
+        <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#18181B] dark:text-[#EFF1F5]">{t("Tus conversaciones", "Your conversations")}</h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#71717A] dark:text-[#9FA9C2]"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</div>}
+        {loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#71717A] dark:text-[#9FA9C2]"><Loader2 className="h-4 w-4 animate-spin" /> {t("Cargando…", "Loading…")}</div>}
         {!loading && conversations.length === 0 && (
-          <p className="px-4 py-10 text-center text-[14px] text-[#71717A] dark:text-[#9FA9C2]">Todavía no tienes conversaciones. Empieza una nueva y Funny te ayuda.</p>
+          <p className="px-4 py-10 text-center text-[14px] text-[#71717A] dark:text-[#9FA9C2]">{t("Todavía no tienes conversaciones. Empieza una nueva y Funny te ayuda.", "You don't have any conversations yet. Start one and Funny will help you.")}</p>
         )}
         <ul className="space-y-1.5">
           {!loading && conversations.map((c) => {
@@ -38,15 +41,15 @@ export function ChatMessagesList({ conversations, currentId, unreadId, loading, 
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className={cn("truncate text-[14.5px] text-[#18181B] dark:text-[#EFF1F5]", sinLeer ? "font-bold" : "font-semibold")}>
-                        {conEquipo ? "Equipo de Funnyleads" : "Funny IA"}
+                        {conEquipo ? t("Equipo de Funnyleads", "Funnyleads team") : t("Funny IA", "Funny AI")}
                       </span>
-                      <span className={cn("shrink-0 text-[12px]", sinLeer ? "font-semibold text-[#6A1BFD] dark:text-[#A67BF7]" : "text-[#8A8FA8] dark:text-[#B0B3C4]")}>{haceCuanto(c.last_message_at)}</span>
+                      <span className={cn("shrink-0 text-[12px]", sinLeer ? "font-semibold text-[#6A1BFD] dark:text-[#A67BF7]" : "text-[#8A8FA8] dark:text-[#B0B3C4]")}>{haceCuanto(c.last_message_at, Date.now(), en)}</span>
                     </span>
                     <span className={cn("mt-0.5 block truncate text-[13.5px]", sinLeer ? "font-semibold text-[#18181B] dark:text-[#EFF1F5]" : "text-[#71717A] dark:text-[#9FA9C2]")}>
-                      {c.title || "Nueva conversación"}
+                      {c.title || t("Nueva conversación", "New conversation")}
                     </span>
                   </span>
-                  {sinLeer ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#D001FB]" aria-label="Sin leer" /> : <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C6D4]" aria-hidden="true" />}
+                  {sinLeer ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#D001FB]" aria-label={t("Sin leer", "Unread")} /> : <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C6D4]" aria-hidden="true" />}
                 </button>
                 {onDelete && (
                   <button type="button" onClick={() => onDelete(c.id)} aria-label="Borrar conversación"
@@ -59,13 +62,13 @@ export function ChatMessagesList({ conversations, currentId, unreadId, loading, 
           })}
         </ul>
         {isVisitor && !loading && conversations.length > 0 && (
-          <p className="px-3 pt-3 text-center text-[12px] text-[#8A8FA8] dark:text-[#B0B3C4]">Como visitante sólo se guarda tu conversación actual en este navegador.</p>
+          <p className="px-3 pt-3 text-center text-[12px] text-[#8A8FA8] dark:text-[#B0B3C4]">{t("Como visitante sólo se guarda tu conversación actual en este navegador.", "As a visitor, only your current conversation is kept in this browser.")}</p>
         )}
       </div>
       <div className="shrink-0 px-5 pb-3">
         <button type="button" onClick={onNew}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[linear-gradient(90deg,#1D33FD,#6A1BFD)] text-[15px] font-bold text-white shadow-[0_12px_28px_rgba(29,51,253,.3)] transition hover:-translate-y-px">
-          <Plus className="h-[18px] w-[18px]" aria-hidden="true" /> Nueva conversación
+          <Plus className="h-[18px] w-[18px]" aria-hidden="true" /> {t("Nueva conversación", "New conversation")}
         </button>
       </div>
     </div>

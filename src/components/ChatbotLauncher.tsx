@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useOptionalProfile } from "@/contexts/ProfileContext";
 import { teamThread, teamUnread, visitorId } from "@/lib/chat-hub-client";
 import { OPEN_CHATBOT } from "@/lib/chatbot-events";
+import { webLang } from "@/lib/web-lang";
 
 /* El botón flotante de PulseBot, SIN el chat detrás.
  *
@@ -42,7 +43,8 @@ export const CHATBOT_WARM_DELAY_MS = 5_000;
 export const LAUNCHER_UNREAD_POLL_MS = 30_000;
 
 function Bubble({ onOpen, unread = 0 }: { onOpen: () => void; unread?: number }) {
-  return <FunnyFab unread={unread} onOpen={onOpen} onWarm={() => { void loadChatbot().catch(() => {}); }} />;
+  const { user } = useAuth();
+  return <FunnyFab en={!user && webLang() === "en"} unread={unread} onOpen={onOpen} onWarm={() => { void loadChatbot().catch(() => {}); }} />;
 }
 
 export function ChatbotLauncher() {

@@ -32,6 +32,7 @@ import { format, subDays, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
 import { OPEN_CHATBOT, announceChatState, takeChatDraft } from "@/lib/chatbot-events";
 import { DEMO_URL } from "@/lib/landing-links";
+import { webLang } from "@/lib/web-lang";
 
 // recharts (~100 KB gz) y react-markdown (~50 KB gz) se bajan sólo cuando hay una gráfica o una
 // respuesta que pintar — no con el chat, y mucho menos con el botón flotante.
@@ -97,6 +98,12 @@ const visitorPrompts = [
   "¿Cuánto cuesta?",
   "¿Cómo funciona el warm-up ilimitado?",
   "Quiero una demo",
+];
+const visitorPromptsEn = [
+  "What is Funnyleads?",
+  "How much does it cost?",
+  "How does unlimited warm-up work?",
+  "I want a demo",
 ];
 
 /** Mientras baja el formateador (sólo la primera vez) el texto se enseña sin los ** ni # del
@@ -176,8 +183,11 @@ export function ColdEmailChatbot({ initialOpen = false, initialUnread = 0 }: { i
   const location = useLocation();
   const navigate = useNavigate();
   const isVisitor = !user;
+  // Los visitantes de la web en inglés ven el chat en inglés; con sesión, en español como el panel.
+  const en = isVisitor && webLang() === "en";
+  const t = (es: string, ing: string) => (en ? ing : es);
   // Micrófono del campo: el texto dictado se añade a lo que ya hubiera escrito.
-  const dictado = useDictation((t) => setInput((prev) => (prev.trim() ? `${prev.trimEnd()} ${t}` : t)));
+  const dictado = useDictation((t) => setInput((prev) => (prev.trim() ? `${prev.trimEnd()} ${t}` : t)), en ? "en-GB" : "es-ES");
   // The Unibox reader lives bottom-right too — hide this floating bubble there
   // so it never covers the "Responder" button. Y en la bienvenida del primer acceso tampoco
   // pinta nada: esa pantalla es sólo cuatro preguntas.
@@ -623,10 +633,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
       if (isVisitor) rememberVisitorConversation(r.conversation_id);
       if (r.needs_email && !askedEmailRef.current) {
         askedEmailRef.current = true;
-        pushAssistant({ via: "equipo", author: "Equipo de Funnyleads", content: "¡Recibido! ¿A qué correo te avisamos si cierras la ventana?", action: { kind: "pedir_email" } });
+        pushAssistant({ via: "equipo", author: "Equipo de Funnyleads", content: t("¡Recibido! ¿A qué correo te avisamos si cierras la ventana?", "Got it! Which email should we use to let you know if you close this window?"), action: { kind: "pedir_email" } });
       }
     } catch (e) {
-      pushAssistant({ role: "system", content: `No se ha podido enviar: ${e instanceof Error ? e.message : "inténtalo de nuevo"}` });
+      pushAssistant({ role: "system", content: en ? "It couldn't be sent. Please try again." : `No se ha podido enviar: ${e instanceof Error ? e.message : "inténtalo de nuevo"}` });
     } finally {
       setIsLoading(false);
     }
@@ -638,10 +648,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
     try {
       const r = await teamContact({ conversationId: conv, visitorId: isVisitor ? getVisitorId() : null, email });
       setMessages((prev) => prev.map((m) => (m.action?.kind === "pedir_email" ? { ...m, action: undefined } : m)));
-      setMessages((prev) => [...prev, { role: "system", content: `Te avisaremos en ${r.contact_email}` }]);
+      setMessages((prev) => [...prev, { role: "system", content: `${t("Te avisaremos en", "We'll let you know at")} ${r.contact_email}` }]);
       return true;
     } catch (e) {
-      pushAssistant({ role: "system", content: e instanceof Error ? e.message : "No se pudo guardar el correo" });
+      pushAssistant({ role: "system", content: en ? "We couldn't save your email" : e instanceof Error ? e.message : "No se pudo guardar el correo" });
       return false;
     }
   };
@@ -657,7 +667,8 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
       pushAssistant({ content: r.reply, via: "visitante", action: r.suggest_team ? { kind: "equipo" } : undefined });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "No se pudo responder";
-      pushAssistant({ content: msg, via: "visitante", action: /límite/i.test(msg) ? { kind: "equipo" } : undefined });
+      const texto = !en ? msg : /límite/i.test(msg) ? "You've reached the message limit for now. Talk to our team and we'll help you." : "I couldn't reply right now. Please try again.";
+      pushAssistant({ content: texto, via: "visitante", action: /límite/i.test(msg) ? { kind: "equipo" } : undefined });
     } finally {
       setIsLoading(false);
     }
@@ -808,7 +819,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
   const BotAvatar = ({ team }: { team: boolean }) =>
     team ? <TeamAvatars size={22} className="mt-1" /> : <AiTile size={28} className="mt-0.5" />;
 
-  const prompts = isVisitor ? visitorPrompts : mode === "edicion" ? editPrompts : quickPrompts;
+  const prompts = en ? visitorPromptsEn : isVisitor ? visitorPrompts : mode === "edicion" ? editPrompts : quickPrompts;
   const nombre = isVisitor ? "" : String(profile?.full_name || "").trim().split(/\s+/)[0] || "";
   const puedeAdjuntar = !isVisitor && mode === "chat" && !teamOpen;
   const enEquipo = screen === "chat" && teamOpen;
@@ -825,7 +836,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
   };
   const analizarCampanas = () => { setTeamOpen(false); setMode("chat"); setScreen("chat"); setMenuOpen(false); void injectAnalytics(); };
   /** «Ver planes»: el visitante va a la página de precios; con sesión, a su plan en Ajustes. */
-  const verPlanes = () => { cerrar(); navigate(isVisitor ? "/precios" : "/settings?tab=plan"); };
+  const verPlanes = () => { cerrar(); navigate(isVisitor ? t("/precios", "/en/pricing") : "/settings?tab=plan"); };
   const reservarDemo = () => { window.open(DEMO_URL, "_blank", "noopener,noreferrer"); };
 
   const renderChart = (chart: ChartData, isFullscreen: boolean) => (
@@ -838,22 +849,22 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
   const itemMenu = (icon: React.ReactNode, label: string, onClick: () => void, n = 0) => (
     <button key={label} type="button" role="menuitem" className="flc-mi" onClick={() => { setMenuOpen(false); onClick(); }}>
       <span className="flc-mi-i" aria-hidden="true">{icon}</span>{label}
-      {n > 0 && <span className="flc-mi-n" aria-label={`${n} sin leer`}>{n > 9 ? "9+" : n}</span>}
+      {n > 0 && <span className="flc-mi-n" aria-label={`${n} ${t("sin leer", "unread")}`}>{n > 9 ? "9+" : n}</span>}
     </button>
   );
   const menu = (
-    <div role="menu" aria-label="Opciones del chat" className="flc-menu">
+    <div role="menu" aria-label={t("Opciones del chat", "Chat options")} className="flc-menu">
       {!isVisitor && !enEquipo && itemMenu(<Ico d={ICO.pencil} size={16} />, mode === "edicion" ? "Salir del Modo edición" : "Modo edición",
         () => { setMode(mode === "edicion" ? "chat" : "edicion"); setTeamOpen(false); setScreen("chat"); })}
       {!isVisitor && itemMenu(analyticsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ico d={ICO.chart} size={16} />, "Analizar mis campañas con gráficos", analizarCampanas)}
       {enEquipo
-        ? itemMenu(<AiTile size={16} />, "Volver a Funny IA", () => setTeamOpen(false))
-        : itemMenu(<Ico d={ICO.users} size={16} />, "Hablar con el equipo", abrirEquipo)}
-      {screen !== "messages" && itemMenu(<Ico d={ICO.inbox} size={16} />, "Tus conversaciones", () => irA("messages"), teamUnreadCount)}
-      {screen !== "help" && itemMenu(<Ico d={ICO.help} size={16} />, "Centro de ayuda", () => irA("help"))}
-      {itemMenu(<Ico d={expanded ? ICO.shrink : ICO.expand} size={16} />, expanded ? "Reducir" : "Ampliar", () => setExpanded(!expanded))}
-      {itemMenu(<Ico d={ICO.plus} size={16} />, "Nueva conversación", () => { nuevaConversacion(); setMode("chat"); setScreen("chat"); })}
-      {itemMenu(<Ico d={ICO.close} size={16} />, "Cerrar el chat", cerrar)}
+        ? itemMenu(<AiTile size={16} />, t("Volver a Funny IA", "Back to Funny AI"), () => setTeamOpen(false))
+        : itemMenu(<Ico d={ICO.users} size={16} />, t("Hablar con el equipo", "Talk to the team"), abrirEquipo)}
+      {screen !== "messages" && itemMenu(<Ico d={ICO.inbox} size={16} />, t("Tus conversaciones", "Your conversations"), () => irA("messages"), teamUnreadCount)}
+      {screen !== "help" && itemMenu(<Ico d={ICO.help} size={16} />, t("Centro de ayuda", "Help centre"), () => irA("help"))}
+      {itemMenu(<Ico d={expanded ? ICO.shrink : ICO.expand} size={16} />, expanded ? t("Reducir", "Shrink") : t("Ampliar", "Expand"), () => setExpanded(!expanded))}
+      {itemMenu(<Ico d={ICO.plus} size={16} />, t("Nueva conversación", "New conversation"), () => { nuevaConversacion(); setMode("chat"); setScreen("chat"); })}
+      {itemMenu(<Ico d={ICO.close} size={16} />, t("Cerrar el chat", "Close the chat"), cerrar)}
     </div>
   );
 
@@ -861,22 +872,22 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
   const cabecera = (
     <div className={cn("flc-top", screen !== "home" && "flc-back")} style={{ zIndex: 25 }}>
       {screen !== "home" && (
-        <button type="button" className="flc-ib" onClick={() => setScreen("home")} aria-label="Volver al inicio">
+        <button type="button" className="flc-ib" onClick={() => setScreen("home")} aria-label={t("Volver al inicio", "Back to start")}>
           <Ico d={ICO.back} size={20} width={2.2} />
         </button>
       )}
       {enEquipo ? <TeamStack size={26} /> : <img className="flc-top-icon" src={FUNNY_ICON_SRC} alt="" width={32} height={32} />}
       <span style={{ flex: 1, minWidth: 0 }}>
-        <b className="flc-top-title">{enEquipo ? "Equipo de Funnyleads" : "Funny IA"}</b>
+        <b className="flc-top-title">{enEquipo ? t("Equipo de Funnyleads", "Funnyleads team") : t("Funny IA", "Funny AI")}</b>
         <span className="flc-top-sub">
           <span className="flc-dot" aria-hidden="true" />
-          {enEquipo ? "Respondemos en menos de 10 minutos" : "En línea · responde en segundos"}
+          {enEquipo ? t("Respondemos en menos de 10 minutos", "We reply in under 10 minutes") : t("En línea · responde en segundos", "Online · replies in seconds")}
         </span>
       </span>
-      <button type="button" className="flc-ib" onClick={() => setMenuOpen((v) => !v)} aria-label="Más opciones" aria-haspopup="menu" aria-expanded={menuOpen}>
+      <button type="button" className="flc-ib" onClick={() => setMenuOpen((v) => !v)} aria-label={t("Más opciones", "More options")} aria-haspopup="menu" aria-expanded={menuOpen}>
         <Ico d={ICO.more} size={20} width={2.6} />
       </button>
-      <button type="button" className="flc-ib" onClick={cerrar} aria-label="Cerrar chat">
+      <button type="button" className="flc-ib" onClick={cerrar} aria-label={t("Cerrar chat", "Close chat")}>
         <Ico d={ICO.close} size={19} width={2} />
       </button>
       {menuOpen && menu}
@@ -912,11 +923,11 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
         )}
         <span style={{ flex: 1 }} />
         {dictado.supported && !dictado.listening && (
-          <button type="button" className="flc-ib" onClick={dictado.toggle} aria-label="Dictar" title="Dictar">
+          <button type="button" className="flc-ib" onClick={dictado.toggle} aria-label={t("Dictar", "Dictate")} title={t("Dictar", "Dictate")}>
             <Ico d={ICO.mic} />
           </button>
         )}
-        <button type="submit" className="flc-send" aria-label="Enviar" disabled={!canSend || isLoading}>
+        <button type="submit" className="flc-send" aria-label={t("Enviar", "Send")} disabled={!canSend || isLoading}>
           <Ico d={ICO.send} width={2.2} />
         </button>
       </div>
@@ -927,25 +938,25 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
   const pantallaInicio = (
     <>
       <div className="flc-body">
-        <FunnyVideoCard />
-        <div className="flc-h">Conoce el nuevo Funnyleads</div>
-        <div className="flc-hs">Te lo enseñamos en un minuto.</div>
+        <FunnyVideoCard en={en} />
+        <div className="flc-h">{t("Conoce el nuevo Funnyleads", "Meet the new Funnyleads")}</div>
+        <div className="flc-hs">{t("Te lo enseñamos en un minuto.", "We'll show you in a minute.")}</div>
         <div className="flc-note">
           <div style={{ display: "flex", gap: 10 }}>
             <span style={{ color: "var(--dk-f-6a1bfd)", display: "flex", paddingTop: 1 }}><Ico d={ICO.coins} size={20} /></span>
             <span>
-              <b style={{ display: "block", fontSize: 15, fontWeight: 600 }}>Preguntar a Funny es gratis</b>
-              <span style={{ display: "block", fontSize: 13.5, color: "var(--dk-f-52525b)", marginTop: 2, lineHeight: 1.4 }}>Conseguir leads, verificar y personalizar con IA usa Funny Coins.</span>
+              <b style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{t("Preguntar a Funny es gratis", "Asking Funny is free")}</b>
+              <span style={{ display: "block", fontSize: 13.5, color: "var(--dk-f-52525b)", marginTop: 2, lineHeight: 1.4 }}>{t("Conseguir leads, verificar y personalizar con IA usa Funny Coins.", "Getting leads, verifying and personalising with AI uses Funny Coins.")}</span>
             </span>
           </div>
-          <button type="button" className="flc-note-btn" onClick={verPlanes}>Ver planes</button>
+          <button type="button" className="flc-note-btn" onClick={verPlanes}>{t("Ver planes", "See plans")}</button>
         </div>
-        <OptionRow icon={<Ico d={ICO.chat} />} title="Habla con nuestro equipo" sub="Te respondemos en menos de 10 minutos" onClick={abrirEquipo} badge={teamUnreadCount} />
-        <OptionRow icon={<Ico d={ICO.calendar} />} title="Reserva una demo" sub="15 min · Google Meet" onClick={reservarDemo} />
-        <OptionRow icon={<Ico d={ICO.help} />} title="Centro de ayuda" sub="Encuentra respuestas rápidas" onClick={() => irA("help")} />
-        <OptionRow icon={<Ico d={ICO.inbox} />} title="Tus conversaciones" sub="Retoma una conversación anterior" onClick={() => irA("messages")} />
+        <OptionRow icon={<Ico d={ICO.chat} />} title={t("Habla con nuestro equipo", "Talk to our team")} sub={t("Te respondemos en menos de 10 minutos", "We reply in under 10 minutes")} onClick={abrirEquipo} badge={teamUnreadCount} />
+        <OptionRow icon={<Ico d={ICO.calendar} />} title={t("Reserva una demo", "Book a demo")} sub="15 min · Google Meet" onClick={reservarDemo} />
+        <OptionRow icon={<Ico d={ICO.help} />} title={t("Centro de ayuda", "Help centre")} sub={t("Encuentra respuestas rápidas", "Find quick answers")} onClick={() => irA("help")} />
+        <OptionRow icon={<Ico d={ICO.inbox} />} title={t("Tus conversaciones", "Your conversations")} sub={t("Retoma una conversación anterior", "Pick up an earlier conversation")} onClick={() => irA("messages")} />
       </div>
-      {composer({ onSubmit: () => preguntarIA(`${input.trimEnd()} ${dictado.oyendo}`.trim()), placeholder: "Pregúntale a Funny…", canAttach: !isVisitor, canSend: !!(input.trim() || dictado.oyendo) })}
+      {composer({ onSubmit: () => preguntarIA(`${input.trimEnd()} ${dictado.oyendo}`.trim()), placeholder: t("Pregúntale a Funny…", "Ask Funny anything…"), canAttach: !isVisitor, canSend: !!(input.trim() || dictado.oyendo) })}
     </>
   );
 
@@ -969,8 +980,8 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
                   <p>Modo edición activo. Dime qué cambiar en tus campañas (asuntos, mensajes, esperas, variantes, leads) y te enseño el <strong>antes y el después</strong> para que lo confirmes antes de aplicarlo.</p>
                 ) : (
                   <>
-                    <p>Hola{nombre ? `, ${nombre}` : ""}, soy Funny. Cuéntame qué necesitas hacer o en qué te gustaría que te ayudemos, y te guiaré paso a paso.</p>
-                    <p className="mt-2">Cuanta más información compartas, mejor podré ayudarte.</p>
+                    <p>{en ? "Hi, I'm Funny. Tell me what you need to do or how you'd like us to help, and I'll guide you step by step." : `Hola${nombre ? `, ${nombre}` : ""}, soy Funny. Cuéntame qué necesitas hacer o en qué te gustaría que te ayudemos, y te guiaré paso a paso.`}</p>
+                    <p className="mt-2">{t("Cuanta más información compartas, mejor podré ayudarte.", "The more you share, the better I can help.")}</p>
                   </>
                 )}
               </div>
@@ -1035,7 +1046,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
               <div className={cn("flc-b-ai", isFullscreen && "!max-w-[75%]")}>
                 <div className="prose max-w-none text-[14.5px] leading-[1.5] text-inherit prose-p:my-2 first:prose-p:mt-0 prose-strong:text-inherit prose-ul:my-2 prose-ol:my-2 prose-li:my-1 prose-headings:text-inherit prose-a:text-[#1D33FD] dark:prose-a:text-[#7B87F7] [&>h1]:text-base [&>h2]:text-[15px] [&>h3]:text-[15px] [&>blockquote]:rounded-lg [&>blockquote]:border-[#1D33FD]/30 [&>blockquote]:bg-[#EEF0FF] [&>blockquote]:py-1 [&>pre]:rounded-lg [&>pre]:bg-white [&>pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                   {msg.via === "pulsebot" && <span className="flc-who not-prose">Funny IA · tus campañas</span>}
-                  {teamBubble && <span className="flc-who not-prose">{msg.author && msg.author !== "Equipo de Funnyleads" ? `${msg.author} · Equipo de Funnyleads` : "Equipo de Funnyleads"}</span>}
+                  {teamBubble && <span className="flc-who not-prose">{msg.author && msg.author !== "Equipo de Funnyleads" ? `${msg.author} · ${t("Equipo de Funnyleads", "Funnyleads team")}` : t("Equipo de Funnyleads", "Funnyleads team")}</span>}
                   {/* Mientras baja react-markdown (sólo la primera vez) el texto se lee en plano. */}
                   <Suspense fallback={<p className="whitespace-pre-wrap">{textoSinMarcas(msg.content)}</p>}>
                     <ChatbotMarkdown>{msg.content}</ChatbotMarkdown>
@@ -1053,10 +1064,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
                       <Ico d={ICO.pencil} size={14} /> Activar Modo edición y aplicarlo
                     </button>
                   )}
-                  {msg.action?.kind === "pedir_email" && <CorreoContacto onGuardar={guardarCorreoContacto} />}
+                  {msg.action?.kind === "pedir_email" && <CorreoContacto en={en} onGuardar={guardarCorreoContacto} />}
                   {msg.action?.kind === "equipo" && !teamOpen && (
                     <button type="button" className="flc-act flc-outline not-prose" onClick={() => setTeamOpen(true)}>
-                      <Ico d={ICO.users} size={14} /> Hablar con el equipo
+                      <Ico d={ICO.users} size={14} /> {t("Hablar con el equipo", "Talk to the team")}
                     </button>
                   )}
                 </div>
@@ -1072,10 +1083,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
                 <BotAvatar team />
                 <span className="flc-typing" role="status">
                   <span className="flc-dots" aria-hidden="true"><i /><i /><i /></span>
-                  Enviando…
+                  {t("Enviando…", "Sending…")}
                 </span>
               </>
-            ) : <FunnyPensando className="text-[13.5px]">{viaPulseBot ? "Revisando tu campaña…" : "Funny está escribiendo…"}</FunnyPensando>}
+            ) : <FunnyPensando className="text-[13.5px]">{viaPulseBot ? "Revisando tu campaña…" : t("Funny está escribiendo…", "Funny is typing…")}</FunnyPensando>}
           </div>
         )}
 
@@ -1083,8 +1094,8 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
           <div className="flc-row-ai">
             <BotAvatar team />
             <div className="flc-b-ai">
-              <span className="flc-who">Equipo de Funnyleads</span>
-              Escríbenos aquí: te responde una persona del equipo en este mismo chat. Si cierras la ventana, te avisamos por correo.
+              <span className="flc-who">{t("Equipo de Funnyleads", "Funnyleads team")}</span>
+              {t("Escríbenos aquí: te responde una persona del equipo en este mismo chat. Si cierras la ventana, te avisamos por correo.", "Write to us here: a person from the team will reply in this same chat. If you close the window, we'll let you know by email.")}
             </div>
           </div>
         )}
@@ -1092,7 +1103,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 
       {composer({
         onSubmit: () => void sendMessage(`${input.trimEnd()} ${dictado.oyendo}`.trim()),
-        placeholder: teamOpen ? "Escribe un mensaje al equipo…" : mode === "edicion" ? "Dime qué cambiar en tus campañas…" : "Pregúntale a Funny…",
+        placeholder: teamOpen ? t("Escribe un mensaje al equipo…", "Write a message to the team…") : mode === "edicion" ? "Dime qué cambiar en tus campañas…" : t("Pregúntale a Funny…", "Ask Funny anything…"),
         canAttach: puedeAdjuntar,
         canSend: !!(input.trim() || dictado.oyendo) || pendingImages.length > 0,
         disabled: isLoading,
@@ -1102,7 +1113,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 
   /* ── Panel: cabecera fija y la pantalla activa ──────────────────────────────────────────── */
   const chatContent = (isFullscreen: boolean) => (
-    <div className={cn("flc-panel", isFullscreen && "flc-full")} role={isFullscreen ? undefined : "dialog"} aria-label="Chat con Funny">
+    <div className={cn("flc-panel", isFullscreen && "flc-full")} role={isFullscreen ? undefined : "dialog"} aria-label={t("Chat con Funny", "Chat with Funny")}>
       {menuOpen && <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
       <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFileUpload} />
       {cabecera}
@@ -1114,12 +1125,13 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
           unreadId={teamUnreadCount > 0 ? teamThreadId : null}
           loading={historyLoading}
           isVisitor={isVisitor}
+          en={en}
           onOpen={(c) => void abrirConversacion(c)}
           onNew={() => { nuevaConversacion(); setMode("chat"); setScreen("chat"); }}
           onDelete={isVisitor ? undefined : (id) => void borrarConversacion(id)}
         />
       )}
-      {screen === "help" && <ChatHelpCenter onTalkToTeam={abrirEquipo} />}
+      {screen === "help" && <ChatHelpCenter en={en} onTalkToTeam={abrirEquipo} />}
       {screen === "chat" && pantallaChat(isFullscreen)}
     </div>
   );
@@ -1130,14 +1142,14 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
     <>
       {/* Botón flotante: la baldosa de Funny (en la web pública lo pinta la propia página) */}
       {!open && !onWeb && (
-        <FunnyFab unread={teamUnreadCount}
+        <FunnyFab en={en} unread={teamUnreadCount}
           onOpen={() => { setOpen(true); if (teamUnreadCount > 0) { setTeamOpen(true); setScreen("chat"); } }} />
       )}
 
       {/* Ampliado */}
       <Dialog open={open && expanded} onOpenChange={(o) => { if (!o) setExpanded(false); }}>
         <DialogContent className="h-[85vh] max-w-4xl gap-0 overflow-hidden rounded-[22px] border-[#ECECF4] dark:border-[#323C52] p-0 sm:rounded-[22px] [&>button]:hidden">
-          <DialogTitle className="sr-only">Chat con Funny</DialogTitle>
+          <DialogTitle className="sr-only">{t("Chat con Funny", "Chat with Funny")}</DialogTitle>
           {chatContent(true)}
         </DialogContent>
       </Dialog>
@@ -1149,7 +1161,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
 }
 
 /** "¿A qué correo te avisamos?": una sola línea dentro de la burbuja del equipo, no un formulario. */
-function CorreoContacto({ onGuardar }: { onGuardar: (email: string) => Promise<boolean> }) {
+function CorreoContacto({ onGuardar, en = false }: { onGuardar: (email: string) => Promise<boolean>; en?: boolean }) {
   const [email, setEmail] = useState("");
   const [guardando, setGuardando] = useState(false);
   const valido = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
@@ -1158,10 +1170,10 @@ function CorreoContacto({ onGuardar }: { onGuardar: (email: string) => Promise<b
       className="not-prose mt-2 flex items-center gap-1.5"
       onSubmit={async (e) => { e.preventDefault(); if (!valido || guardando) return; setGuardando(true); await onGuardar(email.trim()); setGuardando(false); }}
     >
-      <label htmlFor="fl-contacto" className="sr-only">Tu correo</label>
-      <Input id="fl-contacto" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@empresa.com" className="h-8 flex-1 bg-background text-sm" />
+      <label htmlFor="fl-contacto" className="sr-only">{en ? "Your email" : "Tu correo"}</label>
+      <Input id="fl-contacto" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={en ? "you@company.com" : "tu@empresa.com"} className="h-8 flex-1 bg-background text-sm" />
       <Button type="submit" size="sm" className="h-8 gap-1" disabled={!valido || guardando}>
-        {guardando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />} Avisadme
+        {guardando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />} {en ? "Notify me" : "Avisadme"}
       </Button>
     </form>
   );

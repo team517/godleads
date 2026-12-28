@@ -74,7 +74,7 @@ describe("Entrar — como el diseño", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar con email" }));
     fireEvent.change(await screen.findByLabelText("Contraseña"), { target: { value: "mal" + "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Invalid login credentials"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("El email o la contraseña no son correctos."));
     expect(screen.queryByText("Panel")).toBeNull();
     // «Cambiar» vuelve al paso del email.
     fireEvent.click(screen.getByRole("button", { name: "Cambiar" }));

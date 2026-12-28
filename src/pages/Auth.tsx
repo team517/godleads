@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { markJustLoggedIn } from "@/components/KeepSessionBanner";
 import { openChatbot } from "@/lib/chatbot-events";
+import { BanderasIdioma } from "@/components/BanderasIdioma";
+import { useWebLang } from "@/lib/web-lang";
 import "./auth-login.css";
 
 /* Iniciar sesión (rediseño 18-12-2026), calcado de «Login» del diseño Funnyleads rebranding: a la
@@ -14,6 +16,19 @@ import "./auth-login.css";
    en el servicio de acceso; se mira al cargar. */
 
 type Proveedor = "google" | "azure";
+type Traduce = <T>(es: T, en: T) => T;
+
+/** Los avisos del servicio de acceso llegan en inglés y los nuestros en español: cada uno, en el idioma de la pantalla. */
+const AVISOS_ACCESO: [es: string, en: string][] = [
+  ["El email o la contraseña no son correctos.", "Invalid login credentials"],
+  ["Aún no has confirmado tu correo. Abre el enlace que te enviamos.", "Email not confirmed"],
+  ["El servicio de acceso está tardando. Espera unos segundos y vuelve a intentarlo.", "Sign-in is taking a while. Wait a few seconds and try again."],
+  ["No se pudo iniciar sesión. Inténtalo de nuevo.", "We couldn't log you in. Please try again."],
+];
+function avisoAcceso(msg: string, lang: "es" | "en"): string {
+  const par = AVISOS_ACCESO.find((p) => p.includes(msg));
+  return par ? par[lang === "en" ? 1 : 0] : msg;
+}
 
 /** Proveedores de acceso activados en Supabase (GET /auth/v1/settings con la clave pública). */
 let proveedoresCache: Promise<Proveedor[]> | null = null;
@@ -49,6 +64,7 @@ const MicrosoftLogo = () => (
 );
 
 export default function Auth() {
+  const { lang, t, elige } = useWebLang();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -93,7 +109,7 @@ export default function Auth() {
     try {
       const { error } = await signIn(email.trim(), password);
       if (error) {
-        toast.error(error);
+        toast.error(avisoAcceso(error, lang));
       } else {
         markJustLoggedIn();
         navigate("/dashboard");
@@ -136,42 +152,45 @@ export default function Auth() {
 
   const botonProveedor = (p: Proveedor, logo: ReactNode, texto: string) => (
     <button key={p} type="button" className="lgn-btn" onClick={() => void entrarCon(p)} disabled={oauth !== null}>
-      {logo}{oauth === p ? "Abriendo…" : texto}
+      {logo}{oauth === p ? t("Abriendo…", "Opening…") : texto}
     </button>
   );
 
   return (
     <div className="lgn">
       <div className="lgn-form">
-        <Link to="/" className="lgn-logo">
-          <img src="/brand/funny-logo-f.webp" alt="" width={32} style={{ width: 32, height: "auto", display: "block" }} />Funnyleads
-        </Link>
+        <div className="lgn-top">
+          <Link to={t("/", "/en")} className="lgn-logo">
+            <img src="/brand/funny-logo-f.webp" alt="" width={32} style={{ width: 32, height: "auto", display: "block" }} />Funnyleads
+          </Link>
+          <BanderasIdioma lang={lang} onElegir={elige} />
+        </div>
 
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "30px 0" }}>
           <div style={{ width: "100%", maxWidth: 400 }}>
             <div className="lgn-chip lgn-rise">
-              <img src="/brand/funny-icono-app.webp" alt="" width={22} height={22} style={{ borderRadius: 7, display: "block" }} />Funny te estaba esperando
+              <img src="/brand/funny-icono-app.webp" alt="" width={22} height={22} style={{ borderRadius: 7, display: "block" }} />{t("Funny te estaba esperando", "Funny has been waiting for you")}
             </div>
-            <h1 className="lgn-h1 lgn-rise r1">Bienvenido de nuevo</h1>
-            <p className="lgn-lead lgn-rise r1">Entra para ver tus campañas, tus leads y las respuestas de hoy.</p>
+            <h1 className="lgn-h1 lgn-rise r1">{t("Bienvenido de nuevo", "Welcome back")}</h1>
+            <p className="lgn-lead lgn-rise r1">{t("Entra para ver tus campañas, tus leads y las respuestas de hoy.", "Log in to see your campaigns, your leads and today's replies.")}</p>
 
             {proveedores.length > 0 && (
               <>
                 <div className="lgn-rise r2" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 28 }}>
-                  {proveedores.includes("google") && botonProveedor("google", <GoogleLogo />, "Continuar con Google")}
-                  {proveedores.includes("azure") && botonProveedor("azure", <MicrosoftLogo />, "Continuar con Microsoft")}
+                  {proveedores.includes("google") && botonProveedor("google", <GoogleLogo />, t("Continuar con Google", "Continue with Google"))}
+                  {proveedores.includes("azure") && botonProveedor("azure", <MicrosoftLogo />, t("Continuar con Microsoft", "Continue with Microsoft"))}
                 </div>
-                <div className="lgn-or lgn-rise r2">o con tu email</div>
+                <div className="lgn-or lgn-rise r2">{t("o con tu email", "or with your email")}</div>
               </>
             )}
 
             <form className="lgn-rise r3" onSubmit={handleSubmit} style={proveedores.length ? undefined : { marginTop: 28 }}>
               <div>
                 <span className="lgn-label">
-                  <label htmlFor="email">Email de trabajo</label>
-                  {paso === "password" && <button type="button" className="lgn-link" onClick={cambiarEmail}>Cambiar</button>}
+                  <label htmlFor="email">{t("Email de trabajo", "Work email")}</label>
+                  {paso === "password" && <button type="button" className="lgn-link" onClick={cambiarEmail}>{t("Cambiar", "Change")}</button>}
                 </span>
-                <input ref={emailRef} id="email" className="lgn-in" type="email" placeholder="tu@empresa.com" autoComplete="email" required
+                <input ref={emailRef} id="email" className="lgn-in" type="email" placeholder={t("tu@empresa.com", "you@company.com")} autoComplete="email" required
                   value={email} onChange={(e) => setEmail(e.target.value)} readOnly={paso === "password"}
                   style={paso === "password" ? { background: "#F7F7FB", color: "#3F3F46" } : undefined} />
               </div>
@@ -179,14 +198,14 @@ export default function Auth() {
               {paso === "password" && (
                 <div className="lgn-reveal" style={{ display: "block", marginTop: 14 }}>
                   <span className="lgn-label">
-                    <label htmlFor="password">Contraseña</label>
-                    <Link to="/restablecer" state={{ email: email.trim() }} className="lgn-link">¿La has olvidado?</Link>
+                    <label htmlFor="password">{t("Contraseña", "Password")}</label>
+                    <Link to="/restablecer" state={{ email: email.trim() }} className="lgn-link">{t("¿La has olvidado?", "Forgot it?")}</Link>
                   </span>
                   <span className="lgn-pw" style={{ display: "block" }}>
-                    <input ref={passwordRef} id="password" className="lgn-in" type={verPassword ? "text" : "password"} placeholder="Tu contraseña"
+                    <input ref={passwordRef} id="password" className="lgn-in" type={verPassword ? "text" : "password"} placeholder={t("Tu contraseña", "Your password")}
                       autoComplete="current-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
                     <button type="button" className="lgn-eye" onClick={() => setVerPassword((v) => !v)}
-                      aria-label={verPassword ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={verPassword}>
+                      aria-label={verPassword ? t("Ocultar contraseña", "Hide password") : t("Mostrar contraseña", "Show password")} aria-pressed={verPassword}>
                       {verPassword
                         ? ico("M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.3 2.4-2.6 3.7M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.6 0 3.1-.5 4.4-1.2", 18)
                         : ico("M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", 18)}
@@ -196,25 +215,25 @@ export default function Auth() {
               )}
 
               <button type="submit" className="lgn-go" style={{ marginTop: 14 }} disabled={loading}>
-                {loading ? <><span className="lgn-spin" aria-hidden="true" />Entrando…</> : paso === "email" ? "Continuar con email" : "Entrar"}
+                {loading ? <><span className="lgn-spin" aria-hidden="true" />{t("Entrando…", "Logging in…")}</> : paso === "email" ? t("Continuar con email", "Continue with email") : t("Entrar", "Log in")}
               </button>
             </form>
 
             <p style={{ margin: "22px 0 0", textAlign: "center", fontSize: 14.5, color: "#52525B" }}>
-              ¿Aún no tienes cuenta? <Link to="/precios#propuesta" style={{ color: "#1D33FD", fontWeight: 700 }}>Pide tu propuesta</Link>
+              {t("¿Aún no tienes cuenta?", "Don't have an account yet?")} <Link to={t("/precios#propuesta", "/en/pricing#propuesta")} style={{ color: "#1D33FD", fontWeight: 700 }}>{t("Pide tu propuesta", "Get your proposal")}</Link>
             </p>
           </div>
         </div>
 
         <div className="lgn-foot">
           <span>© 2026 Funnyleads</span>
-          <button type="button" onClick={() => openChatbot()}>Privacidad</button>
-          <button type="button" onClick={() => openChatbot()}>Términos</button>
-          <button type="button" onClick={() => openChatbot()} style={{ marginLeft: "auto" }}>¿Necesitas ayuda?</button>
+          <button type="button" onClick={() => openChatbot()}>{t("Privacidad", "Privacy")}</button>
+          <button type="button" onClick={() => openChatbot()}>{t("Términos", "Terms")}</button>
+          <button type="button" onClick={() => openChatbot()} style={{ marginLeft: "auto" }}>{t("¿Necesitas ayuda?", "Need help?")}</button>
         </div>
       </div>
 
-      <PanelLateral />
+      <PanelLateral t={t} />
     </div>
   );
 }
@@ -254,7 +273,7 @@ function Paso({ color, icon, titulo, sub, estado, estadoColor, anim }: { color: 
   );
 }
 
-function PanelLateral() {
+function PanelLateral({ t }: { t: Traduce }) {
   const ref = useRef<HTMLDivElement>(null);
   // El resplandor sigue un poco al ratón (como el diseño): --px / --py entre -0,5 y 0,5.
   const mover = (e: React.PointerEvent) => {
@@ -280,10 +299,10 @@ function PanelLateral() {
 
       <div style={{ position: "relative", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", padding: "50px 40px", boxSizing: "border-box", color: "#FFFFFF", textAlign: "center" }}>
         <div className="lgn-rise" style={{ fontSize: 44, fontWeight: 700, letterSpacing: "-.035em", lineHeight: 1.1 }}>
-          Encuentra clientes.<br />
+          {t("Encuentra clientes.", "Find clients.")}<br />
           <span style={{ display: "inline-flex", gap: ".28em" }}>Funny
             <span style={{ display: "inline-block", height: "1.2em", overflow: "hidden", verticalAlign: "bottom", textAlign: "left" }}>
-              <span className="lgn-ticker"><span>les escribe.</span><span>les responde.</span><span>te agenda.</span><span>les escribe.</span></span>
+              <span className="lgn-ticker">{t(["les escribe.", "les responde.", "te agenda.", "les escribe."], ["writes to them.", "replies to them.", "books you in.", "writes to them."]).map((x, i) => <span key={i}>{x}</span>)}</span>
             </span>
           </span>
         </div>
@@ -304,52 +323,52 @@ function PanelLateral() {
               </div>
               <div className="lgn-la-main">
                 <div className="lgn-la-tabs">
-                  <span className="lgn-la-tab">Buscar leads<i className="lgn-b1" style={{ animationName: "lgnB1" }} /></span>
-                  <span className="lgn-la-tab">Campaña<i style={{ animationName: "lgnB2" }} /></span>
+                  <span className="lgn-la-tab">{t("Buscar leads", "Find leads")}<i className="lgn-b1" style={{ animationName: "lgnB1" }} /></span>
+                  <span className="lgn-la-tab">{t("Campaña", "Campaign")}<i style={{ animationName: "lgnB2" }} /></span>
                   <span className="lgn-la-tab">Unibox<i style={{ animationName: "lgnB3" }} /></span>
                 </div>
                 <div className="lgn-la-sc s1">
                   <div className="lgn-card" style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", boxShadow: "0 6px 16px rgba(29,51,253,.08)" }}>
                     <span style={{ color: "#1D33FD", display: "flex" }}>{ico("M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z", 14)}</span>
-                    <span className="lgn-t1">CEOs de SaaS en Madrid que contratan</span>
-                    <span style={{ marginLeft: "auto", background: "#1D33FD", color: "#FFFFFF", borderRadius: 7, padding: "4px 9px", fontSize: 11.5, fontWeight: 700 }}>Buscar</span>
+                    <span className="lgn-t1">{t("CEOs de SaaS en Madrid que contratan", "SaaS CEOs in London who are hiring")}</span>
+                    <span style={{ marginLeft: "auto", background: "#1D33FD", color: "#FFFFFF", borderRadius: 7, padding: "4px 9px", fontSize: 11.5, fontWeight: 700 }}>{t("Buscar", "Search")}</span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", margin: "12px 2px 4px", fontWeight: 700 }}>
-                    248 leads<span style={{ marginLeft: 8, background: "#E7F6EE", color: "#0C7A4B", borderRadius: 99, padding: "2px 8px", fontSize: 11 }}>231 verificados</span>
+                    248 leads<span style={{ marginLeft: 8, background: "#E7F6EE", color: "#0C7A4B", borderRadius: 99, padding: "2px 8px", fontSize: 11 }}>{t("231 verificados", "231 verified")}</span>
                   </div>
-                  <Lead foto="alvaro" nombre="Álvaro M." cargo="CEO · Kubbo" tag="Contratando" anim="lgnI8" />
-                  <Lead foto="sara" nombre="Sara P." cargo="CEO · Lumbra" tag="Ronda A" anim="lgnI12" />
-                  <Lead foto="marta" nombre="Marta R." cargo="CEO · Quadrant" tag="Web nueva" anim="lgnI16" />
-                  <Lead foto="david" nombre="David S." cargo="Founder · Bitlane" tag="Contratando" anim="lgnI20" />
+                  <Lead foto="alvaro" nombre="Álvaro M." cargo="CEO · Kubbo" tag={t("Contratando", "Hiring")} anim="lgnI8" />
+                  <Lead foto="sara" nombre="Sara P." cargo="CEO · Lumbra" tag={t("Ronda A", "Series A")} anim="lgnI12" />
+                  <Lead foto="marta" nombre="Marta R." cargo="CEO · Quadrant" tag={t("Web nueva", "New website")} anim="lgnI16" />
+                  <Lead foto="david" nombre="David S." cargo="Founder · Bitlane" tag={t("Contratando", "Hiring")} anim="lgnI20" />
                 </div>
                 <div className="lgn-la-sc s2">
                   <div style={{ display: "flex", alignItems: "center", fontWeight: 700 }}>
-                    SaaS Founders · Madrid<span style={{ marginLeft: 8, background: "#E7F6EE", color: "#0C7A4B", borderRadius: 99, padding: "2px 8px", fontSize: 11 }}>● Activa</span>
-                    <span style={{ marginLeft: "auto", fontSize: 12, color: "#52525B" }}>1.240 enviados</span>
+                    {t("SaaS Founders · Madrid", "SaaS Founders · London")}<span style={{ marginLeft: 8, background: "#E7F6EE", color: "#0C7A4B", borderRadius: 99, padding: "2px 8px", fontSize: 11 }}>{t("● Activa", "● Active")}</span>
+                    <span style={{ marginLeft: "auto", fontSize: 12, color: "#52525B" }}>{t("1.240 enviados", "1,240 sent")}</span>
                   </div>
                   <div style={{ height: 6, borderRadius: 99, background: "#ECECF4", marginTop: 8, overflow: "hidden" }}><div className="lgn-bar" /></div>
-                  <Paso color="#1D33FD" icon="M3 6h18v12H3zM3 7l9 6 9-6" titulo="Email inicial" sub="Día 1 · 2 variantes" estado="✓ Enviado" estadoColor="#0C7A4B" anim="lgnI38" />
-                  <Paso color="#0A66C2" icon="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" titulo="Invitación LinkedIn" sub="+2 días" estado="✓ Aceptada" estadoColor="#0C7A4B" anim="lgnI43" />
-                  <Paso color="#6A1BFD" icon="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15" titulo="Seguimiento" sub="+3 días" estado="Enviando…" estadoColor="#1D33FD" anim="lgnI48" />
-                  <Paso color="#D001FB" icon="M3 13l3-8h12l3 8v6H3z" titulo="Email de cierre" sub="+4 días" estado="Programado" estadoColor="#8A8FA8" anim="lgnI53" />
+                  <Paso color="#1D33FD" icon="M3 6h18v12H3zM3 7l9 6 9-6" titulo={t("Email inicial", "First email")} sub={t("Día 1 · 2 variantes", "Day 1 · 2 variants")} estado={t("✓ Enviado", "✓ Sent")} estadoColor="#0C7A4B" anim="lgnI38" />
+                  <Paso color="#0A66C2" icon="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" titulo={t("Invitación LinkedIn", "LinkedIn invite")} sub={t("+2 días", "+2 days")} estado={t("✓ Aceptada", "✓ Accepted")} estadoColor="#0C7A4B" anim="lgnI43" />
+                  <Paso color="#6A1BFD" icon="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15" titulo={t("Seguimiento", "Follow-up")} sub={t("+3 días", "+3 days")} estado={t("Enviando…", "Sending…")} estadoColor="#1D33FD" anim="lgnI48" />
+                  <Paso color="#D001FB" icon="M3 13l3-8h12l3 8v6H3z" titulo={t("Email de cierre", "Closing email")} sub={t("+4 días", "+4 days")} estado={t("Programado", "Scheduled")} estadoColor="#8A8FA8" anim="lgnI53" />
                 </div>
                 <div className="lgn-la-sc s3">
                   <div className="lgn-card lgn-li" style={{ animationName: "lgnI69", padding: "12px 14px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <img src={`${P}/alvaro.webp`} alt="" style={avatar()} />
-                      <b style={{ fontSize: 12.5 }}>Álvaro M.</b><span style={{ fontSize: 11, color: "#71717A" }}>Re: Una idea para Kubbo</span>
-                      <span style={{ ...pill("#E7F6EE", "#0C7A4B"), marginLeft: "auto", fontWeight: 800 }}>✓ Interesado</span>
+                      <b style={{ fontSize: 12.5 }}>Álvaro M.</b><span style={{ fontSize: 11, color: "#71717A" }}>{t("Re: Una idea para Kubbo", "Re: An idea for Kubbo")}</span>
+                      <span style={{ ...pill("#E7F6EE", "#0C7A4B"), marginLeft: "auto", fontWeight: 800 }}>{t("✓ Interesado", "✓ Interested")}</span>
                     </div>
-                    <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45 }}>¡Me encaja! ¿Hablamos el jueves a las 10?</div>
+                    <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45 }}>{t("¡Me encaja! ¿Hablamos el jueves a las 10?", "Sounds good! Shall we talk on Thursday at 10?")}</div>
                   </div>
                   <div className="lgn-card lgn-li" style={{ animationName: "lgnI74", display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", marginTop: 8, background: "#F3F1FF", borderColor: "#DCD5FF" }}>
                     <img src="/brand/funny-icono-app.webp" alt="" style={{ width: 22, height: 22, borderRadius: 7 }} />
-                    <span style={{ fontSize: 12 }}><b>Funny sugiere:</b> “¡Genial! Te dejo mi Calendly…”</span>
-                    <span style={{ marginLeft: "auto", background: "#1D33FD", color: "#FFFFFF", borderRadius: 7, padding: "4px 9px", fontSize: 11, fontWeight: 700 }}>Enviar</span>
+                    <span style={{ fontSize: 12 }}><b>{t("Funny sugiere:", "Funny suggests:")}</b> {t("“¡Genial! Te dejo mi Calendly…”", "“Great! Here's my Calendly…”")}</span>
+                    <span style={{ marginLeft: "auto", background: "#1D33FD", color: "#FFFFFF", borderRadius: 7, padding: "4px 9px", fontSize: 11, fontWeight: 700 }}>{t("Enviar", "Send")}</span>
                   </div>
                   <div className="lgn-card lgn-li" style={{ animationName: "lgnI80", display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", marginTop: 8 }}>
                     <img src="/brand/calendly.svg" alt="" style={{ width: 26, height: 26 }} />
-                    <span style={{ flex: 1 }}><b style={{ display: "block", fontSize: 12.5 }}>Reunión agendada</b><span style={{ fontSize: 11, color: "#71717A" }}>Jueves 10:00 · Google Meet</span></span>
+                    <span style={{ flex: 1 }}><b style={{ display: "block", fontSize: 12.5 }}>{t("Reunión agendada", "Meeting booked")}</b><span style={{ fontSize: 11, color: "#71717A" }}>{t("Jueves 10:00 · Google Meet", "Thursday 10:00 · Google Meet")}</span></span>
                     <span style={okDot(20)}>✓</span>
                   </div>
                 </div>
@@ -358,11 +377,11 @@ function PanelLateral() {
           </div>
           <div className="lgn-float d1" style={{ position: "absolute", left: -46, top: 190, display: "flex", alignItems: "center", gap: 10, background: "#FFFFFF", color: "#0B0B1E", borderRadius: 16, padding: "10px 14px 10px 10px", boxShadow: "0 18px 40px rgba(5,8,40,.35)", textAlign: "left" }}>
             <span style={{ width: 34, height: 34, borderRadius: 10, background: "#D001FB", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" }}>↩</span>
-            <span><span style={{ display: "block", fontSize: 11.5, color: "#52525B" }}>Respuestas interesadas</span><b style={{ display: "block", fontSize: 19 }}>38</b></span>
+            <span><span style={{ display: "block", fontSize: 11.5, color: "#52525B" }}>{t("Respuestas interesadas", "Interested replies")}</span><b style={{ display: "block", fontSize: 19 }}>38</b></span>
           </div>
           <div className="lgn-float d2" style={{ position: "absolute", right: -40, bottom: -26, display: "flex", alignItems: "center", gap: 10, background: "#FFFFFF", color: "#0B0B1E", borderRadius: 16, padding: "10px 14px 10px 10px", boxShadow: "0 18px 40px rgba(5,8,40,.35)", textAlign: "left" }}>
             <span style={{ width: 34, height: 34, borderRadius: 10, background: "#1D33FD", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" }}>{ico("M4 12l16-8-6 16-2-7z", 17)}</span>
-            <span><span style={{ display: "block", fontSize: 11.5, color: "#52525B" }}>Emails enviados hoy</span><b style={{ display: "block", fontSize: 19 }}>1.240</b></span>
+            <span><span style={{ display: "block", fontSize: 11.5, color: "#52525B" }}>{t("Emails enviados hoy", "Emails sent today")}</span><b style={{ display: "block", fontSize: 19 }}>{t("1.240", "1,240")}</b></span>
           </div>
         </div>
 
@@ -372,7 +391,7 @@ function PanelLateral() {
               <img key={n} src={`${P}/${n}.webp`} alt="" style={{ ...avatar(34), border: "2px solid rgba(255,255,255,.9)", marginLeft: i ? -10 : 0 }} />
             ))}
           </span>
-          <span style={{ fontSize: 15, textAlign: "left", lineHeight: 1.35, opacity: 0.95 }}><b>+100 empresas</b> ya consiguen<br />reuniones con Funnyleads</span>
+          <span style={{ fontSize: 15, textAlign: "left", lineHeight: 1.35, opacity: 0.95 }}><b>{t("+100 empresas", "100+ companies")}</b> {t("ya consiguen", "already get")}<br />{t("reuniones con Funnyleads", "meetings with Funnyleads")}</span>
         </div>
       </div>
     </div>

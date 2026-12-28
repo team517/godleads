@@ -48,7 +48,7 @@ describe("confirmar que viene", () => {
     const confirm = vi.fn(async () => ({ ...booking, confirmed: true }));
     open(api({ info: async () => plain, confirm })); await pick();
     expect(confirm).not.toHaveBeenCalled(); expect(screen.getByText("Tu hora ya está reservada. Así sabemos que cuentas con ella.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toContain("cancelar=1");
+    expect(screen.getByRole("link", { name: "Cancelar reunión" }).getAttribute("href")).toContain("cancelar=1");
     fireEvent.click(screen.getByRole("button", { name: "Confirmar que voy" }));
     expect(await screen.findByText("Confirmado. ¡Nos vemos!")).toBeTruthy(); expect(confirm).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Confirmar que voy" })).toBeNull(); expect(screen.getByRole("link", { name: "Cambiar hora" })).toBeTruthy();

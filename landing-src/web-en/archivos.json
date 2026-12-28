@@ -1,0 +1,15 @@
+{
+ "index.html": "/",
+ "buscar-leads.html": "/buscar-leads",
+ "agentes-ia.html": "/agentes-ia",
+ "campanas.html": "/campanas",
+ "crm.html": "/crm-ventas",
+ "precios.html": "/precios",
+ "formacion.html": "/formacion",
+ "guia-propuestas.html": "/formacion/propuestas-5m",
+ "guia-maquina.html": "/formacion/maquina-de-ventas",
+ "guia-vida.html": "/formacion/mejora-tu-vida",
+ "partners.html": "/programa-partners",
+ "cuentas-de-correo.html": "/cuentas-de-correo",
+ "funny-ia.html": "/funny-ia"
+}
