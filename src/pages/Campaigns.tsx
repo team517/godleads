@@ -587,10 +587,8 @@ export default function Campaigns() {
 
       // 4) Eliminar la campaña fusionada — SOLO si todo lo anterior terminó sin error.
       setRemixProgress({ phase: "Eliminando la campaña fusionada…", current: 0, total: 0 });
-      must(await supabase.from("campaign_steps").delete().eq("campaign_id", src.id).select("id"), "borrar pasos origen");
-      must(await supabase.from("campaign_accounts").delete().eq("campaign_id", src.id).select("campaign_id"), "borrar cuentas origen");
-      must(await supabase.from("campaign_leads").delete().eq("campaign_id", src.id).select("id"), "borrar leads origen");
-      must(await supabase.from("campaigns").delete().eq("id", src.id).select("id"), "borrar campaña origen");
+      const motivo = await deleteCampaignOnServer(supabase, src.id);
+      if (motivo) throw new Error(`borrar campaña origen: ${motivo}`);
 
       toast.success(`«${src.name}» fusionada en «${dest.name}» · ${srcLeads.length} leads · ${steps.length} pasos`);
       setRemixDest(null);

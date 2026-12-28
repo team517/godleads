@@ -283,7 +283,7 @@ describe("seguir tras recargar", () => {
 });
 
 describe("la campaña de ejemplo: se reconoce y sólo se borra ESA", () => {
-  const fakeSb = (rows: any[], onDelete?: (t: string, id: string) => void) => {
+  const fakeSb = (rows: any[], onDelete?: (fn: string, id: string) => void) => {
     const q: any = {
       _rows: rows,
       select() { return q; }, eq() { return q; }, order() { return q; }, limit() { return Promise.resolve({ data: q._rows }); },
@@ -291,10 +291,8 @@ describe("la campaña de ejemplo: se reconoce y sólo se borra ESA", () => {
       then(res: any) { return Promise.resolve({ data: q._rows }).then(res); },
     };
     return {
-      from: (t: string) => ({
-        ...q,
-        delete: () => ({ eq: (_c: string, id: string) => { onDelete?.(t, id); const r: any = Promise.resolve({ data: [{ id }], error: null }); r.select = () => Promise.resolve({ data: [{ id }], error: null }); return r; } }),
-      }),
+      from: () => q,
+      rpc: (fn: string, { p_id }: { p_id: string }) => { onDelete?.(fn, p_id); return Promise.resolve({ data: true, error: null }); },
     };
   };
 
@@ -309,7 +307,7 @@ describe("la campaña de ejemplo: se reconoce y sólo se borra ESA", () => {
     expect(borrados).toEqual([]);
     const err = await deleteExample(fakeSb([{ name: TOUR_CAMPAIGN_NAME }], (t, id) => borrados.push(`${t}:${id}`)), CAMP, CAMP);
     expect(err).toBeNull();
-    expect(borrados).toEqual([`campaign_steps:${CAMP}`, `campaign_accounts:${CAMP}`, `campaign_leads:${CAMP}`, `campaigns:${CAMP}`]);
+    expect(borrados).toEqual([`delete_campaign:${CAMP}`]);
   });
 });
 

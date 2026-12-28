@@ -23,34 +23,27 @@ export function restoreCampaignAt<T extends { id: string }>(list: T[], item: T, 
   return next;
 }
 
-type DeleteResult = { data?: unknown; error: { message?: string } | null };
-
 /**
- * Borra la campaña en el servidor. Mismas tablas y mismo orden de siempre (pasos, cuentas
- * asignadas, leads de campaña y la campaña); se comprueba el error de cada paso. Devuelve el
- * motivo del fallo, o null si se borró.
+ * Elimina la campaña en el servidor, esté como esté (también en marcha y con miles de envíos): la base de datos la para y
+ * la esconde al momento, y termina de borrarla por partes aunque se cierre la página. Antes se borraba desde aquí tabla a
+ * tabla y, en las grandes, se pasaba de tiempo y quedaba a medias (28-12-2026). Devuelve el motivo del fallo, o null.
  */
 export async function deleteCampaignOnServer(sb: any, id: string): Promise<string | null> {
-  const first = await deleteOnce(sb, id);
-  // Un "statement timeout" puntual (base de datos cargada) se reintenta una vez sola (20-10-2026).
-  if (first && /statement timeout|canceling statement|timed? ?out/i.test(first)) return deleteOnce(sb, id);
-  return first;
+  let reason: string | null = null;
+  for (let intento = 0; intento < 3; intento++) {
+    reason = await deleteOnce(sb, id);
+    // Pedirlo dos veces no hace daño: un corte de red o un momento de carga se reintenta solo.
+    if (!reason || !/time(d)? ?out|canceling statement|deadlock|failed to fetch|load failed|network/i.test(reason)) return reason;
+    if (intento < 2) await new Promise((r) => setTimeout(r, 600 * (intento + 1)));
+  }
+  return reason;
 }
 
 async function deleteOnce(sb: any, id: string): Promise<string | null> {
   try {
-    const r1: DeleteResult = await sb.from("campaign_steps").delete().eq("campaign_id", id);
-    const r2: DeleteResult = await sb.from("campaign_accounts").delete().eq("campaign_id", id);
-    const r3: DeleteResult = await sb.from("campaign_leads").delete().eq("campaign_id", id);
-    // .select("id"): un borrado que no toca ninguna fila (permiso, ya no existe) no da error en
-    // PostgREST; sin esto se anunciaba "eliminada" y la campaña volvía en la siguiente visita.
-    const r4: DeleteResult = await sb.from("campaigns").delete().eq("id", id).select("id");
-    const err = r1.error || r2.error || r3.error || r4.error;
-    if (err) return err.message || String(err);
-    if (Array.isArray(r4.data) && r4.data.length === 0) {
-      return "no se borró ninguna fila (puede que ya no exista o que no tengas permiso)";
-    }
-    return null;
+    // `false` = ya no existía (se borró en otra pestaña): para quien la elimina, es lo mismo.
+    const { error } = await sb.rpc("delete_campaign", { p_id: id });
+    return error ? error.message || String(error) : null;
   } catch (e: any) {
     return e?.message || String(e);
   }

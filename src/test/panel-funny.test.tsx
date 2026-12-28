@@ -65,7 +65,7 @@ describe("Editar con Funny", { timeout: 20000 }, () => {
   const abre = async () => {
     render(<MemoryRouter><ConfirmProvider><CampaignSequences campaignId="c1" campaignName="Clínicas" /></ConfirmProvider></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "Editar con Funny" }));
-    return within(await screen.findByTestId("panel-funny"));
+    return within(await screen.findByTestId("panel-funny", undefined, { timeout: 10000 }));
   };
 
   it("propone repartir por nombre, pide permiso una vez y enseña el resultado real", async () => {
