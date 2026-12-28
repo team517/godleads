@@ -71,6 +71,8 @@ interface Props {
   onCancelStart?: () => Promise<boolean>;
   /** Tras "Reiniciar analíticas": la página vuelve a pedir las métricas de las campañas. */
   onMetricsStale?: () => void;
+  /** Funny ha cambiado algo de la campaña (nombre, opciones…): la página la vuelve a leer. */
+  onChanged?: () => void;
   /** Pestaña con la que se abre (por defecto la Secuencia). */
   initialTab?: CampaignTab;
   /** Orden para el editor al abrir (p. ej. «generate» al crearla con «Que Funny la escriba»). */
@@ -79,7 +81,7 @@ interface Props {
 
 const Loading = () => <div className="py-12 text-center text-sm text-muted-foreground">Cargando…</div>;
 
-export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, progress, metricsError, onRetryMetrics, onBack, onToggleStatus, start = null, onSchedule, onCancelStart, onMetricsStale, initialTab, initialCommand }: Props) {
+export default function CampaignDetail({ campaign, nameSlot, metrics, health, rawMetrics, progress, metricsError, onRetryMetrics, onBack, onToggleStatus, start = null, onSchedule, onCancelStart, onMetricsStale, onChanged, initialTab, initialCommand }: Props) {
   const campaignId: string = campaign.id;
   const { user } = useAuth();
   const scheduleOn = canUseSchedule(user?.email);
@@ -268,7 +270,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
         {tab === "editor" && (
           <div className="fc-px" style={{ paddingTop: 28 }}>
             <Suspense fallback={<Loading />}>
-              <CampaignSequences campaignId={campaignId} preview={preview} onPreviewChange={setPreview} command={command} onCommandHandled={() => setCommand(null)} />
+              <CampaignSequences campaignId={campaignId} campaignName={campaign.name} onCampaignChanged={onChanged} preview={preview} onPreviewChange={setPreview} command={command} onCommandHandled={() => setCommand(null)} />
             </Suspense>
           </div>
         )}

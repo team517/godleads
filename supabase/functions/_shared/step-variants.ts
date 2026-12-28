@@ -11,9 +11,13 @@
  * Todo lo de aquí es puro (entra un estado, sale otro) para poder probarlo.
  */
 
+import type { Remitentes } from "./version-senders.ts";
+
 export interface StepVariant {
   subject?: string;
   body?: string;
+  /** Qué cuentas la envían (ver version-senders.ts). `tag_filter` es la forma antigua. */
+  senders?: Remitentes | null;
   tag_filter?: string | null;
   /** Sólo en las apagadas: el hueco que ocupaban (1 = B, 2 = C…). */
   off_slot?: number;
@@ -147,25 +151,26 @@ export function removeSlot(state: VariantState, slot: number): VariantState {
 
 /* ── Apagar o borrar la A ───────────────────────────────────────────────────────────────────
    El motor siempre envía el texto del propio paso (la A). Para que la A deje de enviarse sin
-   tocar el motor, OTRA versión ocupa su sitio: la primera encendida sin filtro de etiqueta
-   (normalmente la B) pasa a ser la A. La A no puede llevar filtro de etiqueta (el motor la usa
-   de reserva para cualquier cuenta), por eso no sirve una variante filtrada. */
+   tocar el motor, OTRA versión ocupa su sitio: la primera encendida (normalmente la B) pasa a ser
+   la A y se lleva a sus remitentes; los de la A se guardan con su texto. Así nadie acaba enviando
+   la versión de otro. */
 
-export interface StepText { subject: string; body: string }
+export interface StepText { subject: string; body: string; senders?: Remitentes | null }
 
-/** ¿Qué versión pasaría a ser la A? null si no hay ninguna encendida sin etiqueta. */
+/** ¿Qué versión pasaría a ser la A? null si no hay ninguna encendida. */
 export function promotableSlot(state: VariantState): number | null {
-  const v = versionsOf(state).find((x) => x.slot > 0 && x.enabled && x.variant && !x.variant.tag_filter);
+  const v = versionsOf(state).find((x) => x.slot > 0 && x.enabled && x.variant);
   return v ? v.slot : null;
 }
 
 /** El texto con el que la variante pasaría a ser la A (lo que tenga vacío lo hereda de la A, como
  *  hace el motor al enviarla). */
 function promotedText(v: StepVariant, base: StepText): StepText {
-  return { subject: v.subject || base.subject || "", body: v.body || base.body || "" };
+  const suyos = v.senders || (v.tag_filter ? { tags: [v.tag_filter] } : null);
+  return { subject: v.subject || base.subject || "", body: v.body || base.body || "", ...(suyos ? { senders: suyos } : {}) };
 }
 
-/** APAGA la A: la B (o la primera encendida sin etiqueta) pasa a ser la A, y el texto de la A se
+/** APAGA la A: la B (o la primera encendida) pasa a ser la A, y el texto de la A se
  *  queda guardado, apagado, en el hueco que deja esa versión. Se puede volver a encender. */
 export function disableA(state: VariantState, base: StepText): { state: VariantState; base: StepText; promoted: number } | null {
   const slot = promotableSlot(state);
@@ -176,13 +181,13 @@ export function disableA(state: VariantState, base: StepText): { state: VariantS
     base: promotedText(target.variant, base),
     state: {
       variants: state.variants.filter((_, i) => i !== target.index),
-      off: [...state.off, { subject: base.subject || "", body: base.body || "", tag_filter: null, off_slot: slot }],
+      off: [...state.off, { subject: base.subject || "", body: base.body || "", tag_filter: null, ...(base.senders ? { senders: base.senders } : {}), off_slot: slot }],
     },
     promoted: slot,
   };
 }
 
-/** BORRA la A: la B (o la primera encendida sin etiqueta) pasa a ser la A y las demás suben una letra. */
+/** BORRA la A: la B (o la primera encendida) pasa a ser la A y las demás suben una letra. */
 export function removeA(state: VariantState, base: StepText): { state: VariantState; base: StepText; promoted: number } | null {
   const slot = promotableSlot(state);
   if (slot === null) return null;

@@ -14,6 +14,7 @@ import { origenPlantilla, planImportacion, variablesUsadas, explicarFallo, salud
 import { aiClassifyReply, evidenceSupported, type AiVerdict } from "../_shared/ai-classify.ts";
 import { authorText, classifyMessage } from "../_shared/classify.ts";
 import { mergeLeadFields, fieldsChanged } from "../_shared/lead-merge.ts";
+import { CAMBIOS_PANEL, aplicarPanel, deshacerPanel, ejecutarPanel, verificarPanel } from "./panel.ts";
 
 const MAX_VUELTAS = 8;
 const PLAZO_MS = 115_000;
@@ -309,7 +310,7 @@ async function llamarModelo(apiKey: string, messages: any[], conHerramientas: bo
 
 /* ── Herramientas ──────────────────────────────────────────────────────────────────────── */
 
-interface Ctx {
+export interface Ctx {
   db: Db; cliente: Cliente; autor: string; tarjetas: Tarjeta[];
   apiKey?: string;
   /** Qué hicieron de verdad las herramientas que escriben en este turno. */
@@ -320,20 +321,20 @@ interface Ctx {
   clasificar?: (asunto: string | null, texto: string) => Promise<AiVerdict | null>;
 }
 
-async function campanaDelCliente(ctx: Ctx, id: unknown) {
+export async function campanaDelCliente(ctx: Ctx, id: unknown) {
   const { data } = await ctx.db.from("campaigns").select("id, name, status, user_id").eq("id", String(id || "")).maybeSingle();
   if (!data || (data as any).user_id !== ctx.cliente.id) throw new Error("Esa campaña no es de este cliente");
   return data as { id: string; name: string; status: string };
 }
 
-async function pasosOrdenados(db: Db, campaignId: string) {
+export async function pasosOrdenados(db: Db, campaignId: string) {
   const { data } = await db.from("campaign_steps")
-    .select("id, step_order, subject, body, delay_days, variants, variants_off, created_at")
+    .select("id, step_order, subject, body, delay_days, variants, variants_off, senders, created_at")
     .eq("campaign_id", campaignId);
   return ((data || []) as any[]).sort((a, b) => (a.step_order - b.step_order) || String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
 }
 
-async function pasoDelCliente(ctx: Ctx, stepId: unknown) {
+export async function pasoDelCliente(ctx: Ctx, stepId: unknown) {
   const { data: st } = await ctx.db.from("campaign_steps").select("*").eq("id", String(stepId || "")).maybeSingle();
   if (!st) throw new Error("Ese mensaje no existe (vuelve a mirar los mensajes con ver_mensajes)");
   const camp = await campanaDelCliente(ctx, (st as any).campaign_id);
@@ -495,11 +496,13 @@ async function aplicarConfig(db: Db, clientId: string, kind: string, p: any, gua
     if (error) throw new Error(`No se pudo ajustar la campaña: ${error.message}`);
     return antes;
   }
+  if (CAMBIOS_PANEL.has(kind)) return await aplicarPanel(db, clientId, kind, p, guardar);
   throw new Error("Cambio desconocido");
 }
 
 /** Relee lo que dejó una escritura de configuración y lo compara con lo pedido: [] = coincide. */
 async function verificarConfig(db: Db, clientId: string, kind: string, p: any): Promise<string[]> {
+  if (CAMBIOS_PANEL.has(kind)) return await verificarPanel(db, clientId, kind, p);
   if (kind === "campana_ajustes") {
     const campos = Object.keys(p.cambios || {});
     const { data } = await db.from("campaigns").select(campos.join(", ")).eq("id", p.campaign_id).maybeSingle();
@@ -554,7 +557,7 @@ async function aplicarConfigVerificado(db: Db, clientId: string, kind: string, p
 }
 
 /** Deja en campaign_accounts exactamente estas cuentas. */
-async function ponerDirectas(db: Db, campaignId: string, actuales: string[], nuevas: string[]) {
+export async function ponerDirectas(db: Db, campaignId: string, actuales: string[], nuevas: string[]) {
   const quitar = actuales.filter((id) => !nuevas.includes(id));
   const poner = nuevas.filter((id) => !actuales.includes(id));
   for (let i = 0; i < quitar.length; i += 200) {
@@ -568,10 +571,10 @@ async function ponerDirectas(db: Db, campaignId: string, actuales: string[], nue
 }
 
 /** Aplica ya (con Deshacer) o deja pendiente de Confirmar, y pinta la tarjeta. */
-async function guardarOAplicar(ctx: Ctx, c: { kind: string; payload: any; summary: string; lineas: string[]; pendiente: boolean; campaign_id?: string; cuentasAntes?: number; cuentasDespues?: number }) {
+export async function guardarOAplicar(ctx: Ctx, c: { kind: string; payload: any; summary: string; lineas: string[]; pendiente: boolean; campaign_id?: string; cuentasAntes?: number; cuentasDespues?: number; sensible?: boolean; aviso?: string }) {
   if (c.pendiente) {
     const id = await registrar(ctx, { kind: c.kind, campaign_id: c.campaign_id ?? null, summary: c.summary, payload: c.payload, status: "pending" });
-    tarjetaCambio(ctx, id, c.summary, true, { lineas: c.lineas, aviso: "Afecta a una campaña activa: pulsa Confirmar para aplicarlo." });
+    tarjetaCambio(ctx, id, c.summary, true, { lineas: c.lineas, aviso: c.aviso ?? "Afecta a una campaña activa: pulsa Confirmar para aplicarlo.", ...(c.sensible ? { sensible: true } : {}) });
     return { pendiente: true, change_id: id, resumen: c.summary, detalle: c.lineas, mensaje: "NO aplicado todavía: queda pendiente de que el usuario pulse Confirmar o escriba «aplícalo»" };
   }
   let antes: unknown;
@@ -587,7 +590,7 @@ async function guardarOAplicar(ctx: Ctx, c: { kind: string; payload: any; summar
   return { hecho: true, verificado: true, change_id: id, resumen: c.summary, detalle: c.lineas };
 }
 
-async function registrar(ctx: Ctx, c: {
+export async function registrar(ctx: Ctx, c: {
   kind: string; campaign_id?: string | null; step_id?: string | null; summary: string;
   payload?: unknown; before?: unknown; after?: unknown; status?: string;
 }) {
@@ -601,7 +604,7 @@ async function registrar(ctx: Ctx, c: {
   return (data as any).id as string;
 }
 
-function tarjetaCambio(ctx: Ctx, change_id: string, summary: string, pendiente: boolean, extra: Record<string, unknown> = {}) {
+export function tarjetaCambio(ctx: Ctx, change_id: string, summary: string, pendiente: boolean, extra: Record<string, unknown> = {}) {
   ctx.tarjetas.push({ type: pendiente ? "pendiente" : "cambio", change_id, summary, ...extra });
 }
 
@@ -610,7 +613,7 @@ const asunto = (v: unknown) => limpiarMarcas(String(v ?? "")).trim().slice(0, 30
 const cuerpo = (v: unknown) => limpiarMarcas(cuerpoATexto(enlacesATexto(String(v ?? "")))).slice(0, 12000);
 
 /** Escribe en un paso y COMPRUEBA releyendo que quedó lo pedido; si no, lo deja como estaba y falla con el motivo. */
-async function escribirPasoVerificado(db: Db, stepId: string, patch: Record<string, unknown>, antes: Record<string, unknown>) {
+export async function escribirPasoVerificado(db: Db, stepId: string, patch: Record<string, unknown>, antes: Record<string, unknown>) {
   const { error } = await db.from("campaign_steps").update(patch).eq("id", stepId);
   if (error) throw new Error(`La base de datos rechazó el cambio: ${error.message}`);
   const { data: real } = await db.from("campaign_steps").select(Object.keys(patch).join(", ")).eq("id", stepId).maybeSingle();
@@ -1352,8 +1355,7 @@ export async function ejecutar(ctx: Ctx, nombre: string, a: Record<string, any>)
       };
     }
   }
-  if (ESCRITURAS.has(nombre)) throw new Error("Herramienta no disponible");
-  return { error: `No conozco la herramienta ${nombre}` };
+  return await ejecutarPanel(ctx, nombre, a);
 }
 
 /* ── Confirmar, deshacer ───────────────────────────────────────────────────────────────── */
@@ -1408,7 +1410,7 @@ async function ejecutarPendiente(db: Db, ch: any): Promise<{ texto: string; deta
       fila: { after: { nuevos: r.nuevos, saltados: r.saltados, invalidos: r.invalidos, repetidos: r.repetidos }, before: { actualizados: r.actualizados } },
     };
   }
-  if (["cuentas_tags", "cuentas_rampa", "campana_cuentas", "campana_ajustes"].includes(ch.kind)) {
+  if (["cuentas_tags", "cuentas_rampa", "campana_cuentas", "campana_ajustes"].includes(ch.kind) || CAMBIOS_PANEL.has(ch.kind)) {
     const antes = await aplicarConfigVerificado(db, ch.client_user_id, ch.kind, ch.payload || {});
     return { texto: ch.summary, detalle: "releído de la base de datos y coincide con lo pedido", fila: { before: antes, after: ch.payload } };
   }
@@ -1501,7 +1503,7 @@ export async function deshacer(db: Db, ch: any, clientId: string): Promise<strin
         p_campaign: b.campaign_id, p_pos: Number(b.posicion) || null, p_subject: b.subject, p_body: b.body, p_delay: b.delay_days, p_variants: b.variants || [],
       });
       if (error) throw new Error(error.message);
-      await db.from("campaign_steps").update({ variants_off: b.variants_off ?? null, attachments: b.attachments ?? null }).eq("id", nuevo);
+      await db.from("campaign_steps").update({ variants_off: b.variants_off ?? null, attachments: b.attachments ?? null, senders: b.senders ?? null }).eq("id", nuevo);
       return;
     }
     case "leads_import": {
@@ -1563,5 +1565,6 @@ export async function deshacer(db: Db, ch: any, clientId: string): Promise<strin
       return;
     }
   }
+  if (CAMBIOS_PANEL.has(ch.kind)) return await deshacerPanel(db, ch, clientId);
   throw new Error("Este cambio no se puede deshacer");
 }

@@ -13,6 +13,7 @@ export const puedeUsarIaMod = (email: string | null | undefined) => IA_MOD_EMAIL
 export const ESCRITURAS = new Set([
   "crear_mensaje", "editar_mensaje", "eliminar_mensaje", "crear_variante", "editar_variante", "eliminar_variante", "crear_campana",
   "importar_leads", "organizar_cuentas", "conectar_cuentas_campana", "slow_ramp_cuentas", "ajustar_campana", "confirmar_cambio",
+  "asignar_version", "encender_variante", "renombrar_campana", "duplicar_campana", "organizar_carpetas", "crear_agente", "editar_agente", "mover_contacto_crm",
 ]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({
@@ -21,6 +22,26 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 const S = (description: string) => ({ type: "string", description });
 const N = (description: string) => ({ type: "integer", description });
+const L = (description: string) => ({ type: "array", items: { type: "string" }, description });
+const B = (description: string) => ({ type: "boolean", description });
+const CAMPOS_AGENTE = {
+  nombre: S("nombre del agente"),
+  objetivo: S("reunion (por defecto), informacion, cualificar u otro"),
+  objetivo_texto: S("sólo con objetivo = otro: qué debe conseguir"),
+  campanas: L("ids de las campañas en las que contesta"),
+  etiquetas: L("o las etiquetas de cuentas en las que contesta"),
+  toda_la_cuenta: B("true = en toda la cuenta"),
+  responde_a: L("Interesado, Pregunta, Derivado"),
+  tono: S("profesional, informal, cercano o directo"),
+  longitud: S("corta, media o larga"),
+  instrucciones: S("cómo tiene que contestar: escríbelas tú, completas y concretas"),
+  sobre_el_negocio: S("qué vende, para quién, precios, datos y dudas frecuentes, sólo con lo que sabes de verdad"),
+  objeciones: S("cómo contestar a las objeciones típicas"),
+  enlaces: { type: "array", items: { type: "object", properties: { nombre: S("nombre"), url: S("https://…") }, required: ["url"] }, description: "enlaces que puede compartir (calendario, web…)" },
+  firma: S("nombre con el que firma"),
+  espera_minutos: N("minutos que espera antes de contestar"),
+  maximo_al_dia: N("máximo de respuestas al día"),
+};
 
 export const IA_MOD_TOOLS = [
   fn("ver_campanas", "Lista las campañas del cliente con su estado, nº de mensajes, leads y métricas totales. Úsala antes de hablar de cualquier campaña.", {}),
@@ -166,6 +187,22 @@ export const IA_MOD_TOOLS = [
       },
     },
   }, ["nombre", "mensajes"]),
+  fn("ver_reparto", "Qué personas (nombres de las cuentas) envían en una campaña y qué versión (A, B, C…) envía cada una en cada mensaje. Úsala antes de asignar_version.", { campaign_id: S("id de la campaña") }, ["campaign_id"]),
+  fn("asignar_version", "Decide qué cuentas envían cada versión de un mensaje: p. ej. Carla sólo la A y Carol sólo la B. Una cuenta asignada a una versión NUNCA envía otra. Por defecto se aplica a todos los mensajes de la campaña que tengan esas versiones encendidas. Si faltan versiones, créalas antes con crear_variante.", {
+    campaign_id: S("id de la campaña"),
+    step_id: S("opcional: sólo este mensaje"),
+    repartos: { type: "array", description: "una entrada por versión", items: { type: "object", properties: { version: S("A, B, C…"), personas: L("nombres de quien envía (Carla, Carol…), tal cual salen en ver_reparto"), etiquetas: L("o etiquetas de cuentas"), cuentas: L("o correos concretos") }, required: ["version"] } },
+    quitar: B("true = quita el reparto: cualquier cuenta vuelve a enviar cualquier versión"),
+  }),
+  fn("encender_variante", "Enciende o apaga una versión B, C… de un mensaje sin borrarla.", { step_id: S("id del paso"), letra: S("B, C, D…"), encendida: B("true = encender, false = apagar") }, ["step_id", "letra", "encendida"]),
+  fn("renombrar_campana", "Cambia el nombre de una campaña.", { campaign_id: S("id de la campaña"), nombre: S("nombre nuevo") }, ["campaign_id", "nombre"]),
+  fn("duplicar_campana", "Copia una campaña en borrador, con sus mensajes, versiones, ajustes y (si se quiere) sus cuentas. No copia los leads.", { campaign_id: S("id de la campaña a copiar"), nombre: S("nombre de la copia"), con_cuentas: B("false = sin cuentas (por defecto, con las mismas)") }, ["campaign_id"]),
+  fn("ver_carpetas", "Carpetas de campañas y qué hay en cada una, y las campañas sueltas.", {}),
+  fn("organizar_carpetas", "Mete campañas en una carpeta (si no existe, la crea) o las saca de la suya.", { campaign_ids: L("ids de las campañas"), carpeta: S("nombre de la carpeta"), sacar: B("true = dejarlas fuera de toda carpeta"), color: S("opcional, #RRGGBB") }, ["campaign_ids"]),
+  fn("ver_agentes", "Agentes de respuestas de la cuenta: si están encendidos, dónde contestan y con qué instrucciones.", {}),
+  fn("crear_agente", "Crea un agente que contesta a los leads. Nace APAGADO y en modo borradores: no contesta a nadie hasta que el usuario lo encienda.", CAMPOS_AGENTE, ["nombre", "instrucciones"]),
+  fn("editar_agente", "Cambia un agente. Encenderlo o dejar que responda solo queda siempre pendiente de que el usuario lo confirme.", { agente_id: S("id del agente (ver_agentes)"), ...CAMPOS_AGENTE, encendido: B("encender o apagar"), modo: S("borradores o responde_solo") }, ["agente_id"]),
+  fn("mover_contacto_crm", "Pone a un contacto en una etapa del CRM (o lo crea) y guarda su valor o el siguiente paso.", { email: S("correo del contacto"), etapa: S("interesado, reunion, propuesta, negociacion, cliente o perdido"), nombre: S("nombre"), empresa: S("empresa"), valor: { type: "number", description: "importe en euros" }, siguiente_paso: S("qué toca hacer") }, ["email"]),
 ];
 
 export interface ContextoCliente {
@@ -264,6 +301,10 @@ ${extra}
 QUÉ PUEDES HACER: ver sus campañas, sus mensajes, sus métricas y sus respuestas; ver sus cuentas de correo y si funcionan (ver_cuentas); leer de verdad cada respuesta del Unibox para saber quién está interesado (revisar_respuestas); leer su web; guardar notas en su memoria; crear, editar y borrar mensajes y variantes; crear campañas nuevas en borrador; leer los CSV que te adjunten e importar sus leads a una campaña. También puedes ORGANIZAR SUS CUENTAS: crear y poner o quitar etiquetas (organizar_cuentas), decidir qué cuentas y etiquetas usa cada campaña (conectar_cuentas_campana), activar o quitar el slow ramp de cuentas por etiqueta (slow_ramp_cuentas) y cambiar ajustes de envío de una campaña (ajustar_campana). NO puedes activar ni pausar campañas, ni borrar leads o cuentas, ni ver o cambiar contraseñas: si te lo piden, di que eso se hace desde su panel.
 
 INTERESADOS Y RESPUESTAS: si preguntan si hay interesados, quién ha respondido bien, a quién contestar o qué dicen los leads, llama a revisar_respuestas (no te bases sólo en ver_respuestas ni en las etiquetas). Luego di en 1-3 líneas cuántos interesados y preguntas hay y quiénes son los más calientes; la tarjeta enseña el resto. Si la IA ve interés donde la etiqueta dice otra cosa, dilo.
+
+REPARTIR VERSIONES ENTRE CUENTAS: «que Carla envíe la A y Carol la B» = asignar_version. Mira antes ver_reparto (los nombres tienen que salir ahí). Si la versión no existe en un mensaje, créala con crear_variante y después asigna. Quien no encaje en ninguna versión no envía: si queda alguien fuera, dilo.
+
+AGENTES, CARPETAS Y CRM: crear_agente y editar_agente (nace apagado; encenderlo lo confirma el usuario), organizar_carpetas, renombrar_campana, duplicar_campana, encender_variante y mover_contacto_crm.
 
 CREAR CAMPAÑAS: crear_campana siempre la deja con emails sólo texto, primer email sólo texto, sin límite por empresa, sin emparejar proveedor, mantener hilo siempre y parar al responder; no hace falta que lo pidan. Conéctale siempre cuentas: las etiquetas o cuentas que diga el usuario; si no dice nada, usa cuentas_libres (las conectadas que no usa ninguna campaña activa). Si queda sin cuentas, dilo en una línea.
 
@@ -626,7 +667,7 @@ export function ordenDeAplicar(texto: string): boolean {
   return !p.includes("no") && p.some((w) => /^(aplic|confirm|hazlo|hazla|hazlos|dale$|adelante|procede|ejecut|guardalo)/.test(w));
 }
 
-const VERBOS_HECHO = "aplicado|cambiado|actualizado|editado|modificado|puesto|quitado|anadido|creado|dejado|borrado|eliminado|corregido|reescrito|sustituido|reemplazado|guardado|ajustado|configurado|activado|desactivado|importado|conectado|reorganizado";
+const VERBOS_HECHO = "aplicado|cambiado|actualizado|editado|modificado|puesto|quitado|anadido|creado|dejado|borrado|eliminado|corregido|reescrito|sustituido|reemplazado|guardado|ajustado|configurado|activado|desactivado|importado|conectado|reorganizado|asignado|asignada|asignados|asignadas|repartido|repartida|repartidos|organizado|organizada|organizados|organizadas|conectada|conectados|conectadas|programado|programada|renombrado|renombrada|copiado|copiada|duplicado|duplicada|encendido|encendida|apagado|apagada|activada|movido|movida|movidos|movidas|escrito|escrita|escritos";
 
 /** ¿El texto da algo por HECHO ("he cambiado el asunto", "listo", "queda aplicado")? Sirve para pillar a la IA
  *  diciendo que aplicó algo cuando en este turno no se escribió nada. */

@@ -316,6 +316,7 @@ export type Database = {
           created_at: string
           delay_days: number
           id: string
+          senders: Json | null
           step_order: number
           subject: string
           variants: Json | null
@@ -326,6 +327,7 @@ export type Database = {
           created_at?: string
           delay_days?: number
           id?: string
+          senders?: Json | null
           step_order?: number
           subject: string
           variants?: Json | null
@@ -336,6 +338,7 @@ export type Database = {
           created_at?: string
           delay_days?: number
           id?: string
+          senders?: Json | null
           step_order?: number
           subject?: string
           variants?: Json | null

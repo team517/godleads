@@ -42,7 +42,9 @@ export function useAiSettings() {
     setSettings((s) => ({ ...(s || AJUSTES_VACIOS), ...patch }));
     return true;
   }, [uid]);
-  return { settings, save };
+  /** Lo guardó el servidor («Permitir que haga cambios»): sólo hay que pintarlo. */
+  const refrescar = useCallback((patch: Partial<AiSettings>) => setSettings((s) => ({ ...(s || AJUSTES_VACIOS), ...patch })), []);
+  return { settings, save, refrescar };
 }
 
 export type AiSource = { id: string; kind: "web" | "file" | "note"; name: string; detail: string; created_at: string };

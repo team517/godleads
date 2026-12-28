@@ -17,7 +17,9 @@ import {
   type AiCard, type AiChat, type AiMessage, type PreparedFile,
 } from "@/lib/funny-ai";
 import { detalleAccion, type ActionCard, type Modo } from "../../supabase/functions/_shared/funny-ai-rules";
-import { FunnyPensando, RevelaFunny } from "@/components/funny-escribe/FunnyEscribe";
+import { RevelaFunny } from "@/components/funny-escribe/FunnyEscribe";
+import { CambioCard, MiniPantalla, PermisoCard, useCambios, useFunnyHace, type DecidePermiso } from "@/components/funny-ia/FunnyHace";
+import { llamarFunny } from "@/lib/funny-hace";
 import "@/components/funny-ia/funny-ia.css";
 
 /* Funny IA · diseño «cuentas y funny ia» (18-12-2026), calcado de FunnyIA.dc.html: columna con
@@ -34,15 +36,7 @@ type Pending = { file: PreparedFile; id: string | null };
 type TaskAction = ActionCard & { chat_id: string; created_at: string; decided_at: string | null };
 type Running = { id: string; name: string; sent: number; total: number };
 
-async function callFunnyAi<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke("funny-ai", { body });
-  if (error) {
-    let msg = "No se pudo conectar con Funny.";
-    try { const j = await (error as any).context?.json?.(); if (j?.error) msg = j.error; } catch { /* sin cuerpo */ }
-    throw new Error(msg);
-  }
-  return data as T;
-}
+const callFunnyAi = llamarFunny;
 
 /** Lo que se pinta de un chat: mensajes del usuario y respuestas con texto o tarjetas. */
 const visibles = (rows: AiMessage[]) => rows.filter((m) => m.role === "user" || (m.role === "assistant" && ((m.content || "").trim() || (m.cards && m.cards.length))));
@@ -69,7 +63,7 @@ const RUN_GRAD = [
   { bg: "linear-gradient(135deg,#6A1BFD,#9B5CFF)", d: D.mail },
   { bg: "linear-gradient(135deg,#F59E0B,#F97316)", d: D.bolt },
 ];
-const PASADO: [RegExp, string][] = [[/^Crear /, "Creé "], [/^Reescribir /, "Reescribí "], [/^Cambiar /, "Cambié "], [/^Añadir /, "Añadí "], [/^Pausar /, "Pausé "], [/^Lanzar /, "Lancé "]];
+const PASADO: [RegExp, string][] = [[/^Crear /, "Creé "], [/^Reescribir /, "Reescribí "], [/^Cambiar /, "Cambié "], [/^Añadir /, "Añadí "], [/^Pausar /, "Pausé "], [/^Lanzar /, "Lancé "], [/^Programar /, "Programé "]];
 const enPasado = (t: string) => PASADO.reduce((s, [re, r]) => s.replace(re, r), t);
 const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "");
 const hoy0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
@@ -81,7 +75,7 @@ export default function FunnyIA() {
   const confirm = useConfirm();
   const navigate = useNavigate();
   const uid = user?.id;
-  const { settings, save } = useAiSettings();
+  const { settings, save, refrescar } = useAiSettings();
   const fm = useFuentesMemoria();
   const canFind = isAdmin || !!(profile as any)?.lead_finder_enabled;
   const nombre = (((profile as any)?.full_name as string | undefined) || (user?.user_metadata?.full_name as string | undefined) || "").trim().split(/\s+/)[0] || "";
@@ -111,6 +105,8 @@ export default function FunnyIA() {
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const { hablar, activo, pasos, va, pensando } = useFunnyHace();
+  const { estados: cambios, cargar: cargarCambios, actuar: actuarCambio } = useCambios();
   const dict = useDictation((t) => setInput((p) => (p ? `${p.trimEnd()} ${t}` : t)));
 
   const loadChats = useCallback(async () => {
@@ -151,12 +147,13 @@ export default function FunnyIA() {
     setMessages(visibles((m || []) as AiMessage[]));
     setActions(Object.fromEntries(((a || []) as ActionCard[]).map((x) => [x.id, x])));
     setLoadingChat(false);
-  }, []);
+    void cargarCambios((m || []) as AiMessage[]);
+  }, [cargarCambios]);
 
   const newChat = () => { setView("home"); setChatId(null); setMessages([]); setActions({}); setSideOpen(false); setMenu(null); setBiz(false); setInput(""); setTimeout(() => taRef.current?.focus(), 0); };
   const goTasks = () => { setView("tasks"); setChatId(null); setSideOpen(false); setMenu(null); setBiz(false); setTasks(null); void loadTasks(); };
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [messages.length, sending, view]);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [messages.length, sending, view, va, pensando]);
   useEffect(() => {
     const ta = taRef.current; if (!ta) return;
     ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 220)}px`;
@@ -199,7 +196,7 @@ export default function FunnyIA() {
       if (!target) { setChatId(null); setMessages([temp]); setActions({}); } else setMessages((p) => [...p, temp]);
       setView("thread");
       setInput("");
-      const r = await callFunnyAi<{ chat_id: string; messages: AiMessage[]; actions: ActionCard[] }>({ action: "send", chat_id: target, text: text || "Te adjunto mis leads.", file_id: fileId, mode: tool });
+      const r = await hablar({ action: "send", chat_id: target, text: text || "Te adjunto mis leads.", file_id: fileId, mode: tool });
       setPending(null);
       setTool(null);
       setChatId(r.chat_id);
@@ -249,7 +246,7 @@ export default function FunnyIA() {
     setSending(true);
     setMessages((p) => p.slice(0, p.findIndex((m) => m.id === lastUser.id) + 1));
     try {
-      await callFunnyAi({ action: "regenerate", chat_id: chatId });
+      await hablar({ action: "regenerate", chat_id: chatId });
       await openChat(chatId);
       void loadPendingN();
     } catch (e) {
@@ -258,6 +255,25 @@ export default function FunnyIA() {
     } finally {
       setSending(false);
     }
+  };
+
+  /** «Permitir que haga cambios»: se guarda el permiso y Funny hace justo lo que había enseñado. */
+  const permiso = async (m: AiMessage, d: DecidePermiso) => {
+    if (sending) return;
+    const pon = (estado: "pide" | "dado" | "no") => setMessages((p) => p.map((x) => (x.id === m.id ? { ...x, cards: (x.cards || []).map((c) => (c.type === "permiso" ? { ...c, estado } : c)) } : x)));
+    pon(d === "no" ? "no" : "dado");
+    if (d === "no") { try { await callFunnyAi({ action: "deny", message_id: m.id }); } catch (e) { pon("pide"); toast.error((e as Error).message); } return; }
+    setSending(true);
+    try {
+      const r = await hablar({ action: "permit", message_id: m.id, always: d === "siempre" });
+      if (d === "siempre") refrescar({ autonomy: "full" });
+      const nuevos = visibles(r.messages);
+      setEscribe([...nuevos].reverse().find((x) => x.content?.trim())?.id || null);
+      setMessages((p) => [...p, ...nuevos]);
+      if (r.actions?.length) setActions((p) => ({ ...p, ...Object.fromEntries(r.actions.map((a) => [a.id, a])) }));
+      void loadChats(); void loadPendingN();
+    } catch (e) { toast.error((e as Error).message); if (chatId) void openChat(chatId); }
+    finally { setSending(false); }
   };
 
   const copy = async (t: string, ok = "Copiado") => {
@@ -287,12 +303,15 @@ export default function FunnyIA() {
     setChats((p) => (p || []).map((c) => (c.id === id ? { ...c, title } : c)));
   };
 
-  const auto = settings?.autonomy === "full";
-  const setAuto = async (on: boolean) => {
+  // Tres maneras de trabajar: pregunta siempre · hace los cambios (lanzar se pregunta) · además lanza solo.
+  type Manera = "pregunta" | "cambia" | "piloto";
+  const manera: Manera = settings?.autonomy !== "full" ? "pregunta" : settings.autopilot_terms_at ? "piloto" : "cambia";
+  const auto = manera === "piloto";
+  const setManera = async (m: Manera) => {
     setMenu(null);
-    if (on === auto) return;
-    if (on) { setPiloto(true); return; }
-    if (await save({ autonomy: "confirm" })) toast.success("Copiloto: te pedirá permiso antes de aplicar nada");
+    if (m === manera) return;
+    if (m === "piloto") { setPiloto(true); return; }
+    if (await save(m === "cambia" ? { autonomy: "full", autopilot_terms_at: null } : { autonomy: "confirm" })) toast.success(m === "cambia" ? "Funny hará los cambios que le pidas" : "Copiloto: te pedirá permiso antes de aplicar nada");
   };
 
   const grupos = useMemo(() => {
@@ -370,8 +389,8 @@ export default function FunnyIA() {
         </div>
         <div style={{ border: "1px solid var(--dk-l-ecebfa)", background: "var(--dk-b-ffffff)", borderRadius: 14, padding: "11px 12px", display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
           <span style={{ width: 30, height: 30, borderRadius: 9, background: "var(--dk-b-f1eeff)", color: "var(--dk-f-6a1bfd)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(D.bolt, 15, 2.2)}</span>
-          <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 13.5 }}>Piloto automático</b><span style={{ fontSize: 12, color: "var(--dk-f-71717a)" }}>{auto ? "Lanza solo, dentro de tus límites" : "Te pide permiso antes de enviar"}</span></span>
-          <button type="button" className={auto ? "ag-sw on" : "ag-sw off"} role="switch" aria-checked={auto} disabled={!settings} onClick={() => void setAuto(!auto)} aria-label="Piloto automático" data-testid="fia-autonomy"><i /></button>
+          <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", fontSize: 13.5 }}>Piloto automático</b><span style={{ fontSize: 12, color: "var(--dk-f-71717a)" }}>{auto ? "Lanza solo, dentro de tus límites" : manera === "cambia" ? "Hace cambios; lanzar te lo pregunta" : "Te pide permiso antes de enviar"}</span></span>
+          <button type="button" className={auto ? "ag-sw on" : "ag-sw off"} role="switch" aria-checked={auto} disabled={!settings} onClick={() => void setManera(auto ? "pregunta" : "piloto")} aria-label="Piloto automático" data-testid="fia-autonomy"><i /></button>
         </div>
       </aside>
 
@@ -380,14 +399,14 @@ export default function FunnyIA() {
         <div className="gp-top">
           <button type="button" className="gp-icb gp-mob" onClick={() => setSideOpen(true)} aria-label="Ver chats">{ico(PATH.menu)}</button>
           <button type="button" className="gp-mode" data-gp-menu onClick={() => setMenu((m) => (m === "mode" ? null : "mode"))} aria-expanded={menu === "mode"}>
-            {auto ? "Funny · Piloto automático" : "Funny · Copiloto"}<span style={{ color: "var(--dk-f-8a8a96)", display: "flex" }}>{ico(PATH.chev, 16, 2.2)}</span>
+            {auto ? "Funny · Piloto automático" : manera === "cambia" ? "Funny · Con permiso" : "Funny · Copiloto"}<span style={{ color: "var(--dk-f-8a8a96)", display: "flex" }}>{ico(PATH.chev, 16, 2.2)}</span>
           </button>
           {menu === "mode" && (
             <div className="gp-menu" data-gp-menu role="menu">
-              {([[false, "Funny · Copiloto", "Propone y prepara todo. Tú apruebas antes de enviar."], [true, "Funny · Piloto automático", "Lanza, responde y optimiza solo dentro de tus límites."]] as const).map(([a, t, s]) => (
-                <button key={t} type="button" className="gp-opt" role="menuitemradio" aria-checked={auto === a} onClick={() => void setAuto(a)}>
+              {([["pregunta", "Funny · Copiloto", "Propone y prepara todo. Tú apruebas cada cosa."], ["cambia", "Funny · Con permiso", "Hace en tu panel los cambios que le pidas. Lanzar te lo pregunta."], ["piloto", "Funny · Piloto automático", "Además lanza campañas solo, dentro de tus límites."]] as const).map(([a, t, s]) => (
+                <button key={t} type="button" className="gp-opt" role="menuitemradio" aria-checked={manera === a} onClick={() => void setManera(a)}>
                   <span style={{ flex: 1 }}><b style={{ fontSize: 15 }}>{t}</b><small>{s}</small></span>
-                  {auto === a && <span style={{ color: "var(--dk-f-1d33fd)", display: "flex", marginTop: 2 }}>{ico(D.check, 17, 2.6)}</span>}
+                  {manera === a && <span style={{ color: "var(--dk-f-1d33fd)", display: "flex", marginTop: 2 }}>{ico(D.check, 17, 2.6)}</span>}
                 </button>
               ))}
             </div>
@@ -466,6 +485,9 @@ export default function FunnyIA() {
                           if (c.type === "leads") return <LeadsCardView key={i} card={c} canFind={canFind} />;
                           if (c.type === "web") return <NotaCard key={i} d={D.globe} bg="linear-gradient(135deg,#03C8F0,#1D33FD)" t={`Leí ${c.title}`} s={c.url} href={c.url} />;
                           if (c.type === "memory") return <NotaCard key={i} d={D.sparkle} bg="linear-gradient(135deg,#6A1BFD,#9B5CFF)" t="Lo guardé en mi memoria" s={c.text} />;
+                          if (c.type === "permiso") return <PermisoCard key={i} card={c} busy={sending} viejo={m.id !== lastAssistant} onDecide={(d) => void permiso(m, d)} />;
+                          if (c.type === "cambio" || c.type === "pendiente") return <CambioCard key={c.change_id} card={c} estado={cambios[c.change_id]} onAccion={actuarCambio} />;
+                          if (c.type !== "action") return null;
                           const a = actions[c.action_id];
                           return a ? <ActionCardView key={c.action_id} action={a} card={c} busy={deciding === a.id} onDecide={decide} onAsk={(t) => void send(t)} /> : null;
                         })}
@@ -482,7 +504,7 @@ export default function FunnyIA() {
                   ))
                 )}
                 {sending && (
-                  <div className="gp-ai"><div className="body"><FunnyPensando /></div></div>
+                  <div className="gp-ai"><div className="body"><MiniPantalla pasos={activo ? pasos : []} va={activo ? va : -1} pensando={pensando} /></div></div>
                 )}
                 <div ref={endRef} />
               </div>
@@ -494,7 +516,7 @@ export default function FunnyIA() {
                 </div>
               )}
               {Composer({})}
-              <div className="gp-note">Funny puede equivocarse. Nada se envía a tus leads sin tu aprobación, salvo con el piloto automático.</div>
+              <div className="gp-note">Funny puede equivocarse. Comprueba cada cambio y lo puedes deshacer. Nada se envía a tus leads sin tu aprobación, salvo con el piloto automático.</div>
             </div>
           </>
         )}
@@ -559,7 +581,7 @@ function Tareas({ data, nombre, deciding, onDecide, onOpen }: {
             {data.pend.map((a) => {
               const g = gradAccion(a.kind);
               const open = a.status === "pending";
-              const launch = a.kind === "launch_campaign";
+              const launch = a.kind === "launch_campaign" || a.kind === "schedule_campaign";
               const t = terms[a.id] || LAUNCH_TERMS.map(() => false);
               const campaignId = "campaign_id" in a.payload ? a.payload.campaign_id : undefined;
               return (

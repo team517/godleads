@@ -34,15 +34,14 @@ describe("apagar la A", () => {
     expect(disableA(st([], [{ ...B, off_slot: 1 }]), A)).toBeNull();
   });
 
-  it("una variante con filtro de etiqueta no puede ser la A: pasa la siguiente sin filtro", () => {
-    const Bt = { ...B, tag_filter: "es" };
-    expect(promotableSlot(st([Bt, C]))).toBe(2);
-    const r = disableA(st([Bt, C]), A)!;
-    expect(r.base.body).toBe("cuerpo C");
-    expect(versionsOf(r.state).map((x) => [x.label, x.enabled, x.variant?.body ?? null])).toEqual([
-      ["A", true, null], ["B", true, "cuerpo B"], ["C", false, "cuerpo A"],
-    ]);
-    expect(disableA(st([Bt]), A)).toBeNull();
+  it("la que pasa a ser la A se lleva a sus remitentes, y los de la A se guardan con su texto", () => {
+    const Bc = { ...B, senders: { names: ["Carol"] } };
+    expect(promotableSlot(st([Bc, C]))).toBe(1);
+    const r = disableA(st([Bc, C]), { ...A, senders: { names: ["Carla"] } })!;
+    expect(r.base).toEqual({ ...B, senders: { names: ["Carol"] } });
+    expect(r.state.off).toEqual([{ ...A, tag_filter: null, senders: { names: ["Carla"] }, off_slot: 1 }]);
+    // La etiqueta antigua también viaja.
+    expect(disableA(st([{ ...B, tag_filter: "es" }]), A)!.base.senders).toEqual({ tags: ["es"] });
   });
 
   it("una B sin asunto hereda el asunto de la A (como al enviarla)", () => {

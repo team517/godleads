@@ -1,5 +1,6 @@
 import { FunnyMini, SecuenciaFunny, TextoFunny, TintaFunny } from "@/components/funny-escribe/FunnyEscribe";
-import { useState, useEffect, useRef, useReducer } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useReducer } from "react";
+import { createPortal } from "react-dom";
 import { contarColumnas, corregirVariablesEnTexto, type EstadisticaColumna } from "@/lib/variable-resolver";
 import { textToHtmlBody, htmlToPlainText } from "@/lib/mime-headers";
 import { replaceVariables } from "@/lib/personalize";
@@ -18,12 +19,20 @@ import {
   addVariantTo, disableA, disableAll, disableSlot, enableAll, enableSlot, hasLiveVariants,
   promotableSlot, readState, removeA, removeSlot, versionsOf, writeSlot, type VariantState,
 } from "@/lib/step-variants";
+import { hayReparto, leerRemitentes, repartoDe, type Remitentes } from "@/lib/version-senders";
+import { QuienEnvia, QuienEnviaDialog, gruposDeCuentas, type CuentaCampana, type VersionReparto } from "./VersionSenders";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { Plus, Trash2, GitBranch, Monitor, Smartphone, Zap, Eye, SendHorizonal, Loader2, Bold, Italic, Underline, List, ListOrdered, Braces, PowerOff, Save, FileText, Link2, Sparkles, WandSparkles, ShieldCheck, Tag, Maximize2, Paperclip, Type, Image as ImageIcon, CalendarDays } from "lucide-react";
+import { Copy, MessageCircle, MoreHorizontal, Users, Plus, Trash2, GitBranch, Monitor, Smartphone, Zap, Eye, SendHorizonal, Loader2, Bold, Italic, Underline, List, ListOrdered, Braces, PowerOff, Save, FileText, Link2, Sparkles, WandSparkles, ShieldCheck, Tag, Maximize2, Paperclip, Type, Image as ImageIcon, CalendarDays } from "lucide-react";
 import "./campaigns-design.css";
+
+const PanelFunny = lazy(() => import("@/components/funny-ia/PanelFunny").then((m) => ({ default: m.PanelFunny })));
 
 interface Props {
   campaignId: string;
+  campaignName?: string;
+  /** Funny ha cambiado la campaña: que la página la vuelva a leer. */
+  onCampaignChanged?: () => void;
   /** Vista previa controlada desde la barra de la campaña. */
   preview?: boolean;
   onPreviewChange?: (v: boolean) => void;
@@ -32,7 +41,7 @@ interface Props {
   /** Se llama al ejecutar un mando: el padre lo borra para que no se repita al volver a esta pestaña. */
   onCommandHandled?: () => void;
 }
-interface Variant { subject: string; body: string; tag_filter?: string }
+interface Variant { subject: string; body: string; tag_filter?: string | null; senders?: Remitentes | null }
 
 /* La corrección de {{variables}} vive en src/lib/variable-resolver.ts (probada aparte). */
 
@@ -98,7 +107,7 @@ function SeqTool({ Icon, label, onClick, disabled, spin, badge, danger }: {
   );
 }
 
-export default function CampaignSequences({ campaignId, preview, onPreviewChange, command, onCommandHandled }: Props) {
+export default function CampaignSequences({ campaignId, campaignName, onCampaignChanged, preview, onPreviewChange, command, onCommandHandled }: Props) {
   const { user } = useAuth();
   const confirm = useConfirm();
   const [steps, setSteps] = useState<any[]>([]);
@@ -110,7 +119,6 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
   // Cuántos leads de ESTA campaña tienen algo en cada columna: el corrector elige la que más tiene.
   const [fieldStats, setFieldStats] = useState<EstadisticaColumna[]>([]);
   const [activeVariantIndex, setActiveVariantIndex] = useState(0);
-  const [availableTags, setAvailableTags] = useState<string[]>([]);
   // Test email state
   const [showTestEmail, setShowTestEmail] = useState(false);
   const [testTo, setTestTo] = useState("");
@@ -142,15 +150,27 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
   const [dragStepId, setDragStepId] = useState<string | null>(null);
   const [dragOverStepId, setDragOverStepId] = useState<string | null>(null);
   const [previewMobile, setPreviewMobile] = useState(false);
-  // Cuentas de esta campaña (para «Email · desde …»).
+  // Cuentas de esta campaña: las añadidas a mano y las de sus etiquetas (como las elige el motor).
   const [campaignAccountIds, setCampaignAccountIds] = useState<string[]>([]);
+  const [campaignTags, setCampaignTags] = useState<string[]>([]);
+  const [releer, setReleer] = useState(0); // Funny ha podido conectar otras cuentas
+  const [conFunny, setConFunny] = useState(false);
   useEffect(() => {
     let alive = true;
-    Promise.resolve(supabase.from("campaign_accounts").select("account_id").eq("campaign_id", campaignId))
-      .then(({ data }: any) => { if (alive) setCampaignAccountIds(((data || []) as any[]).map((r) => r.account_id).filter(Boolean)); })
-      .catch(() => { /* sin «desde»: el editor funciona igual */ });
+    void (async () => {
+      try {
+        const ids: string[] = [];
+        for (let off = 0; ; off += 1000) {
+          const { data } = await supabase.from("campaign_accounts").select("account_id").eq("campaign_id", campaignId).order("account_id").range(off, off + 999);
+          ids.push(...((data || []) as any[]).map((r) => r.account_id).filter(Boolean));
+          if (!data || data.length < 1000) break;
+        }
+        const { data: camp } = await supabase.from("campaigns").select("account_tags").eq("id", campaignId).maybeSingle();
+        if (alive) { setCampaignAccountIds(ids); setCampaignTags(((camp as any)?.account_tags || []) as string[]); }
+      } catch { /* sin «desde»: el editor funciona igual */ }
+    })();
     return () => { alive = false; };
-  }, [campaignId]);
+  }, [campaignId, releer]);
   // El resaltado del asunto se desplaza con el texto cuando no cabe.
   const subjectHlRef = useRef<HTMLSpanElement | null>(null);
   const syncSubjectScroll = (el: HTMLInputElement) => { if (subjectHlRef.current) subjectHlRef.current.style.transform = `translateX(${-el.scrollLeft}px)`; };
@@ -203,7 +223,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     const toDelete = ((cur || []) as any[]).map((s) => s.id).filter((id) => !targetIds.has(id));
     if (toDelete.length) await supabase.from("campaign_steps").delete().in("id", toDelete);
     for (const s of target) {
-      await supabase.from("campaign_steps").upsert({ id: s.id, campaign_id: campaignId, step_order: s.step_order, subject: s.subject ?? "", body: s.body ?? "", delay_days: s.delay_days ?? 0, variants: (s.variants ?? []) as any, variants_off: (s.variants_off ?? []) as any, attachments: (s.attachments ?? []) as any }, { onConflict: "id" });
+      await supabase.from("campaign_steps").upsert({ id: s.id, campaign_id: campaignId, step_order: s.step_order, subject: s.subject ?? "", body: s.body ?? "", delay_days: s.delay_days ?? 0, variants: (s.variants ?? []) as any, variants_off: (s.variants_off ?? []) as any, attachments: (s.attachments ?? []) as any, senders: (s.senders ?? null) as any }, { onConflict: "id" });
     }
   };
   const canUndo = histIdx.current > 0;
@@ -250,13 +270,15 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
 
   const loadAccounts = async () => {
     if (!user) return;
-    const { data } = await supabase.from("email_accounts").select("id, email, tags").eq("user_id", user.id).eq("status", "connected");
-    setEmailAccounts(data || []);
-    // All distinct tags across the user's accounts — the options for the per-variant filter.
-    const tags = new Set<string>();
-    (data || []).forEach((a: any) => (a.tags || []).forEach((t: string) => { const v = String(t).trim(); if (v) tags.add(v); }));
-    setAvailableTags([...tags].sort((a, b) => a.localeCompare(b)));
-    if (data?.length) setTestAccountId(data[0].id);
+    // De mil en mil: hay equipos con más de 1.000 cuentas y la consulta se corta ahí.
+    const data: any[] = [];
+    for (let off = 0; ; off += 1000) {
+      const { data: page } = await supabase.from("email_accounts").select("id, email, first_name, last_name, tags").eq("user_id", user.id).eq("status", "connected").order("email").range(off, off + 999);
+      data.push(...(page || []));
+      if (!page || page.length < 1000) break;
+    }
+    setEmailAccounts(data);
+    if (data.length) setTestAccountId(data[0].id);
   };
 
   const loadLeadEmails = async () => {
@@ -510,6 +532,34 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
   });
   const dejaDeEscribir = () => setEscribe((p) => (Object.keys(p).length ? {} : p));
 
+  /* «Editar con Funny» acaba de cambiar algo: se relee la secuencia y lo nuevo se ve escribiéndose en su correo. */
+  const stepsRef = useRef<any[]>([]);
+  stepsRef.current = steps;
+  const trasFunny = async () => {
+    await flushSaves();
+    const antes = new Map(stepsRef.current.map((s) => [s.id, s]));
+    const { data, error } = await supabase.from("campaign_steps").select("*").eq("campaign_id", campaignId).order("step_order");
+    if (error || !data) return;
+    setSteps(data);
+    setReleer((n) => n + 1);
+    onCampaignChanged?.();
+    const versionDe = (s: any, slot: number) => versionsOf(readState(s)).find((v) => v.slot === slot)?.variant;
+    for (const [i, s] of (data as any[]).entries()) {
+      const a: any = antes.get(s.id);
+      const nuevo = !a, asunto = nuevo ? !!s.subject : a.subject !== s.subject, cuerpo = nuevo || a.body !== s.body;
+      const v = nuevo ? undefined : versionsOf(readState(s)).find((x) => x.slot > 0 && x.variant && ((versionDe(a, x.slot)?.body ?? "") !== (x.variant.body ?? "") || (versionDe(a, x.slot)?.subject ?? "") !== (x.variant.subject ?? "")));
+      if (!asunto && !cuerpo && !v) continue;
+      setSelectedStepId(s.id);
+      // Al cambiar de correo el editor vuelve a la A: la versión se elige justo después.
+      setTimeout(() => {
+        setActiveVariantIndex(!asunto && !cuerpo && v ? v.slot : 0);
+        if (!showPreview) setEscribe({ [i]: !cuerpo && asunto ? "asunto" : asunto || (v && !cuerpo && v.variant?.subject) ? "asunto-y-cuerpo" : "cuerpo" });
+      }, 30);
+      return;
+    }
+    if (selectedStepId && !(data as any[]).some((s) => s.id === selectedStepId)) setSelectedStepId((data as any[])[0]?.id ?? null);
+  };
+
   const selectedStep = steps.find(s => s.id === selectedStepId);
 
   // Reset active variant when switching steps
@@ -557,9 +607,48 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
 
 
 
-  // Per-variant tag filter: only accounts with this tag send this variant. null = sin filtro.
-  const setSlotTag = (step: any, slot: number, tag: string | null) => {
-    applyVariantState(step, writeSlot(readState(step), slot, { tag_filter: tag || undefined }));
+  /* ── Quién envía cada versión ── */
+  const [quienOpen, setQuienOpen] = useState<{ stepId: string; slot: number } | null>(null);
+  const cuentasCampana: CuentaCampana[] = emailAccounts.filter((a: any) => campaignAccountIds.includes(a.id) || (a.tags || []).some((t: string) => campaignTags.includes(t)));
+  /** Las versiones que se envían de un correo, con sus remitentes. */
+  const versionesReparto = (step: any): VersionReparto[] => versionsOf(readState(step)).filter((v) => v.slot === 0 || v.enabled).map((v) => ({
+    slot: v.slot, label: v.label, body: v.slot === 0 ? step.body || "" : v.variant?.body || "",
+    senders: v.slot === 0 ? leerRemitentes(step.senders) : leerRemitentes(v.variant?.senders, v.variant?.tag_filter),
+  }));
+  const quienStep = quienOpen ? steps.find((x) => x.id === quienOpen.stepId) : null;
+  /** ¿Este otro correo tiene las mismas versiones encendidas? Sólo entonces se le puede copiar el reparto. */
+  const mismasVersiones = (a: any, b: any) => { const x = versionesReparto(a).map((v) => v.slot), y = versionesReparto(b).map((v) => v.slot); return x.length > 1 && x.every((n) => y.includes(n)); };
+  const otrosCorreos = { con: [] as number[], sin: [] as number[] };
+  if (quienStep) steps.forEach((x, i) => { if (x.id !== quienStep.id) (mismasVersiones(quienStep, x) ? otrosCorreos.con : otrosCorreos.sin).push(i + 1); });
+
+  const guardarReparto = async (vs: VersionReparto[], enTodos: boolean): Promise<boolean> => {
+    if (!quienStep) return false;
+    await flushSaves();
+    const destino = steps.filter((x) => x.id === quienStep.id || (enTodos && mismasVersiones(quienStep, x)));
+    const parches = destino.map((x) => {
+      let st = readState(x);
+      for (const v of vs) if (v.slot > 0) st = writeSlot(st, v.slot, { senders: v.senders, tag_filter: null });
+      return { id: x.id, patch: { senders: vs.find((v) => v.slot === 0)?.senders ?? null, variants: st.variants, variants_off: st.off } };
+    });
+    // Se relee lo guardado: si no quedó igual, se dice (un reparto a medias enviaría lo que no toca).
+    for (const { id, patch } of parches) {
+      const { data, error } = await supabase.from("campaign_steps").update(patch as any).eq("id", id).select("senders, variants").maybeSingle();
+      const mal = error?.message || (!data || JSON.stringify(versionesReparto({ ...patch, body: "" }).map((v) => v.senders)) !== JSON.stringify(versionesReparto({ ...(data as any), variants_off: patch.variants_off, body: "" }).map((v) => v.senders)) ? "no quedó como lo elegiste, vuelve a intentarlo" : "");
+      if (mal) { toast.error(`No se pudo guardar quién envía cada versión: ${mal}`); await load(); return false; }
+    }
+    setSteps((prev) => prev.map((x) => { const p = parches.find((q) => q.id === x.id); return p ? { ...x, ...p.patch } : x; }));
+    toast.success(vs.some((v) => v.senders) ? "Guardado: cada cuenta enviará solo su versión" : "Guardado: cualquier cuenta envía cualquier versión");
+    return true;
+  };
+
+  /** Otra versión con el mismo texto que ésta, para cambiarle lo que haga falta. */
+  const duplicarVersion = (step: any, slot: number) => {
+    openStep(step);
+    const st = readState(step), v = versionsOf(st).find((x) => x.slot === slot);
+    const { state, slot: nueva } = addVariantTo(st, slot === 0 ? { subject: step.subject, body: step.body } : { subject: v?.variant?.subject, body: v?.variant?.body });
+    applyVariantState(step, state);
+    setTimeout(() => setActiveVariantIndex(nueva), 0);
+    toast.success(`Versión ${String.fromCharCode(65 + nueva)} creada con el mismo texto`);
   };
 
   /** La papelera de una versión: esto SÍ borra lo escrito (apagarla no). */
@@ -583,7 +672,7 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     const state = readState(step);
     const slot = promotableSlot(state);
     if (slot === null) {
-      toast.error("Para apagar o borrar la A tiene que haber otra versión encendida y sin filtro de etiqueta: esa pasará a ser la A.");
+      toast.error("Para apagar o borrar la A tiene que haber otra versión encendida: esa pasará a ser la A.");
       return;
     }
     const L = String.fromCharCode(65 + slot);
@@ -602,11 +691,11 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     if (!ok) return;
     await flushSaves(); // lo que estuviera escribiéndose, antes de mover nada
     const fresh = steps.find((s) => s.id === step.id) || step;
-    const base = { subject: fresh.subject || "", body: fresh.body || "" };
+    const base = { subject: fresh.subject || "", body: fresh.body || "", senders: leerRemitentes(fresh.senders) };
     const r = mode === "off" ? disableA(readState(fresh), base) : removeA(readState(fresh), base);
     if (!r) return;
     cancelSaves(step.id);
-    const patch = { subject: r.base.subject, body: r.base.body, variants: r.state.variants, variants_off: r.state.off };
+    const patch = { subject: r.base.subject, body: r.base.body, senders: r.base.senders ?? null, variants: r.state.variants, variants_off: r.state.off };
     const { error } = await supabase.from("campaign_steps").update(patch as any).eq("id", step.id);
     if (error) { toast.error(`No se pudo guardar: ${error.message}`); return; }
     setSteps((prev) => prev.map((x) => (x.id === step.id ? { ...x, ...patch } : x)));
@@ -751,14 +840,14 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
     setCorrecting(true);
     try {
       const allChanges: { from: string; to: string }[] = [];
-      const updates: { id: string; subject: string; body: string; variants: Variant[] }[] = [];
+      const updates: { id: string; subject: string; body: string; variants: Variant[]; variants_off: Variant[] }[] = [];
       for (const step of steps) {
         const subj = corregirVariablesEnTexto(step.subject || "", fieldStats);
         const body = corregirVariablesEnTexto(step.body || "", fieldStats);
-        const variants: Variant[] = [
-          ...(Array.isArray(step.variants) ? step.variants : []),
-          ...(Array.isArray(step.variants_off) ? step.variants_off : []),
-        ];
+        // Encendidas y apagadas, cada una en su lista: corregir no debe encender una apagada.
+        const vivas: Variant[] = Array.isArray(step.variants) ? step.variants : [];
+        const apagadas: Variant[] = Array.isArray(step.variants_off) ? step.variants_off : [];
+        const variants = [...vivas, ...apagadas];
         const newVariants = variants.map((vr) => {
           const s = corregirVariablesEnTexto(vr.subject || "", fieldStats);
           const b = corregirVariablesEnTexto(vr.body || "", fieldStats);
@@ -767,15 +856,15 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
         });
         allChanges.push(...subj.changes, ...body.changes);
         const changed = subj.text !== (step.subject || "") || body.text !== (step.body || "") || JSON.stringify(newVariants) !== JSON.stringify(variants);
-        if (changed) updates.push({ id: step.id, subject: subj.text, body: body.text, variants: newVariants });
+        if (changed) updates.push({ id: step.id, subject: subj.text, body: body.text, variants: newVariants.slice(0, vivas.length), variants_off: newVariants.slice(vivas.length) });
       }
       for (const u of updates) {
-        await supabase.from("campaign_steps").update({ subject: u.subject, body: u.body, variants: u.variants as any }).eq("id", u.id);
+        await supabase.from("campaign_steps").update({ subject: u.subject, body: u.body, variants: u.variants as any, variants_off: u.variants_off as any }).eq("id", u.id);
       }
       if (updates.length) {
         setSteps((prev) => prev.map((s) => {
           const u = updates.find((x) => x.id === s.id);
-          return u ? { ...s, subject: u.subject, body: u.body, variants: u.variants } : s;
+          return u ? { ...s, subject: u.subject, body: u.body, variants: u.variants, variants_off: u.variants_off } : s;
         }));
       }
       if (!allChanges.length) {
@@ -1081,12 +1170,17 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
   };
 
   // «Email · desde …» encima de cada paso: las cuentas elegidas para esta campaña (conectadas).
-  const senderEmails = emailAccounts.filter((a: any) => campaignAccountIds.includes(a.id)).map((a: any) => String(a.email));
+  const senderEmails = cuentasCampana.map((a: any) => String(a.email));
+  const personasCampana = gruposDeCuentas(cuentasCampana).nombres.slice(0, 3).map((n) => n.nombre);
   const fromText = senderEmails.length === 0 ? "" : senderEmails.length === 1 ? ` · desde ${senderEmails[0]}` : ` · desde ${senderEmails[0]} y ${senderEmails.length - 1} más`;
 
   return (
     <>
-    <div className="fc-root fc-seq relative">
+    <div className={`fc-root fc-seq relative ${conFunny ? "con-funny" : ""}`}>
+      {conFunny && createPortal(
+        <Suspense fallback={null}>
+          <PanelFunny campaignId={campaignId} nombre={campaignName} correos={steps.length} personas={personasCampana} antes={flushSaves} onCambio={() => { void trasFunny(); }} onClose={() => setConFunny(false)} />
+        </Suspense>, document.body)}
       {steps.length === 0 ? (
         <div className="fc-panel" style={{ maxWidth: 860, margin: "0 auto", padding: "56px 24px", textAlign: "center", borderRadius: 18 }}>
           <span style={{ margin: "0 auto", width: 56, height: 56, borderRadius: 16, background: "var(--dk-b-eef0ff)", color: "var(--dk-f-1d33fd)", display: "flex", alignItems: "center", justifyContent: "center" }}><GitBranch className="h-7 w-7" /></span>
@@ -1095,12 +1189,18 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
           <div style={{ marginTop: 22, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button type="button" onClick={addStep} className="fc-btn-solid"><Plus className="h-[18px] w-[18px]" /> Crear primer paso</button>
             <button type="button" onClick={() => setShowAiGenerate(true)} className="fc-btn"><Sparkles className="h-[18px] w-[18px]" /> Que Funny la escriba</button>
+            <button type="button" onClick={() => setConFunny(true)} className="fc-btn"><MessageCircle className="h-[18px] w-[18px]" /> Hablarlo con Funny</button>
           </div>
         </div>
       ) : (
         <div>
           {/* Correo (860) + versiones (250) + hueco: el conjunto, centrado en la pantalla */}
           <div style={{ maxWidth: 1138, margin: "0 auto" }}>
+          {!showPreview && !conFunny && (
+            <div className="fc-funny">
+              <button type="button" className="fh-abrir" onClick={() => setConFunny(true)}><img src="/brand/funnyleads-mark.svg" alt="" />Editar con Funny</button>
+            </div>
+          )}
           {steps.map((step, i) => {
             const isSel = step.id === selectedStepId;
             const stepVersions = versionsOf(readState(step));
@@ -1295,27 +1395,6 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                         </div>
                       )}
 
-                      {/* Filtro por etiqueta de cuenta de la variante abierta */}
-                      {isSel && activeVariantIndex > 0 && (
-                        <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, background: "var(--dk-b-fafafb)", border: "1px solid var(--dk-l-eeeef4)", borderRadius: 12, padding: "8px 12px" }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "var(--dk-f-71717a)" }}><Tag className="h-3 w-3" /> Versión {activeVersion?.label} · filtro por cuenta:</span>
-                          <Select
-                            value={activeVersion?.variant?.tag_filter || "__none__"}
-                            onValueChange={(v) => setSlotTag(selectedStep, activeVariantIndex, v === "__none__" ? null : v)}
-                          >
-                            <SelectTrigger className="h-9 w-64 rounded-[10px] text-xs"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none__">Sin filtro (cualquier cuenta)</SelectItem>
-                              {availableTags.length === 0 && <div className="px-2 py-1.5 text-[11px] text-muted-foreground">No hay etiquetas en tus cuentas de email.</div>}
-                              {availableTags.map((t) => <SelectItem key={t} value={t}>Solo cuentas con la etiqueta «{t}»</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                          <button type="button" onClick={() => { void removeVersion(selectedStep, activeVariantIndex); }} className="fc-add" style={{ marginLeft: "auto", padding: "5px 10px", fontSize: 13, color: "var(--dk-f-b91c1c)" }}>
-                            <Trash2 className="h-3 w-3" /> Eliminar variante
-                          </button>
-                        </div>
-                      )}
-
                       {/* Cuerpo */}
                       <div className={`fc-body ${isSel ? "sel" : ""}`}>
                         {showPreview ? (
@@ -1389,24 +1468,42 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
                       {stepVersions.map((v) => {
                         const on = v.slot === 0 ? true : v.enabled;
                         const chosen = slotHere === v.slot && isSel;
-                        const vTag = v.variant?.tag_filter;
-                        const vSubject = v.slot === 0 ? (subject || step.subject || "") : (v.variant?.subject || "");
+                        const quien = v.slot === 0 ? leerRemitentes(step.senders) : leerRemitentes(v.variant?.senders, v.variant?.tag_filter);
+                        const vSubject = v.slot === 0 ? (step.subject || "") : (v.variant?.subject || "");
                         return (
-                          <div key={v.slot} className={`fc-ver ${chosen && multi ? "on" : ""}`} style={on ? undefined : { opacity: .7 }} title={vTag ? `Solo cuentas con la etiqueta "${vTag}"` : undefined}>
+                          <div key={v.slot} className={`fc-ver ${chosen && multi ? "on" : ""}`} style={on ? undefined : { opacity: .7 }}>
                             <div style={{ display: "flex", alignItems: "center" }}>
                               <button type="button" className="fc-ver-h" aria-label={`Versión ${v.label}`} onClick={(e) => { e.stopPropagation(); openStep(step); setActiveVariantIndex(v.slot); }}>
                                 Versión {v.label}
                                 {chosen && multi && <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#1D33FD" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginLeft: "auto" }}><path d="M5 12l5 5L20 7" /></svg>}
                               </button>
-                              {/* La A, con otras versiones, se puede borrar: la B pasa a ser la A. */}
-                              {v.slot === 0 && multi && chosen && (
-                                <button type="button" className="fc-act danger" style={{ marginRight: 8 }} aria-label="Eliminar versión A" title="Eliminar la versión A: la B pasa a ser la A"
-                                  onClick={(e) => { e.stopPropagation(); void turnOffOrRemoveA(step, "remove"); }}>
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              )}
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button type="button" className="fc-act" style={{ marginRight: 8 }} aria-label={`Más opciones de la versión ${v.label}`} title="Más opciones" onClick={(e) => e.stopPropagation()}>
+                                    <MoreHorizontal className="h-[18px] w-[18px]" />
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-64" onClick={(e) => e.stopPropagation()}>
+                                  {on && <DropdownMenuItem onSelect={() => setQuienOpen({ stepId: step.id, slot: v.slot })}><Users className="mr-2 h-4 w-4" /> Elegir qué cuentas la envían</DropdownMenuItem>}
+                                  <DropdownMenuItem onSelect={() => duplicarVersion(step, v.slot)}><Copy className="mr-2 h-4 w-4" /> Duplicar en otra versión</DropdownMenuItem>
+                                  {/* La A, con otras versiones, se puede borrar: la B pasa a ser la A. */}
+                                  {(v.slot > 0 || multi) && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem className="text-destructive focus:text-destructive" aria-label={`Eliminar versión ${v.label}`}
+                                        onSelect={() => { openStep(step); void (v.slot === 0 ? turnOffOrRemoveA(step, "remove") : removeVersion(step, v.slot)); }}>
+                                        <Trash2 className="mr-2 h-4 w-4" /> Eliminar versión {v.label}
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
-                            <div className="fc-ver-sub" title={vSubject || undefined}>{vSubject ? `Asunto: ${vSubject}` : i === 0 || v.slot > 0 ? "Sin asunto todavía" : "Mismo hilo que el anterior"}{vTag ? ` · «${vTag}»` : ""}</div>
+                            <div className="fc-ver-sub" title={vSubject || undefined}>{vSubject ? `Asunto: ${vSubject}` : i === 0 || v.slot > 0 ? "Sin asunto todavía" : "Mismo hilo que el anterior"}</div>
+                            {on && (multi || quien) && (
+                              <QuienEnvia slot={v.slot} senders={quien} repartida={hayReparto(step)} onClick={() => setQuienOpen({ stepId: step.id, slot: v.slot })}
+                                total={cuentasCampana.length ? repartoDe(step, cuentasCampana).porVersion[v.slot === 0 ? 0 : v.index + 1]?.length ?? 0 : null} />
+                            )}
                             <div className="fc-ver-row">
                               {multi ? (
                                 <>
@@ -1570,6 +1667,11 @@ export default function CampaignSequences({ campaignId, preview, onPreviewChange
         </div>
       )}
     </div>
+
+    {quienStep && quienOpen && (
+      <QuienEnviaDialog open onOpenChange={(v) => { if (!v) setQuienOpen(null); }} slot={quienOpen.slot}
+        versiones={versionesReparto(quienStep)} cuentas={cuentasCampana} otros={otrosCorreos} onSave={guardarReparto} />
+    )}
 
     {/* Escribir ESTE correo con IA */}
     <Dialog open={aiOneOpen} onOpenChange={setAiOneOpen}>

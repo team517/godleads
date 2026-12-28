@@ -7,6 +7,7 @@ import { findEmailStatusColumn, rowEmailStatus } from "@/lib/email-status";
 import { PLANTILLA_COLUMNAS, aliasPlantilla, elegirColumnasPlantilla } from "@/lib/variable-resolver";
 import { repairMojibakeBytes } from "@/lib/reply-text";
 import { MAX_FILE_ROWS } from "../../supabase/functions/_shared/funny-ai-rules";
+import type { Escena } from "../../supabase/functions/_shared/funny-hace";
 
 export type AiChat = { id: string; title: string; created_at: string; updated_at: string };
 export type AiMeta = { ms?: number; steps?: string[] } | null;
@@ -22,7 +23,10 @@ export type AiCard =
   | { type: "replies"; dias: number; total: number; recuento: Record<ReplyGroup, number>; top: { de: string; empresa: string; campana: string | null; etiqueta: string; grupo: ReplyGroup }[] }
   | { type: "leads"; descripcion: string; cargos: string[]; sectores: string[]; ubicaciones: string[]; cantidad: number }
   | { type: "web"; url: string; title: string }
-  | { type: "memory"; text: string };
+  | { type: "memory"; text: string }
+  | { type: "permiso"; estado: "pide" | "dado" | "no"; campana_id: string | null; pasos: { texto: string; escena: Escena }[] }
+  | { type: "cambio" | "pendiente"; change_id: string; summary: string; campaign_id?: string; campaign_name?: string; posicion?: number; letra?: string; asunto?: string; cuerpo?: string;
+      aviso?: string; lineas?: string[]; mensajes?: { posicion: number; asunto: string; cuerpo: string }[] };
 
 export type PreparedFile = { name: string; columns: string[]; rows: ImportRow[] };
 

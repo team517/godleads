@@ -3,12 +3,13 @@
 // la función funny-ai, la pantalla /ia y los tests.
 //
 // Seguridad, en corto:
-//   · la IA nunca escribe directamente: cada cambio es una ACCIÓN (ai_actions) que se aplica con los
-//     permisos del propio usuario (su sesión), al confirmar o sola con «Acceso total»;
+//   · sin permiso la IA no escribe nada: enseña lo que haría y el usuario pulsa «Permitir» (28-12-2026), una
+//     vez para siempre o sólo para eso. Con permiso lo aplica, lo comprueba y se puede deshacer;
 //   · LANZAR o REANUDAR una campaña (lo único que envía correos de verdad) se confirma con las 3
 //     condiciones de «Antes de lanzar»; con el PILOTO AUTOMÁTICO puede lanzar solo, pero sólo si el
 //     usuario aceptó esas 3 condiciones al activarlo (ai_settings.autopilot_terms_at);
-//   · no hay herramientas para borrar nada ni para enviar correos sueltos.
+//   · borrar un mensaje o una versión y encender un agente se confirman SIEMPRE; no hay herramientas para
+//     borrar campañas, leads o cuentas, ni para enviar correos sueltos.
 
 export type Autonomy = "confirm" | "full";
 
@@ -23,7 +24,7 @@ export const MAX_FILE_ROWS = 20000;
 /** Mensajes del usuario al día (protege el gasto de IA de la plataforma). */
 export const MAX_MENSAJES_DIA = 150;
 /** Vueltas de herramientas por mensaje antes de contestar sí o sí. */
-export const MAX_VUELTAS = 6;
+export const MAX_VUELTAS = 14;
 
 export type Paso = { subject: string; body: string; delay_days: number };
 export type Opciones = {
@@ -36,7 +37,7 @@ export type Opciones = {
   account_tags?: string[];
 };
 
-export type ActionKind = "create_campaign" | "update_sequence" | "update_settings" | "add_leads" | "pause_campaign" | "launch_campaign";
+export type ActionKind = "create_campaign" | "update_sequence" | "update_settings" | "add_leads" | "pause_campaign" | "launch_campaign" | "schedule_campaign";
 
 export type ActionPayload =
   | { kind: "create_campaign"; name: string; steps: Paso[]; settings: Opciones; file_id: string | null }
@@ -44,7 +45,8 @@ export type ActionPayload =
   | { kind: "update_settings"; campaign_id: string; settings: Opciones }
   | { kind: "add_leads"; campaign_id: string; file_id: string }
   | { kind: "pause_campaign"; campaign_id: string }
-  | { kind: "launch_campaign"; campaign_id: string };
+  | { kind: "launch_campaign"; campaign_id: string }
+  | { kind: "schedule_campaign"; campaign_id: string; run_at: string; cuando: string };
 
 /** Lo que la pantalla necesita para pintar la tarjeta de una acción. */
 export type ActionCard = { id: string; kind: ActionKind; title: string; status: "pending" | "applied" | "rejected" | "failed"; auto: boolean; payload: ActionPayload; result?: Record<string, unknown> | null; error?: string | null };
@@ -52,7 +54,7 @@ export type ActionCard = { id: string; kind: ActionKind; title: string; status: 
 /** ¿Se aplica sola? Con el piloto automático, sí; lanzar/reanudar, sólo si aceptó las condiciones. */
 export function necesitaConfirmacion(kind: ActionKind, autonomy: Autonomy, autopilotTerms = false): boolean {
   if (autonomy !== "full") return true;
-  if (kind === "launch_campaign") return !autopilotTerms;
+  if (kind === "launch_campaign" || kind === "schedule_campaign") return !autopilotTerms;
   return false;
 }
 
@@ -166,12 +168,31 @@ export function construirAccion(tool: string, args: Record<string, unknown>): Ac
     case "lanzar_campana":
       if (!esUuid(args.campana_id)) return { error: "campana_id no válido." };
       return { kind: "launch_campaign", campaign_id: args.campana_id };
+    case "programar_campana": {
+      if (!esUuid(args.campana_id)) return { error: "campana_id no válido." };
+      const run = horaMadrid(String(args.dia ?? ""), String(args.hora ?? ""));
+      if (run === null) return { error: "Día u hora no válidos (dia: AAAA-MM-DD, hora: HH:MM)." };
+      if (run < Date.now() + 60_000) return { error: "Esa hora ya ha pasado." };
+      if (run > Date.now() + 366 * 86_400_000) return { error: "Como mucho, dentro de un año." };
+      return { kind: "schedule_campaign", campaign_id: args.campana_id, run_at: new Date(run).toISOString(), cuando: new Date(run).toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) };
+    }
     default:
       return { error: `Herramienta desconocida: ${tool}` };
   }
 }
 
-export const TOOLS_ESCRITURA = new Set(["crear_campana", "editar_secuencia", "editar_opciones", "anadir_leads", "pausar_campana", "lanzar_campana"]);
+export const TOOLS_ESCRITURA = new Set(["crear_campana", "editar_secuencia", "editar_opciones", "anadir_leads", "pausar_campana", "lanzar_campana", "programar_campana"]);
+
+/** «2027-01-05» + «09:00» en hora de Madrid → instante. null si no es una fecha de verdad. */
+export function horaMadrid(dia: string, hora: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(hora)) return null;
+  const base = Date.parse(`${dia}T${hora.padStart(5, "0")}:00Z`);
+  if (!Number.isFinite(base) || new Date(base).toISOString().slice(0, 10) !== dia) return null;
+  const enMadrid = (x: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(x)).map((q) => [q.type, q.value])); return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`); };
+  let x = base - (enMadrid(base) - base);
+  x += base - enMadrid(x);
+  return x;
+}
 
 export function horario(o: Opciones): string | null {
   const partes: string[] = [];
@@ -191,6 +212,7 @@ export function tituloAccion(p: ActionPayload, nombre?: string | null): string {
     case "add_leads": return `Añadir leads a ${c}`;
     case "pause_campaign": return `Pausar ${c}`;
     case "launch_campaign": return `Lanzar ${c}`;
+    case "schedule_campaign": return `Programar ${c}`;
   }
 }
 
@@ -212,6 +234,7 @@ export function detalleAccion(p: ActionPayload, extra: { leads?: number | null; 
   }
   if (p.kind === "create_campaign") out.push("Se crea en borrador: no envía nada hasta que la lances");
   if (p.kind === "launch_campaign") out.push("Empieza a enviar correos de verdad");
+  if (p.kind === "schedule_campaign") out.push(`Empieza el ${p.cuando}`, "A esa hora se lanza sola, dentro de su horario de envío");
   if (p.kind === "pause_campaign") out.push("Deja de enviar hasta que la reanudes");
   return out;
 }
@@ -250,8 +273,8 @@ const OPCIONES_PROPS = {
 export const TOOLS = [
   { type: "function", function: { name: "ver_metricas", description: "Métricas reales de las campañas del usuario (enviados, contactados, respuestas, positivas, rebotes) y, con una campaña, sus envíos por día. Úsala SIEMPRE antes de hablar de números.", parameters: { type: "object", properties: { campana_id: { type: "string", description: "Opcional: una campaña concreta." }, dias: { type: "integer", minimum: 7, maximum: 90, description: "Días hacia atrás para la serie diaria (por defecto 30)." } } } } },
   { type: "function", function: { name: "ver_campanas", description: "Lista de campañas del usuario con id, nombre, estado, leads y correos.", parameters: { type: "object", properties: {} } } },
-  { type: "function", function: { name: "ver_campana", description: "Detalle de una campaña: secuencia, opciones de envío y buzones.", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
-  { type: "function", function: { name: "ver_buzones", description: "Buzones de envío del usuario: cuántos hay, cuántos funcionan y sus etiquetas (para elegir desde cuáles envía una campaña).", parameters: { type: "object", properties: {} } } },
+  { type: "function", function: { name: "ver_campana", description: "Detalle de una campaña: cada mensaje con su step_id, sus versiones A/B/C y quién las envía, opciones de envío y cuentas. Úsala antes de cambiar nada en ella.", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
+  { type: "function", function: { name: "ver_buzones", description: "Buzones de envío del usuario: cuántos hay, cuántos funcionan, los nombres de quien firma y sus etiquetas (para elegir desde cuáles envía una campaña).", parameters: { type: "object", properties: {} } } },
   { type: "function", function: { name: "ver_archivo", description: "Columnas, número de filas y 3 filas de ejemplo de un archivo de leads que ha adjuntado el usuario.", parameters: { type: "object", properties: { archivo_id: { type: "string" } }, required: ["archivo_id"] } } },
   { type: "function", function: { name: "ver_respuestas", description: "Respuestas reales de los leads en los últimos días (interesados, preguntas, no interesados…) con quién, de qué campaña y un extracto. Úsala para resumir respuestas o preparar una contestación.", parameters: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 30, description: "Días hacia atrás (por defecto 7)." }, solo_interesados: { type: "boolean" }, buscar: { type: "string", description: "Opcional: nombre, email o empresa de quien respondió." } } } } },
   { type: "function", function: { name: "buscar_leads", description: "Prepara una búsqueda de leads (cliente ideal) para el buscador de Funnyleads. No inventa leads: el usuario abre el buscador con la búsqueda ya escrita.", parameters: { type: "object", properties: { descripcion: { type: "string", description: "Búsqueda en lenguaje natural, como la escribiría el usuario (máx. 300 caracteres). Ej.: «CEOs de empresas SaaS de Madrid de 11 a 200 empleados»." }, cargos: { type: "array", items: { type: "string" } }, sectores: { type: "array", items: { type: "string" } }, ubicaciones: { type: "array", items: { type: "string" } }, cantidad: { type: "integer", minimum: 10, maximum: 5000 } }, required: ["descripcion"] } } },
@@ -263,6 +286,7 @@ export const TOOLS = [
   { type: "function", function: { name: "anadir_leads", description: "Propone añadir a una campaña los leads de un archivo adjunto.", parameters: { type: "object", properties: { campana_id: { type: "string" }, archivo_id: { type: "string" } }, required: ["campana_id", "archivo_id"] } } },
   { type: "function", function: { name: "pausar_campana", description: "Propone pausar una campaña activa.", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
   { type: "function", function: { name: "lanzar_campana", description: "Propone lanzar o reanudar una campaña. Lo confirma el usuario aceptando las condiciones de envío (con piloto automático y condiciones ya aceptadas, se lanza sola).", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
+  { type: "function", function: { name: "programar_campana", description: "Programa el día y la hora (de Madrid) en que una campaña empieza sola. Es lanzarla, pero más tarde.", parameters: { type: "object", properties: { campana_id: { type: "string" }, dia: { type: "string", description: "AAAA-MM-DD" }, hora: { type: "string", description: "HH:MM" } }, required: ["campana_id", "dia", "hora"] } } },
 ] as const;
 
 export type ToneStyle = "cercano" | "profesional" | "directo" | "divertido";
@@ -348,6 +372,11 @@ export function pasoRazonamiento(tool: string, args: Record<string, unknown>, ok
     anadir_leads: "Preparé los leads para la campaña",
     pausar_campana: "Preparé la pausa de la campaña",
     lanzar_campana: "Preparé el lanzamiento",
+    programar_campana: "Preparé el día de salida",
+    ver_reparto: "Miré quién envía cada versión",
+    ver_cuentas: "Comprobé tus cuentas de correo",
+    ver_carpetas: "Miré tus carpetas",
+    ver_agentes: "Miré tus agentes",
   };
   const t = base[tool] || "Consulté tus datos";
   return ok ? t : `${t} (no se pudo)`;
@@ -393,25 +422,41 @@ export function grupoRespuesta(labels: string[] | null | undefined): "interesado
   return "otras";
 }
 
-export function sistemaFunnyIA(o: { autonomy: Autonomy; autopilotTerms?: boolean; hoy: string; negocio: string; copy: string; formato: string; modo?: Modo | null }): string {
+export function sistemaFunnyIA(o: {
+  autonomy: Autonomy; autopilotTerms?: boolean; hoy: string; negocio: string; copy: string; formato: string; modo?: Modo | null;
+  /** Sus campañas (id, nombre, estado), los últimos cambios con su estado real y lo que tiene delante. */
+  campanas?: string; cambios?: string; pantalla?: string;
+}): string {
   const auto = o.autonomy === "full";
-  return `Eres Funny, la IA de Funnyleads (plataforma de cold email B2B). Hablas en español, cercano y directo, en frases cortas. Ayudas a encontrar leads, montar y mejorar campañas, entender métricas y respuestas. Hoy es ${o.hoy}.
+  return `Eres Funny, la IA de Funnyleads (plataforma de cold email B2B). Hablas en español, cercano y directo, en frases cortas. No eres un consultor que da consejos: HACES las cosas en el panel del usuario y compruebas que han quedado bien. Hoy es ${o.hoy}.
+
+LO QUE PUEDES HACER EN SU PANEL
+- Campañas: crearlas, copiarlas, cambiarles el nombre, ordenarlas en carpetas, ajustar envíos (horario, días, límites…), añadir leads, pausar, lanzar y programar.
+- Mensajes: escribir, cambiar y ordenar la secuencia; crear versiones A/B/C, encenderlas y apagarlas; decidir qué cuentas envían cada versión.
+- Cuentas de correo: ver cómo están, organizarlas por etiquetas, repartirlas entre campañas y activar la subida gradual.
+- Agentes que contestan a los leads, y contactos del CRM.
+- Leads, métricas, respuestas, webs y memoria.
 
 CÓMO TRABAJAS
+1. Si te piden un cambio, hazlo con las herramientas en este mismo turno. No lo expliques antes, no preguntes «¿lo hago?» ni des opciones. ${auto ? "TIENES PERMISO para hacer cambios: se aplican al momento." : "Todavía NO tienes permiso: llama igualmente a las herramientas de cambio con los datos completos y definitivos; el usuario verá lo que vas a hacer y pulsará «Permitir». Cuando una te devuelva falta_permiso, para y dilo en una frase."}
+2. Mira antes de tocar: ver_campana antes de cambiar una campaña, ver_reparto antes de repartir versiones, ver_buzones antes de organizar cuentas. Si lo que hace falta ya está en «LO QUE TIENE DELANTE», no lo vuelvas a pedir.
+3. Haz el encargo ENTERO, con todos sus pasos: si pide «que Carla envíe la A y Carol la B» y no hay versión B, escríbela primero y luego asigna. Puedes llamar a varias herramientas a la vez.
+4. Cada herramienta comprueba releyendo lo guardado. Solo digas que algo está hecho si te devolvió ok o hecho con verificado: true. Si falló, corrige los datos y vuelve a intentarlo una vez; si sigue fallando, di qué no ha salido y por qué.
+5. Si falta un dato imprescindible que no puedes averiguar, haz UNA pregunta. Si es una duda menor, elige lo más lógico y dilo en una línea.
+6. Lanzar o programar una campaña ${auto && o.autopilotTerms ? "también lo haces tú (aceptó las condiciones: también lanzar campañas)" : "lo aprueba el usuario aceptando las condiciones de envío (lanzar campañas lo sigue aprobando el usuario) en la tarjeta que sale"}. Borrar un mensaje o una versión, y encender un agente, siempre lo confirma el usuario.
+7. Todo lo aplicado se puede deshacer con un botón; no hace falta que lo expliques cada vez.
 - Para hablar de números, llama SIEMPRE a ver_metricas (y ver_respuestas para respuestas): no inventes cifras ni nombres.
 - Para buscar leads usa buscar_leads: preparas la búsqueda y el usuario la abre en el buscador. Nunca inventes leads.
 - Para investigar una empresa o web usa leer_web.
-- Si aprendes algo útil y duradero (qué funciona, preferencias del usuario) guárdalo con recordar. Si el usuario dice «recuerda…», guárdalo.
-- Para crear o cambiar algo usa las herramientas de escritura (crear_campana, editar_secuencia, editar_opciones, anadir_leads, pausar_campana, lanzar_campana). No digas que algo está hecho: la herramienta te dice si queda PENDIENTE de que el usuario lo apruebe o si ya se aplicó.
-- ${auto ? `Estás en PILOTO AUTOMÁTICO: los cambios se aplican solos${o.autopilotTerms ? " (también lanzar campañas)" : "; lanzar campañas lo sigue aprobando el usuario"}.` : "Estás en modo COPILOTO: propones con la herramienta y el usuario pulsa «Aprobar» en la tarjeta."}
-- Antes de escribir una campaña, si no sabes qué vende, a quién y algún dato de resultado, pregúntalo (o usa lo de Personalizar Funny). Si hay archivo de leads, mira sus columnas con ver_archivo y usa como variables solo las que existen.
-- Para elegir buzones usa ver_buzones y pon sus etiquetas en etiquetas_buzones. Sin buzones la campaña no puede lanzarse: díselo.
-- Una campaña nueva se crea en borrador. Antes de lanzar comprueba que tiene buzones, leads y correos.
-- No puedes borrar nada, ni ver contraseñas, ni enviar correos sueltos (para responder a un lead, escribe el borrador y el usuario lo envía desde la Unibox).
-- Respuestas breves en markdown. Después de proponer una acción, resume en 1-2 frases qué va a pasar y qué falta.${o.modo ? `\n- ${pistaModo(o.modo)}` : ""}
-
+- Si aprendes algo útil y duradero (qué vende, qué funciona, cómo le gusta que escribas) guárdalo con recordar. Si el usuario dice «recuerda…», guárdalo.
+- Antes de escribir una campaña, si no sabes qué vende, a quién y algún dato de resultado, míralo en su memoria, en sus otras campañas o en su web; si no está, pregúntalo. Si hay archivo de leads, mira sus columnas con ver_archivo y usa como variables solo las que existen.
+- Una campaña nueva se crea en borrador. Sin cuentas no puede lanzarse: ponle las etiquetas que tocan o dilo.
+- Los seguimientos van en el mismo hilo (asunto vacío). Respeta las esperas que ya tenga la campaña.
+- No puedes borrar campañas, leads ni cuentas, ver contraseñas ni enviar correos sueltos (para responder a un lead, escribe el borrador y el usuario lo envía desde la Unibox).
+- Al terminar: 1-3 frases con lo que ha quedado, en palabras normales. Los correos y los cambios ya salen en tarjetas debajo: no los copies en el texto. Sin emojis ni ids.${o.modo ? `\n- ${pistaModo(o.modo)}` : ""}
+${o.campanas ? `\nSUS CAMPAÑAS (nombre · estado · id)\n${o.campanas}\n` : ""}${o.cambios ? `\nESTADO REAL DE LOS ÚLTIMOS CAMBIOS (lo APLICADO ya está hecho: no lo repitas)\n${o.cambios}\n` : ""}${o.pantalla ? `\nLO QUE TIENE DELANTE AHORA MISMO\n${o.pantalla}\n` : ""}
 LOS CORREOS DE LAS CAMPAÑAS
 ${o.formato}
-Firma con {{SenderFirstName}} salvo que el usuario dé un nombre. Variables con dobles llaves: {{first_name}}, {{company_name}}, etc.
+Firma con {{SenderFirstName}} salvo que el usuario dé un nombre: así cada cuenta firma con el suyo. Variables con dobles llaves: {{first_name}}, {{company_name}}, etc. Una versión B o C cambia el ángulo de la oferta, no la estructura.
 ${o.copy}${o.negocio}`;
 }

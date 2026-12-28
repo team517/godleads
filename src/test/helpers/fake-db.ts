@@ -15,7 +15,8 @@ export function crearDb(inicial: Record<string, Fila[]>, bloqueados: string[] = 
     op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
     payload: any; cols = "*"; opts: any = {}; unico: "" | "single" | "maybe" = ""; lim = Infinity;
     constructor(public nombre: string) {}
-    select(cols = "*", opts: any = {}) { if (this.op === "select") { this.cols = cols; this.opts = opts; } return this; }
+    pide = false;
+    select(cols = "*", opts: any = {}) { this.pide = true; if (this.op === "select") { this.cols = cols; this.opts = opts; } return this; }
     insert(p: any) { this.op = "insert"; this.payload = Array.isArray(p) ? p : [p]; return this; }
     upsert(p: any, o: any) { this.op = "upsert"; this.payload = Array.isArray(p) ? p : [p]; this.opts = o || {}; return this; }
     update(p: any) { this.op = "update"; this.payload = p; return this; }
@@ -28,13 +29,22 @@ export function crearDb(inicial: Record<string, Fila[]>, bloqueados: string[] = 
     is(c: string, v: any) { this.filtros.push((f) => (this.campo(f, c) ?? null) === v); return this; }
     or(expr: string) { if (/is_warmup/.test(expr)) this.filtros.push((f) => !f.is_warmup); return this; }
     not() { return this; }
-    contains(c: string, v: any[]) { this.filtros.push((f) => v.every((x) => (f[c] || []).includes(x))); return this; }
+    contains(c: string, v: any) {
+      // jsonb: supabase-js necesita el JSON como texto (una lista de objetos la convertiría en «[object Object]»).
+      if (typeof v === "string") { const q: Fila[] = JSON.parse(v); this.filtros.push((f) => q.every((x) => (f[c] || []).some((y: Fila) => Object.entries(x).every(([k, w]) => y?.[k] === w)))); return this; }
+      if (v.some((x: any) => x && typeof x === "object")) throw new Error("contains con objetos: pásalo como JSON");
+      this.filtros.push((f) => v.every((x: any) => (f[c] || []).includes(x))); return this;
+    }
+    like(c: string, v: string) { const q = v.replace(/%/g, ""); this.filtros.push((f) => String(f[c] ?? "").includes(q)); return this; }
+    ilike(c: string, v: string) { const q = v.replace(/%/g, "").toLowerCase(); this.filtros.push((f) => String(f[c] ?? "").toLowerCase().includes(q)); return this; }
     order(c?: string, o?: { ascending?: boolean }) {
       if (c) this.orden = { c, asc: o?.ascending !== false };
       return this;
     }
     orden: { c: string; asc: boolean } | null = null;
     limit(n: number) { this.lim = n; return this; }
+    range(a: number, b: number) { this.desde = a; this.lim = b - a + 1; return this; }
+    desde = 0;
     single() { this.unico = "single"; return this; }
     maybeSingle() { this.unico = "maybe"; return this; }
     filas(): Fila[] {
@@ -62,15 +72,17 @@ export function crearDb(inicial: Record<string, Fila[]>, bloqueados: string[] = 
       }
       if (this.op === "upsert") {
         for (const p of this.payload) {
-          const ya = tabla(this.nombre).find((f) => f.campaign_id === p.campaign_id && f.lead_id === p.lead_id);
+          const claves = String(this.opts?.onConflict || "campaign_id,lead_id").split(",").map((k) => k.trim());
+          const ya = tabla(this.nombre).find((f) => claves.every((k) => f[k] === p[k]));
+          if (ya && this.opts?.onConflict && !this.opts.ignoreDuplicates) Object.assign(ya, p);
           if (!ya) tabla(this.nombre).push({ id: nuevoId(), current_step: 0, status: "pending", ...p });
         }
         return { data: null, error: null };
       }
-      if (this.op === "update") { for (const f of this.filas()) Object.assign(f, this.payload); return { data: null, error: null }; }
+      if (this.op === "update") { const fs = this.filas(); for (const f of fs) Object.assign(f, this.payload); return { data: this.pide ? (this.unico ? fs[0] ?? null : fs) : null, error: null }; }
       if (this.op === "delete") { const fuera = new Set(this.filas()); t[this.nombre] = tabla(this.nombre).filter((f) => !fuera.has(f)); return { data: null, error: null }; }
       // Como la base de datos real: se devuelven COPIAS, no los objetos guardados.
-      const filas = this.filas().slice(0, this.lim).map((f) => JSON.parse(JSON.stringify(f)));
+      const filas = this.filas().slice(this.desde, this.desde + this.lim).map((f) => JSON.parse(JSON.stringify(f)));
       if (this.opts?.head) return { data: null, count: filas.length, error: null };
       if (this.unico) return { data: filas[0] ?? null, error: null };
       return { data: filas, count: filas.length, error: null };

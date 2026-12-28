@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { hasHtmlMarkup, encodeMimeHeaderFolded, foldHeader, textToHtmlBody } from "../_shared/mime-headers.ts";
 import { replaceVariables, detectTemplateLanguage } from "../_shared/personalize.ts";
 import { sendableVariantIdx } from "../_shared/pm-guard.ts";
+import { firmaDeCuenta, hayReparto, versionesDeCuenta } from "../_shared/version-senders.ts";
 import { plainTextBody } from "../_shared/text-only.ts";
 import { fixBlockedLinks } from "../_shared/link-guard.ts";
 import { backoffMinutes, BACKOFF_MAX_LEVEL, inBackoff, chunkIds, paceWindow, perTickCampaignCap, sortBySentToday, zonedMidnightIso } from "../_shared/engine-scale.ts";
@@ -1569,6 +1570,29 @@ serve(async (req) => {
 
       if (!accounts?.length) continue;
 
+      const { data: steps } = await adminClient
+        .from("campaign_steps")
+        .select("*")
+        .eq("campaign_id", campaign.id)
+        .order("step_order", { ascending: true });
+
+      if (!steps?.length) continue;
+
+      // VERSIONES POR CUENTA (28-12-2026): «Carla solo la A, Carol solo la B». Si algún correo reparte
+      // sus versiones, las cuentas que no tienen ninguna en el primer correo no cuentan para esta
+      // campaña (ni cupo, ni rotación). Sin reparto no cambia nada.
+      const reparto = steps.some((s: any) => hayReparto(s));
+      const cuentasCampana = accounts;
+      if (reparto) {
+        accounts = accounts.filter((a: any) => versionesDeCuenta(steps[0], a).length > 0);
+        if (!accounts.length) { console.warn(`Campaign "${campaign.name}": ninguna cuenta disponible tiene versión asignada; no envía`); continue; }
+      }
+      // Cuentas que ya no tienen versión en ningún seguimiento: sus leads esperan sin ocupar la ventana.
+      const sinSeguimiento: string[] = reparto && steps.length > 1
+        ? cuentasCampana.filter((a: any) => steps.slice(1).every((s: any) => versionesDeCuenta(s, a).length === 0)).map((a: any) => a.id)
+        : [];
+      const conSeguimiento = (q: any) => (sinSeguimiento.length ? q.or(`assigned_account_id.is.null,assigned_account_id.not.in.(${sinSeguimiento.slice(0, 180).join(",")})`) : q);
+
       fase("a_ventana");
       // ═══ SELF-HEALING DAILY RESET ═══
       // The external 00:05 cron zeroes sent_today, but if that cron isn't running the
@@ -1680,14 +1704,6 @@ serve(async (req) => {
       // capacity within the configured sending window.
       const windowHours = Math.max(1, endHour - startHour);
 
-      const { data: steps } = await adminClient
-        .from("campaign_steps")
-        .select("*")
-        .eq("campaign_id", campaign.id)
-        .order("step_order", { ascending: true });
-
-      if (!steps?.length) continue;
-
       // BOUNDED + DETERMINISTIC lead fetch. A single unbounded query hit PostgREST's
       // implicit 1000-row cap in NON-deterministic heap order — campaigns with 7k–12k
       // pending leads only ever saw an arbitrary ~10% slice, so follow-ups (and new
@@ -1700,11 +1716,11 @@ serve(async (req) => {
       // ya se conoce el reparto del día. Con el reparto apagado todo sigue exactamente igual.
       const mixWanted = (campaign as any).mix_mode === "auto" || (campaign as any).mix_mode === "manual";
       const [followupRes, newRes] = await Promise.all([
-        mixWanted ? Promise.resolve({ data: [] as any[] }) : notWaiting(adminClient
+        mixWanted ? Promise.resolve({ data: [] as any[] }) : conSeguimiento(notWaiting(adminClient
           .from("campaign_leads")
           .select("*, leads(*)")
           .eq("campaign_id", campaign.id)
-          .eq("status", "in_progress"))
+          .eq("status", "in_progress")))
           .order("last_sent_at", { ascending: true, nullsFirst: true })
           .limit(LEAD_FETCH_CAP),
         notWaiting(adminClient
@@ -1855,9 +1871,9 @@ serve(async (req) => {
         // (seguimientos primero) y se vuelve a intentar en la pasada siguiente.
         const comoSiempre = async (motivo: string) => {
           console.error(`Campaign "${campaign.name}": reparto no disponible (${motivo}) — esta pasada envía como siempre`);
-          const { data: legacy } = await notWaiting(adminClient
+          const { data: legacy } = await conSeguimiento(notWaiting(adminClient
             .from("campaign_leads").select("*, leads(*)")
-            .eq("campaign_id", campaign.id).eq("status", "in_progress"))
+            .eq("campaign_id", campaign.id).eq("status", "in_progress")))
             .order("last_sent_at", { ascending: true, nullsFirst: true }).limit(LEAD_FETCH_CAP);
           campaignLeads = [...(legacy || []), ...newRows];
         };
@@ -1893,7 +1909,7 @@ serve(async (req) => {
         if (fuAllowed > 0) {
           const full = mixAccounts.filter((a) => a.fuSent >= (plan.fuTarget[a.id] ?? 0)).map((a) => a.id);
           const { data: fuRows, error: fuErr } = await adminClient
-            .rpc("campaign_due_followups", { p_campaign: campaign.id, p_exclude: full, p_limit: LEAD_FETCH_CAP })
+            .rpc("campaign_due_followups", { p_campaign: campaign.id, p_exclude: [...full, ...sinSeguimiento], p_limit: LEAD_FETCH_CAP })
             .select("*, leads(*)");
           if (fuErr) fuFallo = fuErr.message || "error";
           dueNow = fuRows || [];
@@ -2218,7 +2234,8 @@ serve(async (req) => {
           { limit: getEffectiveLimit(acc), sentToday: acc.sent_today || 0, fuSent: mix.fuSentByAcc[acc.id] || 0 },
           mix.plan.fuTarget[acc.id] ?? 0,
         );
-        const selectAccount = (forNew = false) => {
+        // Con reparto, `vale` deja sólo las cuentas que pueden enviar la versión de este lead.
+        const selectAccount = (forNew = false, vale?: ((acc: any) => boolean) | null) => {
           if ((campaign as any).expert_rotation && accounts.length > 1) {
             const domainMap: Record<string, any[]> = {};
             for (const acc of accounts) {
@@ -2232,7 +2249,7 @@ serve(async (req) => {
             const providerMatching = (campaign as any).provider_matching ?? false;
 
             const scored = accounts
-              .filter(acc => acc.sent_today < getEffectiveLimit(acc) && (accountSendsThisTick[acc.id] || 0) < MAX_PER_ACCOUNT_PER_TICK && !isAccountOnCooldown(acc) && !rateLimitedThisRun.has(acc.id) && (!forNew || hasRoomForNew(acc)))
+              .filter(acc => acc.sent_today < getEffectiveLimit(acc) && (accountSendsThisTick[acc.id] || 0) < MAX_PER_ACCOUNT_PER_TICK && !isAccountOnCooldown(acc) && !rateLimitedThisRun.has(acc.id) && (!forNew || hasRoomForNew(acc)) && (!vale || vale(acc)))
               .map(acc => {
                 const domain = acc.email.split("@")[1] || "unknown";
                 const domainAccounts = domainMap[domain];
@@ -2269,7 +2286,7 @@ serve(async (req) => {
 
           // True round-robin: pick the account with the LEAST sent_today
           // so load is evenly distributed across all available accounts.
-          const eligible = accounts.filter((acc: any) => acc.sent_today < getEffectiveLimit(acc) && (accountSendsThisTick[acc.id] || 0) < MAX_PER_ACCOUNT_PER_TICK && !isAccountOnCooldown(acc) && !rateLimitedThisRun.has(acc.id) && (!forNew || hasRoomForNew(acc)));
+          const eligible = accounts.filter((acc: any) => acc.sent_today < getEffectiveLimit(acc) && (accountSendsThisTick[acc.id] || 0) < MAX_PER_ACCOUNT_PER_TICK && !isAccountOnCooldown(acc) && !rateLimitedThisRun.has(acc.id) && (!forNew || hasRoomForNew(acc)) && (!vale || vale(acc)));
           if (eligible.length === 0) return null;
           eligible.sort((a: any, b: any) => {
             if (a.sent_today !== b.sent_today) return a.sent_today - b.sent_today;
@@ -2277,6 +2294,42 @@ serve(async (req) => {
             return Math.random() - 0.5;
           });
           return eligible[0];
+        };
+
+        // Versiones de este correo (la A y las encendidas), con el texto que saldría de cada una.
+        const variants: any[] = step.variants || [];
+        const allVariants = [
+          { subject: step.subject, body: step.body },
+          ...variants.map((v: any) => ({ subject: v.subject || step.subject, body: v.body || step.body })),
+        ];
+        const enviables = (acc: any) => sendableVariantIdx(allVariants, versionesDeCuenta(step, acc), lead.custom_fields as Record<string, unknown>);
+        // Con qué versión empezó este lead (una sola consulta, y sólo si hace falta).
+        let primera: number | null | undefined;
+        const primeraVersion = async (): Promise<number | null> => {
+          if (primera !== undefined) return primera;
+          const { data: firstSentVariant } = await adminClient
+            .from("sent_emails")
+            .select("variant_index")
+            .eq("campaign_id", campaign.id)
+            .eq("lead_id", lead.id)
+            .eq("status", "sent")
+            .order("sent_at", { ascending: true })
+            .limit(1);
+          primera = firstSentVariant?.length ? (firstSentVariant[0].variant_index ?? 0) : null;
+          return primera;
+        };
+        // Un envío prestado sólo puede salir de una cuenta que envíe EXACTAMENTE lo mismo que la
+        // suya: el hilo de Carla lo sigue otra cuenta de Carla, nunca Carol. null = sin reparto.
+        const mismaVoz = async (id: string | null): Promise<((acc: any) => boolean) | null> => {
+          if (!reparto) return null;
+          let orig: any = id ? cuentasCampana.find((a: any) => a.id === id) : null;
+          if (!orig && id) orig = (await adminClient.from("email_accounts").select("id, email, first_name, last_name, tags").eq("id", id).maybeSingle()).data;
+          if (orig) {
+            const firma = firmaDeCuenta(steps, orig);
+            return (acc) => firmaDeCuenta(steps, acc) === firma && enviables(acc).length > 0;
+          }
+          const v0 = await primeraVersion();
+          return (acc) => (v0 === null || versionesDeCuenta(steps[0], acc).includes(v0)) && enviables(acc).length > 0;
         };
 
         // ═══ STRICT ACCOUNT BINDING ═══
@@ -2325,7 +2378,7 @@ serve(async (req) => {
             // leads siguieron recibiendo el "Re:" de un remitente que no conocían (233 de 1.823
             // seguimientos en un día). Ahora, en cuanto el buzón original vuelve, el siguiente
             // paso sale otra vez de él.
-            account = selectAccount();
+            account = selectAccount(false, await mismaVoz(boundId));
             if (!account) { totalSkipped++; noteSkip(2189); continue; }
             console.warn(`Lead ${lead.id}: buzón ${boundId} no disponible; este envío sale de ${account.email} (el lead sigue asignado al original)`);
           }
@@ -2354,7 +2407,7 @@ serve(async (req) => {
             // está desconectado. El lead sigue asignado al original (no se toca assigned_account_id).
             const dueMs = cl.last_sent_at ? Date.parse(cl.last_sent_at) + (step.delay_days || 0) * 86_400_000 : NaN;
             const overdue2d = currentStepIndex > 0 && Number.isFinite(dueMs) && now.getTime() - dueMs > 2 * 86_400_000;
-            const sibling = overdue2d && account.id === boundId ? selectAccount() : null;
+            const sibling = overdue2d && account.id === boundId ? selectAccount(false, await mismaVoz(boundId)) : null;
             if (!sibling) {
               totalSkipped++; noteSkip(2213);
               continue;
@@ -2375,7 +2428,15 @@ serve(async (req) => {
             continue;
           }
           // pick via rotation and persist on the very first send
-          account = selectAccount(true);
+          account = selectAccount(true, reparto ? (currentStepIndex > 0 ? await mismaVoz(null) : (acc: any) => enviables(acc).length > 0) : null);
+          // Con reparto: si a este lead no se le puede enviar ninguna versión (le falta su mensaje
+          // personalizado), sale de la cola como siempre en vez de revisarse en cada pasada.
+          if (!account && reparto && currentStepIndex === 0
+              && !sendableVariantIdx(allVariants, allVariants.map((_, i) => i), lead.custom_fields as Record<string, unknown>).length) {
+            await adminClient.from("campaign_leads").update({ status: "failed" }).eq("id", cl.id);
+            totalSkipped++; noteSkip(2303);
+            continue;
+          }
           if (account) {
             const { data: claimedLead, error: claimErr } = await adminClient
               .from("campaign_leads")
@@ -2402,7 +2463,7 @@ serve(async (req) => {
         // follow-up leads further down fetch their account directly and may still
         // be sendable (breaking here silently skipped them for the whole tick).
         if (!account) {
-          if (currentStepIndex === 0) sinBuzonParaNuevos = true;
+          if (currentStepIndex === 0 && (!reparto || !selectAccount(true))) sinBuzonParaNuevos = true;
           totalSkipped++; noteSkip(2258); continue;
         }
 
@@ -2418,34 +2479,30 @@ serve(async (req) => {
         // For step 0: pick a random variant.
         // For follow-ups: REUSE the same variant_index that was used for this lead's
         // first email — so a lead that got variant A in step 1 keeps getting A in step 2, 3, etc.
-        const variants: any[] = step.variants || [];
         let finalSubjectTemplate = step.subject;
         let finalBodyTemplate = step.body;
         let variantIndex = 0;
 
-        const allVariants = [
-          { subject: step.subject, body: step.body },
-          ...variants.map((v: any) => ({ subject: v.subject || step.subject, body: v.body || step.body })),
-        ];
-
-        // ── Variant TAG FILTER ──────────────────────────────────────────────────────
-        // A variant tagged "X" is ONLY sent by accounts that carry the tag "X"; the base
-        // (index 0) + variants with no tag are the fallback pool. If this account has a
-        // matching tag → it sends ONLY the matching variants (rotating among them). If not →
-        // it uses the untagged pool. Guarantees a tagged variant never leaks to the wrong
-        // account, whatever the account rotation does.
-        const acctTags = new Set<string>(((account.tags as string[]) || []).map((t) => String(t).toLowerCase().trim()));
-        const variantFilters: (string | null)[] = [null, ...variants.map((v: any) => (v && v.tag_filter ? String(v.tag_filter).toLowerCase().trim() : null))];
-        const matchedIdx: number[] = [];
-        const unfilteredIdx: number[] = [];
-        variantFilters.forEach((f, i) => { if (f) { if (acctTags.has(f)) matchedIdx.push(i); } else unfilteredIdx.push(i); });
-        const tagEligibleIdx = matchedIdx.length ? matchedIdx : (unfilteredIdx.length ? unfilteredIdx : allVariants.map((_, i) => i));
+        // ── VERSIONES DE ESTA CUENTA ────────────────────────────────────────────────
+        // Una versión con remitentes (nombre, etiqueta o correo) SOLO la envían esas cuentas, y esas
+        // cuentas sólo envían la suya. Si esta cuenta no tiene ninguna, este correo no sale de ella:
+        // nunca se usa la versión de otra (_shared/version-senders.ts).
+        const tagEligibleIdx = versionesDeCuenta(step, account);
+        if (tagEligibleIdx.length === 0) { totalSkipped++; noteSkip(2441); continue; }
         // FRENO DEL {{personalized_message}} (05-10-2026, petición del dueño): si la variante usa
         // la variable y el lead no tiene un mensaje válido (vacío o "[ERROR: …]" de la IA), se envía
         // otra variante elegible que no la use; si no hay ninguna, a este lead no se le envía nada
         // y sale de la cola (si se quedara "pending" ocuparía sitio en cada pasada). Antes salieron
         // 32 correos con "[ERROR: fetch failed]" como cuerpo.
         const eligibleIdx = sendableVariantIdx(allVariants, tagEligibleIdx, lead.custom_fields as Record<string, unknown>);
+        if (eligibleIdx.length === 0 && reparto
+            && sendableVariantIdx(allVariants, allVariants.map((_, i) => i), lead.custom_fields as Record<string, unknown>).length) {
+          // La versión de esta cuenta no le sirve a este lead, pero la de otra sí: se le devuelve a la
+          // cola sin cuenta (primer correo) para que lo coja quien le toca.
+          if (currentStepIndex === 0) await adminClient.from("campaign_leads").update({ assigned_account_id: null }).eq("id", cl.id).eq("current_step", 0).eq("status", "pending");
+          totalSkipped++; noteSkip(2442);
+          continue;
+        }
         if (eligibleIdx.length === 0) {
           console.warn(`Lead ${lead.id} (${campaign.name}, paso ${currentStepIndex + 1}): el paso usa {{personalized_message}}, el lead no tiene uno válido y no hay otra variante → no se envía`);
           await adminClient.from("campaign_leads").update({ status: "failed" }).eq("id", cl.id);
@@ -2454,19 +2511,8 @@ serve(async (req) => {
         }
 
         if (currentStepIndex > 0) {
-          // Look up the variant_index used in the FIRST email to this lead in this campaign
-          const { data: firstSentVariant } = await adminClient
-            .from("sent_emails")
-            .select("variant_index")
-            .eq("campaign_id", campaign.id)
-            .eq("lead_id", lead.id)
-            .eq("status", "sent")
-            .order("sent_at", { ascending: true })
-            .limit(1);
-
-          if (firstSentVariant?.length) {
-            variantIndex = firstSentVariant[0].variant_index ?? 0;
-          }
+          // The variant_index used in the FIRST email to this lead in this campaign
+          variantIndex = (await primeraVersion()) ?? 0;
           // If the reused variant doesn't exist in THIS step (this step has fewer variants
           // than the one the lead started on) OR it isn't eligible for this account's tags,
           // pick a RANDOM one of the variants this step DOES have (from the eligible pool)

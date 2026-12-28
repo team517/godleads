@@ -42,6 +42,7 @@ const GRAD: Record<ActionKind, { bg: string; d: string }> = {
   add_leads: { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.people },
   pause_campaign: { bg: "linear-gradient(135deg,#F59E0B,#F97316)", d: D.pause },
   launch_campaign: { bg: "linear-gradient(135deg,#6A1BFD,#D001FB)", d: D.rocket },
+  schedule_campaign: { bg: "linear-gradient(135deg,#0E96FE,#6A1BFD)", d: D.clock },
 };
 export const gradAccion = (k: ActionKind) => GRAD[k];
 
@@ -59,7 +60,7 @@ function estadoTag(a: ActionCard): { t: string; c: keyof typeof TAG } {
   if (a.status === "pending") return { t: "Por aprobar", c: "aprobar" };
   if (a.status === "rejected") return { t: "Rechazado", c: "gris" };
   if (a.status === "failed") return { t: "No se pudo", c: "error" };
-  return { t: a.auto ? "Hecho solo" : a.kind === "create_campaign" ? "Creada" : a.kind === "launch_campaign" ? "Lanzada" : "Hecho", c: "listo" };
+  return { t: a.auto ? "Hecho solo" : a.kind === "create_campaign" ? "Creada" : a.kind === "launch_campaign" ? "Lanzada" : a.kind === "schedule_campaign" ? "Programada" : "Hecho", c: "listo" };
 }
 
 /** {{first_name}} y {Nombre} resaltadas como en el diseño. */
@@ -177,7 +178,7 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
 
   // Lanzar, pausar, opciones y añadir leads.
   const g = GRAD[p.kind];
-  const isLaunch = p.kind === "launch_campaign";
+  const programa = p.kind === "schedule_campaign", isLaunch = p.kind === "launch_campaign" || programa;
   return (
     <div className="fa-card" data-testid="fia-action" data-status={action.status}>
       <div className="fa-ch">
@@ -206,13 +207,13 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
       <div className="fa-btns">
         {pending ? (
           <>
-            {btnOk(isLaunch ? "Aprobar y lanzar" : "Aprobar", () => {
+            {btnOk(programa ? "Aprobar y programar" : isLaunch ? "Aprobar y lanzar" : "Aprobar", () => {
               if (isLaunch && campaignId) writeLaunchTerms(campaignId, terms);
               void onDecide(action.id, true, isLaunch ? true : undefined);
             }, isLaunch && !terms.every(Boolean))}
             {btnNo}
           </>
-        ) : action.status === "applied" ? <span className="fa-b ok">{ico(D.check, 15, 3)}{action.auto ? "Hecho solo · piloto automático" : isLaunch ? "Lanzada" : "Aplicado"}</span> : null}
+        ) : action.status === "applied" ? <span className="fa-b ok">{ico(D.check, 15, 3)}{action.auto ? "Hecho solo · piloto automático" : programa ? "Programada" : isLaunch ? "Lanzada" : "Aplicado"}</span> : null}
         {abrir}
       </div>
     </div>

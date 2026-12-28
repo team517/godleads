@@ -1,0 +1,181 @@
+/* @auto-dark — el modo noche de esta hoja se genera al compilar (postcss-auto-dark.js). */
+/* Funny haciendo cosas en el panel (28-12-2026): la mini pantalla, el permiso, los cambios hechos y el panel
+   «Editar con Funny» de la secuencia. Vale dentro de /ia y dentro del editor, por eso no cuelga de .gp. */
+.fh, .fh-card, .fh-nota, .fh-panel, .fh-escena { font-family: Figtree, Inter, sans-serif; color: #18181B; }
+.fh *, .fh-card *, .fh-panel * { box-sizing: border-box; }
+
+/* ── Mini pantalla ── */
+.fh { border-radius: 20px; max-width: 520px; animation: fh-abre .4s cubic-bezier(.2, .9, .3, 1.15) both; }
+.fh-pant { background: #FFFFFF; border-radius: 18px; overflow: hidden; }
+.fh-barra { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #F1F1F6; min-width: 0; }
+.fh-tit { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
+.fh-escena { position: relative; height: 222px; padding: 18px; background: #F7F7FC; overflow: hidden; display: flex; flex-direction: column; justify-content: center; animation: fh-escena .32s ease both; }
+.fh-escena.suelta { height: auto; min-height: 120px; max-height: 300px; border-radius: 12px; margin: 0 14px 12px; padding: 14px; }
+.fh.mini .fh-escena { height: 200px; padding: 14px; }
+@keyframes fh-abre { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes fh-escena { from { opacity: 0; } to { opacity: 1; } }
+.fh-entra { animation: fh-entra .38s var(--d, 0s) cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes fh-entra { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+.fh-salta { animation: fh-salta .42s var(--d, 0s) cubic-bezier(.3, 1.7, .5, 1) both; }
+@keyframes fh-salta { from { opacity: 0; transform: scale(.5) translateY(5px); } to { opacity: 1; transform: none; } }
+.fh-suave { color: #71717A; font-size: 13.5px; }
+.fh-pie::first-letter { text-transform: uppercase; }
+.fh-pie { margin: 0 0 9px; font-size: 13px; font-weight: 600; color: #52525B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fh-sello { flex: none; display: inline-flex; align-items: center; gap: 5px; background: #E7F6EE; color: #0C7A4B; font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 4px 10px; animation: fh-salta .42s var(--d, 0s) cubic-bezier(.3, 1.7, .5, 1) both; }
+
+/* Un correo que se escribe */
+.fh-correo { background: #FFFFFF; border: 1px solid #E8E8F0; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+.fh-escena > .fh-correo { flex: 1; }
+.fh-correo.quieto { margin: 0 16px 12px; }
+.fh-correo-c { display: flex; align-items: center; gap: 7px; padding: 9px 13px; font-size: 12.5px; color: #71717A; border-bottom: 1px solid #F3F3F7; }
+.fh-correo-c b { color: #3F3F46; font-weight: 600; }
+.fh-asunto { display: flex; gap: 8px; padding: 9px 13px; font-size: 13.5px; font-weight: 600; border-bottom: 1px solid #F3F3F7; }
+.fh-asunto > span { color: #8A8A96; font-weight: 500; flex: none; }
+.fh-ventana { flex: 1; min-height: 0; overflow: hidden; padding: 10px 13px; }
+.fh-ventana.baja { max-height: 92px; padding: 0; font-size: 13.5px; line-height: 1.5; color: #3F3F46; }
+.fh-cuerpo { font-size: 13.5px; line-height: 1.55; color: #27272A; }
+.fh-correo.quieto .fh-cuerpo { padding: 10px 13px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Secuencia */
+.fh-sec { display: flex; flex-direction: column; gap: 8px; }
+.fh-sec-c { display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E8E8F0; border-radius: 12px; padding: 8px 12px; }
+.fh-num { width: 22px; height: 22px; border-radius: 7px; background: #EEF0FF; color: #1D33FD; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.fh-sec-t { min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.fh-sec-t > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fh-sec-t > span { color: #71717A; }
+
+/* Versiones: cada una con su gente */
+.fh-vers { display: flex; flex-direction: column; gap: 12px; }
+.fh-ver { display: flex; align-items: center; gap: 0; background: #FFFFFF; border: 1px solid #E8E8F0; border-radius: 14px; padding: 10px 14px 10px 10px; }
+.fh-ver-l { width: 38px; height: 38px; border-radius: 11px; background: var(--c); color: #FFFFFF; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; flex: none; }
+.fh-hilo { position: relative; width: 46px; height: 3px; margin: 0 8px; border-radius: 3px; background: #EEEEF5; flex: none; overflow: hidden; }
+.fh-hilo i { position: absolute; inset: 0; border-radius: 3px; background: var(--c); transform-origin: 0 50%; animation: fh-hilo .45s calc(var(--d, 0s) + .3s) ease both; }
+@keyframes fh-hilo { from { transform: scaleX(0); } to { transform: none; } }
+.fh-gente { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.fh-persona { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; background: #F6F6FA; border-radius: 999px; padding: 4px 11px 4px 4px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fh-persona i { width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #FFFFFF; font-style: normal; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+
+/* Cuentas y etiquetas */
+.fh-cuentas, .fh-ajustes { display: flex; flex-direction: column; gap: 7px; }
+.fh-cuentas .fh-pie, .fh-ajustes .fh-pie { margin-bottom: 3px; }
+.fh-cuenta, .fh-ajuste { display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E8E8F0; border-radius: 12px; padding: 8px 12px; min-height: 42px; }
+.fh-sobre { width: 26px; height: 26px; border-radius: 8px; background: #EEF0FF; color: #1D33FD; display: flex; align-items: center; justify-content: center; flex: none; }
+.fh-raya { height: 8px; border-radius: 8px; background: #E6E6F0; }
+.fh-tags { margin-left: auto; display: flex; gap: 5px; min-width: 0; }
+.fh-tag { font-size: 12.5px; font-weight: 700; color: #5B21B6; background: #F1EEFF; border-radius: 8px; padding: 3px 9px; white-space: nowrap; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.fh-tag.fuera { color: #71717A; background: #F4F4F7; text-decoration: line-through; animation: fh-fuera .4s var(--d, 0s) ease forwards; }
+@keyframes fh-fuera { to { opacity: 0; transform: translateX(14px); } }
+.fh-ok { width: 22px; height: 22px; border-radius: 50%; background: #E7F6EE; color: #16A34A; display: inline-flex; align-items: center; justify-content: center; }
+.fh-ajuste { justify-content: space-between; font-size: 14px; min-height: 38px; padding: 6px 12px; }
+.fh-ajuste > span:first-child { color: #52525B; }
+.fh-sw { position: relative; width: 38px; height: 22px; border-radius: 999px; background: #D4D4DC; flex: none; }
+.fh-sw i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+.fh-sw.va-on { animation: fh-sw .3s var(--d, 0s) ease both; }
+.fh-sw.va-on i { animation: fh-sw-i .3s var(--d, 0s) ease both; }
+.fh-sw.va-off { animation: fh-sw .3s var(--d, 0s) ease reverse both; }
+.fh-sw.va-off i { animation: fh-sw-i .3s var(--d, 0s) ease reverse both; }
+@keyframes fh-sw { from { background: #D4D4DC; } to { background: #22C55E; } }
+@keyframes fh-sw-i { from { transform: none; } to { transform: translateX(16px); } }
+
+/* Carpeta */
+.fh-carpeta { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 46px; text-align: center; font-size: 15px; }
+.fh-carp { color: #1D33FD; display: flex; }
+.fh-carp svg { fill: #DDE1FF; }
+.fh-vuela { position: absolute; top: 0; left: 0; right: 0; height: 70px; }
+.fh-vuela i { position: absolute; left: 50%; top: 0; width: 34px; height: 26px; margin-left: -17px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DCDDF6; color: #6A1BFD; display: flex; align-items: center; justify-content: center; animation: fh-vuela .8s var(--d, 0s) cubic-bezier(.5, 0, .6, 1) both; }
+.fh-vuela i:nth-child(1) { --x: -74px; } .fh-vuela i:nth-child(2) { --x: 0px; } .fh-vuela i:nth-child(3) { --x: 74px; }
+@keyframes fh-vuela { 0% { opacity: 0; transform: translate(var(--x), -6px); } 30% { opacity: 1; transform: translate(var(--x), 0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(0, 52px) scale(.4); } }
+
+/* Agente, contacto y mirar */
+.fh-agente { background: #FFFFFF; border: 1px solid #E8E8F0; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.fh-ag-c { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.fh-ag-c small { display: block; font-size: 13px; color: #71717A; }
+.fh-crm { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; }
+.fh-col { border-radius: 12px; background: #EEEEF5; padding: 9px 12px; font-size: 12.5px; font-weight: 700; color: #71717A; text-transform: capitalize; }
+.fh-col.meta { background: #E9ECFF; color: #1D33FD; }
+.fh-ficha { position: absolute; left: 8px; top: 42px; width: calc(50% - 22px); display: flex; align-items: center; gap: 8px; background: #FFFFFF; border: 1px solid #E0E0EC; border-radius: 11px; padding: 9px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 18px rgba(20, 20, 60, .1); animation: fh-ficha .75s .45s cubic-bezier(.5, 0, .2, 1) both; }
+.fh-ficha i { width: 22px; height: 22px; border-radius: 50%; background: #1D33FD; color: #FFFFFF; font-style: normal; font-size: 11.5px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+@keyframes fh-ficha { 0% { transform: none; } 50% { transform: translate(calc(50% + 14px), -7px) rotate(3deg); } 100% { transform: translate(calc(100% + 28px), 0); } }
+.fh-leer { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.fh-fila { display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #EDEDF4; border-radius: 11px; padding: 9px 12px; }
+.fh-fila i { width: 14px; height: 14px; border-radius: 5px; background: #DDE1FF; flex: none; }
+.fh-fila em { height: 7px; border-radius: 7px; background: #E6E6F0; }
+.fh-lupa { position: absolute; left: 0; top: -6px; animation: fh-lupa 1.5s ease-in-out infinite alternate; }
+@keyframes fh-lupa { 0% { transform: translate(8px, 6px); } 35% { transform: translate(230px, 44px); } 65% { transform: translate(70px, 92px); } 100% { transform: translate(250px, 138px); } }
+
+/* Lo que ya ha hecho */
+.fh-lista { list-style: none; margin: 0; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 7px; border-top: 1px solid #F1F1F6; }
+.fh-lista li { display: flex; gap: 9px; align-items: flex-start; font-size: 13.5px; line-height: 1.4; color: #3F3F46; }
+.fh-lista small { display: block; color: #BE123C; font-size: 12.5px; }
+.fh-tick { width: 19px; height: 19px; border-radius: 50%; background: #E7F6EE; color: #16A34A; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.fh-lista .mal .fh-tick, .fh-tick.failed { background: #FDECEF; color: #BE123C; }
+.fh-tick.grande { width: 28px; height: 28px; border-radius: 9px; }
+.fh-tick.pending { background: #FFF4E5; color: #B45309; }
+.fh-tick.undone, .fh-tick.cancelled { background: #F4F4F7; color: #71717A; }
+
+/* ── Tarjetas ── */
+.fh-card { margin-top: 12px; background: #FFFFFF; border: 1px solid #E6E6EF; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 28px rgba(29, 51, 253, .07); max-width: 620px; }
+.fh-card-c { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px; }
+.fh-card-c b { font-size: 15px; line-height: 1.35; }
+.fh-card-c b.t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.fh-card-c small { display: block; font-size: 13.5px; color: #71717A; margin-top: 1px; }
+.fh-ico { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #1D33FD, #6A1BFD); color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex: none; }
+.fh-estado { flex: none; font-size: 12.5px; font-weight: 700; border-radius: 8px; padding: 3px 9px; background: #F4F4F7; color: #52525B; }
+.fh-estado.applied { background: #E7F6EE; color: #0C7A4B; }
+.fh-estado.pending { background: #FFF4E5; color: #B45309; }
+.fh-estado.failed { background: #FDECEF; color: #BE123C; }
+.fh-pasos { list-style: none; margin: 0; padding: 0; border-top: 1px solid #F1F1F6; }
+.fh-pasos li { border-bottom: 1px solid #F5F5F9; }
+.fh-pasos button { display: flex; align-items: center; gap: 11px; width: 100%; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: #27272A; text-align: left; padding: 11px 16px; cursor: pointer; min-height: 44px; }
+.fh-pasos button:hover { background: #FAFAFE; }
+.fh-pasos .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fh-pasos svg { color: #A1A1AA; flex: none; transition: transform .2s; }
+.fh-pasos svg.giro { transform: rotate(180deg); }
+.fh-lineas { list-style: none; margin: 0; padding: 0 16px 10px 56px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: #52525B; }
+.fh-btns { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+.fh-cambio .fh-btns { padding-top: 4px; }
+.fh-b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; border-radius: 11px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid #E4E4EF; background: #FFFFFF; color: #18181B; text-decoration: none; }
+.fh-b:hover { border-color: #C9CBF5; }
+.fh-b.p { border: 0; color: #FFFFFF; font-weight: 700; background: linear-gradient(90deg, #1D33FD, #6A1BFD); box-shadow: 0 8px 18px rgba(29, 51, 253, .25); }
+.fh-b.plano { border-color: transparent; color: #71717A; }
+.fh-b.plano:hover { background: #F4F4F8; color: #18181B; }
+.fh-b:disabled { opacity: .55; cursor: default; }
+.fh-b:focus-visible, .fh-pasos button:focus-visible, .fh-chip:focus-visible { outline: 2px solid #1D33FD; outline-offset: 2px; }
+.fh-letra { margin: 0; padding: 0 16px 14px; font-size: 13px; line-height: 1.45; color: #71717A; }
+.fh-nota { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 13.5px; font-weight: 600; color: #71717A; }
+
+/* ── «Editar con Funny», dentro de la secuencia ── */
+.fh-panel { position: fixed; right: 20px; bottom: 20px; top: 84px; width: 412px; z-index: 55; background: #FFFFFF; border: 1px solid #E3E3EE; border-radius: 22px; box-shadow: 0 30px 70px rgba(20, 20, 60, .22); display: flex; flex-direction: column; overflow: hidden; animation: fh-panel .32s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes fh-panel { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+.fh-panel-c { display: flex; align-items: center; gap: 11px; padding: 14px 12px 14px 16px; border-bottom: 1px solid #F1F1F6; }
+.fh-panel-c img { width: 32px; height: 32px; border-radius: 10px; }
+.fh-panel-c span { flex: 1; min-width: 0; }
+.fh-panel-c b { display: block; font-size: 16px; }
+.fh-panel-c small { display: block; font-size: 13px; color: #71717A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fh-x { width: 38px; height: 38px; border: 0; border-radius: 11px; background: transparent; color: #52525B; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.fh-x:hover { background: #F4F4F8; color: #18181B; }
+.fh-panel-m { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; font-size: 14.5px; line-height: 1.55; }
+.fh-panel-m .yo { align-self: flex-end; max-width: 86%; background: #F2F2F6; border-radius: 18px; padding: 9px 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fh-panel-m .el p { margin: 0 0 8px; }
+.fh-panel-m .el p:last-child { margin-bottom: 0; }
+.fh-hola { margin: auto 0; display: flex; flex-direction: column; gap: 14px; }
+.fh-hola > b { font-size: 19px; line-height: 1.3; letter-spacing: -.01em; }
+.fh-chips { display: flex; flex-direction: column; gap: 8px; }
+.fh-chip { border: 1px solid #E6E6EF; background: #FFFFFF; border-radius: 13px; padding: 11px 14px; min-height: 44px; font: inherit; font-size: 14.5px; font-weight: 500; line-height: 1.35; color: #27272A; text-align: left; cursor: pointer; }
+.fh-chip:hover { border-color: #B9BEFF; background: #FAFAFF; }
+.fh-caja { display: flex; align-items: flex-end; gap: 8px; margin: 0 12px 12px; padding: 8px 8px 8px 15px; border: 1px solid #E0E0EA; border-radius: 20px; box-shadow: 0 6px 20px rgba(20, 20, 60, .07); }
+.fh-caja:focus-within { border-color: #B9BEFF; box-shadow: 0 6px 22px rgba(29, 51, 253, .13); }
+.fh-caja textarea { flex: 1; min-width: 0; border: 0; outline: none; resize: none; background: transparent; font: inherit; font-size: 15px; line-height: 1.45; color: #18181B; padding: 7px 0; max-height: 150px; }
+.fh-manda { width: 38px; height: 38px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #1D33FD, #6A1BFD); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.fh-manda:disabled { background: #D4D4DC; cursor: default; }
+
+@media (max-width: 760px) {
+  .fh-panel { left: 0; right: 0; bottom: 0; top: 12vh; width: auto; border-radius: 22px 22px 0 0; animation-name: fh-panel-m; }
+  .fh-caja textarea { font-size: 16px; }
+  .fh-btns .fh-b.p { flex: 1 1 100%; min-height: 44px; }
+  .fh-lineas { padding-left: 16px; }
+}
+@keyframes fh-panel-m { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .fh, .fh-escena, .fh-entra, .fh-salta, .fh-hilo i, .fh-sello, .fh-tag.fuera, .fh-vuela i, .fh-ficha, .fh-lupa, .fh-panel { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}

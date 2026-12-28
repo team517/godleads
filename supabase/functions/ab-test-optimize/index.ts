@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { resolveAiKeyForAuth } from "../_shared/ai-key.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { hayReparto } from "../_shared/version-senders.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -86,6 +87,13 @@ serve(async (req) => {
 
     // Action: remove_worst — delete the worst performing variant
     if (action === "remove_worst") {
+      // Con las versiones repartidas por cuentas no compiten entre sí: quitar una dejaría sin nada
+      // que enviar a las suyas.
+      if (hayReparto(step)) {
+        return new Response(JSON.stringify({ error: "Este correo reparte sus versiones por cuentas: no se puede quitar una automáticamente" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       const withData = variantStats.filter(v => v.sent >= 3); // Need at least 3 sends
       if (withData.length < 2) {
         return new Response(JSON.stringify({ error: "Se necesitan al menos 2 variantes con 3+ envíos para comparar" }), {

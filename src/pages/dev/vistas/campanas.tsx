@@ -39,23 +39,57 @@ const DAILY = Array.from({ length: 56 }, (_, i) => {
   return { day: d.toISOString().slice(0, 10), sends: Math.max(0, base), replies: Math.max(0, Math.round(base / 28 + 2 * Math.sin(i))) };
 });
 const ACCOUNTS = [
-  { id: "a1", email: "lucia@nexorahq.test", status: "connected", tags: ["Madrid"], sent_today: 14, daily_limit: 40, warmup_enabled: false, _sendDays: 30 },
-  { id: "a2", email: "marc@nexorahq.test", status: "connected", tags: ["Madrid"], sent_today: 9, daily_limit: 40, warmup_enabled: false, _sendDays: 30 },
+  { id: "a1", email: "lucia@nexorahq.test", first_name: "Lucía", status: "connected", tags: ["Madrid"], sent_today: 14, daily_limit: 40, warmup_enabled: false, _sendDays: 30 },
+  { id: "a2", email: "marc@nexorahq.test", first_name: "Marc", status: "connected", tags: ["Madrid"], sent_today: 9, daily_limit: 40, warmup_enabled: false, _sendDays: 30 },
 ];
 const SAMPLE: Record<string, any[]> = {
   campaign_steps: STEPS, email_accounts: ACCOUNTS, campaign_accounts: [{ account_id: "a1", campaign_id: "d1" }, { account_id: "a2", campaign_id: "d1" }],
   campaigns: [{ id: "d1", name: "SaaS Founders · Madrid", status: "active", daily_limit: 0, send_start_hour: 9, send_end_hour: 18, timezone: "Europe/Madrid", send_days: ["mon", "tue", "wed", "thu", "fri"], include_unsubscribe: true, stop_on_reply: true, crm_enabled: false }],
 };
 const w = window as any;
+/* «Editar con Funny» de muestra: contesta como la función de verdad (paso a paso) y cambia los correos inventados. */
+let conPermiso = false, nCh = 0;
+const enc = new TextEncoder();
+const funnyDePega = (body: any) => {
+  const st: any = STEPS[0], B = { subject: "¿Y si probamos otra cosa en {{company_name}}?", body: "Hola {{first_name}},\n\nVoy al grano: ayudamos a equipos como el de {{company_name}} a conseguir reuniones sin contratar a nadie más.\n\n¿Te enseño cómo en 10 minutos?\n\n{{SenderFirstName}}" };
+  const pasos: any[] = [
+    { texto: conPermiso || body.action === "permit" ? "Escribiendo una versión nueva del mensaje 1" : "Escribir una versión nueva del mensaje 1", escena: { t: "correo", campana: "SaaS Founders", titulo: "Mensaje 1 · versión nueva", asunto: B.subject, cuerpo: B.body } },
+    { texto: conPermiso || body.action === "permit" ? "Repartiendo las versiones" : "Repartir las versiones", escena: { t: "versiones", campana: "SaaS Founders", filas: [{ version: "A", quien: ["Lucía"] }, { version: "B", quien: ["Marc"] }] } },
+  ];
+  const m = (id: string, role: string, content: string, cards: any = null) => ({ id, role, content, cards, attachment: null, created_at: new Date().toISOString() });
+  return new Response(new ReadableStream({
+    async start(c) {
+      const di = (e: any) => c.enqueue(enc.encode(`${JSON.stringify(e)}\n`)), ms = (n: number) => new Promise((r) => setTimeout(r, n));
+      const mios = body.action === "send" ? [m(`u${++nCh}`, "user", body.text)] : [];
+      if (body.action === "permit") conPermiso = true;
+      di({ e: "inicio", chat_id: "demo" }); di({ e: "pensando" }); await ms(1400);
+      if (!conPermiso) { di({ e: "fin", datos: { chat_id: "demo", messages: [...mios, m(`a${++nCh}`, "assistant", "Lo tengo preparado. Dame permiso y lo hago.", [{ type: "permiso", estado: "pide", campana_id: "d1", pasos }])], actions: [] } }); c.close(); return; }
+      for (const [i, p] of pasos.entries()) {
+        di({ e: "paso", id: `p${i}`, escribe: true, ...p }); await ms(350);
+        if (i === 0) st.variants = [B]; else { st.senders = { names: ["Lucía"] }; st.variants = [{ ...B, senders: { names: ["Marc"] } }]; }
+        di({ e: "hecho", id: `p${i}`, ok: true, cambia: true, campaign_id: "d1" }); di({ e: "pensando" }); await ms(1500);
+      }
+      di({ e: "fin", datos: { chat_id: "demo", messages: [...mios, m(`a${++nCh}`, "assistant", "Listo. **Lucía** envía la versión A y **Marc** la B, sin mezclarse.", [
+        { type: "cambio", change_id: `c${++nCh}`, campaign_id: "d1", summary: "Versión B creada en el mensaje 1", letra: "B", posicion: 1, asunto: B.subject, cuerpo: B.body },
+        { type: "cambio", change_id: `c${++nCh}`, campaign_id: "d1", summary: "Cada cuenta envía su versión en el mensaje 1", lineas: ["Versión A: Lucía · 1 cuenta", "Versión B: Marc · 1 cuenta"] }])], actions: [] } });
+      c.close();
+    },
+  }), { headers: { "Content-Type": "application/x-ndjson" } });
+};
 if (import.meta.env.DEV && !w.__fcVistaPatched) {
   w.__fcVistaPatched = true;
+  if (location.pathname.includes("/_diseno/vista/campanas") && location.search.includes("funny=1")) {
+    const pide = window.fetch.bind(window);
+    window.fetch = ((u: any, o: any) => (String(u).endsWith("/functions/v1/funny-ai") ? Promise.resolve(funnyDePega(JSON.parse(o?.body || "{}"))) : pide(u, o))) as any;
+    (supabase as any).auth.getSession = async () => ({ data: { session: { access_token: "muestra" } }, error: null });
+  }
   const from = supabase.from.bind(supabase);
   const rpc = (supabase as any).rpc.bind(supabase);
   const fake = (rows: any[]) => {
     let single = false;
     const q: any = new Proxy({}, {
       get: (_t, k) => {
-        if (k === "then") return (res: any, rej: any) => Promise.resolve({ data: single ? rows[0] ?? null : rows, error: null, count: rows.length }).then(res, rej);
+        if (k === "then") return (res: any, rej: any) => Promise.resolve({ data: structuredClone(single ? rows[0] ?? null : rows), error: null, count: rows.length }).then(res, rej);
         if (k === "single" || k === "maybeSingle") return () => { single = true; return q; };
         return () => q;
       },

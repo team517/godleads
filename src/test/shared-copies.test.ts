@@ -14,6 +14,7 @@ const PAIRS: [string, string][] = [
   ["src/lib/personalize.ts", "supabase/functions/_shared/personalize.ts"],
   ["src/lib/mime-headers.ts", "supabase/functions/_shared/mime-headers.ts"],
   ["src/lib/step-variants.ts", "supabase/functions/_shared/step-variants.ts"],
+  ["src/lib/version-senders.ts", "supabase/functions/_shared/version-senders.ts"],
   ["src/lib/lead-merge.ts", "supabase/functions/_shared/lead-merge.ts"],
   ["src/lib/variable-resolver.ts", "supabase/functions/_shared/variable-resolver.ts"],
   ["src/lib/lead-mix.ts", "supabase/functions/_shared/lead-mix.ts"],

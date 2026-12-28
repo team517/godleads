@@ -336,7 +336,7 @@ export default function Campaigns() {
         stps.map((s: any) => ({
           campaign_id: newCamp.id, step_order: s.step_order,
           subject: s.subject, body: s.body, delay_days: s.delay_days,
-          variants: s.variants,
+          variants: s.variants, variants_off: s.variants_off ?? [], senders: s.senders ?? null,
         }))
       );
       if (stepsErr) { toast.error(`No se pudieron copiar los pasos: ${stepsErr.message}`); load(); return; }
@@ -523,7 +523,7 @@ export default function Campaigns() {
         } else {
           must(await supabase.from("campaign_steps").insert({
             campaign_id: dest.id, step_order: s.step_order, subject: s.subject, body: s.body,
-            delay_days: s.delay_days, variants: (Array.isArray(s.variants) ? s.variants : []) as any,
+            delay_days: s.delay_days, variants: (Array.isArray(s.variants) ? s.variants : []) as any, senders: s.senders ?? null,
           }).select("id"), "crear paso");
         }
         sdone++;
@@ -630,6 +630,7 @@ export default function Campaigns() {
         onSchedule={starts ? (t) => handleSchedule(selectedCampaign, t) : undefined}
         onCancelStart={() => handleCancelStart(selectedCampaign)}
         onMetricsStale={() => { void reloadMetrics(undefined, true); }}
+        onChanged={() => { void load(); }}
       />
     );
   }

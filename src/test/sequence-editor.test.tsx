@@ -13,7 +13,7 @@ const saved: any[] = [];
 vi.mock("@/integrations/supabase/client", () => {
   const make = (t: string) => {
     const q: any = {};
-    for (const m of ["select", "eq", "order", "limit", "in", "gte", "not", "single", "maybeSingle"]) q[m] = () => q;
+    for (const m of ["select", "eq", "order", "limit", "in", "gte", "not", "single", "maybeSingle", "range"]) q[m] = () => q;
     q.update = (payload: any) => { saved.push({ table: t, payload }); return q; };
     q.delete = () => { saved.push({ table: t, deleted: true }); return q; };
     q.insert = (payload: any) => { saved.push({ table: t, insert: payload }); return q; };
@@ -196,6 +196,7 @@ describe("Editor de secuencia", { timeout: 20000 }, () => {
     expect(p).toEqual({
       subject: "Asunto B",
       body: "cuerpo B",
+      senders: null,
       variants: [],
       variants_off: [{ subject: "Una idea para {{company_name}}", body: "Hola, ¿hablamos?", tag_filter: null, off_slot: 1 }],
     });
@@ -206,17 +207,20 @@ describe("Editor de secuencia", { timeout: 20000 }, () => {
   it("borrar la A: la B pasa a ser la A", async () => {
     tables.campaign_steps[0].variants = [{ subject: "Asunto B", body: "cuerpo B" }, { subject: "Asunto C", body: "cuerpo C" }];
     await renderEditor();
-    fireEvent.click(screen.getByRole("button", { name: /Eliminar versión A/ }));
+    fireEvent.keyDown(screen.getAllByRole("button", { name: "Más opciones de la versión A" })[0], { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Eliminar versión A/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Eliminar la A" }));
     await waitFor(() => expect(saved.some((x) => x.payload && "variants_off" in x.payload && "subject" in x.payload)).toBe(true));
     const p = saved.find((x) => x.payload && "variants_off" in x.payload && "subject" in x.payload).payload;
-    expect(p).toEqual({ subject: "Asunto B", body: "cuerpo B", variants: [{ subject: "Asunto C", body: "cuerpo C" }], variants_off: [] });
+    expect(p).toEqual({ subject: "Asunto B", body: "cuerpo B", senders: null, variants: [{ subject: "Asunto C", body: "cuerpo C" }], variants_off: [] });
   });
 
   it("con sólo la A, apagarla no hace nada y lo explica", async () => {
     await renderEditor();
     expect(screen.queryByTitle(/Apagar la versión A/)).toBeNull();   // sin versiones no hay interruptores
-    expect(screen.queryByRole("button", { name: /Eliminar versión A/ })).toBeNull();
+    fireEvent.keyDown(screen.getAllByRole("button", { name: "Más opciones de la versión A" })[0], { key: "Enter" });
+    await screen.findByRole("menuitem", { name: /Duplicar/ });
+    expect(screen.queryByRole("menuitem", { name: /Eliminar versión A/ })).toBeNull();
   });
 
   it("sin pasos, invita a crear el primero", async () => {

@@ -118,11 +118,11 @@ describe("Funny IA — validar lo que propone la IA", () => {
     for (const t of ["Nexora", "nexora.es", "Prospección B2B", "CEO", "SaaS", "Madrid", "directo al grano", "Tutea siempre", "Agencia dental", "+30 citas", "Ayudamos a vender", "emails cortos"]) expect(neg).toContain(t);
     expect(contextoNegocio({ company: " " })).toBe("");
     const p = sistemaFunnyIA({ autonomy: "full", autopilotTerms: true, hoy: "hoy", negocio: neg, copy: "COPY", formato: "FORMATO", modo: "leads" });
-    expect(p).toContain("PILOTO AUTOMÁTICO");
+    expect(p).toContain("TIENES PERMISO");
     expect(p).toContain("también lanzar campañas");
     expect(p).toContain("buscar_leads");
     expect(sistemaFunnyIA({ autonomy: "full", hoy: "hoy", negocio: "", copy: "", formato: "" })).toContain("lanzar campañas lo sigue aprobando el usuario");
-    expect(sistemaFunnyIA({ autonomy: "confirm", hoy: "hoy", negocio: "", copy: "", formato: "" })).toContain("«Aprobar»");
+    expect(sistemaFunnyIA({ autonomy: "confirm", hoy: "hoy", negocio: "", copy: "", formato: "" })).toContain("«Permitir»");
   });
 });
 

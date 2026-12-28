@@ -21,6 +21,7 @@ import { addManualLead, blockedMessage } from "@/lib/manual-lead";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { toast } from "sonner";
+import { versionesDeCuenta } from "@/lib/version-senders";
 import { useConfirm } from "@/hooks/useConfirm";
 import { splitRows } from "@/lib/lead-merge";
 import { chunk } from "@/lib/bulk-apply";
@@ -168,7 +169,7 @@ export default function CampaignLeads({ campaignId }: Props) {
       // Por tandas de 200: la URL de `.in(...)` se rompe entre 600 y 900 uuids.
       const accs: any[] = [];
       for (const part of chunk(allAccIds, 200)) {
-        const { data, error } = await supabase.from("email_accounts").select("id, email, status").in("id", part).eq("status", "connected");
+        const { data, error } = await supabase.from("email_accounts").select("id, email, status, first_name, last_name, tags").in("id", part).eq("status", "connected");
         // Si falla se conserva lo que ya hay: quedarse sin cuentas bloquea "Enviar ahora".
         if (error) { toast.error(`No se pudieron cargar las cuentas: ${error.message}`); return; }
         accs.push(...(data || []));
@@ -760,14 +761,18 @@ export default function CampaignLeads({ campaignId }: Props) {
 
     const stepIndex = Math.min(cl.current_step, steps.length - 1);
     const step = steps[stepIndex];
-    const account = accounts[Math.floor(Math.random() * accounts.length)];
+    // Si el correo reparte sus versiones por cuentas, sólo valen las que tienen alguna.
+    const conVersion = accounts.filter((a: any) => versionesDeCuenta(step, a).length > 0);
+    if (!conVersion.length) { toast.error("Ninguna cuenta de esta campaña tiene asignada una versión de este correo"); return; }
+    const account = conVersion[Math.floor(Math.random() * conVersion.length)];
 
     const variants: { subject: string; body: string }[] = Array.isArray(step.variants) ? step.variants : [];
     const allVariants = [
       { subject: step.subject, body: step.body },
       ...variants.map((v: any) => ({ subject: v.subject || step.subject, body: v.body || step.body })),
     ];
-    const picked = allVariants[Math.floor(Math.random() * allVariants.length)];
+    const suyas = versionesDeCuenta(step, account);
+    const picked = allVariants[suyas[Math.floor(Math.random() * suyas.length)]];
     const customFields = lead.custom_fields || {};
 
     setSendingLeadId(cl.id);
