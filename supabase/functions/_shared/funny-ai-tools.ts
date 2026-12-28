@@ -20,5 +20,7 @@ export const TOOLS_FUNNY = [
 
 /** ¿Cambia algo? (con las que sólo miran no hace falta permiso) */
 export const cambiaAlgo = (tool: string) => (DEL_MOTOR.has(tool) && ESCRITURAS.has(tool)) || (TOOLS_ESCRITURA.has(tool) && !RETIRADAS.has(tool));
+/** Ya se aprueba en su propia tarjeta (con lo que cuesta): no se pide además el permiso general. */
+export const seApruebaSola = (tool: string) => tool === "descargar_leads";
 /** Lo que se confirma siempre, aunque Funny tenga permiso: borrar y todo lo que el motor marca como delicado. */
 export const siempreConfirma = (kind: string, sensible?: boolean) => !!sensible || kind === "step_delete" || kind === "variant_delete";

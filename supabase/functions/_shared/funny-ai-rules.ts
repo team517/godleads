@@ -8,8 +8,11 @@
 //   · LANZAR o REANUDAR una campaña (lo único que envía correos de verdad) se confirma con las 3
 //     condiciones de «Antes de lanzar»; con el PILOTO AUTOMÁTICO puede lanzar solo, pero sólo si el
 //     usuario aceptó esas 3 condiciones al activarlo (ai_settings.autopilot_terms_at);
+//   · descargar leads gasta coins: enseña cuántos y se confirma SIEMPRE, también con piloto automático;
 //   · borrar un mensaje o una versión y encender un agente se confirman SIEMPRE; no hay herramientas para
 //     borrar campañas, leads o cuentas, ni para enviar correos sueltos.
+
+import { busquedaApollo, type BusquedaApollo } from "./apollo-busqueda.ts";
 
 export type Autonomy = "confirm" | "full";
 
@@ -37,23 +40,28 @@ export type Opciones = {
   account_tags?: string[];
 };
 
-export type ActionKind = "create_campaign" | "update_sequence" | "update_settings" | "add_leads" | "pause_campaign" | "launch_campaign" | "schedule_campaign";
+export type ActionKind = "create_campaign" | "update_sequence" | "update_settings" | "add_leads" | "pause_campaign" | "launch_campaign" | "schedule_campaign"
+  | "download_leads" | "list_to_campaign" | "move_leads";
 
 export type ActionPayload =
-  | { kind: "create_campaign"; name: string; steps: Paso[]; settings: Opciones; file_id: string | null }
+  | { kind: "create_campaign"; name: string; steps: Paso[]; settings: Opciones; file_id: string | null; list_id?: string | null }
   | { kind: "update_sequence"; campaign_id: string; steps: Paso[] }
   | { kind: "update_settings"; campaign_id: string; settings: Opciones }
   | { kind: "add_leads"; campaign_id: string; file_id: string }
   | { kind: "pause_campaign"; campaign_id: string }
   | { kind: "launch_campaign"; campaign_id: string }
-  | { kind: "schedule_campaign"; campaign_id: string; run_at: string; cuando: string };
+  | { kind: "schedule_campaign"; campaign_id: string; run_at: string; cuando: string }
+  /** campaign_id null = se quedan en Listas. */
+  | { kind: "download_leads"; campaign_id: string | null; busqueda: BusquedaApollo }
+  | { kind: "list_to_campaign"; campaign_id: string; list_id: string }
+  | { kind: "move_leads"; campaign_id: string; from_id: string; cantidad: number | null; campo: string; valor: string };
 
 /** Lo que la pantalla necesita para pintar la tarjeta de una acción. */
 export type ActionCard = { id: string; kind: ActionKind; title: string; status: "pending" | "applied" | "rejected" | "failed"; auto: boolean; payload: ActionPayload; result?: Record<string, unknown> | null; error?: string | null };
 
 /** ¿Se aplica sola? Con el piloto automático, sí; lanzar/reanudar, sólo si aceptó las condiciones. */
 export function necesitaConfirmacion(kind: ActionKind, autonomy: Autonomy, autopilotTerms = false): boolean {
-  if (autonomy !== "full") return true;
+  if (autonomy !== "full" || kind === "download_leads") return true;
   if (kind === "launch_campaign" || kind === "schedule_campaign") return !autopilotTerms;
   return false;
 }
@@ -142,7 +150,9 @@ export function construirAccion(tool: string, args: Record<string, unknown>): Ac
       if (typeof settings === "string") return { error: settings };
       const file = args.archivo_id;
       if (file !== undefined && file !== null && file !== "" && !esUuid(file)) return { error: "archivo_id no válido." };
-      return { kind: "create_campaign", name, steps, settings, file_id: esUuid(file) ? file : null };
+      const lista = args.lista_id;
+      if (lista !== undefined && lista !== null && lista !== "" && !esUuid(lista)) return { error: "lista_id no válido (ver_listas)." };
+      return { kind: "create_campaign", name, steps, settings, file_id: esUuid(file) ? file : null, list_id: esUuid(lista) ? lista : null };
     }
     case "editar_secuencia": {
       if (!esUuid(args.campana_id)) return { error: "campana_id no válido." };
@@ -159,8 +169,22 @@ export function construirAccion(tool: string, args: Record<string, unknown>): Ac
     }
     case "anadir_leads": {
       if (!esUuid(args.campana_id)) return { error: "campana_id no válido." };
-      if (!esUuid(args.archivo_id)) return { error: "archivo_id no válido: el usuario tiene que adjuntar un CSV." };
+      if (esUuid(args.lista_id)) return { kind: "list_to_campaign", campaign_id: args.campana_id, list_id: args.lista_id };
+      if (!esUuid(args.archivo_id)) return { error: "Falta de dónde salen: lista_id (de ver_listas) o archivo_id (un CSV que adjunte el usuario). Para leads nuevos usa descargar_leads." };
       return { kind: "add_leads", campaign_id: args.campana_id, file_id: args.archivo_id };
+    }
+    case "descargar_leads": {
+      if (args.campana_id && !esUuid(args.campana_id)) return { error: "campana_id no válido." };
+      const b = busquedaApollo(args);
+      if ("error" in b) return b;
+      return { kind: "download_leads", campaign_id: esUuid(args.campana_id) ? args.campana_id : null, busqueda: b };
+    }
+    case "mover_leads": {
+      if (!esUuid(args.de_campana_id) || !esUuid(args.a_campana_id)) return { error: "de_campana_id y a_campana_id tienen que ser ids de campañas (ver_campanas)." };
+      if (args.de_campana_id === args.a_campana_id) return { error: "Son la misma campaña." };
+      const campo = texto(args.campo, 80), valor = texto(args.contiene, 120);
+      if (!!campo !== !!valor) return { error: "Para mover solo algunos hacen falta los dos: campo y contiene." };
+      return { kind: "move_leads", campaign_id: args.a_campana_id, from_id: args.de_campana_id, cantidad: entero(args.cantidad, 1, 100000) ?? null, campo, valor };
     }
     case "pausar_campana":
       if (!esUuid(args.campana_id)) return { error: "campana_id no válido." };
@@ -181,7 +205,7 @@ export function construirAccion(tool: string, args: Record<string, unknown>): Ac
   }
 }
 
-export const TOOLS_ESCRITURA = new Set(["crear_campana", "editar_secuencia", "editar_opciones", "anadir_leads", "pausar_campana", "lanzar_campana", "programar_campana"]);
+export const TOOLS_ESCRITURA = new Set(["crear_campana", "editar_secuencia", "editar_opciones", "anadir_leads", "pausar_campana", "lanzar_campana", "programar_campana", "descargar_leads", "mover_leads"]);
 
 /** «2027-01-05» + «09:00» en hora de Madrid → instante. null si no es una fecha de verdad. */
 export function horaMadrid(dia: string, hora: string): number | null {
@@ -202,6 +226,8 @@ export function horario(o: Opciones): string | null {
   return partes.length ? partes.join(" · ") : null;
 }
 
+export const miles = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
 /** Título corto de la tarjeta. `nombre` = nombre de la campaña si ya existe. */
 export function tituloAccion(p: ActionPayload, nombre?: string | null): string {
   const c = nombre ? `«${nombre}»` : "la campaña";
@@ -213,17 +239,32 @@ export function tituloAccion(p: ActionPayload, nombre?: string | null): string {
     case "pause_campaign": return `Pausar ${c}`;
     case "launch_campaign": return `Lanzar ${c}`;
     case "schedule_campaign": return `Programar ${c}`;
+    case "download_leads": return `Descargar ${miles(p.busqueda.cantidad)} leads${nombre ? ` para ${c}` : ""}`;
+    case "list_to_campaign": return `Meter una lista en ${c}`;
+    case "move_leads": return `Mover leads a ${c}`;
   }
 }
 
 /** Líneas de detalle de la tarjeta (qué va a pasar exactamente). */
-export function detalleAccion(p: ActionPayload, extra: { leads?: number | null; archivo?: string | null } = {}): string[] {
+export function detalleAccion(p: ActionPayload, extra: { leads?: number | null; archivo?: string | null; coins?: { gratis: boolean; tiene: number } | null } = {}): string[] {
   const out: string[] = [];
+  if (p.kind === "download_leads") {
+    for (const f of p.busqueda.filtros) out.push(`${f.k}: ${f.v.slice(0, 8).join(" · ")}${f.v.length > 8 ? ` y ${f.v.length - 8} más` : ""}`);
+    out.push("Con email comprobado; tardan de unas horas a un par de días", p.campaign_id ? "Al llegar entran solos en la campaña" : "Al llegar los tienes en Listas");
+    out.push(!extra.coins ? `Hasta ${miles(p.busqueda.cantidad)} coins (1 por lead)` : extra.coins.gratis ? "No gasta coins: tu cuenta los tiene ilimitados" : `Cuesta ${miles(p.busqueda.cantidad)} coins de los ${miles(extra.coins.tiene)} que tienes; se devuelven los de los leads que no salgan`);
+    return out;
+  }
+  if (p.kind === "list_to_campaign" || p.kind === "move_leads") {
+    if (extra.leads != null) out.push(`${miles(extra.leads)} leads${extra.archivo ? ` de «${extra.archivo}»` : ""}`);
+    if (p.kind === "move_leads" && p.campo) out.push(`Solo los que tienen «${p.valor}» en ${p.campo}`);
+    out.push(p.kind === "move_leads" ? "Solo a los que aún no se ha escrito: el resto se queda donde está" : "Sin repetir a quien ya esté");
+    return out;
+  }
   const s = "settings" in p ? p.settings : null;
   if ("steps" in p) out.push(`${p.steps.length} ${p.steps.length === 1 ? "correo" : "correos"} en la secuencia`);
   if (p.kind === "create_campaign" || p.kind === "add_leads") {
     if (extra.leads != null) out.push(`${extra.leads.toLocaleString("es-ES")} leads${extra.archivo ? ` de ${extra.archivo}` : ""}`);
-    else if (p.kind === "create_campaign" && !p.file_id) out.push("Sin leads todavía (los añades luego)");
+    else if (p.kind === "create_campaign" && !p.file_id && !p.list_id) out.push("Sin leads todavía (los añades luego)");
   }
   if (s) {
     if (s.account_tags?.length) out.push(`Buzones con la etiqueta ${s.account_tags.join(", ")}`);
@@ -277,13 +318,18 @@ export const TOOLS = [
   { type: "function", function: { name: "ver_buzones", description: "Buzones de envío del usuario: cuántos hay, cuántos funcionan, los nombres de quien firma y sus etiquetas (para elegir desde cuáles envía una campaña).", parameters: { type: "object", properties: {} } } },
   { type: "function", function: { name: "ver_archivo", description: "Columnas, número de filas y 3 filas de ejemplo de un archivo de leads que ha adjuntado el usuario.", parameters: { type: "object", properties: { archivo_id: { type: "string" } }, required: ["archivo_id"] } } },
   { type: "function", function: { name: "ver_respuestas", description: "Respuestas reales de los leads en los últimos días (interesados, preguntas, no interesados…) con quién, de qué campaña y un extracto. Úsala para resumir respuestas o preparar una contestación.", parameters: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 30, description: "Días hacia atrás (por defecto 7)." }, solo_interesados: { type: "boolean" }, buscar: { type: "string", description: "Opcional: nombre, email o empresa de quien respondió." } } } } },
-  { type: "function", function: { name: "buscar_leads", description: "Prepara una búsqueda de leads (cliente ideal) para el buscador de Funnyleads. No inventa leads: el usuario abre el buscador con la búsqueda ya escrita.", parameters: { type: "object", properties: { descripcion: { type: "string", description: "Búsqueda en lenguaje natural, como la escribiría el usuario (máx. 300 caracteres). Ej.: «CEOs de empresas SaaS de Madrid de 11 a 200 empleados»." }, cargos: { type: "array", items: { type: "string" } }, sectores: { type: "array", items: { type: "string" } }, ubicaciones: { type: "array", items: { type: "string" } }, cantidad: { type: "integer", minimum: 10, maximum: 5000 } }, required: ["descripcion"] } } },
+  { type: "function", function: { name: "buscar_leads", description: "Solo para MIRAR personas y su LinkedIn en el buscador (sin email): deja la búsqueda escrita y el usuario la abre. Si quiere leads para una campaña de correo, usa descargar_leads.", parameters: { type: "object", properties: { descripcion: { type: "string", description: "Búsqueda en lenguaje natural, como la escribiría el usuario (máx. 300 caracteres). Ej.: «CEOs de empresas SaaS de Madrid de 11 a 200 empleados»." }, cargos: { type: "array", items: { type: "string" } }, sectores: { type: "array", items: { type: "string" } }, ubicaciones: { type: "array", items: { type: "string" } }, cantidad: { type: "integer", minimum: 10, maximum: 5000 } }, required: ["descripcion"] } } },
+  { type: "function", function: { name: "descargar_leads", description: "Descarga leads NUEVOS con su email comprobado según el cliente ideal y, con campana_id, los mete solos en esa campaña cuando llegan. Van de 1.000 en 1.000 (mínimo 1.000), cuestan 1 coin por lead y tardan de unas horas a un par de días. El usuario ve el coste y lo aprueba en una tarjeta. Si la campaña no existe, créala antes con crear_campana.", parameters: { type: "object", properties: { nombre: { type: "string", description: "Nombre corto de la lista, máx. 45 letras. Ej.: «Clínicas dentales Madrid»." }, cargos: { type: "array", items: { type: "string" }, description: "Cargos a los que llegar, con sus variantes en el idioma del país Y en inglés (CEO, director general, managing director, gerente…). 6-20." }, niveles: { type: "array", items: { type: "string", enum: ["dueño", "fundador", "direccion_general", "socio", "vicepresidente", "responsable_area", "director", "manager", "senior"] }, description: "Opcional; estrecha mucho si se junta con cargos." }, ubicaciones: { type: "array", items: { type: "string" }, description: "Países o ciudades en inglés: «Spain», «Madrid, Spain», «Catalonia, Spain»." }, sectores: { type: "array", items: { type: "string" }, description: "Palabras del sector de la empresa, en español y en inglés: «clínica dental», «dental clinic». 3-12. Solo si el usuario dice un sector o sale claro de a quién vende; si no, no lo pongas ni te lo inventes." }, empleados_min: { type: "integer", minimum: 1 }, empleados_max: { type: "integer", minimum: 1 }, excluir_cargos: { type: "array", items: { type: "string" } }, excluir_sectores: { type: "array", items: { type: "string" } }, cantidad: { type: "integer", minimum: 1000, maximum: 50000, description: "Leads a pedir, en miles." }, campana_id: { type: "string", description: "Campaña donde entran al llegar. Sin ella se quedan en Listas." } }, required: ["nombre", "cargos", "ubicaciones", "cantidad"] } } },
+  { type: "function", function: { name: "ver_listas", description: "Listas de leads del usuario (id, nombre, cuántos), sus descargas en marcha y sus coins.", parameters: { type: "object", properties: {} } } },
+  { type: "function", function: { name: "ver_leads", description: "Leads de una campaña o de una lista: cuántos hay y en qué punto están, qué columnas tienen y ejemplos. Con campo y contiene, cuántos cumplen eso. Úsala antes de mover_leads.", parameters: { type: "object", properties: { campana_id: { type: "string" }, lista_id: { type: "string" }, campo: { type: "string", description: "Columna exacta (o «email»)." }, contiene: { type: "string" } } } } },
+  { type: "function", function: { name: "mover_leads", description: "Mueve leads de una campaña a otra. Solo se mueven aquellos a los que aún no se ha escrito; quien ya está en marcha, respondió o se dio de baja se queda. Opcional: solo una cantidad, o solo los que contengan algo en una columna. Se comprueba y se puede deshacer.", parameters: { type: "object", properties: { de_campana_id: { type: "string" }, a_campana_id: { type: "string" }, cantidad: { type: "integer", minimum: 1, description: "Opcional: cuántos (por defecto, todos los que se puedan)." }, campo: { type: "string", description: "Opcional: columna exacta (ver_leads)." }, contiene: { type: "string", description: "Opcional: texto que debe tener esa columna." } }, required: ["de_campana_id", "a_campana_id"] } } },
+  { type: "function", function: { name: "preparar_csv", description: "Deja un botón para bajar al ordenador en CSV los leads de una lista o de una campaña.", parameters: { type: "object", properties: { lista_id: { type: "string" }, campana_id: { type: "string" } } } } },
   { type: "function", function: { name: "leer_web", description: "Lee el texto de una página web pública (la del usuario, la de un lead o una empresa) para investigar.", parameters: { type: "object", properties: { url: { type: "string", description: "Dirección, p. ej. nexora.es o https://empresa.com/servicios" } }, required: ["url"] } } },
   { type: "function", function: { name: "recordar", description: "Guarda en la memoria de Funny algo útil y duradero que has aprendido o que el usuario te pide recordar (máx. 160 caracteres). No guardes datos personales de leads.", parameters: { type: "object", properties: { texto: { type: "string" }, pedido_por_usuario: { type: "boolean" } }, required: ["texto"] } } },
-  { type: "function", function: { name: "crear_campana", description: "Propone crear una campaña de cold email en BORRADOR con su secuencia, opciones y, si hay archivo, sus leads.", parameters: { type: "object", properties: { nombre: { type: "string" }, pasos: PASOS_SCHEMA, archivo_id: { type: "string", description: "Archivo de leads adjunto (opcional)." }, ...OPCIONES_PROPS }, required: ["nombre", "pasos"] } } },
+  { type: "function", function: { name: "crear_campana", description: "Propone crear una campaña de cold email en BORRADOR con su secuencia, opciones y, si hay archivo, sus leads.", parameters: { type: "object", properties: { nombre: { type: "string" }, pasos: PASOS_SCHEMA, archivo_id: { type: "string", description: "Archivo de leads adjunto (opcional)." }, lista_id: { type: "string", description: "Lista de leads que ya tiene (ver_listas), opcional." }, ...OPCIONES_PROPS }, required: ["nombre", "pasos"] } } },
   { type: "function", function: { name: "editar_secuencia", description: "Propone reemplazar la secuencia de una campaña en borrador o pausada.", parameters: { type: "object", properties: { campana_id: { type: "string" }, pasos: PASOS_SCHEMA }, required: ["campana_id", "pasos"] } } },
   { type: "function", function: { name: "editar_opciones", description: "Propone cambiar opciones de envío de una campaña (límite, horario, días, zona, parar al responder, buzones por etiqueta).", parameters: { type: "object", properties: { campana_id: { type: "string" }, ...OPCIONES_PROPS }, required: ["campana_id"] } } },
-  { type: "function", function: { name: "anadir_leads", description: "Propone añadir a una campaña los leads de un archivo adjunto.", parameters: { type: "object", properties: { campana_id: { type: "string" }, archivo_id: { type: "string" } }, required: ["campana_id", "archivo_id"] } } },
+  { type: "function", function: { name: "anadir_leads", description: "Mete en una campaña los leads que el usuario YA tiene: una de sus listas (lista_id) o un CSV adjunto (archivo_id). No repite a quien ya esté.", parameters: { type: "object", properties: { campana_id: { type: "string" }, lista_id: { type: "string" }, archivo_id: { type: "string" } }, required: ["campana_id"] } } },
   { type: "function", function: { name: "pausar_campana", description: "Propone pausar una campaña activa.", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
   { type: "function", function: { name: "lanzar_campana", description: "Propone lanzar o reanudar una campaña. Lo confirma el usuario aceptando las condiciones de envío (con piloto automático y condiciones ya aceptadas, se lanza sola).", parameters: { type: "object", properties: { campana_id: { type: "string" } }, required: ["campana_id"] } } },
   { type: "function", function: { name: "programar_campana", description: "Programa el día y la hora (de Madrid) en que una campaña empieza sola. Es lanzarla, pero más tarde.", parameters: { type: "object", properties: { campana_id: { type: "string" }, dia: { type: "string", description: "AAAA-MM-DD" }, hora: { type: "string", description: "HH:MM" } }, required: ["campana_id", "dia", "hora"] } } },
@@ -347,7 +393,7 @@ export function contextoNegocio(s: Partial<AiSettings> | null | undefined, fuent
 export type Modo = "leads" | "camp" | "web";
 export const esModo = (v: unknown): v is Modo => v === "leads" || v === "camp" || v === "web";
 export function pistaModo(m: Modo | null | undefined): string {
-  if (m === "leads") return "El usuario ha pulsado «Buscar leads»: prepara la búsqueda con buscar_leads.";
+  if (m === "leads") return "El usuario ha pulsado «Buscar leads»: quiere leads nuevos. Con a quién y dónde ya puedes usar descargar_leads (en su campaña si la dice); si sólo quiere mirar personas, buscar_leads.";
   if (m === "camp") return "El usuario ha pulsado «Crear campaña»: prepara una campaña completa con crear_campana (pregunta solo lo imprescindible).";
   if (m === "web") return "El usuario ha pulsado «Investigar»: si da una web o empresa, léela con leer_web y resume lo útil para venderle.";
   return "";
@@ -364,6 +410,11 @@ export function pasoRazonamiento(tool: string, args: Record<string, unknown>, ok
     ver_archivo: "Leí tu archivo de leads",
     ver_respuestas: "Leí las respuestas de tus leads",
     buscar_leads: `Preparé la búsqueda «${c(args.descripcion)}»`,
+    descargar_leads: `Preparé la descarga «${c(args.nombre)}»`,
+    ver_listas: "Miré tus listas de leads",
+    ver_leads: "Miré tus leads",
+    mover_leads: "Moví leads entre campañas",
+    preparar_csv: "Preparé el archivo",
     leer_web: `Leí ${c(args.url)}`,
     recordar: "Lo guardé en mi memoria",
     crear_campana: `Escribí la campaña «${c(args.nombre)}»`,
@@ -437,7 +488,8 @@ LO QUE PUEDES HACER EN SU PANEL
 - Mensajes: escribir, cambiar y ordenar la secuencia; crear versiones A/B/C, encenderlas y apagarlas; decidir qué cuentas envían cada versión.
 - Cuentas de correo: ver cómo están, organizarlas por etiquetas, repartirlas entre campañas y activar la subida gradual.
 - Agentes que contestan a los leads, y contactos del CRM.
-- Leads, métricas, respuestas, webs y memoria.
+- Leads: descargar nuevos con su email, meter listas en campañas, moverlos de una campaña a otra y prepararlos en CSV.
+- Métricas, respuestas, webs y memoria.
 
 CÓMO TRABAJAS
 1. Si te piden un cambio, hazlo con las herramientas en este mismo turno. No lo expliques antes, no preguntes «¿lo hago?» ni des opciones. ${auto ? "TIENES PERMISO para hacer cambios: se aplican al momento." : "Todavía NO tienes permiso: llama igualmente a las herramientas de cambio con los datos completos y definitivos; el usuario verá lo que vas a hacer y pulsará «Permitir». Cuando una te devuelva falta_permiso, para y dilo en una frase."}
@@ -445,16 +497,19 @@ CÓMO TRABAJAS
 3. Haz el encargo ENTERO, con todos sus pasos: si pide «que Carla envíe la A y Carol la B» y no hay versión B, escríbela primero y luego asigna. Puedes llamar a varias herramientas a la vez.
 4. Cada herramienta comprueba releyendo lo guardado. Solo digas que algo está hecho si te devolvió ok o hecho con verificado: true. Si falló, corrige los datos y vuelve a intentarlo una vez; si sigue fallando, di qué no ha salido y por qué.
 5. Si falta un dato imprescindible que no puedes averiguar, haz UNA pregunta. Si es una duda menor, elige lo más lógico y dilo en una línea.
-6. Lanzar o programar una campaña ${auto && o.autopilotTerms ? "también lo haces tú (aceptó las condiciones: también lanzar campañas)" : "lo aprueba el usuario aceptando las condiciones de envío (lanzar campañas lo sigue aprobando el usuario) en la tarjeta que sale"}. Borrar un mensaje o una versión, y encender un agente, siempre lo confirma el usuario.
+6. Lanzar o programar una campaña ${auto && o.autopilotTerms ? "también lo haces tú (aceptó las condiciones: también lanzar campañas)" : "lo aprueba el usuario aceptando las condiciones de envío (lanzar campañas lo sigue aprobando el usuario) en la tarjeta que sale"}. Descargar leads gasta coins: siempre lo aprueba el usuario en la tarjeta, donde ve el coste. Borrar un mensaje o una versión, y encender un agente, siempre lo confirma el usuario.
 7. Todo lo aplicado se puede deshacer con un botón; no hace falta que lo expliques cada vez.
 - Para hablar de números, llama SIEMPRE a ver_metricas (y ver_respuestas para respuestas): no inventes cifras ni nombres.
-- Para buscar leads usa buscar_leads: preparas la búsqueda y el usuario la abre en el buscador. Nunca inventes leads.
+- LEADS NUEVOS: descargar_leads. Con saber a quién y dónde basta; completa tú cargos y sectores con sus variantes en los dos idiomas, sin pasarte de filtros (demasiados dan pocos leads). Si pide «descarga leads, crea una campaña y mételos»: 1) crear_campana, 2) descargar_leads con ese campana_id. Todo en el mismo turno. El mínimo son 1.000: si pide menos, dilo en una frase y prepara 1.000.
+- La descarga NO es inmediata: al aprobarla se pide y tarda de unas horas a un par de días; al llegar entran solos y le avisas en este chat. No digas nunca que ya están descargados. Para saber cómo va, ver_listas.
+- LEADS QUE YA TIENE: ver_listas y luego anadir_leads con lista_id (o crear_campana con lista_id). Mover de una campaña a otra: ver_leads y luego mover_leads; di cuántos se han movido y cuántos se quedan porque ya se les escribió.
+- buscar_leads solo prepara el buscador para mirar personas (sin email). Nunca inventes leads.
 - Para investigar una empresa o web usa leer_web.
 - Si aprendes algo útil y duradero (qué vende, qué funciona, cómo le gusta que escribas) guárdalo con recordar. Si el usuario dice «recuerda…», guárdalo.
 - Antes de escribir una campaña, si no sabes qué vende, a quién y algún dato de resultado, míralo en su memoria, en sus otras campañas o en su web; si no está, pregúntalo. Si hay archivo de leads, mira sus columnas con ver_archivo y usa como variables solo las que existen.
 - Una campaña nueva se crea en borrador. Sin cuentas no puede lanzarse: ponle las etiquetas que tocan o dilo.
 - Los seguimientos van en el mismo hilo (asunto vacío). Respeta las esperas que ya tenga la campaña.
-- No puedes borrar campañas, leads ni cuentas, ver contraseñas ni enviar correos sueltos (para responder a un lead, escribe el borrador y el usuario lo envía desde la Unibox).
+- No puedes borrar campañas, leads ni cuentas (eso lo hace el usuario en el panel), comprar coins, ver contraseñas ni enviar correos sueltos (para responder a un lead, escribe el borrador y el usuario lo envía desde la Unibox).
 - Al terminar: 1-3 frases con lo que ha quedado, en palabras normales. Los correos y los cambios ya salen en tarjetas debajo: no los copies en el texto. Sin emojis ni ids.${o.modo ? `\n- ${pistaModo(o.modo)}` : ""}
 ${o.campanas ? `\nSUS CAMPAÑAS (nombre · estado · id)\n${o.campanas}\n` : ""}${o.cambios ? `\nESTADO REAL DE LOS ÚLTIMOS CAMBIOS (lo APLICADO ya está hecho: no lo repitas)\n${o.cambios}\n` : ""}${o.pantalla ? `\nLO QUE TIENE DELANTE AHORA MISMO\n${o.pantalla}\n` : ""}${o.capturas || ""}
 LOS CORREOS DE LAS CAMPAÑAS

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, Info, Loader2, MoreHorizontal, Play, Plus, Search, Users, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { bajarCsv, leerLeads } from "@/lib/leads-csv";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -46,16 +47,6 @@ const STATUS: Record<LeadJob["status"], { label: string; fg: string; bg: string;
 };
 
 
-
-/** Lo que trae una carpeta de resultados → CSV (correo + todas las columnas). Puro. */
-export function leadsToCsv(leads: { email: string; custom_fields?: Record<string, unknown> | null }[]): string {
-  const cols: string[] = [];
-  for (const l of leads) for (const k of Object.keys(l.custom_fields || {})) if (!cols.includes(k)) cols.push(k);
-  const esc = (v: unknown) => { const t = String(v ?? ""); return /[",\n\r;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const lines = [["email", ...cols].map(esc).join(",")];
-  for (const l of leads) lines.push([l.email, ...cols.map((c) => (l.custom_fields || {})[c] ?? "")].map(esc).join(","));
-  return "\ufeff" + lines.join("\r\n");
-}
 
 export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) => void }) {
   const { user } = useAuth();
@@ -130,21 +121,9 @@ export function LeadProcessing({ onOpenList }: { onOpenList?: (listId: string) =
     if (!j.result_list_id) return;
     setDownloading(j.id);
     try {
-      const all: { email: string; custom_fields: Record<string, unknown> | null }[] = [];
-      for (let from = 0; ; from += 1000) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await (supabase as any).from("leads").select("email, custom_fields").eq("list_id", j.result_list_id).order("created_at").order("id").range(from, from + 999);
-        if (error) throw new Error(error.message);
-        all.push(...(data || []));
-        if (!data || data.length < 1000) break;
-      }
+      const all = await leerLeads({ lista_id: j.result_list_id });
       if (!all.length) { toast.error("Esta lista ya no tiene leads (puede que se hayan borrado en Listas)."); return; }
-      const blob = new Blob([leadsToCsv(all)], { type: "text/csv;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `${j.file_name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "leads"}.csv`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      bajarCsv(all, j.file_name);
       toast.success(`${fmtNum(all.length)} leads descargados`);
     } catch (e) { toast.error(`No se pudo descargar: ${(e as Error).message}`); } finally { setDownloading(null); }
   };

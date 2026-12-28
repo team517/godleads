@@ -6,7 +6,7 @@
 //   permit → el usuario pulsa «Permitir» (siempre o sólo esta vez) y Funny hace lo que había enseñado; deny → «Ahora no».
 //   changes / confirm_change / cancel_change / undo_change → estado de los cambios, confirmar los delicados y deshacer.
 //   apply  → aplica una acción pendiente (crear campaña, secuencia, opciones, leads, pausar, lanzar).
-//   reject → la descarta.
+//   reject → la descarta.   undo_leads → devuelve a su sitio los leads que metió o movió.
 //   feedback / regenerate → votar una respuesta / volver a contestar el último mensaje.
 //   add_source → Personalizar Funny › Fuentes: leer una web o guardar un documento de texto.
 // Las campañas y los leads se tocan con la SESIÓN DEL USUARIO; los cambios del motor, comprobando en cada uno que la
@@ -19,7 +19,7 @@ import { MAX_MENSAJES_DIA, esModo, esUuid, tituloChat } from "../_shared/funny-a
 import type { EventoFunny } from "../_shared/funny-hace.ts";
 import { MAX_CAPTURAS, leerCapturas } from "../_shared/funny-capturas.ts";
 import { confirmarCambio, deshacer } from "../ia-modificaciones/agente.ts";
-import { ACT_COLS, MSG_COLS, decidirPermiso, ejecutarAccion, leerWeb, llamarModelo, responder, type Ctx, type Opts } from "./agente.ts";
+import { ACT_COLS, MSG_COLS, decidirPermiso, deshacerLeads, ejecutarAccion, leerWeb, llamarModelo, responder, type Ctx, type Opts } from "./agente.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -122,6 +122,12 @@ serve(async (req) => {
       }
       const r = await confirmarCambio(admin, ch);
       return json(r.status === "applied" ? { status: "applied", nota: r.texto ?? null } : { status: "failed", error: r.error });
+    }
+
+    // ── Deshacer los leads que metió o movió una acción ──
+    if (action === "undo_leads") {
+      if (!esUuid(body.action_id)) return json({ error: "Acción no válida" }, 400);
+      return json(await deshacerLeads(admin, user, uid, body.action_id));
     }
 
     // ── «Ahora no» en la tarjeta de permiso ──

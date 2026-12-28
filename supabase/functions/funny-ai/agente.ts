@@ -4,10 +4,10 @@
 import { CAMPAIGN_COPY_SYSTEM } from "../_shared/campaign-copy.ts";
 import { FORMATO_TEXTO_PLANO } from "../_shared/sequence-copy.ts";
 import {
-  MAX_VUELTAS, TOOLS_ESCRITURA, construirAccion, contextoNegocio, detalleAccion, esUuid, grupoRespuesta, necesitaConfirmacion,
+  MAX_VUELTAS, TOOLS_ESCRITURA, construirAccion, contextoNegocio, detalleAccion, miles, esUuid, grupoRespuesta, necesitaConfirmacion,
   pasoRazonamiento, sistemaFunnyIA, textoDeHtml, tituloAccion, urlPublica, type ActionPayload, type Autonomy, type Modo, type Opciones,
 } from "../_shared/funny-ai-rules.ts";
-import { DEL_MOTOR, TOOLS_FUNNY, cambiaAlgo, siempreConfirma } from "../_shared/funny-ai-tools.ts";
+import { DEL_MOTOR, TOOLS_FUNNY, cambiaAlgo, seApruebaSola, siempreConfirma } from "../_shared/funny-ai-tools.ts";
 import { enInfinitivo, escenaDe, textoPaso, type Escena, type EventoFunny, type Nombres } from "../_shared/funny-hace.ts";
 import { dichoAplicado, estadoCambiosTexto, variantesDePaso } from "../_shared/ia-mod.ts";
 import { readState, versionsOf } from "../_shared/step-variants.ts";
@@ -148,6 +148,96 @@ async function importarArchivo(user: Db, campaignId: string, fileId: string): Pr
   return { added, updated };
 }
 
+// ── Leads: listas, descargas y mover entre campañas ─────────────────────────────────────────
+
+const LEADS_TANDA = 2000;
+/** Hasta aquí llega un turno; lo que falte se dice (y se sigue pidiéndolo otra vez: no repite a nadie). */
+const LEADS_PLAZO_MS = 70_000;
+
+/** Llama por tandas a una función de la base hasta que no quede nada (o se llegue al tope). */
+async function porTandas(user: Db, fn: string, args: Record<string, unknown>, tope: number | null): Promise<{ n: number; completo: boolean }> {
+  const fin = Date.now() + LEADS_PLAZO_MS;
+  let n = 0;
+  while (tope === null || n < tope) {
+    if (Date.now() > fin) return { n, completo: false };
+    const { data, error } = await user.rpc(fn, { ...args, p_max: Math.min(LEADS_TANDA, tope === null ? LEADS_TANDA : tope - n) });
+    if (error) throw new Error(n ? `Se cortó a medias: ${miles(n)} leads sí están; pídemelo otra vez y sigo con el resto.` : /no encontrad/.test(error.message) ? "No encuentro esa lista o campaña entre las tuyas." : "No se han podido mover los leads. Vuelve a intentarlo.");
+    const hechos = Number(data?.added) || 0;
+    if (!hechos) break;
+    n += hechos;
+  }
+  return { n, completo: true };
+}
+const enCampana = async (user: Db, id: string): Promise<number> => { const { count } = await user.from("campaign_leads").select("id", { count: "exact", head: true }).eq("campaign_id", id); return count || 0; };
+const monedas = async (user: Db): Promise<{ gratis: boolean; tiene: number }> => { const { data } = await user.rpc("my_credit_status"); const s = Array.isArray(data) ? data[0] : data; return { gratis: s?.free === true, tiene: Number(s?.credits) || 0 }; };
+
+async function listaEnCampana(user: Db, listId: string, campaignId: string) {
+  const move_id = crypto.randomUUID();
+  const antes = await enCampana(user, campaignId);
+  const r = await porTandas(user, "list_to_campaign", { p_list: listId, p_campaign: campaignId, p_move: move_id }, null);
+  const ahora = await enCampana(user, campaignId);
+  if (ahora < antes + r.n) throw new Error("Los leads no han quedado todos dentro: vuelve a pedírmelo.");
+  return { leads_added: r.n, total: ahora, completo: r.completo, move_id: r.n ? move_id : null };
+}
+
+async function verListas(user: Db) {
+  const [{ data: listas, error }, { data: jobs }, coins] = await Promise.all([
+    user.from("lead_lists").select("id, name, created_at, leads(count)").order("created_at", { ascending: false }).limit(80),
+    user.from("lead_processing_jobs").select("file_name, requested, enriched, status, campaign_id, campaign_added, error, created_at").order("created_at", { ascending: false }).limit(12),
+    monedas(user),
+  ]);
+  if (error) return { error: "No se pudieron leer las listas." };
+  const EST: Record<string, string> = { queued: "en cola", processing: "buscando", completed: "terminada", failed: "sin resultado" };
+  return {
+    coins: coins.gratis ? "ilimitados" : coins.tiene,
+    listas: ((listas || []) as Db[]).map((l: Db) => ({ id: l.id, nombre: l.name, leads: Number(l.leads?.[0]?.count) || 0 })),
+    descargas: ((jobs || []) as Db[]).map((j: Db) => ({ nombre: j.file_name, pedidos: j.requested, encontrados: j.enriched, estado: EST[j.status] || j.status, pedida: String(j.created_at).slice(0, 16).replace("T", " "), ...(j.campaign_id ? { campana_id: j.campaign_id, dentro_de_la_campana: j.campaign_added } : {}), ...(j.error ? { motivo: j.error } : {}) })),
+  };
+}
+
+async function verLeads(user: Db, a: Record<string, unknown>) {
+  const camp = esUuid(a.campana_id) ? String(a.campana_id) : null, lista = esUuid(a.lista_id) ? String(a.lista_id) : null;
+  if (!camp && !lista) return { error: "Di de qué campaña o de qué lista (campana_id o lista_id)." };
+  const muestra = camp
+    ? await user.from("campaign_leads").select("leads!inner(email, custom_fields)").eq("campaign_id", camp).limit(60)
+    : await user.from("leads").select("email, custom_fields").eq("list_id", lista).limit(60);
+  if (muestra.error) return { error: "No se pudieron leer los leads." };
+  const filas = ((muestra.data || []) as Db[]).map((x: Db) => (camp ? x.leads : x)).filter(Boolean);
+  const columnas = [...new Set(filas.flatMap((f: Db) => Object.keys(f.custom_fields || {})))].slice(0, 60);
+  const campo = String(a.campo || "").trim(), contiene = String(a.contiene || "").trim();
+  let estado: Db = null;
+  if (camp) estado = (await user.rpc("campaign_leads_estado", { p_campaign: camp })).data;
+  else { const { count } = await user.from("leads").select("id", { count: "exact", head: true }).eq("list_id", lista); estado = { total: count || 0 }; }
+  let cumplen: number | undefined;
+  if (campo && contiene) {
+    if (campo !== "email" && !columnas.includes(campo)) return { error: `No hay ninguna columna «${campo}». Las que hay: ${columnas.join(", ")}.` };
+    if (camp) cumplen = Number((await user.rpc("move_campaign_leads", { p_from: camp, p_to: null, p_max: 0, p_campo: campo, p_valor: contiene })).data?.disponibles) || 0;
+    else { const { count } = await user.from("leads").select("id", { count: "exact", head: true }).eq("list_id", lista).ilike(campo === "email" ? "email" : `custom_fields->>${campo}`, `%${contiene}%`); cumplen = count || 0; }
+  }
+  return {
+    ...estado, columnas,
+    ejemplos: filas.slice(0, 3).map((f: Db) => ({ email: enmascarar(f.email), ...Object.fromEntries(Object.entries(f.custom_fields || {}).slice(0, 25).map(([k, v]) => [k, String(v).slice(0, 80)])) })),
+    ...(cumplen !== undefined ? { [camp ? "cumplen_y_sin_escribirles" : "cumplen"]: cumplen } : {}),
+  };
+}
+
+/** Deshacer lo que metió o movió una acción (los que siguen sin haber recibido nada). */
+export async function deshacerLeads(admin: Db, user: Db, uid: string, actionId: string): Promise<{ action: Db; nota: string }> {
+  const { data: row } = await admin.from("ai_actions").select("*").eq("id", actionId).eq("user_id", uid).maybeSingle();
+  if (!row || row.status !== "applied" || !row.result?.move_id || row.result?.deshecho !== undefined) throw new Error("Eso ya no se puede deshacer.");
+  let hechas = 0, total = 0;
+  for (let i = 0; i < 100; i++) {
+    const { data, error } = await user.rpc("undo_lead_move", { p_move: row.result.move_id });
+    if (error) throw new Error("No se ha podido deshacer. Vuelve a intentarlo.");
+    hechas += Number(data?.hechas) || 0; total += Number(data?.total) || 0;
+    if (!data?.quedan) break;
+  }
+  await admin.from("ai_actions").update({ result: { ...row.result, deshecho: hechas } }).eq("id", row.id);
+  const { data: action } = await admin.from("ai_actions").select(ACT_COLS).eq("id", row.id).single();
+  const van = row.kind === "move_leads" ? "han vuelto a su campaña" : "han salido de la campaña (siguen en tu lista)";
+  return { action, nota: `${miles(hechas)} leads ${van}${total > hechas ? `; ${miles(total - hechas)} ya habían empezado y se quedan` : ""}` };
+}
+
 async function puedeLanzarse(user: Db, id: string): Promise<string | null> {
   const { data: c } = await user.from("campaigns").select("status, account_tags, admin_paused").eq("id", id).maybeSingle();
   if (!c) return "Esa campaña no existe o no es tuya.";
@@ -170,7 +260,7 @@ async function puedeLanzarse(user: Db, id: string): Promise<string | null> {
   return null;
 }
 
-async function aplicar(user: Db, userId: string, p: ActionPayload): Promise<Record<string, unknown>> {
+async function aplicar(user: Db, userId: string, p: ActionPayload, chatId: string | null = null): Promise<Record<string, unknown>> {
   switch (p.kind) {
     case "create_campaign": {
       const { data: c, error } = await user.from("campaigns").insert({ user_id: userId, name: p.name, status: "draft", ...settingsToColumns(p.settings) }).select("id").single();
@@ -179,9 +269,13 @@ async function aplicar(user: Db, userId: string, p: ActionPayload): Promise<Reco
       if (sErr) { await user.from("campaigns").delete().eq("id", c.id); throw new Error(`No se pudieron guardar los correos: ${sErr.message}`); }
       const { data: leidos } = await user.from("campaign_steps").select("body").eq("campaign_id", c.id);
       if ((leidos || []).length !== p.steps.length) { await user.from("campaign_steps").delete().eq("campaign_id", c.id); await user.from("campaigns").delete().eq("id", c.id); throw new Error("Los correos no se guardaron bien; no he dejado nada a medias."); }
-      let leads = { added: 0, updated: 0 };
-      if (p.file_id) leads = await importarArchivo(user, c.id, p.file_id);
-      return { campaign_id: c.id, leads_added: leads.added };
+      let leads = { added: 0, updated: 0 }, aviso: string | undefined;
+      // La campaña ya está creada: si los leads fallan no se tira, se dice.
+      try {
+        if (p.file_id) leads = await importarArchivo(user, c.id, p.file_id);
+        else if (p.list_id) leads.added = (await listaEnCampana(user, p.list_id, c.id)).leads_added;
+      } catch (e) { aviso = `Los leads no han entrado: ${(e as Error).message}`; }
+      return { campaign_id: c.id, leads_added: leads.added, ...(aviso ? { aviso } : {}) };
     }
     case "update_sequence": {
       const { data: c } = await user.from("campaigns").select("status").eq("id", p.campaign_id).maybeSingle();
@@ -207,6 +301,28 @@ async function aplicar(user: Db, userId: string, p: ActionPayload): Promise<Reco
       if (!c) throw new Error("Esa campaña no existe o no es tuya.");
       const r = await importarArchivo(user, p.campaign_id, p.file_id);
       return { campaign_id: p.campaign_id, leads_added: r.added, leads_updated: r.updated };
+    }
+    case "list_to_campaign": {
+      const r = await listaEnCampana(user, p.list_id, p.campaign_id);
+      if (!r.leads_added) throw new Error("No hay nadie nuevo que meter: los de esa lista ya están en la campaña (o la lista está vacía).");
+      return { campaign_id: p.campaign_id, ...r };
+    }
+    case "move_leads": {
+      const move_id = crypto.randomUUID(), args = { p_from: p.from_id, p_to: p.campaign_id, p_campo: p.campo || null, p_valor: p.valor || null };
+      const antes = await enCampana(user, p.campaign_id);
+      const r = await porTandas(user, "move_campaign_leads", { ...args, p_move: move_id }, p.cantidad);
+      if (!r.n) throw new Error(p.campo ? `No hay leads con «${p.valor}» en ${p.campo} que se puedan mover.` : "No hay leads que se puedan mover: a todos se les ha escrito ya, o ya están en la otra campaña.");
+      const [ahora, quedan] = await Promise.all([enCampana(user, p.campaign_id), enCampana(user, p.from_id)]);
+      if (ahora < antes + r.n) throw new Error("Los leads no han quedado todos en la otra campaña: vuelve a pedírmelo.");
+      return { campaign_id: p.campaign_id, from_id: p.from_id, leads_moved: r.n, total: ahora, total_que_queda_en_la_de_origen: quedan, completo: r.completo, move_id };
+    }
+    case "download_leads": {
+      const { data, error } = await user.functions.invoke("lead-processing", { body: { action: "start", apollo_url: p.busqueda.url, requested: p.busqueda.cantidad, file_name: p.busqueda.nombre, campaign_id: p.campaign_id, chat_id: chatId } });
+      let msg = data?.error as string | undefined;
+      if (error && !msg) { try { msg = (await error.context?.json?.())?.error; } catch { /* sin cuerpo */ } msg = msg || "No se ha podido pedir la descarga. No se ha cobrado nada."; }
+      if (msg) throw new Error(msg);
+      if (!data?.job?.id) throw new Error("La descarga no se ha creado. Vuelve a intentarlo.");
+      return { ...(p.campaign_id ? { campaign_id: p.campaign_id } : {}), job_id: data.job.id, pedidos: p.busqueda.cantidad };
     }
     case "pause_campaign": {
       const { data, error } = await user.from("campaigns").update({ status: "paused" }).eq("id", p.campaign_id).eq("status", "active").select("id");
@@ -238,10 +354,13 @@ async function aplicar(user: Db, userId: string, p: ActionPayload): Promise<Reco
 function hecho(p: ActionPayload, r: Record<string, unknown>, nombre?: string | null): string {
   const c = nombre ? `«${nombre}»` : "la campaña";
   switch (p.kind) {
-    case "create_campaign": return `Hecho: he creado la campaña «${p.name}» en borrador con ${p.steps.length} ${p.steps.length === 1 ? "correo" : "correos"}${Number(r.leads_added) ? ` y ${Number(r.leads_added).toLocaleString("es-ES")} leads` : ""}.`;
+    case "create_campaign": return `Hecho: he creado la campaña «${p.name}» en borrador con ${p.steps.length} ${p.steps.length === 1 ? "correo" : "correos"}${Number(r.leads_added) ? ` y ${Number(r.leads_added).toLocaleString("es-ES")} leads` : ""}.${r.aviso ? ` Ojo: ${r.aviso}` : ""}`;
     case "update_sequence": return `Hecho: he cambiado la secuencia de ${c} (${p.steps.length} correos).`;
     case "update_settings": return `Hecho: opciones de ${c} actualizadas.`;
     case "add_leads": return `Hecho: ${Number(r.leads_added || 0).toLocaleString("es-ES")} leads nuevos en ${c}${Number(r.leads_updated) ? ` (${r.leads_updated} actualizados)` : ""}.`;
+    case "list_to_campaign": return `Hecho: ${miles(Number(r.leads_added))} leads nuevos en ${c}; ahora tiene ${miles(Number(r.total))}.${r.completo === false ? " Quedan más: dime «sigue» y meto el resto." : ""}`;
+    case "move_leads": return `Hecho: ${miles(Number(r.leads_moved))} leads movidos a ${c}; ahora tiene ${miles(Number(r.total))} y en la otra quedan ${miles(Number(r.total_que_queda_en_la_de_origen))}.${r.completo === false ? " Quedan más por mover: dime «sigue»." : ""}`;
+    case "download_leads": return `En marcha: he pedido ${miles(p.busqueda.cantidad)} leads. Tardan de unas horas a un par de días; ${p.campaign_id ? `cuando lleguen entran solos en ${c}` : "cuando lleguen los tienes en Listas"} y te aviso aquí.`;
     case "pause_campaign": return `Hecho: ${c} está pausada.`;
     case "schedule_campaign": return `Hecho: ${c} empezará sola el ${p.cuando}.`;
     case "launch_campaign": return `Hecho: ${c} está lanzada y empezará a enviar en su horario.`;
@@ -249,12 +368,27 @@ function hecho(p: ActionPayload, r: Record<string, unknown>, nombre?: string | n
 }
 
 async function nombreCampana(user: Db, p: ActionPayload): Promise<string | null> {
-  if (!("campaign_id" in p)) return null;
+  if (!("campaign_id" in p) || !p.campaign_id) return null;
   const { data } = await user.from("campaigns").select("name").eq("id", p.campaign_id).maybeSingle();
   return data?.name ?? null;
 }
 
 async function filasArchivo(user: Db, p: ActionPayload): Promise<{ leads: number | null; archivo: string | null }> {
+  const lista = p.kind === "create_campaign" ? p.list_id : p.kind === "list_to_campaign" ? p.list_id : null;
+  if (lista) {
+    const { data } = await user.from("lead_lists").select("name").eq("id", lista).maybeSingle();
+    if (p.kind === "list_to_campaign") { const { data: r } = await user.rpc("list_to_campaign", { p_list: lista, p_campaign: p.campaign_id, p_max: 0 }); return { leads: r ? Number(r.disponibles) || 0 : null, archivo: data?.name ?? null }; }
+    const { count } = await user.from("leads").select("id", { count: "exact", head: true }).eq("list_id", lista);
+    return { leads: count || 0, archivo: data?.name ?? null };
+  }
+  if (p.kind === "move_leads") {
+    const [{ data: r }, { data: de }] = await Promise.all([
+      user.rpc("move_campaign_leads", { p_from: p.from_id, p_to: p.campaign_id, p_max: 0, p_campo: p.campo || null, p_valor: p.valor || null }),
+      user.from("campaigns").select("name").eq("id", p.from_id).maybeSingle(),
+    ]);
+    const n = r ? Number(r.disponibles) || 0 : null;
+    return { leads: n !== null && p.cantidad ? Math.min(n, p.cantidad) : n, archivo: de?.name ?? null };
+  }
   const fid = p.kind === "create_campaign" ? p.file_id : p.kind === "add_leads" ? p.file_id : null;
   if (!fid) return { leads: null, archivo: null };
   const { data } = await user.from("ai_files").select("name, row_count").eq("id", fid).maybeSingle();
@@ -266,7 +400,7 @@ export async function ejecutarAccion(admin: Db, user: Db, userId: string, row: D
   const p = row.payload as ActionPayload;
   const nombre = await nombreCampana(user, p);
   try {
-    const result = await aplicar(user, userId, p);
+    const result = await aplicar(user, userId, p, row.chat_id ?? null);
     await admin.from("ai_actions").update({ status: "applied", result, decided_at: new Date().toISOString() }).eq("id", row.id);
     return { ok: true, texto: hecho(p, result, nombre), result };
   } catch (e) {
@@ -439,7 +573,7 @@ const SIN_PERMISO = "falta_permiso";
 /** Dónde está cada cosa, para decirlo con su nombre mientras se hace. */
 async function nombrar(c: Ctx, args: Record<string, unknown>, campanas: Map<string, string>): Promise<Nombres & { id?: string | null }> {
   const paso = esUuid(args.step_id) ? args.step_id : null;
-  let id = String(args.campaign_id || args.campana_id || "") || null, posicion: number | undefined;
+  let id = String(args.campaign_id || args.campana_id || args.a_campana_id || "") || null, posicion: number | undefined;
   if (paso) {
     const { data: st } = await c.user.from("campaign_steps").select("campaign_id").eq("id", paso).maybeSingle();
     if (st?.campaign_id) {
@@ -453,7 +587,9 @@ async function nombrar(c: Ctx, args: Record<string, unknown>, campanas: Map<stri
     const { data } = await c.user.from("campaigns").select("name").eq("id", id).maybeSingle();
     if (data?.name) campanas.set(id, data.name);
   }
-  return { id, campana: id ? campanas.get(id) : undefined, posicion };
+  const otra = esUuid(args.de_campana_id) ? String(args.de_campana_id) : null;
+  if (otra && !campanas.has(otra)) { const { data } = await c.user.from("campaigns").select("name").eq("id", otra).maybeSingle(); if (data?.name) campanas.set(otra, data.name); }
+  return { id, campana: id ? campanas.get(id) : undefined, posicion, ...(otra ? { desde: campanas.get(otra) } : {}) };
 }
 
 /** Contesta en un chat: la IA usa sus herramientas y deja su respuesta (con el tiempo y los pasos). */
@@ -522,15 +658,22 @@ export async function responder(c: Ctx, chatId: string, o: Opts = {}) {
     const p = construirAccion(name, args);
     if ("error" in p) return { error: p.error };
     const nombre = await nombreCampana(user, p);
-    if ("campaign_id" in p && !nombre) return { error: "Esa campaña no existe o no es tuya. Usa ver_campanas." };
+    if ("campaign_id" in p && p.campaign_id && !nombre) return { error: "Esa campaña no existe o no es tuya. Usa ver_campanas." };
+    // Antes de enseñar nada: que sea suyo, que haya algo que mover y que le lleguen los coins.
+    const extra = await filasArchivo(user, p);
+    if ((p.kind === "list_to_campaign" || p.kind === "move_leads") && !extra.archivo) return { error: p.kind === "move_leads" ? "La campaña de origen no existe o no es tuya. Usa ver_campanas." : "Esa lista no existe o no es tuya. Usa ver_listas." };
+    if (p.kind === "create_campaign" && p.list_id && !extra.archivo) return { error: "Esa lista no existe o no es tuya. Usa ver_listas." };
+    if (p.kind === "move_leads" && extra.leads === 0) return { error: `No hay leads que se puedan mover${p.campo ? ` con «${p.valor}» en ${p.campo}` : ""}: solo se mueven aquellos a los que aún no se ha escrito y que no estén ya en la otra. Mira ver_leads.` };
+    if (p.kind === "list_to_campaign" && extra.leads === 0) return { error: "No hay nadie nuevo que meter: los de esa lista ya están en la campaña (o la lista está vacía)." };
+    const coins = p.kind === "download_leads" ? await monedas(user) : null;
+    if (coins && p.kind === "download_leads" && !coins.gratis && coins.tiene < p.busqueda.cantidad) return { error: `Le faltan coins: esta descarga cuesta ${miles(p.busqueda.cantidad)} y tiene ${miles(coins.tiene)}. Puede comprar más con el botón de coins de arriba. No se ha pedido nada.` };
     const auto = !necesitaConfirmacion(p.kind, autonomy, terms);
     const { data: row } = await admin.from("ai_actions").insert({ chat_id: chatId, user_id: uid, kind: p.kind, title: tituloAccion(p, nombre), payload: p, auto }).select("*").single();
     if (!row) return { error: "No se pudo guardar la acción." };
     actionIds.push(row.id);
-    const extra = await filasArchivo(user, p);
     const previo = p.kind === "update_sequence" ? await palabrasActuales(user, p.campaign_id) : null;
-    cards.push({ type: "action", action_id: row.id, detail: detalleAccion(p, extra), leads: extra.leads, archivo: extra.archivo, previo });
-    if (!auto) { turno.pendientes++; return { estado: "pendiente_de_aprobar", accion_id: row.id, nota: "El usuario la verá en una tarjeta con «Aprobar». Todavía NO está hecho." }; }
+    cards.push({ type: "action", action_id: row.id, detail: detalleAccion(p, { ...extra, coins }), leads: extra.leads, archivo: extra.archivo, previo });
+    if (!auto) { turno.pendientes++; return { estado: "pendiente_de_aprobar", accion_id: row.id, nota: "El usuario la verá en una tarjeta con «Aprobar». Todavía NO está hecho.", ...(p.kind === "download_leads" ? { leads: p.busqueda.cantidad, tarda: "de unas horas a un par de días desde que la apruebe" } : {}) }; }
     const r = await ejecutarAccion(admin, user, uid, row);
     if (r.ok) turno.hechas++; else turno.fallos.push(`${tituloAccion(p, nombre)}: ${r.error}`);
     return r.ok ? { ok: true, verificado: true, estado: "aplicada", resultado: r.result, resumen: r.texto } : { estado: "fallida", error: r.error };
@@ -558,7 +701,19 @@ export async function responder(c: Ctx, chatId: string, o: Opts = {}) {
       if (!descripcion) return { error: "Falta la descripción del cliente ideal." };
       const cantidad = Math.max(10, Math.min(5000, Math.round(Number(args.cantidad) || 100)));
       cards.push({ type: "leads", descripcion, cargos: lista(args.cargos), sectores: lista(args.sectores), ubicaciones: lista(args.ubicaciones), cantidad });
-      return { estado: "búsqueda_preparada", nota: "El usuario la abre en el buscador con un clic («Buscar estos leads»). No digas que ya has encontrado leads." };
+      return { estado: "búsqueda_preparada", nota: "Es solo para mirar personas, sin email. El usuario la abre en el buscador con un clic («Buscar estos leads»). No digas que ya has encontrado leads." };
+    }
+    if (name === "ver_listas") return await verListas(user);
+    if (name === "ver_leads") return await verLeads(user, args);
+    if (name === "preparar_csv") {
+      const lista = esUuid(args.lista_id) ? String(args.lista_id) : null, camp = !lista && esUuid(args.campana_id) ? String(args.campana_id) : null;
+      if (!lista && !camp) return { error: "Di qué lista o qué campaña." };
+      const { data: x } = await user.from(lista ? "lead_lists" : "campaigns").select("name").eq("id", lista || camp).maybeSingle();
+      if (!x) return { error: lista ? "Esa lista no existe o no es tuya. Usa ver_listas." : "Esa campaña no existe o no es tuya." };
+      const total = lista ? (await user.from("leads").select("id", { count: "exact", head: true }).eq("list_id", lista)).count || 0 : await enCampana(user, camp!);
+      if (!total) return { error: `«${x.name}» no tiene leads.` };
+      cards.push({ type: "csv", lista_id: lista, campana_id: camp, nombre: x.name, total });
+      return { estado: "botón_listo", leads: total, nota: "El usuario pulsa «Descargar CSV» en la tarjeta." };
     }
     if (name === "leer_web") {
       const r = await leerWeb(args.url);
@@ -588,7 +743,7 @@ export async function responder(c: Ctx, chatId: string, o: Opts = {}) {
     const antes = cards.length;
     const out = await usar(name, args);
     const ok = !(out && typeof out === "object" && "error" in (out as Db));
-    if (escribe) intentadas++;
+    if (escribe || name === "preparar_csv" || name === "buscar_leads") intentadas++;
     const nueva = cards.slice(antes).find((x) => x.type === "cambio") as Db;
     pasos.push(nueva?.summary ? String(nueva.summary) : escribe && ok ? textoPaso(name, args, donde) : pasoRazonamiento(name, args, ok));
     emitir({ e: "hecho", id: t.id, ok, texto: nueva?.summary, error: ok ? undefined : String((out as Db).error || "").slice(0, 200), campaign_id: donde.id ?? (out as Db)?.campaign_id ?? (out as Db)?.resultado?.campaign_id ?? null, cambia: escribe && ok && !(out as Db)?.pendiente });
@@ -637,7 +792,7 @@ export async function responder(c: Ctx, chatId: string, o: Opts = {}) {
     const quiere: { texto: string; escena: Escena }[] = [];
     for (const t of tool_calls) {
       let content: string;
-      if (!permitido && cambiaAlgo(t.function.name)) {
+      if (!permitido && cambiaAlgo(t.function.name) && !seApruebaSola(t.function.name)) {
         // Sin permiso no se toca nada: se enseña qué haría, y al permitirlo se hace tal cual.
         let args: Record<string, unknown> = {};
         try { args = JSON.parse(t.function.arguments || "{}") || {}; } catch { args = {}; }

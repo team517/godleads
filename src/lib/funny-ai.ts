@@ -23,6 +23,7 @@ export type AiCard =
   | { type: "action"; action_id: string; detail: string[]; leads?: number | null; archivo?: string | null; previo?: number[] | null }
   | { type: "replies"; dias: number; total: number; recuento: Record<ReplyGroup, number>; top: { de: string; empresa: string; campana: string | null; etiqueta: string; grupo: ReplyGroup }[] }
   | { type: "leads"; descripcion: string; cargos: string[]; sectores: string[]; ubicaciones: string[]; cantidad: number }
+  | { type: "csv"; lista_id: string | null; campana_id: string | null; nombre: string; total: number }
   | { type: "web"; url: string; title: string }
   | { type: "memory"; text: string }
   | { type: "permiso"; estado: "pide" | "dado" | "no"; campana_id: string | null; pasos: { texto: string; escena: Escena }[] }
@@ -72,18 +73,18 @@ export function agruparChats(chats: AiChat[], now = new Date()): { label: string
  *  variable de dark-inline.css: el mismo de día y uno más claro de noche. */
 export const STARTERS = [
   { k: "Campaña", c: "var(--dk-f-6a1bfd)", d: "M3 11l18-8-8 18-2-8z", t: "Consígueme reuniones con CEOs de SaaS en Madrid" },
-  { k: "Leads", c: "var(--dk-f-1d33fd)", d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5", t: "Busca 100 leads como mis mejores clientes" },
+  { k: "Leads", c: "var(--dk-f-1d33fd)", d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5", t: "Descarga 1.000 leads y mételos en una campaña nueva" },
   { k: "Resultados", c: "var(--dk-f-0c7a4b)", d: "M3 3v18h18M8 17V10M13 17V6M18 17v-4", t: "¿Qué tal han ido las respuestas esta semana?" },
   { k: "Respuestas", c: "var(--dk-f-b45309)", d: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v5", t: "Prepara la respuesta a mi último interesado" },
 ] as const;
 
 /** Sugerencias encima del cuadro de escribir. */
-export const CHIPS_CHAT = ["Busca 100 leads más", "Resume las respuestas de hoy", "¿Qué asunto funciona mejor?"];
+export const CHIPS_CHAT = ["Descarga 1.000 leads más", "Resume las respuestas de hoy", "¿Qué asunto funciona mejor?"];
 export const CHIPS_TAREAS = ["¿Cómo van mis campañas?", "Resume las respuestas de hoy", "¿Qué debería mejorar?"];
 
 /** Botones del cuadro: Buscar leads / Crear campaña / Investigar (y su texto de ayuda). */
 export const TOOLS_CUADRO = [
-  { k: "leads", t: "Buscar leads", d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5", ph: "Describe a quién quieres venderle…" },
+  { k: "leads", t: "Descargar leads", d: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5", ph: "¿A quién quieres llegar? Cargo, sector y zona…" },
   { k: "camp", t: "Crear campaña", d: "M3 11l18-8-8 18-2-8z", ph: "Cuéntame el objetivo de la campaña…" },
   { k: "web", t: "Investigar", d: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18", ph: "Pega una web o el nombre de una empresa…" },
 ] as const;

@@ -4,15 +4,17 @@ import { Loader2 } from "lucide-react";
 import { FlLineChart } from "@/components/fl/FlLineChart";
 import { LAUNCH_TERMS, writeLaunchTerms } from "@/lib/launch-terms";
 import { nEs, palabras, pctEs, type AiCard, type ReplyGroup } from "@/lib/funny-ai";
+import { llamarFunny } from "@/lib/funny-hace";
+import { toast } from "sonner";
+import { DescargaVivo, type Descarga } from "./LeadCards";
+import { ico } from "./iconos";
 import type { ActionCard, ActionKind, Paso } from "../../../supabase/functions/_shared/funny-ai-rules";
 
 /* Tarjetas de Funny IA, calcadas del diseño «cuentas y funny ia» (18-12-2026): plan de campaña,
    correos («Email 1 · versión corta»), resumen de respuestas, búsqueda de leads, aprobaciones de
    Tareas y métricas. Todo con datos reales: nada se aplica sin «Aprobar» salvo con piloto automático. */
 
-export const ico = (d: string, size = 18, sw = 1.9): ReactNode => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
-);
+export { ico };
 
 export const D = {
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
@@ -33,6 +35,9 @@ export const D = {
   bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
   plus: "M12 5v14M5 12h14",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  down: "M12 4v11M7 11l5 5 5-5M5 20h14",
+  move: "M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
 };
 
 const GRAD: Record<ActionKind, { bg: string; d: string }> = {
@@ -43,6 +48,9 @@ const GRAD: Record<ActionKind, { bg: string; d: string }> = {
   pause_campaign: { bg: "linear-gradient(135deg,#F59E0B,#F97316)", d: D.pause },
   launch_campaign: { bg: "linear-gradient(135deg,#6A1BFD,#D001FB)", d: D.rocket },
   schedule_campaign: { bg: "linear-gradient(135deg,#0E96FE,#6A1BFD)", d: D.clock },
+  download_leads: { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.down },
+  list_to_campaign: { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.people },
+  move_leads: { bg: "linear-gradient(135deg,#1D33FD,#6A1BFD)", d: D.move },
 };
 export const gradAccion = (k: ActionKind) => GRAD[k];
 
@@ -60,6 +68,7 @@ function estadoTag(a: ActionCard): { t: string; c: keyof typeof TAG } {
   if (a.status === "pending") return { t: "Por aprobar", c: "aprobar" };
   if (a.status === "rejected") return { t: "Rechazado", c: "gris" };
   if (a.status === "failed") return { t: "No se pudo", c: "error" };
+  if (a.result?.deshecho !== undefined) return { t: "Deshecho", c: "gris" };
   return { t: a.auto ? "Hecho solo" : a.kind === "create_campaign" ? "Creada" : a.kind === "launch_campaign" ? "Lanzada" : a.kind === "schedule_campaign" ? "Programada" : "Hecho", c: "listo" };
 }
 
@@ -89,18 +98,23 @@ export function Correos({ steps }: { steps: Paso[] }) {
 
 type Decide = (id: string, accept: boolean, acceptTerms?: boolean) => Promise<void>;
 
-export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
+export function ActionCardView({ action: deFuera, card, onDecide, busy, onAsk, muestra }: {
   action: ActionCard;
   card: Extract<AiCard, { type: "action" }>;
   onDecide: Decide; busy: boolean;
   onAsk?: (texto: string) => void;
+  /** Sólo para las pantallas de ejemplo: una descarga inventada. */
+  muestra?: Descarga;
 }) {
+  const [deshecha, setDeshecha] = useState<ActionCard | null>(null);
+  const [vuelve, setVuelve] = useState(false);
+  const action = deshecha || deFuera;
   const [verCorreos, setVerCorreos] = useState(false);
   const [terms, setTerms] = useState<boolean[]>(LAUNCH_TERMS.map(() => false));
   const p = action.payload;
   const pending = action.status === "pending";
   const tag = estadoTag(action);
-  const campaignId = (action.result?.campaign_id as string | undefined) || ("campaign_id" in p ? p.campaign_id : undefined);
+  const campaignId = (action.result?.campaign_id as string | undefined) || ("campaign_id" in p ? p.campaign_id || undefined : undefined);
   const abrir = action.status === "applied" && campaignId ? <Link to="/campaigns" state={{ abrir: campaignId }} className="fa-b">Abrir campaña</Link> : null;
   const err = action.status === "failed" && action.error ? <div style={{ padding: "0 16px 12px", fontSize: 14, color: "var(--dk-f-be123c)" }}>{action.error}</div> : null;
   // Funciones (no componentes) para que React no vuelva a montar el botón en cada pintado.
@@ -143,8 +157,8 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
   if (p.kind === "create_campaign") {
     const filas: { bg: string; d: string; t: string; s: string; tag: ReactNode }[] = [
       card.leads != null
-        ? { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.people, t: `${nEs(card.leads)} leads`, s: card.archivo ? `De ${card.archivo} · se importan al crear la campaña` : "Se importan al crear la campaña", tag: <Tag t="Listo" c="listo" /> }
-        : { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.people, t: "Sin leads todavía", s: "Súbelos en CSV con el + o pídeme una búsqueda", tag: <Tag t="Falta" c="gris" /> },
+        ? { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.people, t: `${nEs(card.leads)} leads`, s: card.archivo ? `De ${card.archivo} · entran al crear la campaña` : "Se importan al crear la campaña", tag: <Tag t="Listo" c="listo" /> }
+        : { bg: "linear-gradient(135deg,#03C8F0,#1D33FD)", d: D.people, t: "Sin leads todavía", s: "Pídeme que los descargue o súbelos en CSV con el +", tag: <Tag t="Falta" c="gris" /> },
       { bg: "linear-gradient(135deg,#1D33FD,#6A1BFD)", d: D.mail, t: `Secuencia de ${p.steps.length} ${p.steps.length === 1 ? "email" : "emails"}`, s: p.steps[0]?.subject ? `Asunto: «${p.steps[0].subject}»` : "En tu tono", tag: <Tag t="Listo" c="listo" /> },
     ];
     const op = card.detail.filter((l) => /^(Buzones|Hasta|Límite|Envía|Para al|Sigue)/.test(l));
@@ -176,22 +190,32 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
     );
   }
 
-  // Lanzar, pausar, opciones y añadir leads.
+  // Deshacer los leads que se metieron o movieron (vuelven los que aún no han recibido nada).
+  const deshacer = async () => {
+    setVuelve(true);
+    try { const r = await llamarFunny<{ action: ActionCard; nota: string }>({ action: "undo_leads", action_id: action.id }); setDeshecha(r.action); toast.success(r.nota); }
+    catch (e) { toast.error((e as Error).message); } finally { setVuelve(false); }
+  };
+  const seDeshace = action.status === "applied" && !!action.result?.move_id && action.result?.deshecho === undefined;
+  const descarga = p.kind === "download_leads", pedida = descarga && action.status === "applied" && !!action.result?.job_id;
+
+  // Lanzar, pausar, opciones, descargar, meter y mover leads.
   const g = GRAD[p.kind];
   const programa = p.kind === "schedule_campaign", isLaunch = p.kind === "launch_campaign" || programa;
   return (
     <div className="fa-card" data-testid="fia-action" data-status={action.status}>
       <div className="fa-ch">
         <span className="i" style={{ width: 30, height: 30, borderRadius: 9, background: g.bg, color: "var(--dk-f-ffffff)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{ico(g.d, 15, 2.2)}</span>
-        <b style={{ fontSize: 15.5 }}>{action.title}</b>
-        <Tag t={tag.t} c={tag.c} style={{ marginLeft: "auto" }} />
+        <b style={{ fontSize: 15.5, whiteSpace: "normal", overflowWrap: "anywhere" }}>{action.title}</b>
+        {!pedida && <Tag t={tag.t} c={tag.c} style={{ marginLeft: "auto" }} />}
       </div>
-      {card.detail.map((l) => (
+      {!pedida && card.detail.map((l) => (
         <div key={l} className="fa-step" style={{ padding: "9px 16px" }}>
           <span style={{ width: 6, height: 6, borderRadius: 99, background: "var(--dk-b-c7ccff)", flex: "none" }} />
           <span style={{ flex: 1, minWidth: 0, color: "var(--dk-f-3f3f46)" }}>{l}</span>
         </div>
       ))}
+      {pedida && <DescargaVivo jobId={String(action.result!.job_id)} muestra={muestra} />}
       {err}
       {pending && isLaunch && (
         <div className="fa-terms">
@@ -204,18 +228,19 @@ export function ActionCardView({ action, card, onDecide, busy, onAsk }: {
           ))}
         </div>
       )}
-      <div className="fa-btns">
+      {(!pedida || abrir) && <div className="fa-btns">
         {pending ? (
           <>
-            {btnOk(programa ? "Aprobar y programar" : isLaunch ? "Aprobar y lanzar" : "Aprobar", () => {
+            {btnOk(programa ? "Aprobar y programar" : isLaunch ? "Aprobar y lanzar" : descarga ? "Descargar" : "Aprobar", () => {
               if (isLaunch && campaignId) writeLaunchTerms(campaignId, terms);
               void onDecide(action.id, true, isLaunch ? true : undefined);
             }, isLaunch && !terms.every(Boolean))}
             {btnNo}
           </>
-        ) : action.status === "applied" ? <span className="fa-b ok">{ico(D.check, 15, 3)}{action.auto ? "Hecho solo · piloto automático" : programa ? "Programada" : isLaunch ? "Lanzada" : "Aplicado"}</span> : null}
+        ) : action.status === "applied" && !pedida && action.result?.deshecho === undefined ? <span className="fa-b ok">{ico(D.check, 15, 3)}{action.auto ? "Hecho solo · piloto automático" : programa ? "Programada" : isLaunch ? "Lanzada" : "Aplicado"}</span> : null}
         {abrir}
-      </div>
+        {seDeshace && <button type="button" className="fa-b" disabled={vuelve} onClick={() => void deshacer()}>{vuelve ? <Loader2 className="h-4 w-4 animate-spin" /> : ico(D.undo, 15, 2.2)}Deshacer</button>}
+      </div>}
     </div>
   );
 }

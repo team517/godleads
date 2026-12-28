@@ -193,12 +193,12 @@ describe("/ia — pantalla", () => {
     pinta();
     expect(await screen.findByText("¿En qué te ayudo hoy, Xavi?")).toBeInTheDocument();
     for (const t of ["Nuevo chat", "Buscar chats", "Tareas", "Personalizar Funny", "Piloto automático", "Te pide permiso antes de enviar", "Funny · Copiloto"]) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
-    for (const t of ["Consígueme reuniones con CEOs de SaaS en Madrid", "Busca 100 leads como mis mejores clientes", "¿Qué tal han ido las respuestas esta semana?", "Prepara la respuesta a mi último interesado"]) expect(screen.getByText(t)).toBeInTheDocument();
+    for (const t of ["Consígueme reuniones con CEOs de SaaS en Madrid", "Descarga 1.000 leads y mételos en una campaña nueva", "¿Qué tal han ido las respuestas esta semana?", "Prepara la respuesta a mi último interesado"]) expect(screen.getByText(t)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cuéntame tu negocio" })).toBeInTheDocument();
     expect(screen.getByText("Aquí se guardan tus conversaciones.")).toBeInTheDocument();
-    // «Buscar leads» cambia el texto de ayuda y se manda como modo.
-    fireEvent.click(screen.getByRole("button", { name: /Buscar leads/ }));
-    expect(screen.getByPlaceholderText("Describe a quién quieres venderle…")).toBeInTheDocument();
+    // «Descargar leads» cambia el texto de ayuda y se manda como modo.
+    fireEvent.click(screen.getByRole("button", { name: /Descargar leads/ }));
+    expect(screen.getByPlaceholderText("¿A quién quieres llegar? Cargo, sector y zona…")).toBeInTheDocument();
   });
 
   it("envía, pinta «Pensado durante», la tarjeta del plan y «Aprobar y crear» la aplica", async () => {
@@ -212,7 +212,7 @@ describe("/ia — pantalla", () => {
       actions: [action],
     }, error: null });
     pinta();
-    fireEvent.click(await screen.findByRole("button", { name: /Buscar leads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Descargar leads/ }));
     const box = await caja();
     fireEvent.change(box, { target: { value: "Crea una campaña" } });
     await act(async () => { fireEvent.keyDown(box, { key: "Enter" }); });

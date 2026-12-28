@@ -15,6 +15,8 @@ const COSAS: [string, Record<string, unknown>][] = [
   ["organizar_carpetas", { carpeta: "Salud", campaign_ids: ["x"] }],
   ["crear_agente", { nombre: "Agente clínicas", objetivo: "Conseguir reunión", instrucciones: "Contesta corto y cercano. Resuelve la duda y propón dos huecos para una llamada de 15 minutos." }],
   ["crear_campana", { nombre: "Dentistas", pasos: [{ asunto: "Agenda llena", cuerpo: "Hola {{first_name}}, una idea rápida…" }, { cuerpo: "¿Lo viste, {{first_name}}?" }, { cuerpo: "Último correo, ¿lo dejamos aquí?" }] }],
+  ["descargar_leads", { nombre: "Clínicas Madrid", cargos: ["Director general", "Gerente"], ubicaciones: ["Madrid, Spain"], sectores: ["clínica dental"], cantidad: 2000 }],
+  ["mover_leads", { cantidad: 500 }],
   ["mover_contacto_crm", { nombre: "Ana Ejemplo", etapa: "reunion" }],
 ];
 const PASOS: PasoVivo[] = COSAS.map(([t, a], i) => ({ id: `p${i}`, texto: textoPaso(t, a, C), escena: escenaDe(t, a, C), escribe: i > 0, ok: true }));

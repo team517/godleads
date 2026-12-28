@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Check, ChevronDown, Folder, Loader2, Mail, Send, ShieldCheck, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, Folder, Loader2, Mail, Send, ShieldCheck, Undo2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CasaFunny, FunnyMini, FunnyPensando, TextoFunny } from "@/components/funny-escribe/FunnyEscribe";
@@ -183,6 +183,14 @@ function Pintar({ e }: { e: Escena }): ReactNode {
         <div className="fh-ficha"><i>{inicial(e.quien)}</i>{e.quien}</div>
       </div>
     );
+    case "leads": return (
+      <div className="fh-leads">
+        <div className="fh-lado"><span className="fh-lado-i"><Users className="h-[18px] w-[18px]" /></span><b>{e.de}</b></div>
+        <span className="fh-pasan" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} style={d(i, 0.1, 0.32)} />)}</span>
+        <div className="fh-lado meta"><span className="fh-lado-i"><Send className="h-[18px] w-[18px]" /></span><b>{e.a}</b></div>
+        {(e.cuantos || e.filtros.length > 0) && <div className="fh-leads-f">{e.cuantos && <b className="fh-salta" style={d(0, 0.35)}>{e.cuantos} leads</b>}{e.filtros.map((f, i) => <span key={f} className="fh-tag fh-salta" style={d(i, 0.5, 0.12)}>{f}</span>)}</div>}
+      </div>
+    );
     default: return (
       <div className="fh-leer" aria-hidden="true">
         {[76, 58, 68, 46].map((w, i) => <span key={i} className="fh-fila"><i /><em style={{ width: `${w}%` }} /></span>)}
@@ -206,7 +214,7 @@ export function MiniPantalla({ pasos, va, pensando, compacta, alEmpezar }: { pas
         <div className="fh-barra">
           <FunnyMini size={20} />
           <span className="fe-brillo fh-tit">{titulo}</span>
-          {ahora.ok && ahora.escribe && <span key={ahora.id} className="fh-sello" style={{ "--d": `${(tiempoDe(ahora) * 0.72) / 1000}s` } as CSSProperties}><Check className="h-3.5 w-3.5" strokeWidth={3} />Comprobado</span>}
+          {ahora.ok && ahora.escribe && <span key={ahora.id} className="fh-sello" style={{ "--d": `${(tiempoDe(ahora) * 0.72) / 1000}s` } as CSSProperties}><Check className="h-3.5 w-3.5" strokeWidth={3} />{ahora.escena.t === "leads" && ahora.escena.pide ? "Falta tu OK" : "Comprobado"}</span>}
         </div>
         <div className="fh-escena" key={ahora.id}><Pintar e={ahora.escena} /></div>
         {hechos.length > 0 && (
@@ -255,7 +263,7 @@ export function PermisoCard({ card, onDecide, busy, viejo }: { card: Permiso; on
         <button type="button" className="fh-b" disabled={busy} onClick={() => onDecide("una")}>Solo esta vez</button>
         <button type="button" className="fh-b plano" disabled={busy} onClick={() => onDecide("no")}>Ahora no</button>
       </div>
-      <p className="fh-letra">Todo se puede deshacer. Borrar, lanzar campañas y encender agentes te lo preguntaré siempre.</p>
+      <p className="fh-letra">Todo se puede deshacer. Borrar, lanzar campañas, encender agentes y gastar coins te lo preguntaré siempre.</p>
     </div>
   );
 }

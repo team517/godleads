@@ -2442,6 +2442,8 @@ serve(async (req) => {
               .from("campaign_leads")
               .update({ assigned_account_id: account.id })
               .eq("id", cl.id)
+              // Si mientras tanto se ha movido a otra campaña, ya no es de ésta: no se le escribe desde aquí (28-12-2026).
+              .eq("campaign_id", campaign.id)
               .is("assigned_account_id", null)
               .select("assigned_account_id")
               .maybeSingle();

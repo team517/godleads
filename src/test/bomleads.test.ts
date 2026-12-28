@@ -1,7 +1,7 @@
 // Bomleads (07-12-2026): los pedidos de leads se mandan solos a su API y el resultado entra solo.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  bmlErrorText, bmlGet, bmlLeadCount, bmlRetryable, bmlSubmit, looksLikeBmlKey, parseBmlJob, parseCsv, sheetCsvUrl, tableToRows, BOMLEADS_BASE,
+  bmlErrorText, bmlFileName, bmlGet, bmlLeadCount, bmlRetryable, bmlSubmit, looksLikeBmlKey, parseBmlJob, parseCsv, sheetCsvUrl, tableToRows, BOMLEADS_BASE,
 } from "../../supabase/functions/_shared/bomleads";
 import { providerLabel } from "@/components/leads/LeadOrdersAdmin";
 
@@ -33,6 +33,14 @@ describe("Bomleads: lo que se manda", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer bml_prueba");
     expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe("funnyleads-pedido-1");
     expect(JSON.parse(String(init.body))).toEqual({ apollo_url: "https://app.apollo.io/#/people?x=1", lead_count: 3000, file_name: "Prospects" });
+  });
+
+  it("el nombre va corto y sin símbolos: los de más de 50 letras volvían con error 400", () => {
+    expect(bmlFileName("Prospects")).toBe("Prospects");
+    expect(bmlFileName("Consultoría 11-50 (ES)")).toBe("Consultoría 11-50 (ES)");
+    expect(bmlFileName("a/b: «c» & d")).toBe("a b c d");
+    expect(bmlFileName("x".repeat(80)).length).toBeLessThanOrEqual(46);
+    expect(bmlFileName("///")).toBe("leads");
   });
 
   it("consulta el estado y saca el enlace del resultado", async () => {

@@ -9,6 +9,8 @@ import { useSubscription } from "@/contexts/SubscriptionContext";
 import { useConfirm } from "@/hooks/useConfirm";
 import ChatbotMarkdown from "@/components/chatbot/ChatbotMarkdown";
 import { useDictation } from "@/components/chatbot/useDictation";
+import { CsvCardView } from "@/components/funny-ia/LeadCards";
+import { DictadoVivo } from "@/components/chatbot/Dictado";
 import { ActionCardView, D, LeadsCardView, MetricsCardView, NotaCard, RepliesCardView, conVariables, gradAccion, ico } from "@/components/funny-ia/AiCards";
 import { PersonalizarModal, PilotoDialog, useAiSettings, useFuentesMemoria } from "@/components/funny-ia/Personalizar";
 import { LAUNCH_TERMS, writeLaunchTerms } from "@/lib/launch-terms";
@@ -188,9 +190,10 @@ export default function FunnyIA() {
   const soltar = useSoltar(onArchivos);
 
   const send = async (raw?: string, nuevo = false) => {
-    const text = (raw ?? input).trim();
+    const text = (raw ?? `${input.trimEnd()} ${dict.oyendo}`).trim();
     const caps = capt.caps;
     if ((!text && !pending && !caps.length) || capt.preparando || sending || !user) return;
+    dict.cancel();
     const target = nuevo || view !== "thread" ? null : chatId;
     setSending(true);
     let fileId: string | null = null;
@@ -356,6 +359,7 @@ export default function FunnyIA() {
         style={big ? { minHeight: 52 } : undefined}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+      {dict.listening && <DictadoVivo oyendo={dict.oyendo} onParar={dict.stop} />}
       <div className="gp-row">
         <button type="button" className="gp-plus" onClick={() => fileRef.current?.click()} aria-label="Adjuntar capturas o leads (CSV)" title="Adjuntar capturas o leads (CSV)">{ico(D.plus, 18, 2)}</button>
         {TOOLS_CUADRO.map((t) => (
@@ -363,8 +367,8 @@ export default function FunnyIA() {
             onClick={() => { setTool((x) => (x === t.k ? null : t.k)); taRef.current?.focus(); }}>{ico(t.d, 15, 2)}<span className="t">{t.t}</span></button>
         ))}
         <span style={{ marginLeft: "auto" }} />
-        {dict.supported && <button type="button" className={`gp-icb${dict.listening ? " on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Parar dictado" : "Dictar"}>{ico(PATH.mic)}</button>}
-        <button type="button" className={(input.trim() || pending || nCaps) ? "gp-send go" : "gp-send"} onClick={() => void send()} disabled={sending || !!capt.preparando || (!input.trim() && !pending && !nCaps)} aria-label="Enviar">
+        {dict.supported && !dict.listening && <button type="button" className="gp-icb" onClick={dict.toggle} aria-label="Dictar" title="Dictar">{ico(PATH.mic)}</button>}
+        <button type="button" className={(input.trim() || dict.oyendo || pending || nCaps) ? "gp-send go" : "gp-send"} onClick={() => void send()} disabled={sending || !!capt.preparando || (!input.trim() && !dict.oyendo && !pending && !nCaps)} aria-label="Enviar">
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : ico(PATH.up, 18, 2.4)}
         </button>
       </div>
@@ -503,6 +507,7 @@ export default function FunnyIA() {
                           if (c.type === "metrics") return <MetricsCardView key={i} card={c} />;
                           if (c.type === "replies") return <RepliesCardView key={i} card={c} />;
                           if (c.type === "leads") return <LeadsCardView key={i} card={c} canFind={canFind} />;
+                          if (c.type === "csv") return <CsvCardView key={i} card={c} />;
                           if (c.type === "web") return <NotaCard key={i} d={D.globe} bg="linear-gradient(135deg,#03C8F0,#1D33FD)" t={`Leí ${c.title}`} s={c.url} href={c.url} />;
                           if (c.type === "memory") return <NotaCard key={i} d={D.sparkle} bg="linear-gradient(135deg,#6A1BFD,#9B5CFF)" t="Lo guardé en mi memoria" s={c.text} />;
                           if (c.type === "permiso") return <PermisoCard key={i} card={c} busy={sending} viejo={m.id !== lastAssistant} onDecide={(d) => void permiso(m, d)} />;

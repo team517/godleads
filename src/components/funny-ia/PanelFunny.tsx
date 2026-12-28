@@ -6,6 +6,8 @@ import ChatbotMarkdown from "@/components/chatbot/ChatbotMarkdown";
 import { useDictation } from "@/components/chatbot/useDictation";
 import { RevelaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { ActionCardView } from "./AiCards";
+import { CsvCardView } from "./LeadCards";
+import { DictadoVivo } from "@/components/chatbot/Dictado";
 import { CambioCard, MiniPantalla, PermisoCard, useCambios, useFunnyHace, type DecidePermiso } from "./FunnyHace";
 import { CapturasMsg, MiniCapturas, SoltarAqui, useCapturas, usePegarCapturas, useSoltar } from "./Capturas";
 import { esImagen, subirCapturas } from "@/lib/funny-capturas";
@@ -98,9 +100,10 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
     if (vis.some((m) => m.cards?.some((c) => c.type === "cambio"))) onCambio();
   };
   const enviar = async (raw?: string) => {
-    const t = (raw ?? texto).trim();
+    const t = (raw ?? `${texto.trimEnd()} ${voz.oyendo}`).trim();
     const caps = capt.caps;
     if ((!t && !caps.length) || capt.preparando || subiendo || activo) return;
+    voz.cancel();
     const tmp: AiMessage = { id: `tmp-${Date.now()}`, role: "user", content: t, cards: null, attachment: null, created_at: new Date().toISOString() };
     try {
       if (caps.length) {
@@ -160,6 +163,7 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
             {(m.cards || []).map((c, i) => {
               if (c.type === "permiso") return <PermisoCard key={i} card={c} busy={decidiendo || activo} viejo={m.id !== ultimo} onDecide={(d) => void permiso(m, d)} />;
               if (c.type === "cambio" || c.type === "pendiente") return <CambioCard key={c.change_id} card={c} estado={estados[c.change_id]} onAccion={actuar} enlace={!!c.campaign_id && c.campaign_id !== campaignId} />;
+              if (c.type === "csv") return <CsvCardView key={i} card={c} />;
               if (c.type === "action" && acciones[c.action_id]) return <ActionCardView key={c.action_id} action={acciones[c.action_id]} card={c} busy={decidiendo} onDecide={decidir} />;
               return null;
             })}
@@ -168,13 +172,14 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
         {activo && <MiniPantalla pasos={pasos} va={va} pensando={pensando} compacta alEmpezar={msgs[msgs.length - 1]?.attachment?.imagenes?.length ? "Mirando tu captura…" : undefined} />}
         <div ref={fin} />
       </div>
-      <div className={nCaps ? "fh-caja con" : "fh-caja"}>
+      <div className={nCaps || voz.listening ? "fh-caja con" : "fh-caja"}>
+        {voz.listening && <DictadoVivo oyendo={voz.oyendo} onParar={voz.stop} />}
         <MiniCapturas caps={capt.caps} preparando={capt.preparando} onQuitar={capt.quitar} />
         <button type="button" className="fh-x" onClick={() => imagen.current?.click()} aria-label="Adjuntar una captura" title="Adjuntar una captura"><ImagePlus className="h-[18px] w-[18px]" /></button>
         <textarea ref={caja} rows={1} value={texto} maxLength={4000} placeholder={nCaps ? "¿Qué hago con esto?" : "Dile a Funny qué quieres…"} aria-label="Mensaje para Funny" onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); } }} />
-        {voz.supported && <button type="button" className="fh-x" onClick={voz.toggle} aria-label={voz.listening ? "Parar dictado" : "Dictar"} style={voz.listening ? { color: "var(--dk-f-dc2626)" } : undefined}><Mic className="h-[18px] w-[18px]" /></button>}
-        <button type="button" className="fh-manda" onClick={() => void enviar()} disabled={activo || subiendo || !!capt.preparando || (!texto.trim() && !nCaps)} aria-label="Enviar">{activo || subiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.6} />}</button>
+        {voz.supported && !voz.listening && <button type="button" className="fh-x" onClick={voz.toggle} aria-label="Dictar" title="Dictar"><Mic className="h-[18px] w-[18px]" /></button>}
+        <button type="button" className="fh-manda" onClick={() => void enviar()} disabled={activo || subiendo || !!capt.preparando || (!texto.trim() && !voz.oyendo && !nCaps)} aria-label="Enviar">{activo || subiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.6} />}</button>
       </div>
     </aside>
   );

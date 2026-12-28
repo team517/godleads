@@ -3,7 +3,7 @@
 // Mensajes › Pedidos de leads, lo saca con Boomleads y sube el CSV: los leads entran en una carpeta del
 // cliente y se devuelven los créditos de los leads que no salieron. Si no se puede, se devuelve todo.
 //
-//   start         (cliente) { apollo_url, requested, file_name }
+//   start         (cliente) { apollo_url, requested, file_name, campaign_id?, chat_id? }  ← con campaña, los leads entran solos al llegar
 //   admin_list    (equipo)  { status? }
 //   admin_status  (equipo)  { id, status: "processing" | "queued" }
 //   admin_import  (equipo)  { id, rows: [{ email, ...columnas }] }   ← en tandas de hasta 1.000
@@ -22,6 +22,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { COSTE_LEAD, LEADS_MAX, LEADS_MIN, esEnlaceApollo } from "../_shared/credits.ts";
 import { rowToLead } from "../_shared/lead-orders.ts";
+import { cerrarPedidos } from "../_shared/cerrar-pedidos.ts";
 import { cronOrServiceAuthorised } from "../_shared/cron-auth.ts";
 import {
   bmlErrorText, bmlGet, bmlRetryable, bmlSubmit, looksLikeBmlKey, parseBmlJob, parseCsv, sheetCsvUrl, tableToRows,
@@ -209,7 +210,7 @@ Deno.serve(async (req) => {
   let body: Any = {};
   try { body = await req.json(); } catch { /* sin cuerpo */ }
   if (cronOrServiceAuthorised(req, body)) {
-    try { return json({ ok: true, ...(await runProvider(admin)) }); }
+    try { const r = await runProvider(admin); return json({ ok: true, ...r, cerrados: await cerrarPedidos(admin) }); }
     catch (e) { console.error("bomleads run:", (e as Error).message); return json({ error: "repaso fallido" }, 500); }
   }
   const auth = req.headers.get("Authorization") || "";
@@ -235,6 +236,15 @@ Deno.serve(async (req) => {
       if (!Number.isInteger(requested) || requested < LEADS_MIN || requested > LEADS_MAX) return json({ error: "El número de leads va de 1.000 a 50.000." }, 400);
       if (!fileName) return json({ error: "Ponle un nombre al archivo." }, 400);
 
+      // Funny IA dice a qué campaña van y desde qué chat se pidió: los dos tienen que ser suyos.
+      const suyo = async (tabla: string, v: unknown) => {
+        if (!v) return null;
+        const { data } = await admin.from(tabla).select("id").eq("id", String(v)).eq("user_id", user.id).maybeSingle();
+        return (data as Any)?.id ?? undefined;
+      };
+      const [campaignId, chatId] = await Promise.all([suyo("campaigns", body?.campaign_id), suyo("ai_chats", body?.chat_id)]);
+      if (campaignId === undefined || chatId === undefined) return json({ error: "Esa campaña ya no existe." }, 404);
+
       const { count: open } = await admin.from("lead_processing_jobs").select("id", { count: "exact", head: true })
         .eq("user_id", user.id).in("status", ["queued", "processing"]);
       if ((open || 0) >= MAX_OPEN_PER_USER) return json({ error: `Ya tienes ${MAX_OPEN_PER_USER} pedidos en marcha. Espera a que acabe alguno.` }, 429);
@@ -253,7 +263,7 @@ Deno.serve(async (req) => {
       }
       const { data: job, error: e2 } = await admin.from("lead_processing_jobs").insert({
         user_id: user.id, payer_user_id: payer, apollo_url: apolloUrl, file_name: fileName, requested,
-        credits_charged: free ? 0 : cost, status: "queued",
+        credits_charged: free ? 0 : cost, status: "queued", campaign_id: campaignId, chat_id: chatId,
       }).select("*").single();
       if (e2) {
         if (!free) await admin.rpc("refund_lead_credits", { p_user: payer, p_amount: cost });

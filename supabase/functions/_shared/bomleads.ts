@@ -69,8 +69,13 @@ async function req(key: string, method: "GET" | "POST", path: string, body?: unk
   } finally { clearTimeout(t); }
 }
 
+/** Nombre que acepta su API: letras, números, espacios, guiones y paréntesis, corto (los de más de 50 letras volvían con error 400). */
+export function bmlFileName(name: string): string {
+  return String(name || "").replace(/[^\p{L}\p{N} _()-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 46).trim() || "leads";
+}
+
 export function bmlSubmit(key: string, job: { id: string; apollo_url: string; requested: number; file_name: string }): Promise<BmlResult> {
-  return req(key, "POST", "/api/v1/jobs", { apollo_url: job.apollo_url, lead_count: bmlLeadCount(job.requested), file_name: job.file_name }, `funnyleads-${job.id}`);
+  return req(key, "POST", "/api/v1/jobs", { apollo_url: job.apollo_url, lead_count: bmlLeadCount(job.requested), file_name: bmlFileName(job.file_name) }, `funnyleads-${job.id}`);
 }
 
 export function bmlGet(key: string, jobId: string): Promise<BmlResult> {

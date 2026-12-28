@@ -25,7 +25,7 @@ describe("resultados de un pedido", () => {
   });
 });
 
-import { leadsToCsv } from "@/components/leads/LeadProcessing";
+import { leadsToCsv } from "@/lib/leads-csv";
 import { fmtMoney } from "@/components/settings/BillingInvoices";
 
 describe("descarga y facturas", () => {

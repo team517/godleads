@@ -17,6 +17,7 @@ import { ChatHelpCenter } from "@/components/chatbot/ChatHelpCenter";
 import { AiTile, Ico, ICO, OptionRow, TeamStack, type ChatScreen } from "@/components/chatbot/chat-ui";
 import { FunnyFab, FUNNY_ICON_SRC, chatbotWithoutFab } from "@/components/chatbot/FunnyFab";
 import { FunnyVideoCard } from "@/components/chatbot/FunnyVideoCard";
+import { DictadoVivo } from "@/components/chatbot/Dictado";
 import { useDictation } from "@/components/chatbot/useDictation";
 import { useProfile } from "@/contexts/ProfileContext";
 import { quiereHablarConElEquipo } from "../../supabase/functions/_shared/chat-hub-rules";
@@ -524,6 +525,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
   /** `ai`: el mensaje va al Asistente IA aunque haya un hilo con el equipo abierto (desde Inicio). */
   const sendMessage = async (text: string, isAutoAnalytics = false, opts: { ai?: boolean } = {}) => {
     if ((!text.trim() && pendingImages.length === 0) || isLoading) return;
+    if (!isAutoAnalytics) dictado.cancel();
 
     const userMsg: Msg = {
       role: "user",
@@ -901,6 +903,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
       )}
       <input ref={inputRef} className="flc-field" value={input} onChange={(e) => setInput(e.target.value)}
         placeholder={placeholder} aria-label={placeholder} disabled={disabled} />
+      {dictado.listening && <DictadoVivo oyendo={dictado.oyendo} onParar={dictado.stop} />}
       <div className="flc-row">
         {canAttach && (
           <button type="button" className="flc-ib" onClick={() => fileRef.current?.click()} aria-label="Adjuntar imagen" title="Adjuntar imagen">
@@ -908,9 +911,8 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
           </button>
         )}
         <span style={{ flex: 1 }} />
-        {dictado.supported && (
-          <button type="button" className={cn("flc-ib", dictado.listening && "flc-on")} onClick={dictado.toggle}
-            aria-label={dictado.listening ? "Parar el dictado" : "Dictar"} aria-pressed={dictado.listening} title={dictado.listening ? "Parar el dictado" : "Dictar"}>
+        {dictado.supported && !dictado.listening && (
+          <button type="button" className="flc-ib" onClick={dictado.toggle} aria-label="Dictar" title="Dictar">
             <Ico d={ICO.mic} />
           </button>
         )}
@@ -943,7 +945,7 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
         <OptionRow icon={<Ico d={ICO.help} />} title="Centro de ayuda" sub="Encuentra respuestas rápidas" onClick={() => irA("help")} />
         <OptionRow icon={<Ico d={ICO.inbox} />} title="Tus conversaciones" sub="Retoma una conversación anterior" onClick={() => irA("messages")} />
       </div>
-      {composer({ onSubmit: () => preguntarIA(input), placeholder: "Pregúntale a Funny…", canAttach: !isVisitor, canSend: !!input.trim() })}
+      {composer({ onSubmit: () => preguntarIA(`${input.trimEnd()} ${dictado.oyendo}`.trim()), placeholder: "Pregúntale a Funny…", canAttach: !isVisitor, canSend: !!(input.trim() || dictado.oyendo) })}
     </>
   );
 
@@ -1089,10 +1091,10 @@ Analiza estos datos y dame recomendaciones concretas para mejorar mis resultados
       </div>
 
       {composer({
-        onSubmit: () => void sendMessage(input),
+        onSubmit: () => void sendMessage(`${input.trimEnd()} ${dictado.oyendo}`.trim()),
         placeholder: teamOpen ? "Escribe un mensaje al equipo…" : mode === "edicion" ? "Dime qué cambiar en tus campañas…" : "Pregúntale a Funny…",
         canAttach: puedeAdjuntar,
-        canSend: !!input.trim() || pendingImages.length > 0,
+        canSend: !!(input.trim() || dictado.oyendo) || pendingImages.length > 0,
         disabled: isLoading,
       })}
     </>

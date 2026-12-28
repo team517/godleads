@@ -11,7 +11,8 @@ export type Escena =
   | { t: "ajustes"; campana: string; filas: { k: string; v: string; on?: boolean }[] }
   | { t: "carpeta"; nombre: string; campanas: string[] }
   | { t: "agente"; nombre: string; objetivo: string; texto: string }
-  | { t: "contacto"; quien: string; etapa: string };
+  | { t: "contacto"; quien: string; etapa: string }
+  | { t: "leads"; de: string; a: string; cuantos: string; filtros: string[]; pide?: boolean };
 
 /** Lo que llega en directo, una línea JSON por evento. */
 export type EventoFunny =
@@ -25,7 +26,7 @@ export type EventoFunny =
 
 type A = Record<string, any>;
 /** Lo que se sabe para nombrar las cosas: campañas por id y dónde está cada mensaje. */
-export type Nombres = { campana?: string; posicion?: number };
+export type Nombres = { campana?: string; posicion?: number; desde?: string };
 
 const t = (v: unknown, n = 80) => { const s = String(v ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const lista = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map((x) => String(x ?? "").trim()).filter(Boolean);
@@ -57,6 +58,11 @@ export function textoPaso(tool: string, a: A, n: Nombres = {}): string {
     case "ver_carpetas": return "Mirando tus carpetas";
     case "leer_web": return `Leyendo ${t(a.url, 40)}`;
     case "buscar_leads": return "Preparando la búsqueda de leads";
+    case "descargar_leads": return `Preparando la descarga «${t(a.nombre, 40)}»`;
+    case "ver_listas": return "Mirando tus listas de leads";
+    case "ver_leads": return `Mirando los leads${en(n)}`;
+    case "mover_leads": return `Moviendo leads${n.desde ? ` de «${t(n.desde, 30)}»` : ""}${n.campana ? ` a «${t(n.campana, 30)}»` : ""}`;
+    case "preparar_csv": return "Preparando el archivo";
     case "recordar": return "Guardándolo en mi memoria";
     case "crear_campana": return `Creando la campaña «${t(a.nombre, 40)}»`;
     case "crear_mensaje": return `Escribiendo un mensaje nuevo${en(n)}`;
@@ -85,7 +91,7 @@ export function textoPaso(tool: string, a: A, n: Nombres = {}): string {
   }
 }
 
-const INFINITIVO: Record<string, string> = { Escribiendo: "Escribir", Repartiendo: "Repartir", "Añadiendo": "Añadir", Encendiendo: "Encender", Leyendo: "Leer" };
+const INFINITIVO: Record<string, string> = { Escribiendo: "Escribir", Repartiendo: "Repartir", "Añadiendo": "Añadir", Encendiendo: "Encender", Leyendo: "Leer", Moviendo: "Mover" };
 /** «Escribiendo la versión B» → «Escribir la versión B»: así se pide permiso. */
 export const enInfinitivo = (texto: string) => texto.replace(/^\S+/, (w) => INFINITIVO[w] || w.replace(/ando$/, "ar"));
 
@@ -127,7 +133,9 @@ export function escenaDe(tool: string, a: A, n: Nombres = {}): Escena {
     case "programar_campana": return { t: "ajustes", campana, filas: [{ k: "Empieza", v: `${t(a.dia, 12)} · ${t(a.hora, 5)}` }] };
     case "pausar_campana": return { t: "ajustes", campana, filas: [{ k: "Envíos", v: "En pausa", on: false }] };
     case "lanzar_campana": return { t: "ajustes", campana, filas: [{ k: "Envíos", v: "Listos para salir", on: true }] };
-    case "anadir_leads": return { t: "ajustes", campana, filas: [{ k: "Leads", v: "Entrando en la campaña" }] };
+    case "anadir_leads": return { t: "leads", de: a.lista_id ? "Tu lista" : "Tu archivo", a: campana || "La campaña", cuantos: "", filtros: [] };
+    case "mover_leads": return { t: "leads", de: n.desde || "Una campaña", a: campana || "Otra campaña", cuantos: Number(a.cantidad) > 0 ? `${a.cantidad}` : "", filtros: a.contiene ? [t(a.contiene, 30)] : [] };
+    case "descargar_leads": return { t: "leads", de: "Buscador", a: campana || "Tus listas", cuantos: `${Math.max(1, Math.ceil((Number(a.cantidad) || 1000) / 1000))}.000`, filtros: [...lista(a.cargos).slice(0, 3), ...lista(a.ubicaciones).slice(0, 2), ...lista(a.sectores).slice(0, 2)].map((x) => t(x, 26)), pide: true };
     default: return { t: "leer", que: textoPaso(tool, a, n) };
   }
 }

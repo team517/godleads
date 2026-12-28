@@ -1,3 +1,6 @@
+import { construirAccion, detalleAccion, tituloAccion, type ActionPayload } from "../../../../supabase/functions/_shared/funny-ai-rules";
+import { CsvCardView, type Descarga } from "@/components/funny-ia/LeadCards";
+import { DictadoVivo } from "@/components/chatbot/Dictado";
 import { ActionCardView, D, LeadsCardView, MetricsCardView, NotaCard, RepliesCardView } from "@/components/funny-ia/AiCards";
 import "@/components/funny-ia/funny-ia.css";
 
@@ -9,6 +12,10 @@ const STEPS = [
   { subject: "", body: "¿Lo viste, {{first_name}}?", delay_days: 2 },
   { subject: "", body: "Último correo: ¿lo dejamos aquí?", delay_days: 3 },
 ];
+
+const DESCARGA = construirAccion("descargar_leads", { nombre: "Clínicas dentales Madrid", cargos: ["CEO", "Gerente", "Director general", "Managing director", "Owner"], ubicaciones: ["Madrid, España"], sectores: ["clínica dental", "dental clinic"], empleados_min: 1, empleados_max: 50, cantidad: 2000, campana_id: CAMP }) as ActionPayload;
+const J: Descarga = { status: "processing", requested: 2000, enriched: 0, campaign_id: CAMP, campaign_added: 0, cerrado_at: null, credits_refunded: 0, result_list_id: null, error: null, created_at: "2026-12-28T10:00:00Z" };
+const DESCARGAS: (Descarga | null)[] = [null, J, { ...J, status: "completed", enriched: 1846 }, { ...J, status: "completed", enriched: 1846, campaign_added: 1846, credits_refunded: 154, result_list_id: CAMP, cerrado_at: "2026-12-28T18:00:00Z" }, { ...J, status: "failed", error: "Esta búsqueda no ha dado leads. Se te han devuelto los coins." }];
 
 export default function FunnyIaTarjetasVista() {
   return (
@@ -26,6 +33,15 @@ export default function FunnyIaTarjetasVista() {
         <ActionCardView busy={false} onDecide={noop}
           card={{ type: "action", action_id: "a3", detail: ["1.250 leads de ceos-saas-madrid.csv"] }}
           action={{ id: "a3", kind: "add_leads", title: "Añadir leads a «CEOs SaaS Madrid»", status: "applied", auto: true, payload: { kind: "add_leads", campaign_id: CAMP, file_id: CAMP }, result: { campaign_id: CAMP } }} />
+        {DESCARGAS.map((m, i) => (
+          <ActionCardView key={i} busy={false} onDecide={noop} muestra={m || undefined} card={{ type: "action", action_id: `d${i}`, detail: detalleAccion(DESCARGA, { coins: { gratis: false, tiene: 5400 } }) }}
+            action={{ id: `d${i}`, kind: "download_leads", title: tituloAccion(DESCARGA, "Clínicas · Madrid"), status: m ? "applied" : "pending", auto: false, payload: DESCARGA, result: m ? { campaign_id: CAMP, job_id: CAMP } : null }} />
+        ))}
+        <ActionCardView busy={false} onDecide={noop} card={{ type: "action", action_id: "mv", detail: ["500 leads de «Agencias Barcelona»", "Solo a los que aún no se ha escrito: el resto se queda donde está"] }}
+          action={{ id: "mv", kind: "move_leads", title: "Mover leads a «CEOs SaaS Madrid»", status: "applied", auto: true, payload: { kind: "move_leads", campaign_id: CAMP, from_id: CAMP, cantidad: 500, campo: "", valor: "" }, result: { campaign_id: CAMP, move_id: CAMP } }} />
+        <CsvCardView card={{ type: "csv", lista_id: CAMP, campana_id: null, nombre: "Clínicas dentales Madrid", total: 1846 }} />
+        <DictadoVivo oyendo="" onParar={() => {}} />
+        <DictadoVivo oyendo="quiero que me descargues mil leads de clínicas dentales de Madrid y los metas en una campaña nueva que se llame Clínicas" onParar={() => {}} />
         <RepliesCardView card={{ type: "replies", dias: 7, total: 14, recuento: { interesados: 5, preguntas: 4, otras: 3, no_interesados: 2 }, top: [
           { de: "Ana Ejemplo", empresa: "empresa-demo.com", campana: "CEOs SaaS Madrid", etiqueta: "Interesado", grupo: "interesados" },
           { de: "Luis Prueba", empresa: "demo-saas.es", campana: "CEOs SaaS Madrid", etiqueta: "Pregunta", grupo: "preguntas" },
