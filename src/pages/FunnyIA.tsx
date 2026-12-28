@@ -266,7 +266,7 @@ export default function FunnyIA() {
     setSending(true);
     try {
       const r = await hablar({ action: "permit", message_id: m.id, always: d === "siempre" });
-      if (d === "siempre") refrescar({ autonomy: "full" });
+      if (d === "siempre") refrescar({ autonomy: "full", autopilot_terms_at: null });
       const nuevos = visibles(r.messages);
       setEscribe([...nuevos].reverse().find((x) => x.content?.trim())?.id || null);
       setMessages((p) => [...p, ...nuevos]);

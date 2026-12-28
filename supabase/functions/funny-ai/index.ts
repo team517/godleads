@@ -164,7 +164,8 @@ serve(async (req) => {
       const d = await decidirPermiso(admin, uid, body.message_id, true);
       if (!d) return json({ error: "Ya lo habías decidido" }, 409);
       if (body.always === true) {
-        const { error } = await admin.from("ai_settings").upsert({ user_id: uid, autonomy: "full", updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+        // Este permiso no incluye lanzar: si un día aceptó las condiciones del piloto automático y luego lo apagó, no cuentan.
+        const { error } = await admin.from("ai_settings").upsert({ user_id: uid, autonomy: "full", autopilot_terms_at: null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
         if (error) throw new Error("No se pudo guardar el permiso");
       }
       return await contestar(d.chat_id, { permiso: true, sigue: true, campanaId: d.campana_id ?? campanaId }, []);
