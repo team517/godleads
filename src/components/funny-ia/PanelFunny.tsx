@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Loader2, Mic, Plus, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUp, ImagePlus, Loader2, Mic, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import ChatbotMarkdown from "@/components/chatbot/ChatbotMarkdown";
@@ -7,6 +7,9 @@ import { useDictation } from "@/components/chatbot/useDictation";
 import { RevelaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { ActionCardView } from "./AiCards";
 import { CambioCard, MiniPantalla, PermisoCard, useCambios, useFunnyHace, type DecidePermiso } from "./FunnyHace";
+import { CapturasMsg, MiniCapturas, SoltarAqui, useCapturas, usePegarCapturas, useSoltar } from "./Capturas";
+import { esImagen, subirCapturas } from "@/lib/funny-capturas";
+import { useAuth } from "@/contexts/AuthContext";
 import { llamarFunny, type EventoFunny } from "@/lib/funny-hace";
 import type { AiMessage } from "@/lib/funny-ai";
 import type { ActionCard } from "../../../supabase/functions/_shared/funny-ai-rules";
@@ -50,6 +53,17 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
   const alCambiar = useCallback((e: Extract<EventoFunny, { e: "hecho" }>) => { if (e.cambia && (!e.campaign_id || e.campaign_id === campaignId)) onCambio(); }, [campaignId, onCambio]);
   const { hablar, activo, pasos, va, pensando } = useFunnyHace(alCambiar);
   const { estados, cargar, actuar } = useCambios(onCambio);
+  const { user } = useAuth();
+  const capt = useCapturas();
+  const nCaps = capt.caps.length + capt.preparando;
+  const imagen = useRef<HTMLInputElement>(null);
+  const [subiendo, setSubiendo] = useState(false);
+  const onImagenes = (fs: File[]) => {
+    const im = fs.filter(esImagen);
+    if (im.length) { void capt.anadir(im); caja.current?.focus(); } else if (fs.length) toast.error("Aquí puedes soltar capturas. La lista de leads, en la pestaña Leads.");
+  };
+  usePegarCapturas(caja, onImagenes);
+  const soltar = useSoltar(onImagenes);
   const voz = useDictation((t) => setTexto((p) => (p ? `${p.trimEnd()} ${t}` : t)));
 
   useEffect(() => {
@@ -61,7 +75,7 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
         db.from("ai_actions").select("*").eq("chat_id", chatId),
       ]);
       if (!vivo) return;
-      const vis = ((m || []) as AiMessage[]).reverse().filter((x) => x.content?.trim() || x.cards?.length);
+      const vis = ((m || []) as AiMessage[]).reverse().filter((x) => x.content?.trim() || x.cards?.length || x.attachment?.imagenes?.length);
       if (!vis.length) { guardaChat(campaignId, null); setChatId(null); }
       setMsgs(vis); setAcciones(Object.fromEntries(((a || []) as ActionCard[]).map((x) => [x.id, x]))); setCargando(false);
       void cargar(vis);
@@ -85,11 +99,18 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
   };
   const enviar = async (raw?: string) => {
     const t = (raw ?? texto).trim();
-    if (!t || activo) return;
+    const caps = capt.caps;
+    if ((!t && !caps.length) || capt.preparando || subiendo || activo) return;
     const tmp: AiMessage = { id: `tmp-${Date.now()}`, role: "user", content: t, cards: null, attachment: null, created_at: new Date().toISOString() };
-    setMsgs((p) => [...p, tmp]); setTexto("");
-    try { await turno({ action: "send", chat_id: chatId, text: t, file_id: null, mode: null }, tmp); }
-    catch (e) { setMsgs((p) => p.filter((m) => m.id !== tmp.id)); setTexto(t); toast.error((e as Error).message); }
+    try {
+      if (caps.length) {
+        if (!user) return;
+        setSubiendo(true);
+        try { tmp.attachment = { imagenes: await subirCapturas(user.id, caps) }; } finally { setSubiendo(false); }
+      }
+      setMsgs((p) => [...p, tmp]); setTexto(""); capt.vaciar();
+      await turno({ action: "send", chat_id: chatId, text: t, file_id: null, mode: null, ...(tmp.attachment ? { images: tmp.attachment.imagenes } : {}) }, tmp);
+    } catch (e) { setMsgs((p) => p.filter((m) => m.id !== tmp.id)); setTexto(t); if (caps.length) capt.devolver(caps); toast.error((e as Error).message); }
   };
   const permiso = async (m: AiMessage, d: DecidePermiso) => {
     const pon = (estado: "dado" | "no" | "pide") => setMsgs((p) => p.map((x) => (x.id === m.id ? { ...x, cards: (x.cards || []).map((c) => (c.type === "permiso" ? { ...c, estado } : c)) } : x)));
@@ -113,7 +134,9 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
   const ultimo = [...msgs].reverse().find((m) => m.role === "assistant")?.id;
 
   return (
-    <aside className="fh-panel gp-suelta" aria-label="Editar con Funny" data-testid="panel-funny" onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+    <aside className="fh-panel gp-suelta" aria-label="Editar con Funny" data-testid="panel-funny" onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} {...soltar.props}>
+      {soltar.encima && <SoltarAqui>Suelta aquí tu captura</SoltarAqui>}
+      <input ref={imagen} type="file" accept="image/*" multiple hidden onChange={(e) => { onImagenes(Array.from(e.target.files || [])); e.target.value = ""; }} />
       <div className="fh-panel-c">
         <img src={LOGO} alt="" />
         <span><b>Editar con Funny</b>{nombre && <small>{nombre}</small>}</span>
@@ -126,7 +149,12 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
             <b>¿Qué cambio en esta campaña?</b>
             <div className="fh-chips">{sugerenciasSecuencia(correos, personas).map((s) => <button key={s} type="button" className="fh-chip" onClick={() => void enviar(s)}>{s}</button>)}</div>
           </div>
-        ) : msgs.map((m) => m.role === "user" ? <div key={m.id} className="yo">{m.content}</div> : (
+        ) : msgs.map((m) => m.role === "user" ? (
+          <Fragment key={m.id}>
+            {!!m.attachment?.imagenes?.length && <CapturasMsg imagenes={m.attachment.imagenes} />}
+            {m.content && <div className="yo">{m.content}</div>}
+          </Fragment>
+        ) : (
           <div key={m.id} className="el">
             {m.content?.trim() && <RevelaFunny activo={nueva === m.id} onFin={() => setNueva(null)}><ChatbotMarkdown>{m.content}</ChatbotMarkdown></RevelaFunny>}
             {(m.cards || []).map((c, i) => {
@@ -137,14 +165,16 @@ export function PanelFunny({ campaignId, nombre, correos, personas, antes, onCam
             })}
           </div>
         ))}
-        {activo && <MiniPantalla pasos={pasos} va={va} pensando={pensando} compacta />}
+        {activo && <MiniPantalla pasos={pasos} va={va} pensando={pensando} compacta alEmpezar={msgs[msgs.length - 1]?.attachment?.imagenes?.length ? "Mirando tu captura…" : undefined} />}
         <div ref={fin} />
       </div>
-      <div className="fh-caja">
-        <textarea ref={caja} rows={1} value={texto} maxLength={4000} placeholder="Dile a Funny qué quieres…" aria-label="Mensaje para Funny" onChange={(e) => setTexto(e.target.value)}
+      <div className={nCaps ? "fh-caja con" : "fh-caja"}>
+        <MiniCapturas caps={capt.caps} preparando={capt.preparando} onQuitar={capt.quitar} />
+        <button type="button" className="fh-x" onClick={() => imagen.current?.click()} aria-label="Adjuntar una captura" title="Adjuntar una captura"><ImagePlus className="h-[18px] w-[18px]" /></button>
+        <textarea ref={caja} rows={1} value={texto} maxLength={4000} placeholder={nCaps ? "¿Qué hago con esto?" : "Dile a Funny qué quieres…"} aria-label="Mensaje para Funny" onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); } }} />
         {voz.supported && <button type="button" className="fh-x" onClick={voz.toggle} aria-label={voz.listening ? "Parar dictado" : "Dictar"} style={voz.listening ? { color: "var(--dk-f-dc2626)" } : undefined}><Mic className="h-[18px] w-[18px]" /></button>}
-        <button type="button" className="fh-manda" onClick={() => void enviar()} disabled={activo || !texto.trim()} aria-label="Enviar">{activo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.6} />}</button>
+        <button type="button" className="fh-manda" onClick={() => void enviar()} disabled={activo || subiendo || !!capt.preparando || (!texto.trim() && !nCaps)} aria-label="Enviar">{activo || subiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.6} />}</button>
       </div>
     </aside>
   );

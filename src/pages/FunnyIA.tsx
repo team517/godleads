@@ -19,7 +19,9 @@ import {
 import { detalleAccion, type ActionCard, type Modo } from "../../supabase/functions/_shared/funny-ai-rules";
 import { RevelaFunny } from "@/components/funny-escribe/FunnyEscribe";
 import { CambioCard, MiniPantalla, PermisoCard, useCambios, useFunnyHace, type DecidePermiso } from "@/components/funny-ia/FunnyHace";
+import { CapturasMsg, MiniCapturas, SoltarAqui, useCapturas, usePegarCapturas, useSoltar } from "@/components/funny-ia/Capturas";
 import { llamarFunny } from "@/lib/funny-hace";
+import { borrarCapturas, esImagen, subirCapturas } from "@/lib/funny-capturas";
 import "@/components/funny-ia/funny-ia.css";
 
 /* Funny IA · diseño «cuentas y funny ia» (18-12-2026), calcado de FunnyIA.dc.html: columna con
@@ -107,6 +109,8 @@ export default function FunnyIA() {
   const endRef = useRef<HTMLDivElement>(null);
   const { hablar, activo, pasos, va, pensando } = useFunnyHace();
   const { estados: cambios, cargar: cargarCambios, actuar: actuarCambio } = useCambios();
+  const capt = useCapturas();
+  const nCaps = capt.caps.length + capt.preparando;
   const dict = useDictation((t) => setInput((p) => (p ? `${p.trimEnd()} ${t}` : t)));
 
   const loadChats = useCallback(async () => {
@@ -167,17 +171,26 @@ export default function FunnyIA() {
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    if (!/\.(csv|txt)$/i.test(f.name)) { toast.error("Sube tus leads en CSV (en Excel: Guardar como › CSV)."); return; }
+    if (!/\.(csv|txt)$/i.test(f.name)) { toast.error("Puedo abrir imágenes y listas de leads en CSV (en Excel: Guardar como › CSV)."); return; }
     if (f.size > 15 * 1024 * 1024) { toast.error("El archivo pesa más de 15 MB."); return; }
     const r = prepararCsv(f.name, await f.text());
     if ("error" in r) { toast.error(r.error); return; }
     setPending({ file: r, id: null });
     taRef.current?.focus();
   };
+  /** Lo que llega del botón «+», de arrastrar o de pegar: las imágenes son capturas y el resto, el CSV de leads. */
+  const onArchivos = (fs: File[]) => {
+    const im = fs.filter(esImagen), otros = fs.filter((f) => !esImagen(f));
+    if (im.length) { void capt.anadir(im); taRef.current?.focus(); }
+    if (otros.length) void onFile(otros[0]);
+  };
+  usePegarCapturas(taRef, onArchivos);
+  const soltar = useSoltar(onArchivos);
 
   const send = async (raw?: string, nuevo = false) => {
     const text = (raw ?? input).trim();
-    if ((!text && !pending) || sending || !user) return;
+    const caps = capt.caps;
+    if ((!text && !pending && !caps.length) || capt.preparando || sending || !user) return;
     const target = nuevo || view !== "thread" ? null : chatId;
     setSending(true);
     let fileId: string | null = null;
@@ -193,10 +206,13 @@ export default function FunnyIA() {
         }
         temp.attachment = { file_id: fileId!, name: pending.file.name, rows: pending.file.rows.length };
       }
+      if (caps.length) temp.attachment = { ...temp.attachment, imagenes: await subirCapturas(user.id, caps) };
       if (!target) { setChatId(null); setMessages([temp]); setActions({}); } else setMessages((p) => [...p, temp]);
       setView("thread");
       setInput("");
-      const r = await hablar({ action: "send", chat_id: target, text: text || "Te adjunto mis leads.", file_id: fileId, mode: tool });
+      capt.vaciar();
+      const imagenes = temp.attachment?.imagenes;
+      const r = await hablar({ action: "send", chat_id: target, text: text || (fileId ? "Te adjunto mis leads." : ""), file_id: fileId, mode: tool, ...(imagenes ? { images: imagenes } : {}) });
       setPending(null);
       setTool(null);
       setChatId(r.chat_id);
@@ -209,6 +225,7 @@ export default function FunnyIA() {
       setMessages((p) => p.filter((m) => m.id !== temp.id));
       if (!target) setView(view === "tasks" ? "tasks" : "home");
       setInput(text);
+      if (caps.length) capt.devolver(caps);
       toast.error((e as Error).message);
     } finally {
       setSending(false);
@@ -289,6 +306,7 @@ export default function FunnyIA() {
     const { error } = await db.from("ai_chats").delete().eq("id", c.id);
     if (error) { toast.error("No se pudo borrar"); return; }
     setChats((p) => (p || []).filter((x) => x.id !== c.id));
+    void borrarCapturas(messages.flatMap((m) => (m.attachment?.imagenes || []).map((x) => x.path)));
     newChat();
     void loadPendingN();
   };
@@ -333,19 +351,20 @@ export default function FunnyIA() {
           <button type="button" className="gp-icb" style={{ width: 26, height: 26 }} onClick={() => setPending(null)} aria-label="Quitar archivo">{ico(PATH.x, 14)}</button>
         </div>
       )}
-      <textarea ref={taRef} rows={big ? 2 : 1} value={input} placeholder={pending ? "¿Qué hago con estos leads?" : ph} aria-label="Mensaje para Funny" maxLength={4000}
+      <MiniCapturas caps={capt.caps} preparando={capt.preparando} onQuitar={capt.quitar} />
+      <textarea ref={taRef} rows={big ? 2 : 1} value={input} placeholder={nCaps ? (nCaps === 1 ? "¿Qué hago con esta captura?" : "¿Qué hago con estas capturas?") : pending ? "¿Qué hago con estos leads?" : ph} aria-label="Mensaje para Funny" maxLength={4000}
         style={big ? { minHeight: 52 } : undefined}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
       <div className="gp-row">
-        <button type="button" className="gp-plus" onClick={() => fileRef.current?.click()} aria-label="Adjuntar leads (CSV)" title="Adjuntar leads (CSV)">{ico(D.plus, 18, 2)}</button>
+        <button type="button" className="gp-plus" onClick={() => fileRef.current?.click()} aria-label="Adjuntar capturas o leads (CSV)" title="Adjuntar capturas o leads (CSV)">{ico(D.plus, 18, 2)}</button>
         {TOOLS_CUADRO.map((t) => (
           <button key={t.k} type="button" className={tool === t.k ? "gp-tool on" : "gp-tool"} aria-pressed={tool === t.k} title={t.t}
             onClick={() => { setTool((x) => (x === t.k ? null : t.k)); taRef.current?.focus(); }}>{ico(t.d, 15, 2)}<span className="t">{t.t}</span></button>
         ))}
         <span style={{ marginLeft: "auto" }} />
         {dict.supported && <button type="button" className={`gp-icb${dict.listening ? " on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Parar dictado" : "Dictar"}>{ico(PATH.mic)}</button>}
-        <button type="button" className={(input.trim() || pending) ? "gp-send go" : "gp-send"} onClick={() => void send()} disabled={sending || (!input.trim() && !pending)} aria-label="Enviar">
+        <button type="button" className={(input.trim() || pending || nCaps) ? "gp-send go" : "gp-send"} onClick={() => void send()} disabled={sending || !!capt.preparando || (!input.trim() && !pending && !nCaps)} aria-label="Enviar">
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : ico(PATH.up, 18, 2.4)}
         </button>
       </div>
@@ -354,7 +373,7 @@ export default function FunnyIA() {
 
   return (
     <div className="gp" data-testid="funny-ia">
-      <input ref={fileRef} type="file" accept=".csv,text/csv,.txt" hidden onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={fileRef} type="file" accept="image/*,.csv,text/csv,.txt" multiple hidden onChange={(e) => { onArchivos(Array.from(e.target.files || [])); e.target.value = ""; }} />
 
       {/* ── Columna de Funny IA ── */}
       <aside className={`gp-side${sideOpen ? " open" : ""}`} aria-label="Chats de Funny IA">
@@ -395,7 +414,8 @@ export default function FunnyIA() {
       </aside>
 
       {/* ── Principal ── */}
-      <main className="gp-main">
+      <main className="gp-main" {...soltar.props}>
+        {soltar.encima && <SoltarAqui>Suelta aquí tus capturas o tu lista de leads</SoltarAqui>}
         <div className="gp-top">
           <button type="button" className="gp-icb gp-mob" onClick={() => setSideOpen(true)} aria-label="Ver chats">{ico(PATH.menu)}</button>
           <button type="button" className="gp-mode" data-gp-menu onClick={() => setMenu((m) => (m === "mode" ? null : "mode"))} aria-expanded={menu === "mode"}>
@@ -504,7 +524,7 @@ export default function FunnyIA() {
                   ))
                 )}
                 {sending && (
-                  <div className="gp-ai"><div className="body"><MiniPantalla pasos={activo ? pasos : []} va={activo ? va : -1} pensando={pensando} /></div></div>
+                  <div className="gp-ai"><div className="body"><MiniPantalla pasos={activo ? pasos : []} va={activo ? va : -1} pensando={pensando} alEmpezar={mirando(messages)} /></div></div>
                 )}
                 <div ref={endRef} />
               </div>
@@ -536,11 +556,15 @@ export default function FunnyIA() {
   );
 }
 
+/** Mientras contesta a un mensaje con capturas se dice que las está mirando. */
+const mirando = (ms: AiMessage[]) => { const n = ms[ms.length - 1]?.attachment?.imagenes?.length || 0; return n ? (n === 1 ? "Mirando tu captura…" : "Mirando tus capturas…") : undefined; };
+
 function UserMsg({ m }: { m: AiMessage }) {
   return (
     <>
-      {m.attachment && (
-        <div className="gp-file"><span className="i">{ico(PATH.table, 15)}</span><span><b>{m.attachment.name}</b> · {nEs(m.attachment.rows)} leads</span></div>
+      {!!m.attachment?.imagenes?.length && <CapturasMsg imagenes={m.attachment.imagenes} />}
+      {m.attachment?.file_id && (
+        <div className="gp-file"><span className="i">{ico(PATH.table, 15)}</span><span><b>{m.attachment.name}</b> · {nEs(m.attachment.rows || 0)} leads</span></div>
       )}
       {m.content && <div className="gp-me">{m.content}</div>}
     </>

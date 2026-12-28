@@ -2,6 +2,7 @@
 //   send   → guarda el mensaje del usuario, deja que la IA use sus herramientas (leer métricas,
 //            campañas, buzones y el archivo de leads; proponer cambios) y guarda la respuesta.
 //            Con `stream: true` lo va contando en directo (una línea JSON por paso: la mini pantalla).
+//            Puede llevar capturas de pantalla (images): la IA las ve.
 //   permit → el usuario pulsa «Permitir» (siempre o sólo esta vez) y Funny hace lo que había enseñado; deny → «Ahora no».
 //   changes / confirm_change / cancel_change / undo_change → estado de los cambios, confirmar los delicados y deshacer.
 //   apply  → aplica una acción pendiente (crear campaña, secuencia, opciones, leads, pausar, lanzar).
@@ -16,6 +17,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { resolveAiKeyOrPlatform } from "../_shared/ai-key.ts";
 import { MAX_MENSAJES_DIA, esModo, esUuid, tituloChat } from "../_shared/funny-ai-rules.ts";
 import type { EventoFunny } from "../_shared/funny-hace.ts";
+import { MAX_CAPTURAS, leerCapturas } from "../_shared/funny-capturas.ts";
 import { confirmarCambio, deshacer } from "../ia-modificaciones/agente.ts";
 import { ACT_COLS, MSG_COLS, decidirPermiso, ejecutarAccion, leerWeb, llamarModelo, responder, type Ctx, type Opts } from "./agente.ts";
 
@@ -190,14 +192,16 @@ serve(async (req) => {
     // ── Mensaje nuevo ──
     const text = String(body.text || "").trim().slice(0, 4000);
     const fileId = esUuid(body.file_id) ? body.file_id : null;
-    if (!text && !fileId) return json({ error: "Escribe algo" }, 400);
+    const imagenes = leerCapturas(body.images, uid);
+    if (!imagenes) return json({ error: `No se han podido leer las capturas. Como mucho ${MAX_CAPTURAS} por mensaje.` }, 400);
+    if (!text && !fileId && !imagenes.length) return json({ error: "Escribe algo" }, 400);
 
     let chatId = esUuid(body.chat_id) ? String(body.chat_id) : null;
     if (chatId) {
       const { data: ch } = await admin.from("ai_chats").select("id").eq("id", chatId).eq("user_id", uid).maybeSingle();
       if (!ch) return json({ error: "Chat no encontrado" }, 404);
     } else {
-      const { data: ch, error } = await admin.from("ai_chats").insert({ user_id: uid, title: tituloChat(text || "Leads adjuntos") }).select("id").single();
+      const { data: ch, error } = await admin.from("ai_chats").insert({ user_id: uid, title: tituloChat(text || (fileId ? "Leads adjuntos" : "Captura de pantalla")) }).select("id").single();
       if (error || !ch) throw new Error("No se pudo crear el chat");
       chatId = ch.id;
     }
@@ -208,6 +212,7 @@ serve(async (req) => {
       if (!f) return json({ error: "Archivo no encontrado" }, 404);
       attachment = { file_id: f.id, name: f.name, rows: f.row_count };
     }
+    if (imagenes.length) attachment = { ...attachment, imagenes };
     const { data: userMsg } = await admin.from("ai_messages").insert({ chat_id: chatId, user_id: uid, role: "user", content: text, attachment }).select(MSG_COLS).single();
     return await contestar(chatId!, { modo, campanaId }, [userMsg]);
   } catch (e) {

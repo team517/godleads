@@ -163,9 +163,11 @@
 .fh-chips { display: flex; flex-direction: column; gap: 8px; }
 .fh-chip { border: 1px solid #E6E6EF; background: #FFFFFF; border-radius: 13px; padding: 11px 14px; min-height: 44px; font: inherit; font-size: 14.5px; font-weight: 500; line-height: 1.35; color: #27272A; text-align: left; cursor: pointer; }
 .fh-chip:hover { border-color: #B9BEFF; background: #FAFAFF; }
-.fh-caja { display: flex; align-items: flex-end; gap: 8px; margin: 0 12px 12px; padding: 8px 8px 8px 15px; border: 1px solid #E0E0EA; border-radius: 20px; box-shadow: 0 6px 20px rgba(20, 20, 60, .07); }
+.fh-caja { display: flex; align-items: flex-end; gap: 4px; margin: 0 12px 12px; padding: 8px; border: 1px solid #E0E0EA; border-radius: 20px; box-shadow: 0 6px 20px rgba(20, 20, 60, .07); }
 .fh-caja:focus-within { border-color: #B9BEFF; box-shadow: 0 6px 22px rgba(29, 51, 253, .13); }
 .fh-caja textarea { flex: 1; min-width: 0; border: 0; outline: none; resize: none; background: transparent; font: inherit; font-size: 15px; line-height: 1.45; color: #18181B; padding: 7px 0; max-height: 150px; }
+.fh-caja.con { flex-wrap: wrap; }
+.fh-caja .fc-minis { flex: 1 1 100%; padding: 6px 6px 8px; }
 .fh-manda { width: 38px; height: 38px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #1D33FD, #6A1BFD); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
 .fh-manda:disabled { background: #D4D4DC; cursor: default; }
 

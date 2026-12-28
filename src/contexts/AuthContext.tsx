@@ -14,7 +14,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const withAuthTimeout = async <T,>(promise: Promise<T>, timeoutMs = 15000): Promise<T> => {
   let timeoutId: ReturnType<typeof setTimeout>;

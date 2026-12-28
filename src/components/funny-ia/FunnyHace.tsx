@@ -195,10 +195,10 @@ function Pintar({ e }: { e: Escena }): ReactNode {
 /** La escena de un paso, sin nada alrededor (tarjeta de permiso). */
 export const EscenaFunny = ({ e }: { e: Escena }) => <div className="fh-escena suelta"><Pintar e={e} /></div>;
 
-export function MiniPantalla({ pasos, va, pensando, compacta }: { pasos: PasoVivo[]; va: number; pensando: boolean; compacta?: boolean }) {
+export function MiniPantalla({ pasos, va, pensando, compacta, alEmpezar }: { pasos: PasoVivo[]; va: number; pensando: boolean; compacta?: boolean; alEmpezar?: string }) {
   const ahora = va >= 0 ? pasos[va] : null;
   const hechos = pasos.slice(0, Math.max(0, va + (pensando ? 1 : 0)));
-  if (!ahora) return <FunnyPensando />;
+  if (!ahora) return <FunnyPensando>{alEmpezar}</FunnyPensando>;
   const titulo = pensando ? "Pensando lo siguiente…" : ahora.texto;
   return (
     <div className={cn("fh fe-luz on", compacta && "mini")} role="status" aria-live="polite" data-testid="funny-hace">

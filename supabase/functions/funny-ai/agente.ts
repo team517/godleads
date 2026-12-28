@@ -12,11 +12,12 @@ import { enInfinitivo, escenaDe, textoPaso, type Escena, type EventoFunny, type 
 import { dichoAplicado, estadoCambiosTexto, variantesDePaso } from "../_shared/ia-mod.ts";
 import { readState, versionsOf } from "../_shared/step-variants.ts";
 import { leerRemitentes, textoRemitentes } from "../_shared/version-senders.ts";
+import { CUBO_CAPTURAS, PAUTA_CAPTURAS, aDataUrl, capturasALaVista, conCapturas, type ParteMsg } from "../_shared/funny-capturas.ts";
 import { confirmarCambio, contarEscritura, ejecutar, textoFinal, type Tarjeta, type Turno } from "../ia-modificaciones/agente.ts";
 
 // deno-lint-ignore no-explicit-any
 export type Db = any;
-type ChatMsg = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: unknown; tool_call_id?: string };
+type ChatMsg = { role: "system" | "user" | "assistant" | "tool"; content: string | null | ParteMsg[]; tool_calls?: unknown; tool_call_id?: string };
 
 const IMPORT_CHUNK = 1000;
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
@@ -278,7 +279,7 @@ export async function ejecutarAccion(admin: Db, user: Db, userId: string, row: D
 // ── Conversación ─────────────────────────────────────────────────────────────────────────────
 
 /** Historial para el modelo: desde un mensaje del usuario, con los pares llamada/respuesta completos. */
-function historial(rows: Db[]): ChatMsg[] {
+function historial(rows: Db[], vistas: Map<string, string> = new Map()): ChatMsg[] {
   const msgs: ChatMsg[] = [];
   let start = rows.findIndex((r) => r.role === "user");
   if (start < 0) start = rows.length;
@@ -286,7 +287,7 @@ function historial(rows: Db[]): ChatMsg[] {
     if (r.role === "user") {
       const a = r.attachment;
       const nota = a?.file_id ? `\n\n[Adjunto: archivo de leads «${a.name}», ${a.rows} filas, archivo_id=${a.file_id}]` : "";
-      msgs.push({ role: "user", content: `${r.content || ""}${nota}` });
+      msgs.push({ role: "user", content: conCapturas(`${r.content || ""}${nota}`, a?.imagenes, vistas) });
     } else if (r.role === "assistant") {
       msgs.push(r.tool_calls ? { role: "assistant", content: r.content || null, tool_calls: r.tool_calls } : { role: "assistant", content: r.content || "" });
     } else if (r.role === "tool" && r.tool_call_id) {
@@ -306,6 +307,19 @@ function historial(rows: Db[]): ChatMsg[] {
     out.push(m);
   }
   return out;
+}
+
+/** Baja las capturas que la IA va a ver en este turno. Una que no se pueda abrir no para la conversación. */
+async function abrirCapturas(admin: Db, filas: Db[], uid: string): Promise<Map<string, string>> {
+  const vistas = new Map<string, string>();
+  await Promise.all(capturasALaVista(filas, uid).map(async (path) => {
+    try {
+      const { data, error } = await admin.storage.from(CUBO_CAPTURAS).download(path);
+      const url = !error && data ? aDataUrl(new Uint8Array(await data.arrayBuffer())) : null;
+      if (url) vistas.set(path, url);
+    } catch { /* se le dirá a la IA que no la ve */ }
+  }));
+  return vistas;
 }
 
 // ── Herramientas nuevas: respuestas, búsqueda de leads, leer webs, memoria ──────────────────
@@ -388,15 +402,21 @@ async function recordar(admin: Db, uid: string, texto: string, porUsuario: boole
 
 export type Modelo = (messages: ChatMsg[]) => Promise<{ content?: string | null; tool_calls?: Db[] } | undefined>;
 export async function llamarModelo(ai: { apiKey: string; baseUrl: string; model: string }, messages: ChatMsg[]) {
+  // Con capturas, DeepSeek usa su modelo que ve (deepseek-flash, sin el modo de pensar); el de OpenAI ya ve.
+  const ve = messages.some((m) => Array.isArray(m.content));
+  const modelo = ve && ai.baseUrl.includes("deepseek") ? { model: "deepseek-flash", thinking: { type: "disabled" } } : { model: ai.model };
   const r = await fetch(`${ai.baseUrl}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: ai.model, messages, tools: TOOLS_FUNNY, tool_choice: "auto", temperature: 0.4, max_tokens: 7000 }),
+    body: JSON.stringify({ ...modelo, messages, tools: TOOLS_FUNNY, tool_choice: "auto", temperature: 0.4, max_tokens: 7000 }),
   });
   if (r.status === 429) throw new Error("La IA está saturada ahora mismo. Prueba en un minuto.");
   if (r.status === 401) throw new Error("La clave de IA no es válida. Revísala en Ajustes › IA.");
   if (r.status === 402) throw new Error("La cuenta de IA no tiene saldo.");
-  if (!r.ok) throw new Error("La IA no ha respondido. Inténtalo de nuevo.");
+  if (!r.ok) {
+    console.error("[funny-ai] modelo", r.status, (await r.text().catch(() => "")).slice(0, 300));
+    throw new Error(ve && r.status === 400 ? "No he podido abrir la captura. Prueba con otra imagen (PNG o JPG)." : "La IA no ha respondido. Inténtalo de nuevo.");
+  }
   const d = await r.json();
   return d?.choices?.[0]?.message as { content?: string | null; tool_calls?: Db[] } | undefined;
 }
@@ -458,19 +478,22 @@ export async function responder(c: Ctx, chatId: string, o: Opts = {}) {
   const hoyTxt = new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Madrid" });
   const negocio = contextoNegocio(settings, (fuentes || []) as Db[], ((memorias || []) as Db[]).map((m: Db) => m.text));
   const filas = ((rows || []) as Db[]).reverse();
+  const vistas = await abrirCapturas(admin, filas, uid);
   const messages: ChatMsg[] = [
     { role: "system", content: sistemaFunnyIA({
       autonomy, autopilotTerms: terms, hoy: `${hoyTxt} (${new Date().toISOString().slice(0, 10)})`, negocio, copy: CAMPAIGN_COPY_SYSTEM, formato: FORMATO_TEXTO_PLANO, modo: o.modo,
       campanas: ((camps || []) as Db[]).map((x: Db) => `- ${x.name} · ${x.status} · ${x.id}`).join("\n"),
       cambios: (ultimos || []).length ? estadoCambiosTexto(ultimos as Db[]) : "",
       pantalla: enPantalla && !("error" in enPantalla) ? `Está en la secuencia de «${enPantalla.nombre}» (campaign_id ${enPantalla.id}). «Esta campaña», «el segundo correo» o «la versión B» son de aquí, y así está ahora:\n${JSON.stringify(enPantalla).slice(0, 14000)}` : "",
+      capturas: vistas.size ? PAUTA_CAPTURAS : "",
     }) },
-    ...historial(filas),
+    ...historial(filas, vistas),
   ];
 
   const cards: Record<string, unknown>[] = [];
   const actionIds: string[] = [];
-  const pasos: string[] = [];
+  const nCapturas = ([...filas].reverse().find((x: Db) => x.role === "user")?.attachment?.imagenes || []).filter((c: Db) => vistas.has(c.path)).length;
+  const pasos: string[] = nCapturas && !o.sigue ? [nCapturas === 1 ? "Miré tu captura" : `Miré tus ${nCapturas} capturas`] : [];
   const turno: Turno = { hechas: 0, pendientes: 0, fallos: [] };
   let intentadas = 0;
   let final = "";

@@ -426,6 +426,8 @@ export function sistemaFunnyIA(o: {
   autonomy: Autonomy; autopilotTerms?: boolean; hoy: string; negocio: string; copy: string; formato: string; modo?: Modo | null;
   /** Sus campañas (id, nombre, estado), los últimos cambios con su estado real y lo que tiene delante. */
   campanas?: string; cambios?: string; pantalla?: string;
+  /** Cómo mirar las capturas que ha adjuntado (sólo si hay alguna a la vista). */
+  capturas?: string;
 }): string {
   const auto = o.autonomy === "full";
   return `Eres Funny, la IA de Funnyleads (plataforma de cold email B2B). Hablas en español, cercano y directo, en frases cortas. No eres un consultor que da consejos: HACES las cosas en el panel del usuario y compruebas que han quedado bien. Hoy es ${o.hoy}.
@@ -454,7 +456,7 @@ CÓMO TRABAJAS
 - Los seguimientos van en el mismo hilo (asunto vacío). Respeta las esperas que ya tenga la campaña.
 - No puedes borrar campañas, leads ni cuentas, ver contraseñas ni enviar correos sueltos (para responder a un lead, escribe el borrador y el usuario lo envía desde la Unibox).
 - Al terminar: 1-3 frases con lo que ha quedado, en palabras normales. Los correos y los cambios ya salen en tarjetas debajo: no los copies en el texto. Sin emojis ni ids.${o.modo ? `\n- ${pistaModo(o.modo)}` : ""}
-${o.campanas ? `\nSUS CAMPAÑAS (nombre · estado · id)\n${o.campanas}\n` : ""}${o.cambios ? `\nESTADO REAL DE LOS ÚLTIMOS CAMBIOS (lo APLICADO ya está hecho: no lo repitas)\n${o.cambios}\n` : ""}${o.pantalla ? `\nLO QUE TIENE DELANTE AHORA MISMO\n${o.pantalla}\n` : ""}
+${o.campanas ? `\nSUS CAMPAÑAS (nombre · estado · id)\n${o.campanas}\n` : ""}${o.cambios ? `\nESTADO REAL DE LOS ÚLTIMOS CAMBIOS (lo APLICADO ya está hecho: no lo repitas)\n${o.cambios}\n` : ""}${o.pantalla ? `\nLO QUE TIENE DELANTE AHORA MISMO\n${o.pantalla}\n` : ""}${o.capturas || ""}
 LOS CORREOS DE LAS CAMPAÑAS
 ${o.formato}
 Firma con {{SenderFirstName}} salvo que el usuario dé un nombre: así cada cuenta firma con el suyo. Variables con dobles llaves: {{first_name}}, {{company_name}}, etc. Una versión B o C cambia el ángulo de la oferta, no la estructura.

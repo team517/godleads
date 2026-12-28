@@ -7,13 +7,14 @@ import { findEmailStatusColumn, rowEmailStatus } from "@/lib/email-status";
 import { PLANTILLA_COLUMNAS, aliasPlantilla, elegirColumnasPlantilla } from "@/lib/variable-resolver";
 import { repairMojibakeBytes } from "@/lib/reply-text";
 import { MAX_FILE_ROWS } from "../../supabase/functions/_shared/funny-ai-rules";
+import type { Captura } from "../../supabase/functions/_shared/funny-capturas";
 import type { Escena } from "../../supabase/functions/_shared/funny-hace";
 
 export type AiChat = { id: string; title: string; created_at: string; updated_at: string };
 export type AiMeta = { ms?: number; steps?: string[] } | null;
 export type AiMessage = {
   id: string; role: "user" | "assistant" | "tool"; content: string; cards: AiCard[] | null;
-  attachment: { file_id: string; name: string; rows: number } | null; meta?: AiMeta; feedback?: number | null; created_at: string;
+  attachment: { file_id?: string; name?: string; rows?: number; imagenes?: Captura[] } | null; meta?: AiMeta; feedback?: number | null; created_at: string;
 };
 export type MetricsRow = { id: string; nombre: string; estado: string; enviados: number; contactados: number; respuestas: number; positivas: number; rebotes: number; tasa_respuesta: number; tasa_rebote: number };
 export type ReplyGroup = "interesados" | "preguntas" | "otras" | "no_interesados";
@@ -100,11 +101,17 @@ export function saludo(nombre: string, now = new Date()): string {
   return nombre ? `${base}, ${nombre}` : base;
 }
 
+const adjuntoTexto = (a: AiMessage["attachment"]) => {
+  const n = a?.imagenes?.length || 0;
+  const l = [a?.name, n ? (n === 1 ? "una captura" : `${n} capturas`) : ""].filter(Boolean).join(" y ");
+  return l ? ` (adjunto: ${l})` : "";
+};
+
 /** La conversación en texto, para «Compartir» (copiar). */
 export function conversacionTexto(title: string, msgs: AiMessage[]): string {
   const l = [`# ${title}`, ""];
   for (const m of msgs) {
-    if (m.role === "user") l.push(`**Tú:** ${m.content}${m.attachment ? ` (adjunto: ${m.attachment.name})` : ""}`, "");
+    if (m.role === "user") l.push(`**Tú:** ${m.content}${adjuntoTexto(m.attachment)}`, "");
     else if (m.role === "assistant" && m.content.trim()) l.push(`**Funny:** ${m.content}`, "");
   }
   return l.join("\n").trim();
