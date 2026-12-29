@@ -1,6 +1,6 @@
 {
   "name": "web",
-  "en": "4327328db98fd1bf94e31412a77bbb6cb9a3c1d5d00581672192b0ba58104b98",
+  "en": "621a415932b0760dc69fcf850ee831b409507af4390a3af7ea728d22975a3423",
   "files": [
     {
       "path": "agentes-ia.html",
@@ -214,6 +214,11 @@
       "sha256": "090d0fc5ea87c139406652ca5a74a931a00805e115a0feb6e88ad04e19752d49"
     },
     {
+      "path": "funny-verified.html",
+      "size": 119559,
+      "sha256": "5148b2705ae292df80d6d269b186ac1baf5c25ec04c150077a8229a09c3bfb08"
+    },
+    {
       "path": "guia-maquina.html",
       "size": 70028,
       "sha256": "01fc7bde7236a76eb7278f593a7fc6e2b33f327e4a4c005e7507b4ec1ec82eda"
@@ -244,9 +249,19 @@
       "sha256": "80c097230b4923db8071106c4bbfcb25e0405af39b2f3fb621e72ea798106a18"
     },
     {
+      "path": "verified-demo.html",
+      "size": 122951,
+      "sha256": "f30e6bd180c119f20610a63ebdc11ac8854be92f5e84dc8c42322e1bbca8488d"
+    },
+    {
+      "path": "verified-video.html",
+      "size": 7582,
+      "sha256": "b5dc881fbc5cbd6b2f0e4595159c13e219cb4f8a642638652726c04debf19976"
+    },
+    {
       "path": "web.js",
-      "size": 56794,
-      "sha256": "c1f1bd02cd2d53c77cc77bb5a9485db00d16aa74c1a1912687bf78c9d3491ced"
+      "size": 58102,
+      "sha256": "8a2da04d3c80d35e8d763a50cbb163f182c4041fc92aff9045621faf60bac821"
     }
   ]
 }

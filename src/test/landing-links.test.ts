@@ -5,7 +5,7 @@ import { DEMO_URL } from "@/lib/landing-links";
 import { cuerpoSolicitudWeb, isWebPath, mensajeWeb, webPageFor, webPageSrc, WEB_PAGES } from "@/lib/web-site";
 
 const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
-const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia", "crm", "guia-propuestas", "guia-maquina", "guia-vida"];
+const PAGES = ["index", "buscar-leads", "agentes-ia", "campanas", "precios", "formacion", "partners", "cuentas-de-correo", "funny-ia", "funny-verified", "crm", "guia-propuestas", "guia-maquina", "guia-vida"];
 const read = (p: string) => readFileSync(`landing-src/web/${p}`, "utf-8");
 
 describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", () => {
@@ -59,6 +59,9 @@ describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", ()
     expect(js).toContain('href=\\"/cuentas-de-correo\\"');
     expect(js).toContain('href=\\"/funny-ia\\"');
     expect(js).toContain("['/cuentas-de-correo', 'Cuentas de correo']");
+    // 29-12-2026: Soluciones → Funny Verified, también en el menú del móvil.
+    expect(js).toContain('href=\\"/funny-verified\\"');
+    expect(js).toContain("['/funny-verified', 'Funny Verified']");
   });
 
   it("Cuentas de correo: «Pedir presupuesto» lleva el pedido al formulario de propuesta y la pregunta va al chat", () => {
@@ -74,6 +77,19 @@ describe("web pública (diseño «Funnyleads rebranding», landing-src/web)", ()
     expect(html).toMatch(/href="#calc"[^>]*>Pide presupuesto</);
     expect(read("funny-ia.html")).not.toContain("Crear cuenta");
     expect(read("agentes-ia.html")).toMatch(/href="\/funny-ia"/);
+  });
+});
+
+describe("Funny Verified (29-12-2026)", () => {
+  it("la película se dibuja en directo, en cada idioma la suya, y sus botones existen", () => {
+    expect(read("funny-verified.html")).toMatch(/\(en \? 'en-' : ''\) \+ 'verified-video\.html\?v=[0-9a-f]{10}'/);
+    const film = read("verified-video.html"), demo = read("verified-demo.html");
+    expect(film).toMatch(/'verified-demo\.html\?v=[0-9a-f]{10}'/);
+    for (const b of ["ver", "baja"]) { expect(film).toContain(`[data-film="${b}"]`); expect(demo).toContain(`<button data-film="${b}"`); }
+    for (const f of [film, demo]) expect(f).toContain('content="noindex"');
+  });
+  it("no nombra al proveedor en ningún sitio que vea la gente", () => {
+    for (const f of ["funny-verified.html", "verified-video.html", "verified-demo.html", "web.js"]) expect(read(f), f).not.toMatch(/million/i);
   });
 });
 

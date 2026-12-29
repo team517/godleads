@@ -47,6 +47,7 @@ const routeMap: Record<string, ImportThunk> = {
   "/metrics":        () => import("@/pages/Metrics"),
   "/ia":             () => import("@/pages/FunnyIA"),
   "/empresas":       () => import("@/pages/Empresas"),
+  "/verificar":      () => import("@/pages/Verificar"),
   "/actividad":      () => import("@/pages/Actividad"),
   "/creditos":       () => import("@/pages/FunnyCoins"),
   "/peticiones":     () => import("@/pages/Peticiones"),
@@ -61,6 +62,7 @@ const routeMap: Record<string, ImportThunk> = {
   "/programa-partners": () => import("@/pages/Landing"),
   "/cuentas-de-correo": () => import("@/pages/Landing"),
   "/funny-ia":       () => import("@/pages/Landing"),
+  "/funny-verified": () => import("@/pages/Landing"),
 };
 
 /**

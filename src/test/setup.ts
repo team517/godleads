@@ -11,7 +11,8 @@ if (!("ResizeObserver" in globalThis)) {
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = ResizeObserverStub;
 }
 
-Object.defineProperty(window, "matchMedia", {
+// Las pruebas de servidor (@vitest-environment node) no tienen ventana.
+if (typeof window !== "undefined") Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: (query: string) => ({
     matches: false,

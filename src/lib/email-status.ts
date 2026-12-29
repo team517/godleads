@@ -18,7 +18,7 @@ export function normalizeEmailStatus(raw: string | null | undefined): LeadVerifi
   const v = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (!v) return null;
   if (/^(valid|verified|deliverable|ok|safe|good|valido|válido|verificado)$/.test(v)) return "valid";
-  if (/^(invalid|unavailable|bounced?|undeliverable|do_not_mail|spamtrap|spam_trap|disposable|abuse|syntax_error|bad|invalido|inválido|no_valido|no_existe)$/.test(v)) return "invalid";
+  if (/^(invalid|unavailable|bounced?|undeliverable|do_not_mail|spamtrap|spam_trap|disposable|abuse|syntax_error|bad|invalido|inválido|no_valido|no_válido|no_existe)$/.test(v)) return "invalid";
   if (/^(guessed|extrapolated|catch_?all|accept_?all|risky|unknown|likely_to_engage|pending|pending_manual_fulfillment|unverified|role|riesgo|dudoso|desconocido)$/.test(v)) return "risky";
   return null;
 }

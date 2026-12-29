@@ -50,6 +50,7 @@ const Stats = lazyWithRetry(() => import("./pages/Stats"));
 const Actividad = lazyWithRetry(() => import("./pages/Actividad"));
 const FunnyIA = lazyWithRetry(() => import("./pages/FunnyIA"));
 const Empresas = lazyWithRetry(() => import("./pages/Empresas"));
+const Verificar = lazyWithRetry(() => import("./pages/Verificar"));
 const Personalizacion = lazyWithRetry(() => import("./pages/Personalizacion"));
 const DeliverabilityTest = lazyWithRetry(() => import("./pages/DeliverabilityTest"));
 const SettingsPage = lazyWithRetry(() => import("./pages/SettingsPage"));
@@ -123,6 +124,7 @@ const App = () => (
               <Route path="/programa-partners" element={<Landing />} />
               <Route path="/cuentas-de-correo" element={<Landing />} />
               <Route path="/funny-ia" element={<Landing />} />
+              <Route path="/funny-verified" element={<Landing />} />
               {/* La misma web en inglés: /en, /en/pricing… (landing-src/web-en/rutas.json). */}
               <Route path="/en/*" element={<Landing />} />
               <Route path="/reunion/:slug?" element={<Reunion />} />
@@ -152,6 +154,7 @@ const App = () => (
                   <Route path="actividad" element={<Actividad />} />
                   <Route path="ia" element={<FunnyIA />} />
                   <Route path="empresas" element={<Empresas />} />
+                  <Route path="verificar" element={<Verificar />} />
                   <Route path="campaigns" element={<Campaigns />} />
                   <Route path="leads" element={<LeadsProcesamiento />} />
                   <Route path="leads/contactos" element={<Leads />} />
@@ -195,6 +198,8 @@ const App = () => (
                 <Route path="/actividad" element={<Actividad />} />
                 <Route path="/ia" element={<FunnyIA />} />
                 <Route path="/empresas" element={<Empresas />} />
+                {/* Funny Verified: verificar listas de correos (29-12-2026). */}
+                <Route path="/verificar" element={<Verificar />} />
                 <Route path="/email-accounts" element={<CuentasEmail />} />
                 {/* FunnyMail vive ahora como pestaña de Cuentas email (19-12-2026). */}
                 <Route path="/buzones" element={<BuzonesRedirect />} />

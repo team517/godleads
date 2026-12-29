@@ -36,6 +36,8 @@ export const WEB_PAGES: WebPage[] = [
     description: "Buzones de Google Workspace y Microsoft 365 listos para enviar: dominios, DNS y calentamiento incluidos. Pide presupuesto." },
   { path: "/funny-ia", file: "funny-ia.html", title: "Funny IA · Funnyleads",
     description: "La IA que entiende tu negocio y monta tus campañas: lee tu web, encuentra a tu cliente ideal, escribe la secuencia y tú solo apruebas." },
+  { path: "/funny-verified", file: "funny-verified.html", title: "Funny Verified · Verificador de correos · Funnyleads",
+    description: "Sube tu lista y Funny comprueba correo a correo cuáles existen. Descárgala limpia en CSV o Excel, o llévala directa a tu campaña." },
 ];
 
 /** Título y descripción en inglés, por la dirección en español. Las direcciones, en landing-src/web-en/rutas.json. */
@@ -66,6 +68,8 @@ const EN: Record<string, [title: string, description: string]> = {
     "Google Workspace and Microsoft 365 mailboxes ready to send: domains, DNS and warm-up included. Get a quote."],
   "/funny-ia": ["Funny AI · Funnyleads",
     "The AI that understands your business and builds your campaigns: it reads your website, finds your ideal client, writes the sequence and you just approve."],
+  "/funny-verified": ["Funny Verified · Email verifier · Funnyleads",
+    "Upload your list and Funny checks, one by one, which emails really exist. Download it clean as CSV or Excel, or send it straight to your campaign."],
 };
 
 export const WEB_PAGES_EN: WebPage[] = WEB_PAGES.map((w) => ({

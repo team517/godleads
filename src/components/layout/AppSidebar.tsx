@@ -2,7 +2,7 @@ import { permisoDe } from "@/lib/route-alias";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
-  type LucideIcon, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, CalendarCheck2, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
+  type LucideIcon, BadgeCheck, LayoutDashboard, Globe, Mail, Send, Users, Contact, Inbox, BarChart3, Settings, LogOut, Home, BotMessageSquare, Shield, ShieldCheck, Sparkles, Rocket, Bot, Workflow, CalendarClock, Loader2, FileText, Building2, ChevronDown, Briefcase, X, UsersRound, CalendarHeart, CalendarCheck2, GraduationCap, Linkedin, MessageCircle } from "lucide-react";
 import { FunnyMark } from "@/components/brand/FunnyMark";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
 import { CoBrand } from "@/components/clients/CoBrand";
@@ -59,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
   { id: "find", title: "Encontrar y enriquecer", items: [
     { d: D.buscar, label: "Buscar leads", path: BUSCADOR_PATH },
     { d: D.listas, label: "Listas", path: "/leads/contactos" },
+    { icon: BadgeCheck, label: "Funny Verified", path: "/verificar" },
     { d: D.empresas, label: "Empresas", path: "/empresas" },
   ] },
   { id: "engage", title: "Conectar y automatizar", items: [

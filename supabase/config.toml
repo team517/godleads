@@ -133,3 +133,7 @@ verify_jwt = false
 # sea admin dentro de la función → verify_jwt=false.
 [functions.booking]
 verify_jwt = false
+
+# Funny Verified: la llama la web (la función comprueba la sesión) y el cron con su secreto → verify_jwt=false.
+[functions.funny-verified]
+verify_jwt = false

@@ -210,6 +210,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://www.funnyleads.com/funny-verified</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/funny-verified" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/funny-verified" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/funny-verified" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.funnyleads.com/en/funny-verified</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.funnyleads.com/funny-verified" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.funnyleads.com/en/funny-verified" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.funnyleads.com/funny-verified" />
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://www.funnyleads.com/auth</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
