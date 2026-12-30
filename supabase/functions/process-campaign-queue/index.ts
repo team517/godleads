@@ -2516,7 +2516,7 @@ serve(async (req) => {
         // otra variante elegible que no la use; si no hay ninguna, a este lead no se le envía nada
         // y sale de la cola (si se quedara "pending" ocuparía sitio en cada pasada). Antes salieron
         // 32 correos con "[ERROR: fetch failed]" como cuerpo.
-        const eligibleIdx = sendableVariantIdx(allVariants, tagEligibleIdx, lead.custom_fields as Record<string, unknown>);
+        let eligibleIdx = sendableVariantIdx(allVariants, tagEligibleIdx, lead.custom_fields as Record<string, unknown>);
         if (eligibleIdx.length === 0 && reparto
             && sendableVariantIdx(allVariants, allVariants.map((_, i) => i), lead.custom_fields as Record<string, unknown>).length) {
           // La versión de esta cuenta no le sirve a este lead, pero la de otra sí: se le devuelve a la
@@ -2530,6 +2530,18 @@ serve(async (req) => {
           await adminClient.from("campaign_leads").update({ status: "failed" }).eq("id", cl.id);
           totalSkipped++; noteSkip(2303);
           continue;
+        }
+
+        // Una versión sin texto no se usa si hay otra escrita (30-12-2026). Si las de esta cuenta están todas
+        // vacías, el lead espera hasta mañana: ni sale en blanco ni se pierde.
+        if (!(Array.isArray(step.attachments) && step.attachments.length)) {
+          const conTexto = eligibleIdx.filter((i) => !isBlankText(allVariants[i]?.body));
+          if (conTexto.length === 0) {
+            await adminClient.from("campaign_leads").update({ next_attempt_at: new Date(Date.now() + 24 * 3_600_000).toISOString() }).eq("id", cl.id);
+            totalSkipped++; noteSkip(2578);
+            continue;
+          }
+          eligibleIdx = conTexto;
         }
 
         if (currentStepIndex > 0) {
@@ -2600,11 +2612,14 @@ serve(async (req) => {
           ? plainTextBody(personalizedBody)
           : textToHtml(personalizedBody);
 
-        // Última barrera: si lo que saldría no tiene nada que leer (versión vacía, o una variable que este lead
-        // no tiene), no se envía. El primer correo deja el lead como 'failed', igual que sin mensaje propio.
+        // Última barrera: si lo que saldría no tiene nada que leer (p. ej. sólo una variable que este lead no
+        // tiene), no se envía. El primer correo deja el lead como 'failed', igual que sin mensaje propio.
         if (isBlankText(finalBody) && !(Array.isArray(step.attachments) && step.attachments.length)) {
           console.warn(`Lead ${lead.id} (${campaign.name}, paso ${currentStepIndex + 1}): el correo saldría vacío → no se envía`);
-          if (currentStepIndex === 0) await adminClient.from("campaign_leads").update({ status: "failed" }).eq("id", cl.id);
+          // Un seguimiento se aparta un día para no ocupar sitio en cada pasada.
+          await adminClient.from("campaign_leads").update(currentStepIndex === 0
+            ? { status: "failed" }
+            : { next_attempt_at: new Date(Date.now() + 24 * 3_600_000).toISOString() }).eq("id", cl.id);
           totalSkipped++; noteSkip(2578);
           continue;
         }
