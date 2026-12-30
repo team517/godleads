@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { defaultStart, firstSend, loadStarts, longWhen, monthCells, myZone, sendSchedule, shortStart, startError, startPresets, untilStart, zonedTime } from "@/lib/campaign-start";
+import { daySlots, defaultStart, firstSend, loadStarts, longWhen, monthCells, myZone, sendSchedule, shortStart, startError, untilStart, zonedTime } from "@/lib/campaign-start";
 import CampaignDetail from "@/components/campaigns/CampaignDetail";
 import { StartLabel } from "@/components/campaigns/CampaignsTable";
 
@@ -54,10 +54,11 @@ describe("fechas de «Programar campaña»", () => {
     expect(firstSend(at("2027-01-04", "09:00"), { ...MAD, days: [] })).toBeNull();
     expect(firstSend(at("2027-01-04", "20:00"), { ...MAD, days: ["mon"] })).toBe(at("2027-01-11", "09:00"));
   });
-  it("propone el próximo día de envío y atajos sin repetir", () => {
+  it("propone el próximo día de envío y horas cada 30 minutos", () => {
     expect(defaultStart(MAD, "Europe/Madrid", NOW)).toEqual({ day: "2026-12-29", time: "09:00" });
     expect(defaultStart(MAD, "Europe/Madrid", Date.parse("2027-01-01T10:00:00Z"))).toEqual({ day: "2027-01-04", time: "09:00" }); // viernes → lunes
-    expect(startPresets("Europe/Madrid", NOW).map((p) => p.day)).toEqual(["2026-12-29", "2027-01-04"]);
+    expect(daySlots()).toHaveLength(48);
+    expect([daySlots()[0], daySlots()[19], daySlots()[47]]).toEqual(["00:00", "09:30", "23:30"]);
     // Campaña en UTC (como salen de fábrica) vista desde Madrid: abre a las 9 UTC, que son las 10 aquí.
     expect(defaultStart(sendSchedule({ timezone: "UTC" }), "Europe/Madrid", NOW)).toEqual({ day: "2026-12-29", time: "10:00" });
     expect(monthCells("2027-01").slice(0, 5)).toEqual([null, null, null, null, "2027-01-01"]);
@@ -86,27 +87,45 @@ describe("botón «Programar campaña»", () => {
     expect(screen.queryByRole("button", { name: "Programar campaña" })).toBeNull();
   });
 
-  it("en un borrador pide antes las 3 condiciones, como al lanzar", async () => {
-    detail({ campaign: { status: "draft" } });
+  it("en un borrador también sale el calendario, y las 3 condiciones se aceptan ahí", async () => {
+    const onSchedule = vi.fn(async () => true);
+    detail({ campaign: { status: "draft" }, onSchedule });
     fireEvent.click(screen.getByRole("button", { name: "Programar campaña" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "ACEPTAR" }));
+    expect(await screen.findByRole("button", { name: "Programar" })).toBeInTheDocument();
+    expect(screen.getByText(/tengo un interés legítimo/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Programar" }));
+    expect(onSchedule).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Márcalas/);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Acepto las 3 condiciones/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Programar" }));
+    await waitFor(() => expect(onSchedule).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(localStorage.getItem("fl:launch-terms:c1")!)).toEqual([true, true, true]);
+  });
+
+  it("si no se puede guardar, el calendario sigue abierto y las condiciones no se dan por aceptadas", async () => {
+    const onSchedule = vi.fn(async () => false);
+    detail({ campaign: { status: "draft" }, onSchedule });
     fireEvent.click(screen.getByRole("button", { name: "Programar campaña" }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Programar" }));
+    await waitFor(() => expect(onSchedule).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(localStorage.getItem("fl:launch-terms:c1")).toBeNull();
   });
 
   it("elegir día y hora y guardarlo", async () => {
     const onSchedule = vi.fn(async () => true);
     detail({ onSchedule });
     fireEvent.click(screen.getByRole("button", { name: "Programar campaña" }));
-    const dlg = await screen.findByRole("dialog");
-    await waitFor(() => expect(dlg).toHaveTextContent(/Empieza el/));
-    fireEvent.click(screen.getByRole("button", { name: "Mañana" }));
-    fireEvent.click(screen.getByRole("button", { name: "10:00" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Programar campaña" }).pop()!);
+    fireEvent.click(await screen.findByRole("button", { name: "Mes siguiente" }));
+    fireEvent.click(screen.getByRole("button", { name: /^\S+ 15 de / }));
+    fireEvent.click(screen.getByRole("button", { name: "10:30" }));
+    expect(screen.getByText(/^Empieza el .* 15 de .* a las 10:30$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Programar" }));
     await waitFor(() => expect(onSchedule).toHaveBeenCalledTimes(1));
     const t = (onSchedule.mock.calls as any)[0][0];
-    expect(longWhen(t, myZone())).toMatch(/a las 10:00$/);
+    expect(longWhen(t, myZone())).toMatch(/ 15 de .* a las 10:30$/);
     expect(t).toBeGreaterThan(Date.now());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });

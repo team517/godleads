@@ -1,6 +1,7 @@
-import { useState, useEffect, lazy, Suspense, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useRef, lazy, Suspense, useCallback, type ReactNode } from "react";
 import { CalendarClock, ChevronRight, MoreHorizontal, Pause, Play, Redo2, SendHorizonal, ShieldCheck, Sparkles, Undo2, AlertTriangle } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ import { campaignHealthReason, type CampaignHealthRow } from "@/lib/campaign-hea
 import { CampaignHealthChip } from "@/components/campaigns/CampaignsTable";
 import { useAuth } from "@/contexts/AuthContext";
 import { canUseSchedule } from "@/lib/campaign-schedule";
-import { allTermsAccepted, readLaunchTerms, writeLaunchTerms } from "@/lib/launch-terms";
+import { LAUNCH_TERMS, allTermsAccepted, readLaunchTerms, writeLaunchTerms } from "@/lib/launch-terms";
 import { myZone, shortStart, longWhen, type CampaignStart } from "@/lib/campaign-start";
 import "./campaigns-design.css";
 
@@ -28,7 +29,7 @@ const CampaignOptions = lazy(() => import("./CampaignOptions"));
 const CampaignCRM = lazy(() => import("./CampaignCRM"));
 const CampaignUnsubscribes = lazy(() => import("./CampaignUnsubscribes"));
 const CampaignProgramacion = lazy(() => import("./CampaignProgramacion"));
-const CampaignStartDialog = lazy(() => import("./CampaignStartDialog"));
+const CampaignStartPanel = lazy(() => import("./CampaignStartPanel"));
 
 export type CampaignTab = "analytics" | "leads" | "editor" | "programacion" | "settings";
 type Command = { type: "undo" | "redo" | "fix" | "generate" | "test" | "save"; n: number };
@@ -104,6 +105,7 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
   const [terms, setTerms] = useState<boolean[]>(() => readLaunchTerms(campaignId));
   const [blocked, setBlocked] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  const startBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setTab(initialTab ?? "editor"); setPreview(false); setCommand(initialCommand ? { type: initialCommand, n: 1 } : null);
@@ -148,15 +150,11 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
     onToggleStatus();
   };
 
-  // Programar: sólo lo que aún no está en marcha. En un borrador, las mismas 3 condiciones que al lanzar.
+  // Programar: sólo lo que aún no está en marcha. En un borrador, las 3 condiciones se aceptan en el propio calendario.
   const canSchedule = !!onSchedule && !active && campaign.status !== "completed" && !campaign.admin_paused;
   const planned = canSchedule && start?.status === "scheduled" ? start : null;
   const failed = canSchedule && start?.status === "failed" ? start : null;
   const tz = myZone();
-  const openStart = () => {
-    if (needsTerms) { setTab("settings"); setBlocked(true); return; }
-    setStartOpen(true);
-  };
 
   return (
     <div className="fc-root fc-bleed" data-tour-campaign={campaign.id}>
@@ -171,11 +169,23 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
           <span className="fc-acts">
             <button type="button" className="fc-ghost" onClick={save}>Guardar</button>
             {canSchedule && (
-              <button type="button" className={cn("fc-ghost", planned && "on")} onClick={openStart} aria-label={planned ? "Cambiar la fecha programada" : "Programar campaña"}
-                title={planned ? "Cambiar o quitar la fecha programada" : "Elige qué día y a qué hora empieza sola"}>
-                <CalendarClock className="h-[16px] w-[16px]" aria-hidden />
-                {planned ? "Programada" : <><span className="fc-long">Programar campaña</span><span className="fc-short">Programar</span></>}
-              </button>
+              <Popover open={startOpen} onOpenChange={setStartOpen}>
+                <PopoverAnchor asChild>
+                  <button ref={startBtn} type="button" className={cn("fc-ghost", (planned || startOpen) && "on")} onClick={() => setStartOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={startOpen}
+                    aria-label={planned ? "Cambiar la fecha programada" : "Programar campaña"} title={planned ? "Cambiar o quitar la fecha programada" : "Elige qué día y a qué hora empieza sola"}>
+                    <CalendarClock className="h-[16px] w-[16px]" aria-hidden />
+                    {planned ? "Programada" : <><span className="fc-long">Programar campaña</span><span className="fc-short">Programar</span></>}
+                  </button>
+                </PopoverAnchor>
+                {/* El botón abre y cierra: sin esto, al pulsarlo abierto se cerraría y se volvería a abrir. */}
+                <PopoverContent align="end" sideOffset={8} collisionPadding={12} aria-label="Programar campaña" className="fc-root fc-st"
+                  onOpenAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => { if (startBtn.current?.contains(e.target as Node)) e.preventDefault(); }}>
+                  <Suspense fallback={<Loading />}>
+                    <CampaignStartPanel campaign={campaign} start={start} needsTerms={needsTerms} onAcceptTerms={() => changeTerms(LAUNCH_TERMS.map(() => true))}
+                      onSave={onSchedule!} onCancelStart={onCancelStart ?? (async () => true)} onClose={() => setStartOpen(false)} />
+                  </Suspense>
+                </PopoverContent>
+              </Popover>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -227,20 +237,15 @@ export default function CampaignDetail({ campaign, nameSlot, metrics, health, ra
       {blocked && needsTerms && tab === "settings" && (
         <div className="fc-px"><div className="fc-banner fc-banner-warn" style={{ marginTop: 16 }} role="alert">
           <AlertTriangle className="h-[18px] w-[18px] shrink-0" />
-          Acepta las 3 condiciones de «Antes de lanzar» para poder lanzar o programar la campaña.
+          Acepta las 3 condiciones de «Antes de lanzar» para poder lanzar la campaña.
         </div></div>
       )}
       {failed && (
         <div className="fc-px"><div className="fc-banner fc-banner-fail" style={{ marginTop: 16 }} role="alert">
           <AlertTriangle className="h-[18px] w-[18px] shrink-0" />
           <span>Estaba programada para el {longWhen(Date.parse(failed.run_at), tz)}, pero no ha empezado: {(failed.error || "ha fallado al lanzarla.").replace(/^./, (x) => x.toLowerCase())}</span>
-          <button type="button" onClick={openStart}>Elegir otra fecha</button>
+          <button type="button" onClick={() => setStartOpen(true)}>Elegir otra fecha</button>
         </div></div>
-      )}
-      {canSchedule && startOpen && (
-        <Suspense fallback={null}>
-          <CampaignStartDialog open onOpenChange={setStartOpen} campaign={campaign} start={start} onSave={onSchedule!} onCancelStart={onCancelStart ?? (async () => true)} />
-        </Suspense>
       )}
 
       <div key={tab} className="fc-view" data-tour="campaign-body">

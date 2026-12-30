@@ -83,12 +83,8 @@ export function defaultStart(s: SendSchedule, tz: string, now = Date.now()): { d
   return inZone(zonedTime(day, `${String(s.start).padStart(2, "0")}:00`, s.tz)!, tz);
 }
 
-/** Atajos del calendario. */
-export function startPresets(tz: string, now = Date.now()): { label: string; day: string }[] {
-  const today = inZone(now, tz).day, monday = addDays(today, 8 - isoWeekday(today));
-  const list = [{ label: "Mañana", day: addDays(today, 1) }, { label: "Próximo lunes", day: monday }, { label: "En una semana", day: addDays(today, 7) }];
-  return list.filter((p, i) => list.findIndex((x) => x.day === p.day) === i);
-}
+/** Las horas de la lista: cada media hora, todo el día. */
+export const daySlots = (): string[] => Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
 /** Las semanas de un mes («2027-01»), de lunes a domingo; null = hueco. */
 export function monthCells(month: string): (string | null)[] {
