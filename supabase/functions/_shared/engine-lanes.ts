@@ -37,6 +37,9 @@ export interface LaneRow {
   ramp_since: string | null;
   last_incident_at: string | null;
   concurrency: number | null;
+  /** Días COMPLETOS en que el carril ha enviado desde el inicio de la rampa (30-12-2026), y el último de ellos. */
+  ramp_days?: number | null;
+  ramp_day?: string | null;
 }
 
 export interface GlobalRateConfig {
@@ -87,15 +90,26 @@ export function resolveLaneScope(lane: string, rows: LaneRow[] | null | undefine
 
 const DAY_MS = 86_400_000;
 
+/** Hoy (AAAA-MM-DD) en hora de España: el día con el que se cuenta la rampa del carril. */
+export function laneToday(nowMs = Date.now()): string {
+  return new Date(nowMs).toLocaleDateString("en-CA", { timeZone: "Europe/Madrid" });
+}
+
 /**
- * Ritmo (correos/min) que le toca HOY a un carril: empieza en rate_start y sube rate_step_per_day
- * por cada día completo desde ramp_since (o desde el último incidente, lo que sea más reciente),
- * sin pasar de rate_target. Con datos raros devuelve algo seguro (≥1).
+ * Ritmo (correos/min) que le toca HOY a un carril: empieza en rate_start y sube rate_step_per_day por cada
+ * DÍA EN QUE HA ENVIADO, sin pasar de rate_target. Un incidente lo devuelve al inicio (la base pone los días
+ * a cero). Contar días enviados y no de calendario (30-12-2026) evita que un carril encendido semanas antes
+ * de lanzar —o parado un puente— arranque ya a tope. Sin esos datos, como antes: días de calendario desde
+ * ramp_since o el último incidente. Con datos raros devuelve algo seguro (≥1).
  */
-export function laneRateNow(row: Pick<LaneRow, "rate_start" | "rate_target" | "rate_step_per_day" | "ramp_since" | "last_incident_at">, nowMs = Date.now()): number {
+export function laneRateNow(row: Pick<LaneRow, "rate_start" | "rate_target" | "rate_step_per_day" | "ramp_since" | "last_incident_at" | "ramp_days" | "ramp_day">, nowMs = Date.now()): number {
   const start = Math.max(1, Math.floor(Number(row.rate_start) || 10));
   const target = Math.max(start, Math.floor(Number(row.rate_target) || start));
   const step = Math.max(0, Math.floor(Number(row.rate_step_per_day) || 0));
+  if (typeof row.ramp_days === "number" && Number.isFinite(row.ramp_days)) {
+    const ayerOAntes = row.ramp_day && String(row.ramp_day).slice(0, 10) < laneToday(nowMs) ? 1 : 0;
+    return Math.min(target, start + (Math.max(0, Math.floor(row.ramp_days)) + ayerOAntes) * step);
+  }
   const since = Math.max(
     Number.isFinite(Date.parse(String(row.ramp_since))) ? Date.parse(String(row.ramp_since)) : nowMs,
     row.last_incident_at && Number.isFinite(Date.parse(row.last_incident_at)) ? Date.parse(row.last_incident_at) : 0,
@@ -123,6 +137,15 @@ export function laneTickLimits(lane: string, ratePerMin: number, concurrency: nu
   const withMargin = Math.ceil(Math.max(1, ratePerMin) * 1.25);
   return { maxSendsPerInvocation: Math.max(base, withMargin), campaignCapMax: Math.max(MAIN_CAMPAIGN_TICK_CAP, withMargin) };
 }
+
+/** Leads nuevos que se leen por campaña y pasada. Un carril propio puede llevar 40 campañas con textos largos:
+ *  con 250 le sobra (sólo revisa 200) y la pasada gasta la mitad de memoria y CPU. El principal, como siempre. */
+export function pendingFetchCap(lane: string): number { return lane === MAIN_LANE ? 500 : 250; }
+
+/** Espera al candado (sólo carriles): si la pasada anterior acaba unos segundos tarde —p. ej. porque esperó
+ *  hueco en el techo global— la nueva no pierde el minuto entero. El principal no espera, como siempre. */
+export const LANE_LOCK_RETRY_MS = 1500;
+export function laneLockRetries(lane: string): number { return lane === MAIN_LANE ? 0 : 8; }
 
 /** Milisegundos hasta el próximo minuto en punto (+ un pequeño margen). */
 export function msToNextMinute(nowMs = Date.now(), marginMs = 150): number {

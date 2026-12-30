@@ -1,3 +1,4 @@
+import { blankStepsProblem, type BlankCheckStep } from "@/lib/blank-step";
 import { fetchBounceBreakdown, fetchCampaignMetrics, type BounceBreakdown } from "@/lib/campaign-metrics";
 import { useState, useEffect } from "react";
 import { campaignHealthReason, fetchCampaignHealth, fetchMetricsExtra, type CampaignHealthRow, type MetricsExtra } from "@/lib/campaign-health";
@@ -373,7 +374,7 @@ export default function Campaigns() {
       supabase.from("campaigns").select("account_tags").eq("id", campaign.id).single(),
       supabase.from("campaign_accounts").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
       supabase.from("campaign_leads").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
-      supabase.from("campaign_steps").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id),
+      supabase.from("campaign_steps").select("*").eq("campaign_id", campaign.id).order("step_order"),
     ]);
     if (freshRes.error) return `No se pudo leer la campaña: ${freshRes.error.message}`;
     if (caRes.error) return `No se pudieron leer las cuentas asignadas: ${caRes.error.message}`;
@@ -395,8 +396,8 @@ export default function Campaigns() {
 
     if (!hasAccounts) return "Asigna al menos una cuenta de email o un tag con cuentas";
     if (!(clRes.count || 0)) return "Asigna al menos un lead";
-    if (!(stRes.count || 0)) return "Añade al menos un paso de email";
-    return null;
+    if (!stRes.data?.length) return "Añade al menos un paso de email";
+    return blankStepsProblem(stRes.data as BlankCheckStep[]); // un correo sin texto saldría en blanco
   };
 
   // Programar: mismas comprobaciones que al lanzar (y el servidor las repite a la hora de arrancar).

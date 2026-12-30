@@ -41,6 +41,19 @@ export function isAuthStorm(fails: AuthFailure[]): boolean {
   return accounts.size >= STORM_MIN_ACCOUNTS && users.size >= STORM_MIN_USERS;
 }
 
+/** BLOQUEO DENTRO DE UN CARRIL PROPIO (30-12-2026). Con cientos de buzones de UN solo cliente en su carril,
+ *  un bloqueo de IONOS puede verse sólo en él (los demás no están enviando a esa hora): la regla de «dos
+ *  clientes» no saltaba y se habrían marcado como caídos uno a uno. Aquí bastan muchos buzones distintos del
+ *  carril en la misma ventana, y la pausa es SÓLO de ese carril: el resto de clientes sigue enviando. */
+export const LANE_STORM_MIN_ACCOUNTS = 12;
+export function laneStormKey(lane: string): string { return `${STORM_FLAG_KEY}:${lane}`; }
+export function isLaneStorm(fails: AuthFailure[], laneUsers: string[]): boolean {
+  const mine = new Set(laneUsers || []);
+  const accounts = new Set<string>();
+  for (const f of fails || []) if (f?.account_id && f.user_id && mine.has(String(f.user_id))) accounts.add(String(f.account_id));
+  return accounts.size >= LANE_STORM_MIN_ACCOUNTS;
+}
+
 /** ¿Sigue activa la pausa? (`until` ISO o null). */
 export function pauseActive(until: string | null | undefined, now = Date.now()): boolean {
   const t = until ? Date.parse(until) : NaN;

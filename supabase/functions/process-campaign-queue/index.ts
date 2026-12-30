@@ -10,8 +10,9 @@ import { apuntarEnvioEmpresa, CUPO_EMPRESA_DIA, esEmpresa, HUECO_EMPRESA_MIN, pu
 import { cronOrServiceAuthorised, unauthorized } from "../_shared/cron-auth.ts";
 import { assertPublicMailHost } from "../_shared/host-guard.ts";
 import { domainAcceptsMail } from "../_shared/recipient-check.ts";
-import { isAuthStorm, isIonosHost, isIonosTempAuthError, pauseActive, pauseUntilIso, STORM_FLAG_KEY, STORM_WINDOW_MIN } from "../_shared/auth-storm.ts";
-import { globalPerMin, laneFromBody, laneRateNow, laneTickLimits, lockNameFor, MAIN_LANE, MAIN_LANE_RATE, msToNextMinute, notInList, resolveLaneScope, shouldRecordIncident, type LaneRow } from "../_shared/engine-lanes.ts";
+import { blankStepIndexes, isBlankText } from "../_shared/blank-step.ts";
+import { isAuthStorm, isIonosHost, isIonosTempAuthError, isLaneStorm, laneStormKey, pauseActive, pauseUntilIso, STORM_FLAG_KEY, STORM_WINDOW_MIN } from "../_shared/auth-storm.ts";
+import { globalPerMin, laneFromBody, LANE_LOCK_RETRY_MS, laneLockRetries, laneRateNow, laneTickLimits, laneToday, lockNameFor, MAIN_LANE, MAIN_LANE_RATE, msToNextMinute, notInList, pendingFetchCap, resolveLaneScope, shouldRecordIncident, type LaneRow } from "../_shared/engine-lanes.ts";
 import { allocateMix, interleave, laneAllowance, resolveNewPct, roomForNewLead, type MixPlan } from "../_shared/lead-mix.ts";
 import { acquireEngineLock } from "../_shared/engine-lock.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
@@ -1127,7 +1128,13 @@ serve(async (req) => {
     // Con latido (23-12-2026, ver _shared/engine-lock.ts): dura 75 s y la pasada lo renueva mientras vive.
     // Si la plataforma la mata a mitad (tope de CPU), caduca solo y el motor sigue en un minuto o dos; con
     // el TTL fijo de 240 s de antes, cada corte dejaba a TODOS sin enviar entre 4 y 6 minutos.
-    const { lock, error: lockErr } = await acquireEngineLock(adminClient, LOCK_NAME);
+    let candado = await acquireEngineLock(adminClient, LOCK_NAME);
+    // Un carril propio espera unos segundos a que acabe su pasada anterior (30-12-2026); el principal, no.
+    for (let i = laneLockRetries(LANE); !candado.lock && !candado.error && i > 0; i--) {
+      await new Promise((r) => setTimeout(r, LANE_LOCK_RETRY_MS));
+      candado = await acquireEngineLock(adminClient, LOCK_NAME);
+    }
+    const { lock, error: lockErr } = candado;
     if (!lock) {
       return new Response(JSON.stringify({ success: true, skipped: lockErr ? "lock_error" : "already_running" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -1332,6 +1339,11 @@ serve(async (req) => {
     try {
       const { data: flag } = await adminClient.from("engine_flags").select("until").eq("key", STORM_FLAG_KEY).maybeSingle();
       ionosPauseUntil = (flag as { until?: string | null } | null)?.until ?? null;
+      // Un carril propio tiene además su pausa: un bloqueo que sólo se ve en él no para a los demás clientes.
+      if (LANE !== MAIN_LANE && !pauseActive(ionosPauseUntil)) {
+        const { data: mia } = await adminClient.from("engine_flags").select("until").eq("key", laneStormKey(LANE)).maybeSingle();
+        ionosPauseUntil = (mia as { until?: string | null } | null)?.until ?? ionosPauseUntil;
+      }
     } catch { /* sin freno: como antes */ }
     const ionosPaused = () => pauseActive(ionosPauseUntil);
     if (ionosPaused()) console.warn(`[freno IONOS] pausa activa hasta ${ionosPauseUntil}: no se usan buzones de IONOS en esta pasada`);
@@ -1591,7 +1603,14 @@ serve(async (req) => {
       const sinSeguimiento: string[] = reparto && steps.length > 1
         ? cuentasCampana.filter((a: any) => steps.slice(1).every((s: any) => versionesDeCuenta(s, a).length === 0)).map((a: any) => a.id)
         : [];
-      const conSeguimiento = (q: any) => (sinSeguimiento.length ? q.or(`assigned_account_id.is.null,assigned_account_id.not.in.(${sinSeguimiento.slice(0, 180).join(",")})`) : q);
+      // CORREOS VACÍOS (30-12-2026, _shared/blank-step.ts): un paso sin texto no se envía nunca. Sus leads
+      // esperan —sin ocupar la ventana de lectura— hasta que se escriba o se borre.
+      const pasosVacios = blankStepIndexes(steps);
+      if (pasosVacios.length) console.warn(`Campaign "${campaign.name}": correo(s) ${pasosVacios.map((i) => i + 1).join(", ")} sin texto; no se envían hasta que se escriban`);
+      const conSeguimiento = (q0: any) => {
+        const q = sinSeguimiento.length ? q0.or(`assigned_account_id.is.null,assigned_account_id.not.in.(${sinSeguimiento.slice(0, 180).join(",")})`) : q0;
+        return pasosVacios.length ? q.not("current_step", "in", `(${pasosVacios.join(",")})`) : q;
+      };
 
       fase("a_ventana");
       // ═══ SELF-HEALING DAILY RESET ═══
@@ -1729,14 +1748,14 @@ serve(async (req) => {
           .eq("campaign_id", campaign.id)
           .eq("status", "pending"))
           .order("id", { ascending: true })
-          .limit(LEAD_FETCH_CAP),
+          .limit(pendingFetchCap(LANE)),
       ]);
       // LISTA AGRUPADA POR EMPRESA (20-10-2026): si los 500 pendientes más antiguos son de muy
       // pocas empresas (Francia: 500 leads de 10 empresas, Airbus/Orange/Safran), el tope de 3
       // primeros correos por empresa y día los salta casi todos y el resto de empresas no llega
       // nunca. En ese caso se coge el pendiente más antiguo DE CADA EMPRESA. Las campañas con la
       // lista variada siguen exactamente como antes (no se llama a la función).
-      let newRows: any[] = newRes.data || [];
+      let newRows: any[] = pasosVacios.includes(0) ? [] : (newRes.data || []);
       if (newRows.length >= 100) {
         const doms = new Set(newRows.map((r: any) => String(r.leads?.email || "").toLowerCase().split("@")[1] || ""));
         if (doms.size < newRows.length / 5) {
@@ -2131,6 +2150,7 @@ serve(async (req) => {
           continue;
         }
         const step = steps[currentStepIndex];
+        if (pasosVacios.includes(currentStepIndex)) { totalSkipped++; noteSkip(2010); continue; }
         if (currentStepIndex > 0 && cl.last_sent_at) {
           const lastSent = new Date(cl.last_sent_at);
           const delayMs = (step.delay_days || 0) * 24 * 60 * 60 * 1000;
@@ -2580,6 +2600,15 @@ serve(async (req) => {
           ? plainTextBody(personalizedBody)
           : textToHtml(personalizedBody);
 
+        // Última barrera: si lo que saldría no tiene nada que leer (versión vacía, o una variable que este lead
+        // no tiene), no se envía. El primer correo deja el lead como 'failed', igual que sin mensaje propio.
+        if (isBlankText(finalBody) && !(Array.isArray(step.attachments) && step.attachments.length)) {
+          console.warn(`Lead ${lead.id} (${campaign.name}, paso ${currentStepIndex + 1}): el correo saldría vacío → no se envía`);
+          if (currentStepIndex === 0) await adminClient.from("campaign_leads").update({ status: "failed" }).eq("id", cl.id);
+          totalSkipped++; noteSkip(2578);
+          continue;
+        }
+
         // ═══ Threading: use REAL Message-IDs from DB for proper threading ═══
         const fromDomain = account.email.split("@")[1] || "mail.local";
         let inReplyTo: string | undefined;
@@ -2968,10 +2997,12 @@ serve(async (req) => {
             try {
               const { data: recent } = await adminClient.rpc("ionos_auth_failures", { p_minutes: STORM_WINDOW_MIN });
               const fails = [...((recent || []) as { account_id: string; user_id: string }[]), { account_id: account.id, user_id: account.user_id }];
-              if (!isAuthStorm(fails)) return false;
+              // General (varios clientes) o, en un carril propio, muchos buzones suyos a la vez: ésta sólo lo para a él.
+              const general = isAuthStorm(fails);
+              if (!general && !(laneScope.kind === "lane" && isLaneStorm(fails, laneScope.includeUsers))) return false;
               ionosPauseUntil = pauseUntilIso();
               await adminClient.from("engine_flags").upsert({
-                key: STORM_FLAG_KEY, until: ionosPauseUntil, updated_at: new Date().toISOString(),
+                key: general ? STORM_FLAG_KEY : laneStormKey(LANE), until: ionosPauseUntil, updated_at: new Date().toISOString(),
                 reason: `login rechazado (535/454) en ${new Set(fails.map((f) => f.account_id)).size} buzones de ${new Set(fails.map((f) => f.user_id)).size} clientes`,
               }, { onConflict: "key" });
               // Un bloqueo de login de IONOS también devuelve la rampa de los carriles al inicio.
@@ -3100,6 +3131,11 @@ serve(async (req) => {
         tickStats.campaignMs[cn] = (tickStats.campaignMs[cn] || 0) + (Date.now() - tCampaign);
         fase("f_bucle_leads_y_envio"); tFase = 0;
       }
+    }
+
+    // Rampa del carril: apunta que HOY ha enviado (una vez al día). Así sube por días enviados, no de calendario.
+    if (laneRow && totalSent > 0 && String(laneRow.ramp_day || "").slice(0, 10) !== laneToday()) {
+      try { await adminClient.rpc("engine_lane_day", { p_lane: LANE, p_day: laneToday() }); } catch { /* sigue con el ritmo de hoy */ }
     }
 
     // Resumen de la pasada (se guarda 2 días): duración, envíos, tiempo en SMTP y apuntando, y las

@@ -18,6 +18,7 @@ const PAIRS: [string, string][] = [
   ["src/lib/lead-merge.ts", "supabase/functions/_shared/lead-merge.ts"],
   ["src/lib/variable-resolver.ts", "supabase/functions/_shared/variable-resolver.ts"],
   ["src/lib/lead-mix.ts", "supabase/functions/_shared/lead-mix.ts"],
+  ["src/lib/blank-step.ts", "supabase/functions/_shared/blank-step.ts"],
 ];
 
 describe("shared copies stay byte-identical", () => {

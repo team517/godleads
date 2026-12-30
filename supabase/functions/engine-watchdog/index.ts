@@ -193,8 +193,22 @@ serve(async (req) => {
       silence = again === 0;
     }
 
-    const problem = body.force === true || highFailure || silence || brokenAccounts.length > 0;
-    const diagnostics = { ok20, fail20, ok30, openCampaigns, highFailure, silence, brokenAccounts, topError };
+    // (D) Un carril propio parado (30-12-2026): el motor general seguiría enviando y (B) no lo vería. Cada
+    // carril apunta una pasada por minuto en engine_tick_log aunque no tenga nada que enviar.
+    const stoppedLanes: string[] = [];
+    try {
+      const { data: lanes } = await admin.from("engine_lanes").select("lane, created_at").eq("enabled", true);
+      for (const l of (lanes || []) as { lane: string; created_at: string }[]) {
+        if (Date.now() - Date.parse(l.created_at) < 15 * 60_000) continue; // recién encendido
+        const { data: last, error: lastErr } = await admin.from("engine_tick_log").select("created_at").eq("lane", l.lane)
+          .order("created_at", { ascending: false }).limit(1);
+        if (lastErr) continue; // no se pudo leer: no es un parón
+        if (!last?.length || Date.now() - Date.parse(last[0].created_at) > 15 * 60_000) stoppedLanes.push(l.lane);
+      }
+    } catch { /* sin carriles */ }
+
+    const problem = body.force === true || highFailure || silence || brokenAccounts.length > 0 || stoppedLanes.length > 0;
+    const diagnostics = { ok20, fail20, ok30, openCampaigns, highFailure, silence, brokenAccounts, stoppedLanes, topError };
     if (!problem) return json({ ok: true, alerted: false, ...diagnostics });
 
     // ── Anti-spam: at most one alert per hour ──
@@ -217,6 +231,7 @@ serve(async (req) => {
     const reasons: string[] = [];
     if (highFailure) reasons.push(`Los envios estan FALLANDO: ${fail20} fallidos y solo ${ok20} correctos en los ultimos 20 minutos.`);
     if (silence) reasons.push(`El motor NO esta enviando: 0 envios correctos en los ultimos 30 minutos con campañas activas y la ventana de envio abierta.`);
+    if (stoppedLanes.length) reasons.push(`La via de envio propia «${stoppedLanes.join(", ")}» lleva mas de 15 minutos sin dar señales. Los demas clientes siguen enviando.`);
     if (brokenAccounts.length) reasons.push(`Cuenta(s) de envio ROTAS (no envian nada, probable DNS/config): ${brokenAccounts.join("; ")}.\nRevisa su DNS (registro MX/A) o quitala de las campañas. El motor ya la aparta sola y reintenta con otras, asi que NO se pierden leads.`);
     const reason = reasons.join("\n\n") || "Aviso de prueba (force).";
     const text = [
@@ -240,6 +255,7 @@ serve(async (req) => {
     const to = Deno.env.get("ALERT_EMAIL") || "team@onepulso.online";
     const subject = highFailure ? "AVISO: los envios estan fallando"
       : silence ? "AVISO: el motor no esta enviando"
+      : stoppedLanes.length ? "AVISO: una via de envio propia esta parada"
       : "AVISO: una cuenta de envio esta rota";
     const r = await sendMail(acct, to, subject, text);
     // Si el aviso no salió (justo cuando IONOS falla), se suelta el candado: la pasada siguiente
