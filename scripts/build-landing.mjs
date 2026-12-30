@@ -53,7 +53,10 @@ const EN_FILES = ["archivos.json", "por-archivo.json", "rutas.json", "textos.jso
 const EN_SCRIPTS = ["web.js", "crm-video.js"];
 const esTraducible = (p) => p.endsWith(".html") || EN_SCRIPTS.includes(p);
 const enJson = (f) => JSON.parse(readFileSync(join(EN_SRC, f), "utf-8"));
-const huellaEn = () => sha256(Buffer.concat([...EN_FILES.map((f) => readFileSync(join(EN_SRC, f))), readFileSync(join(root, "scripts", "web-i18n.mjs"))]));
+// Huella sin saltos de línea de Windows: git convierte \r\n→\n en scripts/ y la copia limpia de
+// EasyPanel no coincidía con la del ordenador donde se generó el manifiesto (build roto, 30-12-2026).
+const sinCR = (buf) => Buffer.from(buf.toString("utf-8").replace(/\r\n/g, "\n"), "utf-8");
+const huellaEn = () => sha256(Buffer.concat([...EN_FILES.map((f) => sinCR(readFileSync(join(EN_SRC, f)))), sinCR(readFileSync(join(root, "scripts", "web-i18n.mjs")))]));
 
 /** Versiones en inglés de una lista de archivos [{path, buf}] y los textos que faltan por traducir. */
 export function webEnIngles(files) {

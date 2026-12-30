@@ -11,7 +11,6 @@ import { searchAccounts, sendForward, sendReply, type ThreadMessage } from "./ma
 import { ConfirmSheet, Sheet, SheetRow, Spark, SquareButton } from "./ui";
 import { sourceToHtml } from "@/components/unibox/RichReplyEditor";
 import { TemplatesBar, TemplatesSheet, useTemplates, type ReplyTemplate } from "./Templates";
-import { supabase } from "@/integrations/supabase/client";
 import { contactFields, fillReplyVars } from "@/lib/reply-variables";
 
 interface Props {
