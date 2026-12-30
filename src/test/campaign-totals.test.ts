@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { globalReplyRate, sumCampaignTotals } from "@/lib/campaign-totals";
+import { fetchLeadsInCampaigns, globalReplyRate, sumCampaignTotals } from "@/lib/campaign-totals";
 
 /* Estadísticas globales (06-10-2026): la tasa salía 0,1 % porque dividía las respuestas de las
    campañas entre todos los destinatarios de siempre. Decisión del dueño: la tasa global es la MEDIA
@@ -46,5 +46,32 @@ describe("totales globales de las campañas", () => {
   });
   it("sin filas: ceros", () => {
     expect(sumCampaignTotals(null)).toEqual({ sent: 0, contacted: 0, replied: 0, bounced: 0, campaigns: 0, avgRate: 0, ratedCampaigns: 0 });
+  });
+});
+
+/* «Leads totales» del Dashboard (30-12-2026): sólo los leads que están en campañas. */
+describe("leads en campañas", () => {
+  const client = (camps: unknown, counts: unknown) => {
+    const calls: unknown[] = [];
+    return {
+      calls,
+      from: (t: string) => ({ select: () => ({ eq: async (_c: string, v: string) => { calls.push([t, v]); return camps; } }) }),
+      rpc: async (fn: string, args: unknown) => { calls.push([fn, args]); return counts; },
+    };
+  };
+  it("suma los leads de cada campaña del usuario", async () => {
+    const c = client({ data: [{ id: "a" }, { id: "b" }], error: null }, { data: [{ campaign_id: "a", leads_total: 332216 }, { campaign_id: "b", leads_total: "87046" }], error: null });
+    expect(await fetchLeadsInCampaigns(c, "u1")).toEqual({ data: 419262, error: null });
+    expect(c.calls).toEqual([["campaigns", "u1"], ["campaign_lead_counts", { p_campaign_ids: ["a", "b"] }]]);
+  });
+  it("sin campañas: cero, sin pedir recuentos", async () => {
+    const c = client({ data: [], error: null }, null);
+    expect(await fetchLeadsInCampaigns(c, "u1")).toEqual({ data: 0, error: null });
+    expect(c.calls).toHaveLength(1);
+  });
+  it("si algo falla lo dice, no enseña un cero", async () => {
+    const boom = { message: "timeout" };
+    expect(await fetchLeadsInCampaigns(client({ data: null, error: boom }, null), "u1")).toEqual({ data: null, error: boom });
+    expect(await fetchLeadsInCampaigns(client({ data: [{ id: "a" }], error: null }, { data: null, error: boom }), "u1")).toEqual({ data: null, error: boom });
   });
 });

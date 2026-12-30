@@ -130,3 +130,19 @@ export async function fetchCampaignTotals(client: RpcClient, userId: string): Pr
   if (b.error || !b.data) return { data: null, error: b.error };
   return { data: totalsFor(b.data), error: null };
 }
+
+/**
+ * Leads que hay AHORA en las campañas del usuario (30-12-2026, decisión del dueño): la suma de la
+ * columna de leads de Campañas. Antes el Dashboard contaba toda la tabla de leads, también los que se
+ * quedaron sueltos al borrar su campaña (support@: 695.094 frente a los 419.262 de sus campañas).
+ * Las campañas borradas no salen en la consulta (política de la tabla), así que no suman.
+ */
+export async function fetchLeadsInCampaigns(client: any, userId: string): Promise<{ data: number | null; error: RpcError }> {
+  const cs = await client.from("campaigns").select("id").eq("user_id", userId);
+  if (cs.error || !Array.isArray(cs.data)) return { data: null, error: cs.error ?? { message: "Sin datos de campañas" } };
+  const ids = (cs.data as { id: string }[]).map((c) => c.id);
+  if (!ids.length) return { data: 0, error: null };
+  const lc = await client.rpc("campaign_lead_counts", { p_campaign_ids: ids });
+  if (lc.error || !Array.isArray(lc.data)) return { data: null, error: lc.error ?? { message: "Sin datos de leads" } };
+  return { data: (lc.data as { leads_total: unknown }[]).reduce((a, r) => a + n(r.leads_total), 0), error: null };
+}

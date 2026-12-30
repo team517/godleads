@@ -12,7 +12,7 @@ import TodayMessages from "@/components/dashboard/TodayMessages";
 import RetryNotice from "@/components/RetryNotice";
 import { useWidget } from "@/hooks/useWidget";
 import { num } from "@/lib/widget-state";
-import { fetchCampaignTotals, globalReplyRate, type CampaignTotals } from "@/lib/campaign-totals";
+import { fetchCampaignTotals, fetchLeadsInCampaigns, globalReplyRate, type CampaignTotals } from "@/lib/campaign-totals";
 
 type Summary = { sent?: unknown; contacted?: unknown; replied?: unknown };
 type CampaignRow = { id: string; name: string; status: string; created_at?: string };
@@ -44,10 +44,10 @@ export default function Dashboard() {
       .then((r) => ({ data: r.error ? null : (r.count || 0), error: r.error })),
     deps: [uid],
   });
+  // "Leads totales" = los que están en campañas (la suma de la columna de Campañas), no los sueltos.
   const leads = useWidget<number>({
-    cacheKey: "dash:leads", enabled: !!uid,
-    load: () => supabase.from("leads").select("id", { count: "exact", head: true }).eq("user_id", uid!)
-      .then((r) => ({ data: r.error ? null : (r.count || 0), error: r.error })),
+    cacheKey: "dash:campaign-leads", enabled: !!uid,
+    load: () => fetchLeadsInCampaigns(supabase, uid!),
     deps: [uid],
   });
   // Sólo lo que se pinta (nombre y estado). Antes pedía también campaign_leads(count) y
@@ -74,7 +74,7 @@ export default function Dashboard() {
     { label: "Correos enviados", value: fmt(stats.sent), dot: "#2563EB", note: "con follow-ups", w: summary },
     { label: "Leads contactados", value: fmt(stats.contacted), dot: "#1D33FD", note: "personas únicas", w: summary },
     { label: "Tasa de respuesta", value: `${responseRate.replace(".", ",")}%`, dot: "#16A34A", note: `${fmt(stats.replied)} respuestas`, w: summary },
-    { label: "Leads totales", value: fmt(leads.data ?? 0), dot: "#6A1BFD", note: "en tus listas", w: leads },
+    { label: "Leads totales", value: fmt(leads.data ?? 0), dot: "#6A1BFD", note: "en tus campañas", w: leads },
     { label: "Cuentas activas", value: fmt(accounts.data ?? 0), dot: "#06B6D4", note: "buzones conectados", w: accounts },
   ];
   const { profile } = useProfile();

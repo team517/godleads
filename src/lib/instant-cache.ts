@@ -20,7 +20,7 @@ const PERSIST_KEYS = new Set([
   // Dashboard y Estadísticas: cada widget con su clave, para pintar al instante y refrescar detrás.
   "dash:summary",
   "dash:accounts",
-  "dash:leads",
+  "dash:campaign-leads",
   "dash:campaigns",
   "stats:summary",
   "stats:daily",
@@ -34,7 +34,7 @@ const PERSIST_KEYS = new Set([
 let boundUid: string | null = null;
 
 /** Claves de versiones anteriores que ya no se usan: se borran del disco al arrancar. */
-const STALE_PERSIST_KEYS = ["dash:stats"];
+const STALE_PERSIST_KEYS = ["dash:stats", "dash:leads"];
 
 function purgeDisk(onlyStale: boolean): void {
   try {
