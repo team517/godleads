@@ -11,6 +11,8 @@ import { searchAccounts, sendForward, sendReply, type ThreadMessage } from "./ma
 import { ConfirmSheet, Sheet, SheetRow, Spark, SquareButton } from "./ui";
 import { sourceToHtml } from "@/components/unibox/RichReplyEditor";
 import { TemplatesBar, TemplatesSheet, useTemplates, type ReplyTemplate } from "./Templates";
+import { supabase } from "@/integrations/supabase/client";
+import { contactFields, fillReplyVars } from "@/lib/reply-variables";
 
 interface Props {
   mode: "reply" | "forward";
@@ -127,11 +129,23 @@ export function Composer(p: Props) {
     saveDraft();
   };
 
+  // Datos del lead para las {{variables}} de las plantillas (30-12-2026), como en la Unibox del ordenador.
+  const [leadFields, setLeadFields] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    if (p.mode !== "reply" || !p.conv.email) return;
+    let alive = true;
+    void supabase.from("leads").select("custom_fields").eq("user_id", p.userId).eq("email", p.conv.email.toLowerCase())
+      .order("created_at", { ascending: false }).limit(1)
+      .then(({ data }) => { if (alive) setLeadFields(((data as { custom_fields?: Record<string, unknown> }[] | null)?.[0]?.custom_fields) || null); });
+    return () => { alive = false; };
+  }, [p.mode, p.userId, p.conv.email]);
+
   /** Pone una plantilla donde estaba el cursor (o al final). Si el cuadro está vacío, lo llena. */
   const insertTemplate = (t: ReplyTemplate) => {
     const el = editorRef.current;
     if (!el) return;
-    const html = sourceToHtml(t.body || "");
+    const body = p.mode === "reply" ? fillReplyVars(t.body || "", contactFields(leadFields, p.conv.email.toLowerCase(), p.conv.latest?.from_name)) : (t.body || "");
+    const html = sourceToHtml(body);
     if (!el.textContent?.trim()) {
       el.innerHTML = html;
       savedRange.current = null;

@@ -119,6 +119,7 @@ import {
 } from "@/lib/unibox-text";
 import type { MessageCategory, ParsedAttachment } from "@/lib/unibox-text";
 import { isAutoResent, reloadDelay } from "@/lib/unibox-text";
+import { REPLY_VARS, contactFields, fillReplyVars, hasReplyVars, varPreview, varToken } from "@/lib/reply-variables";
 
 // La bandeja de LinkedIn baja sólo al abrir su pestaña.
 const LinkedInInbox = lazyWithRetry(() => import("@/components/unibox/LinkedInInbox").then((m) => ({ default: m.LinkedInInbox })));
@@ -731,9 +732,40 @@ export default function Unibox() {
   const [templates, setTemplates] = useState<any[]>([]);
   const [tplOpen, setTplOpen] = useState(false);
   const loadTemplates = async () => { try { const { data } = await (supabase as any).from("reply_templates").select("id, name, body").order("created_at", { ascending: false }); setTemplates((data as any[]) || []); } catch { /* */ } };
+  // Al aplicar, las {{variables}} ya salen rellenas con los datos del lead: lo que ves es lo que le llega.
+  const fillReplyVarsRef = useRef<(t: string) => string>((t) => t);
   const applyTemplate = (t: any) => {
-    replyRef.current?.insertText(t.body || "");
+    replyRef.current?.insertText(fillReplyVarsRef.current(t.body || ""));
     setTplOpen(false);
+  };
+  // Editor de plantillas: crear o cambiar una, con botones para meter las variables donde está el cursor.
+  const [tplEdit, setTplEdit] = useState<{ id?: string; name: string; body: string } | null>(null);
+  const tplBodyRef = useRef<HTMLTextAreaElement | null>(null);
+  const insertTplVar = (key: string) => {
+    const el = tplBodyRef.current;
+    const token = varToken(key);
+    setTplEdit((cur) => {
+      if (!cur) return cur;
+      const start = el ? el.selectionStart ?? cur.body.length : cur.body.length;
+      const end = el ? el.selectionEnd ?? start : start;
+      const body = cur.body.slice(0, start) + token + cur.body.slice(end);
+      requestAnimationFrame(() => { if (el) { el.focus(); el.setSelectionRange(start + token.length, start + token.length); } });
+      return { ...cur, body };
+    });
+  };
+  const saveTplEdit = async () => {
+    if (!tplEdit) return;
+    const name = tplEdit.name.trim();
+    const body = tplEdit.body.trim();
+    if (!name || !body) { toast.error("Ponle un nombre y escribe el texto de la plantilla"); return; }
+    const q = tplEdit.id
+      ? (supabase as any).from("reply_templates").update({ name, body }).eq("id", tplEdit.id)
+      : (supabase as any).from("reply_templates").insert({ name, body });
+    const { error } = await q;
+    if (error) { toast.error(`No se pudo guardar: ${error.message}`); return; }
+    toast.success(tplEdit.id ? "Plantilla actualizada" : "Plantilla guardada");
+    setTplEdit(null);
+    loadTemplates();
   };
   const saveTemplate = async () => {
     const text = getReply().trim();
@@ -1516,6 +1548,35 @@ export default function Unibox() {
   const scheduledKey = (accountId?: string | null, email?: string | null) => `${accountId || ""}|${String(email || "").toLowerCase()}`;
   const selectedAccountId = selected?.account_id || null;
   const selectedContact = (selected?.from_email || "").toLowerCase();
+
+  // Datos del lead al que se responde (30-12-2026): rellenan las {{variables}} de las plantillas
+  // ({{first_name}}, {{company_name}}…). Si no está en ninguna lista, al menos el nombre del remitente.
+  const [contactLead, setContactLead] = useState<{ email: string; fields: Record<string, unknown> | null } | null>(null);
+  useEffect(() => {
+    if (!user || !selectedContact) { setContactLead(null); return; }
+    let alive = true;
+    const leadId = (selected as { lead_id?: string | null } | null)?.lead_id || null;
+    (async () => {
+      try {
+        let q = supabase.from("leads").select("custom_fields").eq("user_id", user.id);
+        q = leadId ? q.eq("id", leadId) : q.eq("email", selectedContact);
+        const { data } = await q.order("created_at", { ascending: false }).limit(1);
+        let fields = ((data as { custom_fields?: Record<string, unknown> }[] | null)?.[0]?.custom_fields) || null;
+        if (!fields && leadId) {
+          const r = await supabase.from("leads").select("custom_fields").eq("user_id", user.id).eq("email", selectedContact).order("created_at", { ascending: false }).limit(1);
+          fields = ((r.data as { custom_fields?: Record<string, unknown> }[] | null)?.[0]?.custom_fields) || null;
+        }
+        if (alive) setContactLead({ email: selectedContact, fields });
+      } catch { if (alive) setContactLead({ email: selectedContact, fields: null }); }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, selectedContact, (selected as { lead_id?: string | null } | null)?.lead_id]);
+  const replyFields = useMemo(
+    () => contactFields(contactLead?.email === selectedContact ? contactLead.fields : null, selectedContact, (selected as { _sent?: boolean } | null)?._sent ? null : selected?.from_name),
+    [contactLead, selectedContact, selected],
+  );
+  fillReplyVarsRef.current = (t: string) => fillReplyVars(t, replyFields);
 
   const loadScheduledIndex = useCallback(async () => {
     if (!user) return;
@@ -2619,7 +2680,7 @@ export default function Unibox() {
       }
       // WYSIWYG: send EXACTLY what's in the box. If the user wants it in the lead's
       // language, they click "Su idioma" first (translateReplyToLeadLang) and review it.
-      const payload = await buildReplyPayload(bodyToSend);
+      const payload = await buildReplyPayload(fillReplyVars(bodyToSend, replyFields));
 
       const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-email`, {
         method: "POST",
@@ -2686,14 +2747,15 @@ export default function Unibox() {
     }
     setScheduling(true);
     try {
-      const payload = await buildReplyPayload(bodyToSend);
+      const filled = fillReplyVars(bodyToSend, replyFields);
+      const payload = await buildReplyPayload(filled);
       const { error } = await (supabase as any).from("scheduled_replies").insert({
         user_id: user.id,
         inbox_message_id: (selected as { _sent?: boolean })._sent ? null : (selected.id || null),
         account_id: selected.account_id,
         to_email: String(selected.from_email || "").toLowerCase(),
         subject: (payload.subject as string) || null,
-        body_text: bodyToSend,
+        body_text: filled,
         attachment_names: replyFiles.map((f) => f.filename),
         cc: ccList,
         payload,
@@ -4012,33 +4074,89 @@ export default function Unibox() {
                         <Languages className="h-3.5 w-3.5" />
                         {autoTranslating ? "Traduciendo…" : (replyLang ? `En ${langLabels[replyLang] || replyLang}` : "Su idioma")}
                       </Button>
-                      <Popover open={tplOpen} onOpenChange={(o) => { setTplOpen(o); if (o) loadTemplates(); }}>
+                      <Popover open={tplOpen} onOpenChange={(o) => { setTplOpen(o); if (o) loadTemplates(); else setTplEdit(null); }}>
                         <PopoverTrigger asChild>
                           <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" title="Plantillas de respuesta">
                             <FileText className="h-3.5 w-3.5" /> Plantilla
                           </Button>
                         </PopoverTrigger>
-                        <PopoverContent className="w-80 space-y-2 p-3" align="start">
-                          <div className="flex items-center justify-between">
-                            <p className="text-xs font-semibold">Plantillas de respuesta</p>
-                            <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={saveTemplate}><Star className="h-3.5 w-3.5" /> Guardar la actual</Button>
-                          </div>
-                          {templates.length === 0 ? (
-                            <p className="rounded-md border border-dashed border-border p-3 text-center text-xs text-muted-foreground">Sin plantillas. Escribe una respuesta y pulsa <b className="text-foreground">"Guardar la actual"</b>; luego aplícala con un clic.</p>
-                          ) : (
-                            <div className="max-h-64 space-y-1 overflow-y-auto">
-                              {templates.map((t) => (
-                                <div key={t.id} className="group flex items-start justify-between gap-2 rounded-md border border-border p-2 hover:bg-muted/40">
-                                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => applyTemplate(t)} title="Aplicar plantilla">
-                                    <p className="truncate text-xs font-medium text-foreground">{t.name}</p>
-                                    <p className="truncate text-[11px] text-muted-foreground">{(t.body || "").replace(/<[^>]+>/g, " ").slice(0, 60)}</p>
-                                  </button>
-                                  <button type="button" onClick={() => deleteTemplate(t.id)} className="rounded p-1 text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100" title="Borrar plantilla">
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                        <PopoverContent className="w-[22rem] space-y-2.5 p-3" align="start">
+                          {tplEdit ? (
+                            <div className="space-y-2" data-testid="tpl-editor">
+                              <p className="text-xs font-semibold">{tplEdit.id ? "Editar plantilla" : "Nueva plantilla"}</p>
+                              <Input value={tplEdit.name} onChange={(e) => setTplEdit({ ...tplEdit, name: e.target.value })} placeholder="Nombre (p. ej. «Gracias por responder»)" className="h-8 text-xs" aria-label="Nombre de la plantilla" />
+                              <Textarea ref={tplBodyRef} value={tplEdit.body} onChange={(e) => setTplEdit({ ...tplEdit, body: e.target.value })} rows={6}
+                                placeholder={"Hola {{first_name}},\n\nGracias por responder. ¿Te va bien una llamada esta semana para ver cómo podemos ayudar a {{company_name}}?"}
+                                className="min-h-[120px] text-xs leading-relaxed" aria-label="Texto de la plantilla" />
+                              <div>
+                                <p className="mb-1 text-[11px] font-medium text-muted-foreground">Insertar dato del lead (se rellena solo con los datos de cada uno):</p>
+                                <div className="flex flex-wrap gap-1">
+                                  {REPLY_VARS.map((v) => (
+                                    <button key={v.key} type="button" onClick={() => insertTplVar(v.key)} title={varToken(v.key)}
+                                      className="rounded-full border border-primary/25 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary/10">
+                                      + {v.label}
+                                    </button>
+                                  ))}
                                 </div>
-                              ))}
+                              </div>
+                              {hasReplyVars(tplEdit.body) && selectedContact && (
+                                <div className="rounded-md bg-muted/50 p-2 text-[11px] leading-relaxed text-muted-foreground">
+                                  <span className="font-medium text-foreground">Así le llegaría a {replyFields.first_name || selectedContact}:</span>
+                                  <p className="mt-0.5 line-clamp-4 whitespace-pre-line">{fillReplyVars(tplEdit.body, replyFields)}</p>
+                                </div>
+                              )}
+                              <div className="flex justify-end gap-1.5">
+                                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setTplEdit(null)}>Cancelar</Button>
+                                <Button size="sm" className="h-7 text-xs" onClick={saveTplEdit}>Guardar plantilla</Button>
+                              </div>
                             </div>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between gap-1">
+                                <p className="text-xs font-semibold">Plantillas de respuesta</p>
+                                <div className="flex items-center gap-0.5">
+                                  <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={() => setTplEdit({ name: "", body: "" })}><Pencil className="h-3.5 w-3.5" /> Nueva</Button>
+                                  <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={saveTemplate} title="Guarda lo que tienes escrito como plantilla"><Star className="h-3.5 w-3.5" /> Guardar la actual</Button>
+                                </div>
+                              </div>
+                              {templates.length === 0 ? (
+                                <p className="rounded-md border border-dashed border-border p-3 text-center text-xs text-muted-foreground">Sin plantillas. Pulsa <b className="text-foreground">«Nueva»</b> y usa <b className="text-foreground">Nombre</b>, <b className="text-foreground">Empresa</b>… para que a cada lead le llegue con sus datos.</p>
+                              ) : (
+                                <div className="max-h-64 space-y-1 overflow-y-auto">
+                                  {templates.map((t) => (
+                                    <div key={t.id} className="group flex items-start justify-between gap-2 rounded-md border border-border p-2 hover:bg-muted/40">
+                                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => applyTemplate(t)} title="Aplicar plantilla (con los datos de este lead)">
+                                        <p className="truncate text-xs font-medium text-foreground">{t.name}</p>
+                                        <p className="truncate text-[11px] text-muted-foreground">{fillReplyVars((t.body || "").replace(/<[^>]+>/g, " "), replyFields).slice(0, 70)}</p>
+                                      </button>
+                                      <button type="button" onClick={() => setTplEdit({ id: t.id, name: t.name || "", body: t.body || "" })} className="rounded p-1 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground group-hover:opacity-100" title="Editar plantilla">
+                                        <Pencil className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button type="button" onClick={() => deleteTemplate(t.id)} className="rounded p-1 text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100" title="Borrar plantilla">
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {selectedContact && (
+                                <div className="border-t border-border pt-2">
+                                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">Insertar un dato de este lead en tu respuesta:</p>
+                                  <div className="flex flex-wrap gap-1">
+                                    {REPLY_VARS.map((v) => {
+                                      const val = varPreview(v.key, replyFields);
+                                      return (
+                                        <button key={v.key} type="button" disabled={!val} title={val ? `Inserta «${val}»` : "Este lead no tiene este dato"}
+                                          onClick={() => { replyRef.current?.insertText(val); setTplOpen(false); }}
+                                          className="max-w-[10rem] truncate rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">
+                                          <span className="text-muted-foreground">{v.label}:</span> {val || "—"}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </>
                           )}
                         </PopoverContent>
                       </Popover>

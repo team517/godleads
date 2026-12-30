@@ -812,7 +812,38 @@ serve(async (req) => {
       }
     }
 
-    const fields = custom_fields || {};
+    let fields: Record<string, string> = custom_fields || {};
+    // Respuesta manual con {{variables}} (plantillas de la Unibox, 30-12-2026) sin datos del lead en la
+    // petición (móvil, respuestas programadas, agente): se buscan aquí, en los leads de este usuario.
+    // Sin esto las variables se quedaban en blanco («Hola ,»).
+    if (!campaign_id && !isForward && Object.keys(fields).length === 0 && cleanTo && /\{\{\s*[\w.\- ]+\s*\}\}/.test(String(body ?? "") + String(subject ?? ""))) {
+      try {
+        const { data: leadRow } = await adminClient
+          .from("leads").select("custom_fields")
+          .eq("user_id", userId).eq("email", cleanTo)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        const lf: Record<string, string> = {};
+        for (const [k, v] of Object.entries((leadRow?.custom_fields as Record<string, unknown> | null) || {})) {
+          if (v != null && typeof v !== "object") lf[k] = String(v);
+        }
+        if (!String(lf.first_name || lf.firstName || lf.nombre || "").trim()) {
+          const { data: inb } = await adminClient
+            .from("inbox_messages").select("from_name")
+            .eq("user_id", userId).eq("from_email", cleanTo)
+            .not("from_name", "is", null).order("received_at", { ascending: false }).limit(1).maybeSingle();
+          const nm = String(inb?.from_name || "").replace(/["<>]/g, "").replace(/\S+@\S+/g, "").trim();
+          if (nm) {
+            const parts = nm.includes(",") ? nm.split(",").map((x) => x.trim()).reverse() : nm.split(/\s+/);
+            lf.first_name = (parts[0] || "").split(/\s+/)[0] || "";
+            if (!String(lf.last_name || "").trim()) lf.last_name = parts.slice(1).join(" ").trim();
+          }
+        }
+        lf.email = lf.email || cleanTo;
+        fields = lf;
+      } catch (e) {
+        console.warn("send-email: no se pudieron cargar los datos del lead para las variables", e instanceof Error ? e.message : String(e));
+      }
+    }
     const templateLang = detectTemplateLanguage(body);
     let finalSubject = replaceVariables(subject, fields, templateLang);
     if (forcedThreadSubject) {
