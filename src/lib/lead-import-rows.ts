@@ -88,3 +88,17 @@ export async function importInChunks<T>(
   await Promise.all(workers);
   return { added, updated, failed, error: failed.length ? lastError : null };
 }
+
+/**
+ * Qué ha pasado con CADA contacto de la lista. La base sólo cuenta como «actualizados» los que cambian
+ * algún dato, así que los que ya estaban se sacan restando: si no, de 7.092 se veían 2.116 sin más (31-12-2026).
+ */
+export function resumenSubida(r: { filas: number; unicos: number; added: number; failed: number; sinCorreo?: number; archivo?: string }): { titulo: string; detalle: string } {
+  const n = (x: number) => x.toLocaleString("es-ES", { useGrouping: true }), de = r.archivo ? `«${r.archivo}»: ` : "";
+  const dentro = Math.max(0, r.unicos - r.added - r.failed), repes = Math.max(0, r.filas - r.unicos), partes: string[] = [];
+  if (dentro) partes.push(`${n(dentro)} no se han añadido porque ya estaban en esta campaña (de otra lista) o están en Bloqueados`);
+  if (repes) partes.push(`${n(repes)} estaban repetidos dentro del archivo`);
+  if (r.sinCorreo) partes.push(`${n(r.sinCorreo)} no tenían un correo válido`);
+  if (r.failed) partes.push(`${n(r.failed)} no se han podido subir`);
+  return { titulo: `${de}${n(r.added)} contactos nuevos de ${n(r.filas + (r.sinCorreo || 0))}`, detalle: partes.length ? `${partes.join(". ")}.` : "Han entrado todos." };
+}

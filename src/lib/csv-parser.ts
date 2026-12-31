@@ -198,7 +198,7 @@ export function cleanCsvField(header: string, rawValue: string): string {
  * Validates email column + per-column content validation.
  * Cleans invalid field values to empty string instead of dropping the whole row.
  */
-export function parseCSVToObjects(text: string): { headers: string[]; rows: Record<string, string>[] } | { error: string } {
+export function parseCSVToObjects(text: string): { headers: string[]; rows: Record<string, string>[]; saltadas: number } | { error: string } {
   const parsed = parseCSV(text);
   if (parsed.length < 2) return { error: "CSV vacío o sin datos" };
 
@@ -235,5 +235,5 @@ export function parseCSVToObjects(text: string): { headers: string[]; rows: Reco
 
   if (!rows.length) return { error: "No se encontraron leads con email válido" };
 
-  return { headers, rows };
+  return { headers, rows, saltadas: parsed.length - 1 - rows.length };
 }

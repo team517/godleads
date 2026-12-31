@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { LEAD_FILE_ACCEPT, leadFileProblem, readLeadFile } from "@/lib/lead-file";
 import { findEmailStatusColumn } from "@/lib/email-status";
-import { dedupeImportRows, importInChunks, leadFieldsFromRow, templateRows } from "@/lib/lead-import-rows";
+import { dedupeImportRows, importInChunks, leadFieldsFromRow, resumenSubida, templateRows } from "@/lib/lead-import-rows";
 import { PLANTILLA_COLUMNAS, aliasPlantilla } from "@/lib/variable-resolver";
 import { repairMojibakeBytes } from "@/lib/reply-text";
 import { Button } from "@/components/ui/button";
@@ -548,7 +548,7 @@ export default function CampaignLeads({ campaignId }: Props) {
 
       parsedRowsRef.current = orderedRows;
       setCsvDeselected(new Set());
-      await confirmCsvImport(true); // template path: import all template columns as-is
+      await confirmCsvImport(true, { archivo: file.name, sinCorreo: result.saltadas + result.rows.length - orderedRows.length }); // template path: import all template columns as-is
     } catch (err: any) {
       toast.error(`Error procesando plantilla: ${err.message}`);
     }
@@ -577,7 +577,7 @@ export default function CampaignLeads({ campaignId }: Props) {
 
   const fileOver = useFileDrop((files) => { void importTemplateFiles(files); });
 
-  const confirmCsvImport = async (importAllColumns = false) => {
+  const confirmCsvImport = async (importAllColumns = false, origen: { archivo?: string; sinCorreo?: number } = {}) => {
     if (!user) return;
     setImporting(true);
     setShowCsvReview(false);
@@ -620,16 +620,11 @@ export default function CampaignLeads({ campaignId }: Props) {
         onProgress: (done) => setImportProgress({ current: Math.min(done, prepared.length), total: prepared.length, active: true }),
       });
       if (!rpcMissing) {
-        const dupes = selectedRows.length - prepared.length;
-        if (fast.failed.length > 0) {
-          toast.error(`${fast.failed.length} lead(s) no se pudieron subir (${fast.error || "error"}). El resto sí: ${fast.added} añadidos${fast.updated ? `, ${fast.updated} actualizados` : ""}.`, { duration: 15000 });
-        } else {
-          toast.success(
-            `${fast.added.toLocaleString("es-ES")} leads añadidos a la campaña` +
-            (fast.updated ? ` · ${fast.updated.toLocaleString("es-ES")} ya estaban y se han actualizado` : "") +
-            (dupes > 0 ? ` · ${dupes.toLocaleString("es-ES")} filas repetidas en el CSV unidas` : ""),
-          );
-        }
+        const res = resumenSubida({ filas: selectedRows.length, unicos: prepared.length, added: fast.added, failed: fast.failed.length, ...origen });
+        // Se queda hasta cerrarlo cuando no han entrado todos: con varias listas seguidas, si no, no da tiempo a leerlo.
+        const aviso = { description: res.detalle, duration: fast.added < selectedRows.length || origen.sinCorreo ? Infinity : 6000, closeButton: true };
+        if (fast.failed.length > 0) toast.error(res.titulo, { ...aviso, description: `${res.detalle} (${fast.error || "error"})` });
+        else toast.success(res.titulo, aviso);
         setShowCsv(false);
         setCsvRows([]);
         parsedRowsRef.current = [];

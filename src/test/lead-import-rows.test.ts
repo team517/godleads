@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadFieldsFromRow, templateRows } from "@/lib/lead-import-rows";
+import { leadFieldsFromRow, resumenSubida, templateRows } from "@/lib/lead-import-rows";
 import { PLANTILLA_COLUMNAS, aliasPlantilla } from "@/lib/variable-resolver";
 import { findEmailStatusColumn } from "@/lib/email-status";
 
@@ -83,4 +83,18 @@ describe("Subida rápida de leads (20-10-2026)", () => {
     expect(res.added).toBe(4);
     expect(res.error).toBe("dato inválido");
   });
+});
+
+describe("resumenSubida", () => {
+  it("explica los que ya estaban aunque la base no los cuente como actualizados", () => {
+    const r = resumenSubida({ filas: 7092, unicos: 7092, added: 2116, failed: 0, archivo: "marketing.csv" });
+    expect(r.titulo).toBe("«marketing.csv»: 2.116 contactos nuevos de 7.092");
+    expect(r.detalle).toContain("4.976 no se han añadido porque ya estaban en esta campaña");
+  });
+  it("la cuenta siempre suma: repetidos y fallidos aparte", () => {
+    const r = resumenSubida({ filas: 100, unicos: 90, added: 60, failed: 5, sinCorreo: 3 });
+    expect(r.titulo).toBe("60 contactos nuevos de 103");
+    expect(r.detalle).toMatch(/^25 no .*\. 10 estaban repetidos.*\. 3 no tenían.*\. 5 no se han podido/);
+  });
+  it("si entran todos, lo dice", () => expect(resumenSubida({ filas: 9, unicos: 9, added: 9, failed: 0 }).detalle).toBe("Han entrado todos."));
 });

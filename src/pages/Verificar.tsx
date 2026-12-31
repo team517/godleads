@@ -105,7 +105,7 @@ export function VerificarView({ api }: { api: ApiVerified }) {
       const r = await f((n) => setPaso({ n, t: x.salidas.length }));
       setW(null);
       const fuera = x.salidas.length - r.entraron;
-      (r.fallaron ? toast.warning : toast.success)(`${nCorreos(r.entraron)} en «${donde}»`, { description: r.fallaron ? `${fmtNum(r.fallaron)} no se pudieron guardar.` : fuera > 0 ? `${fmtNum(fuera)} no han entrado porque los tienes bloqueados.` : undefined, action: { label: "Abrir", onClick: () => nav(ver(r.id)) }, duration: 10_000 });
+      (r.fallaron ? toast.warning : toast.success)(`${nCorreos(r.entraron)} en «${donde}»`, { description: r.fallaron ? `${fmtNum(r.fallaron)} no se pudieron guardar.` : fuera > 0 ? `${fmtNum(fuera)} no se han añadido porque ya estaban ahí o están en Bloqueados.` : undefined, action: { label: "Abrir", onClick: () => nav(ver(r.id)) }, duration: 10_000 });
     } catch (e) { toast.error(dice(e)); }
     setPaso(null);
   };
