@@ -8,149 +8,114 @@ import { apiReal, malPdf } from "@/lib/esquemas-api";
 import { EsquemasPanel } from "@/components/esquemas/Esquemas";
 import { deQuienEs } from "@/components/esquemas/Varios";
 import { enMeses } from "@/components/esquemas/comun";
-import { repasa } from "../../supabase/functions/_shared/esquemas-motor";
 import { demo } from "./esquemas-demo";
 
 /* Las pantallas con el motor de verdad detrás y una base de datos de mentira: no sale ningún correo. */
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T10:00:00Z") }); pregunta.si = true; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-const abre = async (o: Parameters<typeof demo>[0] = {}) => { const d = await demo(o), n = vi.fn(); render(<EsquemasPanel api={d.api} onEspera={n} />); await screen.findByText("Dónde está cada cliente"); return { ...d, n, persona: (e: string) => d.w.t.esquema_personas.find((p) => p.email.startsWith(e))! }; };
+const abre = async (o: Parameters<typeof demo>[0] = {}) => { const d = await demo(o), n = vi.fn(); render(<EsquemasPanel api={d.api} onEspera={n} />); await screen.findByText("Crear esquema"); return { ...d, n, persona: (e: string) => d.w.t.esquema_personas.find((p) => p.email.startsWith(e))!, esq: (n: string) => d.w.t.esquemas.filter((x) => x.nombre === n).pop()! }; };
 const clic = (n: RegExp | string, i = 0) => fireEvent.click(screen.getAllByRole("button", { name: n })[i]);
 const pon = (l: RegExp | string, v: string) => fireEvent.change(screen.getByLabelText(l), { target: { value: v } });
+const dice = (v: string) => fireEvent.change(screen.getByRole("textbox", { name: "Si el cliente dice que…" }), { target: { value: v } });
+const guardado = () => waitFor(() => expect(screen.getByText("Guardado")).toBeInTheDocument(), { timeout: 4000 });
 
 describe("esquemas: pantallas", () => {
-  it("el mapa enseña a cada cliente en su paso y arriba a los que esperan", async () => {
+  it("la lista enseña cada esquema y arriba a quien te espera", async () => {
     const { n } = await abre();
     expect(n).toHaveBeenLastCalledWith(2);
-    const hot = screen.getByRole("region", { name: "Te esperan" });
-    expect(within(hot).getByText("«Tengo que hablarlo con Marta»")).toBeInTheDocument();
-    expect(within(hot).getByText("Consulta interna")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Consulta interna" })).getByRole("button", { name: /Marc Vidal/ })).toBeInTheDocument();
-    pon("Buscar un cliente", "nortia");
-    expect(screen.getByRole("button", { name: /^Marc Vidal/ })).not.toHaveClass("dim");
-    expect(screen.getByRole("button", { name: /^Hugo Peña/ })).toHaveClass("dim");
+    expect(screen.getByRole("button", { name: /Laura Ferrer ha contestado/ })).toHaveTextContent("«Tengo que hablarlo con Marta»");
+    expect(screen.getByRole("button", { name: /Pendiente de decisión.*1 te espera/ })).toBeInTheDocument();
   });
-  it("Funny propone, con un clic empieza el esquema y nada se contesta solo", async () => {
+  it("Funny propone y nada se mueve hasta que tú confirmas", async () => {
     const { w, persona } = await abre(), antes = w.enviados.length;
-    clic(/Elegir/);
-    expect(await screen.findByText("Laura Ferrer ha contestado")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Funny cree que es esta/ })).toHaveAttribute("aria-pressed", "true");
+    clic(/Laura Ferrer ha contestado/);
+    expect(await screen.findByText("Le encaja, pero tiene que hablarlo con Marta")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Funny cree que es esto/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("¿Con quién lo decide?")).toHaveValue("Marta");
-    clic("Empezar «Consulta interna»");
-    await screen.findByText("Dónde está cada cliente");
-    expect(persona("laura")).toMatchObject({ estado: "activo", esquema_nombre: "Consulta interna", datos: { "Quién decide": "Marta" } });
+    expect(persona("laura").estado).toBe("esperando");
+    clic("Confirmar");
+    await waitFor(() => expect(persona("laura")).toMatchObject({ estado: "activo", esquema_nombre: "Consulta interna", datos: { "Quién decide": "Marta" } }));
     expect(w.enviados).toHaveLength(antes);
-    clic(/^Laura Ferrer/);
-    expect(await screen.findByText("«Tengo que hablarlo con Marta»")).toBeInTheDocument();
   });
-  it("retomar pide la fecha", async () => {
-    await abre(); clic(/Elegir/); await screen.findByText("Laura Ferrer ha contestado");
-    clic(/^Retomar más adelante/);
-    expect(screen.getByRole("button", { name: "Elige la fecha" })).toBeDisabled();
-    clic("En 3 meses");
-    expect(screen.getByRole("button", { name: "Empezar «Retomar más adelante»" })).toBeEnabled();
+  it("puedes elegir otra vía que la de Funny; una sin destino lleva al dibujo", async () => {
+    const { persona } = await abre();
+    clic(/Laura Ferrer ha contestado/); await screen.findByText("¿Qué te ha dicho?");
+    clic(/^No.*Retomar más adelante/);
+    expect(screen.getByRole("button", { name: "Elige el día" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "En 1 mes" }));
+    clic("Confirmar");
+    await waitFor(() => expect(persona("laura").esquema_nombre).toBe("Retomar más adelante"));
   });
-  it("sacarlo: ya es cliente", async () => {
-    const { persona } = await abre(); clic(/Elegir/); await screen.findByText("Laura Ferrer ha contestado"); clic("Ya es cliente");
-    await waitFor(() => expect(persona("laura").estado).toBe("cliente"));
-    expect(await screen.findByText(/Ya no están en seguimiento/)).toBeInTheDocument();
+  it("crear de cero: «si dice que…» con tus palabras, y los días en la flecha", async () => {
+    const { esq } = await abre();
+    clic("Crear esquema"); await screen.findByText("Tu esquema está en blanco");
+    pon("Nombre del esquema", "Ferias");
+    clic(/Poner el primer follow-up/); clic("Cerrar");
+    fireEvent.click(screen.getByRole("button", { name: /^Esperar: / }));
+    pon("Días", "5"); fireEvent.keyDown(window, { key: "Escape" });
+    clic(/Escribir otra respuesta: si dice/);
+    expect(within(screen.getByRole("dialog", { name: "Si el cliente dice que…" })).getByRole("button", { name: /Llamarle/ })).toBeDisabled();
+    dice("si dice que es caro"); clic(/^Llamarle/); clic("Cerrar");
+    expect(screen.getByRole("button", { name: "Si dice: Es caro. Cambiar" })).toBeInTheDocument();
+    await guardado();
+    const f = esq("Ferias").flujo, r = f.cajas.find((c: { id: string }) => c.id === f.raiz), o = r.opciones.find((x: { tipo: string }) => x.tipo === "otra");
+    expect(r.espera).toBe(5); expect(o.texto).toBe("si dice que es caro"); expect(f.cajas.find((c: { id: string }) => c.id === o.a).tipo).toBe("call");
   });
-  it("crear de cero: pasos, «si dice esto → esto», y se guarda tal cual", async () => {
-    const { w } = await abre();
-    clic("Crear esquema"); clic(/Desde cero/);
-    pon("Nombre del esquema", "Le parece caro");
-    clic("Mensaje"); clic("Llamada");
-    clic("Dice que sí");
-    expect(screen.getByRole("button", { name: /Falta elegir a dónde va/ })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Entonces"), { target: { value: "cliente" } });
-    clic(/Si no contesta/);
-    fireEvent.change(screen.getAllByLabelText("Entonces")[1], { target: { value: "+" } });
-    pon("Nombre del esquema nuevo", "Último intento"); clic("Crear");
-    await waitFor(() => expect(screen.getAllByLabelText("Entonces")).toHaveLength(2));
-    clic("Guardar");
-    expect(await screen.findByRole("region", { name: "Le parece caro" })).toBeInTheDocument();
-    const e = w.t.esquemas.find((x) => x.nombre === "Le parece caro")!, otro = w.t.esquemas.find((x) => x.nombre === "Último intento")!;
-    expect(e.pasos.map((p: { tipo: string; dia: number }) => [p.tipo, p.dia])).toEqual([["msg", 2], ["call", 6]]);
-    expect(e.caminos).toMatchObject([{ tipo: "dice", si: "Dice que sí", va: "cliente" }, { tipo: "silencio", va: otro.id }]);
+  it("una respuesta escrita se cambia y se quita desde su etiqueta", async () => {
+    const { esq } = await abre();
+    clic(/^Consulta interna/); await screen.findByLabelText("Nombre del esquema");
+    clic(/Escribir otra respuesta: si dice/); dice("es caro"); fireEvent.keyDown(screen.getByRole("textbox", { name: "Si el cliente dice que…" }), { key: "Enter" });
+    clic("Si dice: Es caro. Cambiar"); dice("no tiene presupuesto"); fireEvent.keyDown(window, { key: "Escape" });
+    await guardado();
+    expect(JSON.stringify(esq("Consulta interna").flujo)).toContain("no tiene presupuesto");
+    clic("Si dice: No tiene presupuesto. Cambiar"); clic(/Quitar esta respuesta/);
+    expect(screen.queryByRole("button", { name: /No tiene presupuesto/ })).toBeNull();
   });
-  it("escribirlo: se dibuja solo y Funny escribe los mensajes", async () => {
-    const { w } = await abre();
-    clic("Crear esquema");
-    fireEvent.change(screen.getByLabelText("O escríbelo"), { target: { value: "Negociando\nDía 2: Preguntar por el precio\nDía 5: Llamarle\nSi dice que sí → Pendiente de firma" } });
-    clic("Crear esquema");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled());
-    expect((screen.getByLabelText("Texto del mensaje") as HTMLTextAreaElement).value).toContain("¿Pudiste comentarlo");
-    clic("Guardar"); await screen.findByRole("region", { name: "Negociando" });
-    expect(w.t.esquemas.find((x) => x.nombre === "Negociando")!.caminos[0].va).toBe(w.t.esquemas.find((x) => x.nombre === "Pendiente de firma")!.id);
+  it("un esquema en blanco que se deja no se queda guardado", async () => {
+    const { w } = await abre(), n = () => w.t.esquemas.filter((x) => !x.archivado_at).length, antes = n();
+    clic("Crear esquema"); await screen.findByText("Tu esquema está en blanco"); expect(n()).toBe(antes + 1);
+    clic(/Volver a los esquemas/); await screen.findByText("Crear esquema"); await waitFor(() => expect(n()).toBe(antes));
   });
-  it("mover los días nunca los cruza y salir sin guardar pregunta", async () => {
-    await abre(); clic("Editar");
-    const menos = () => fireEvent.click(screen.getByLabelText("Un día antes")); for (let i = 0; i < 4; i++) menos();
-    expect(screen.getAllByText("Día 0").length).toBeGreaterThan(0);
-    clic(/Reunión todos juntos/); for (let i = 0; i < 9; i++) menos();
-    expect(screen.getAllByText("Día 1").length).toBeGreaterThan(0);
-    pregunta.si = false; clic("Volver al mapa"); await Promise.resolve();
-    expect(screen.getByLabelText("Nombre del esquema")).toBeInTheDocument();
-    pregunta.si = true; clic("Volver al mapa"); await screen.findByText("Dónde está cada cliente");
+  it("cambiar los días no toca a los de dentro hasta que tú lo dices", async () => {
+    const { persona } = await abre(), envios = () => JSON.stringify(persona("clara")) ;
+    const antes = envios();
+    clic(/^Pendiente de decisión/); await screen.findByLabelText("Nombre del esquema");
+    clic(/^Esperar: 5 días/); pon("Días", "9"); fireEvent.keyDown(window, { key: "Escape" }); await guardado();
+    expect(envios()).toBe(antes);
+    clic("Pasar a este"); await waitFor(() => expect(screen.queryByRole("button", { name: "Pasar a este" })).toBeNull());
   });
   it("añadir un cliente: lo que falta se pide y no empieza hasta tenerlo", async () => {
-    const { persona } = await abre(); clic("Añadir cliente");
-    fireEvent.click(await screen.findByRole("button", { name: /Pablo Navarro/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Consulta interna" }));
-    expect(screen.getByRole("button", { name: "Falta: Quién decide" })).toBeDisabled();
-    pon("Quién decide", "tu gerente"); clic("Empezar «Consulta interna»");
-    await waitFor(() => expect(persona("pablo")).toMatchObject({ estado: "activo", nombre: "Pablo Navarro", datos: { Nombre: "Pablo", "Quién decide": "tu gerente" } }));
-    expect(await screen.findByText("En marcha")).toBeInTheDocument();
+    const { w } = await abre();
+    clic(/^Consulta interna/); await screen.findByLabelText("Nombre del esquema"); clic(/Añadir cliente/);
+    fireEvent.change(await screen.findByRole("searchbox").catch(() => screen.getByRole("textbox")), { target: { value: "ana@funny-demo.test" } });
+    fireEvent.click(await screen.findByRole("button", { name: /ana@funny-demo\.test/ }));
+    await screen.findByText(/^Datos de/);
+    expect(screen.queryByRole("button", { name: "Ponerlo en marcha" })).toBeNull();
+    pon("Nombre", "Ana"); pon("Empresa", "Lumbre"); pon("Quién decide", "Iker"); if (screen.queryByLabelText("Asunto")) pon("Asunto", "La propuesta");
+    clic("Ponerlo en marcha");
+    await waitFor(() => expect(w.t.esquema_personas.find((p) => p.email === "ana@funny-demo.test")).toMatchObject({ estado: "activo", esquema_nombre: "Consulta interna" }));
   });
-  it("un mensaje suelto, sin conversación, pide el asunto", async () => {
-    const { w, persona } = await abre(); clic("Añadir cliente");
-    fireEvent.click(await screen.findByRole("button", { name: /David Sanz/ })); await screen.findByText("Nuevo seguimiento");
-    clic(/^Un mensaje/); pon(/Mensaje para David/, "Hola {Nombre}, ¿cómo lo ves?");
-    expect(screen.getByRole("button", { name: "Falta el asunto" })).toBeDisabled();
-    pon("Asunto", "La propuesta"); clic("Programar el mensaje");
-    await waitFor(() => expect(persona("david")).toMatchObject({ esquema_nombre: "Un mensaje", asunto: "La propuesta" }));
-    expect(w.t.esquema_envios.at(-1)!.texto).toBe("Hola {Nombre}, ¿cómo lo ves?");
-  });
-  it("tu enlace se pide una vez y se queda guardado", async () => {
-    const { w } = await abre({ enlace: "" }); clic("Añadir cliente");
-    fireEvent.click(await screen.findByRole("button", { name: /Pablo Navarro/ })); fireEvent.click(await screen.findByRole("button", { name: "Consulta interna" }));
-    pon("Quién decide", "tu socio"); pon("Enlace de reunión", "https://ejemplo.test/r"); clic("Empezar «Consulta interna»");
-    await waitFor(() => expect(w.t.esquemas_ajustes[0].enlace).toBe("https://ejemplo.test/r"));
-  });
-  it("varios a la vez: sólo empiezan los que están completos", async () => {
-    const { w, persona } = await abre(); clic("Añadir cliente"); clic("Varios a la vez");
-    fireEvent.click(await screen.findByRole("button", { name: /Pablo Navarro/ })); clic(/David Sanz/);
-    expect(await screen.findByText("2 clientes")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByText("Falta un dato")).toHaveLength(2));
-    pon("Quién decide de Pablo Navarro", "tu socio");
-    clic("Empezar con el que está listo");
-    await waitFor(() => expect(persona("pablo")).toBeTruthy()); expect(w.t.esquema_personas.some((p) => p.email.startsWith("david"))).toBe(false);
-  });
-  it("en el esquema de un cliente: cambiar el texto sólo para él, pausar y seguir", async () => {
-    const { w, persona } = await abre(); clic(/^Hugo Peña/); await screen.findByText("En marcha");
-    clic("Cambiar el texto"); pon("Mensaje", "Hola {Nombre}, una cosa más"); clic("Guardar");
-    await waitFor(() => expect(w.t.esquema_envios.some((s) => s.texto === "Hola {Nombre}, una cosa más")).toBe(true));
-    clic("Pausar"); await waitFor(() => expect(persona("hugo").estado).toBe("pausado"));
-    fireEvent.click(await screen.findByRole("button", { name: "Seguir" })); await waitFor(() => expect(persona("hugo").estado).toBe("activo"));
-    w.ve("2027-01-04", "10:00"); for (let i = 0; i < 4; i++) { w.ve("2027-01-04", `10:0${i * 2}`); await repasa(w.e); }
-    expect(w.enviados.at(-1).html + w.enviados.at(-2).html).toContain("Hola Hugo, una cosa más");
-  });
-  it("un PDF por persona: se pide al empezar y sin él no se puede", async () => {
-    const { w, persona } = await abre(); clic("Editar"); clic(/Uno por persona/); clic("Guardar"); await screen.findByText("Dónde está cada cliente");
-    clic(/Elegir/); await screen.findByText("Laura Ferrer ha contestado");
-    expect(screen.getByRole("button", { name: "Falta su PDF" })).toBeDisabled();
-    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["%PDF-1"], "Contrato Brumavel.pdf", { type: "application/pdf" })] } });
-    expect(await screen.findByText("Contrato Brumavel.pdf")).toBeInTheDocument(); clic("Empezar «Consulta interna»");
-    await waitFor(() => expect(persona("laura").estado).toBe("activo"));
-    const v = w.t.esquema_envios.filter((x) => x.persona_id === persona("laura").id && x.estado === "pendiente"); expect(v[0].adjuntos[0]).toMatchObject({ quien: "persona", nombre: "Contrato Brumavel.pdf" });
-    for (const m of ["00", "02", "04", "06"]) { w.ve("2027-01-04", `10:${m}`); await repasa(w.e); }
-    expect(w.enviados.find((c) => c.to.startsWith("laura") && c.attachments.some((a: { filename: string }) => a.filename === "Contrato Brumavel.pdf"))).toBeTruthy();
+  it("en un cliente: cambiar el texto sólo para él, pausar y seguir", async () => {
+    const { w, persona } = await abre();
+    clic(/^Consulta interna/); await screen.findByLabelText("Nombre del esquema");
+    clic(/^Marc Vidal/); clic("Cambiar el texto"); pon(/Mensaje sólo para Marc/, "Hola Marc, ¿cómo lo ves?"); clic("Guardar");
+    await waitFor(() => expect(w.t.esquema_envios.some((x) => x.persona_id === persona("marc").id && x.texto === "Hola Marc, ¿cómo lo ves?" && x.propio)).toBe(true));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Pausar" })).toBeEnabled()); clic("Pausar"); await waitFor(() => expect(persona("marc").estado).toBe("pausado"));
+    fireEvent.click(await screen.findByRole("button", { name: "Seguir con su esquema" })); await waitFor(() => expect(persona("marc").estado).toBe("activo"));
   });
   it("si el servidor falla, lo dice y deja volver a probar", async () => {
-    let mal = true; const d = await demo();
-    render(<EsquemasPanel api={{ ...d.api, pide: async (a, b) => { if (mal) throw new Error("No hemos podido conectar."); return d.api.pide(a, b); } }} />);
-    expect(await screen.findByText("No hemos podido conectar.")).toBeInTheDocument(); mal = false; clic("Volver a probar");
-    expect(await screen.findByText("Dónde está cada cliente")).toBeInTheDocument();
+    const d = await demo({}); let mal = true;
+    render(<EsquemasPanel api={{ ...d.api, pide: ((...a: Parameters<typeof d.api.pide>) => (mal ? Promise.reject(new Error("No hay conexión")) : d.api.pide(...a))) as typeof d.api.pide }} />);
+    expect(await screen.findByText("No hay conexión")).toBeInTheDocument();
+    mal = false; clic("Volver a probar"); expect(await screen.findByText("Crear esquema")).toBeInTheDocument();
+  });
+  it("si no se puede guardar, avisa y al reintentar no se pierde nada", async () => {
+    const d = await demo({}); let mal = false;
+    render(<EsquemasPanel api={{ ...d.api, pide: ((a: string, b?: Record<string, unknown>) => (mal && a === "guarda" ? Promise.reject(new Error("Sin red")) : d.api.pide(a, b))) as typeof d.api.pide }} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Consulta interna/ })); await screen.findByLabelText("Nombre del esquema");
+    mal = true; pon("Nombre del esquema", "Lo hablan dentro");
+    const b = await screen.findByRole("button", { name: /Reintentar/ }, { timeout: 4000 }); mal = false; fireEvent.click(b); await guardado();
+    expect(d.w.t.esquemas.some((x) => x.nombre === "Lo hablan dentro")).toBe(true);
   });
 });
 

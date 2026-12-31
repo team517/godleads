@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { toast } from "sonner";
 import { Ic, D as SD, initialsOf } from "@/components/seguimiento/SegUi";
 import {
-  DATOS_FIJOS, datosQueUsa, fechas, inicioHoy, SALIDAS, TIPOS, trozos, ZONA,
+  DATOS_FIJOS, datosQueUsa, fechas, trozos, ZONA,
   type Adjunto, type ApiEsquemas, type Datos, type Envio, type Esquema, type Pdf, type Persona, type TipoPaso, type Todo,
 } from "./comun";
 
@@ -36,7 +36,7 @@ export function Cara({ p, s = 36 }: { p: { nombre: string; email: string }; s?: 
   const n = [...p.email].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 5;
   return <span className={`es-ini ${["", "a", "b", "c", "d"][n]}`} aria-hidden="true" style={{ width: s, height: s, fontSize: Math.round(s * 0.38) }}>{initialsOf(p.nombre, p.email)}</span>;
 }
-export const Volver = ({ a, texto = "Volver al mapa" }: { a: () => void; texto?: string }) => <button type="button" className="ag-ghost fl-b es-back" onClick={a} aria-label={texto}><Ic d={D.back} size={18} /></button>;
+export const Volver = ({ a, texto = "Volver" }: { a: () => void; texto?: string }) => <button type="button" className="ag-ghost fl-b es-back" onClick={a} aria-label={texto}><Ic d={D.back} size={18} /></button>;
 export const PdfTag = () => <span className="fl-pdf">PDF</span>;
 
 /** El texto con los datos puestos en color y lo que falta en amarillo. */
@@ -92,17 +92,11 @@ export async function guardaFijos(api: ApiEsquemas, todo: Todo, d: Datos, cuales
 export const PISTA: Record<string, string> = { "Quién decide": "Ej.: tu socio", "Mi nombre": "Con el que firmas", "Enlace de reunión": "https://…", Nombre: "Cómo le saludas", Empresa: "Su empresa" };
 export const PREGUNTA: Record<string, string> = { "Quién decide": "¿Con quién lo decide?", "Mi nombre": "¿Con qué nombre firmas?", "Enlace de reunión": "¿Cuál es tu enlace para reservar?" };
 
-/** A dónde lleva un camino: el nombre y el color. */
-export function destino(va: string, es: Esquema[]): { t: string; k: string; esta: boolean } {
-  const e = es.find((x) => x.id === va);
-  return e ? { t: e.nombre, k: e.color, esta: true } : va in SALIDAS ? { t: SALIDAS[va], k: va === "cliente" ? "k3" : "k6", esta: true } : { t: "Elige a dónde va", k: "k6", esta: false };
-}
 /** El siguiente paso de una persona, y dónde está dentro de su línea. */
 export function donde(p: Persona): { envios: Envio[]; toca: Envio | null; i: number } {
   const v = Math.max(0, ...p.envios.map((x) => x.vuelta)), envios = p.envios.filter((x) => x.vuelta === v && x.estado !== "cancelado").sort((a, b) => a.orden - b.orden);
   const i = envios.findIndex((x) => ["pendiente", "enviando", "error"].includes(x.estado));
   return { envios, toca: i < 0 ? null : envios[i], i: i < 0 ? envios.length - 1 : i };
 }
-export const deTipo = (t: TipoPaso) => TIPOS[t];
-export function useAhora(ms = 60_000) { const [t, set] = useState(Date.now); useEffect(() => { const i = setInterval(() => set(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; }
-export { inicioHoy };
+export const corta = (t: string, n = 150) => { const s = t.replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n).replace(/\s\S*$/, "")}…` : s; };
+export const cuantos = (n: number) => (n === 1 ? "1 cliente" : `${n} clientes`);

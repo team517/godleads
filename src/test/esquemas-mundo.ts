@@ -16,7 +16,7 @@ export function mundo() {
     email_accounts: [{ id: uuid(50), user_id: OWNER.id, email: "xavi@funny-demo.es", first_name: "Xavi", last_name: "R", smtp_host: "smtp.x.es", smtp_port: 587, status: "connected" }],
   };
   const DEF: Record<string, () => Fila> = {
-    esquemas: () => ({ archivado_at: null }), esquema_envios: () => ({ intentos: 0, forzado: false, enviado_at: null, message_id: null }), esquema_personas: () => ({ historial: [] }),
+    esquemas: () => ({ archivado_at: null, flujo: null }), esquema_envios: () => ({ intentos: 0, forzado: false, enviado_at: null, message_id: null, propio: false, caja: null }), esquema_personas: () => ({ historial: [], caja: null, acaba_at: null }),
   };
   const w: any = { t, enviados: [] as Correo[], avisos: [] as string[], respuesta: { ok: true }, roto: false, ia: (): string | null => null,
     iso: (mas = 0) => new Date(reloj + mas).toISOString(), ve: (d: string, h: string) => { reloj = aUtc(d, h); },

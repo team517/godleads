@@ -1,6 +1,7 @@
 // Esquemas de seguimiento (31-12-2026): lo que hace el servidor. Dos entradas: lo que pide la persona desde la web y
 // el repaso de cada minuto (mirar si han contestado, leer la respuesta, enviar lo que toca).
-// Reglas: una respuesta lo para todo; Funny sólo propone; ante la duda de si un correo salió, no se repite: se avisa.
+// Reglas: una respuesta lo para todo hasta que la persona CONFIRMA por dónde sigue (Funny sólo propone); lo único que
+// avanza solo es «No contesta»; ante la duda de si un correo salió, no se repite: se avisa.
 import { addDays, BOOKING_URL, inZone, MAIN_SLUG } from "./booking.ts";
 import { authorText } from "./classify.ts";
 import { looksAutoSubject } from "./imap-parse.ts";
@@ -9,10 +10,11 @@ import { textToHtmlBody } from "./mime-headers.ts";
 import { cortarCita, evaluarVuelta, parseOooReturn } from "./ooo-return.ts";
 import { replyTextForClassification } from "./reply-text.ts";
 import {
-  asuntoRe, aUtc, datosDelTexto, datosQueFaltan, dentroDeHorario, esCorreo, esId, type Esquema, faltaEnEsquema, fechas, leeLectura,
-  limpiaEsquema, MAX_ESQUEMAS, MAX_PERSONAS_A_LA_VEZ, nombrePdf, plantillas, preguntaLectura, recoloca, rellena, rutaMia, SALIDAS,
-  sumaHilo, TIPOS, unDiaMas, ZONA, type Adjunto, type Datos, type Paso, type TipoPaso,
+  asuntoRe, aUtc, COLORES, datosDelTexto, datosQueFaltan, dentroDeHorario, esCorreo, esId, type Esquema, faltaEnEsquema, fechas, leeRespuesta,
+  MAX_ESQUEMAS, MAX_PERSONAS_A_LA_VEZ, nombrePdf, plantillas, preguntaRespuesta, recoloca, rellena, rutaMia, sumaHilo, TIPOS, unDiaMas, ZONA,
+  type Adjunto, type Datos, type Lectura, type Paso, type TipoPaso,
 } from "./esquemas.ts";
+import { alDia, deLinea, derivados, elecciones, enQueCaja, horaBuena, leQueda, limpiaFlujo, ruta, trasSilencio } from "./esquemas-flujo.ts";
 
 /* deno-lint-ignore-file no-explicit-any */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -38,9 +40,9 @@ export interface Quien { id: string; email: string }
 
 const iso = (t: number) => new Date(t).toISOString();
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, n);
-const VISTA_ESQUEMA = "id, nombre, cuando, color, hora, pide_fecha, pasos, caminos, posicion";
-const VISTA_PERSONA = "id, account_id, email, nombre, empresa, datos, esquema_id, esquema_nombre, esquema_color, estado, motivo, aviso, respuesta, respuesta_at, respuesta_id, leida, lectura, asunto, historial, desde, updated_at";
-const VISTA_ENVIO = "id, persona_id, vuelta, orden, tipo, nombre, dia, texto, adjuntos, cuando, estado, nota, enviado_at, intentos";
+const VISTA_ESQUEMA = "id, nombre, cuando, color, hora, pide_fecha, pasos, caminos, posicion, flujo";
+const VISTA_PERSONA = "id, account_id, email, nombre, empresa, datos, esquema_id, esquema_nombre, esquema_color, estado, motivo, aviso, respuesta, respuesta_at, respuesta_id, leida, lectura, asunto, historial, desde, updated_at, caja, acaba_at";
+const VISTA_ENVIO = "id, persona_id, vuelta, orden, tipo, nombre, dia, texto, adjuntos, cuando, estado, nota, enviado_at, intentos, caja, propio";
 async function lee<T = any>(q: any): Promise<T> { const { data, error } = await q; if (error) throw new Error(error.message); return data as T; }
 
 /* ── Lo que ve la web ──────────────────────────────────────────────────────────────────────────── */
@@ -61,8 +63,13 @@ async function prepara(e: Entorno, u: Quien): Promise<{ mi_nombre: string; enlac
   return aj;
 }
 
-const misEsquemas = (e: Entorno, owner: string): Promise<Esquema[]> =>
-  lee(e.db.from("esquemas").select(VISTA_ESQUEMA).eq("owner_id", owner).is("archivado_at", null).order("posicion").order("created_at"));
+async function misEsquemas(e: Entorno, owner: string): Promise<Esquema[]> {
+  const pide = () => lee<Esquema[]>(e.db.from("esquemas").select(VISTA_ESQUEMA).eq("owner_id", owner).is("archivado_at", null).order("posicion").order("created_at"));
+  const l = await pide(), sin = l.filter((x) => !x.flujo);
+  // Los de antes de la pizarra se dibujan una vez y se quedan guardados: sus cajas tienen que tener siempre el mismo id.
+  for (const x of sin) await lee(e.db.from("esquemas").update({ flujo: deLinea(x) }).eq("id", x.id).is("flujo", null));
+  return sin.length ? await pide() : l;
+}
 
 export async function carga(e: Entorno, u: Quien): Promise<R> {
   const ajustes = await prepara(e, u);
@@ -88,26 +95,49 @@ export async function ajustes(e: Entorno, u: Quien, b: any): Promise<R> {
 }
 
 export async function guarda(e: Entorno, u: Quien, b: any): Promise<R> {
-  const l = limpiaEsquema(b.esquema, u.id);
-  if (l.ok === false) return mal(l.error);
-  const todos = await misEsquemas(e, u.id), id = esId(b.esquema?.id) ? String(b.esquema.id) : null;
-  // Un camino a un esquema que ya no existe se cae solo.
-  const caminos = l.esquema.caminos.filter((c) => c.va in SALIDAS || (c.va !== id && todos.some((t) => t.id === c.va)));
-  const fila = { ...l.esquema, caminos };
-  if (id && todos.some((t) => t.id === id)) {
-    const r = await lee(e.db.from("esquemas").update({ ...fila, updated_at: iso(e.ahora()) }).eq("id", id).eq("owner_id", u.id).select(VISTA_ESQUEMA));
+  const x = b.esquema || {}, flujo = limpiaFlujo(x.flujo, u.id);
+  if (!flujo) return mal("No se ha podido guardar. Recarga la página y prueba otra vez.");
+  const todos = await misEsquemas(e, u.id), id = esId(x.id) ? String(x.id) : null;
+  const fila = { nombre: txt(x.nombre, 60) || "Esquema nuevo", color: COLORES.includes(x.color) ? x.color : COLORES[todos.length % COLORES.length], hora: horaBuena(x.hora), flujo, ...derivados(flujo) };
+  if (id) {
+    const r = await lee<any[]>(e.db.from("esquemas").update({ ...fila, updated_at: iso(e.ahora()) }).eq("id", id).eq("owner_id", u.id).is("archivado_at", null).select(VISTA_ESQUEMA));
+    if (!r.length) return mal("Ese esquema ya no existe. Recarga la página.");
     await lee(e.db.from("esquema_personas").update({ esquema_nombre: fila.nombre, esquema_color: fila.color }).eq("owner_id", u.id).eq("esquema_id", id).in("estado", VIVAS));
     return ok({ esquema: r[0] });
   }
   if (todos.length >= MAX_ESQUEMAS) return mal(`Puedes tener ${MAX_ESQUEMAS} esquemas como mucho.`);
-  const r = await lee(e.db.from("esquemas").insert({ ...fila, owner_id: u.id, posicion: Math.max(-1, ...todos.map((t) => t.posicion)) + 1 }).select(VISTA_ESQUEMA));
+  const r = await lee(e.db.from("esquemas").insert({ ...fila, cuando: "", owner_id: u.id, posicion: Math.max(-1, ...todos.map((t) => t.posicion)) + 1 }).select(VISTA_ESQUEMA));
   return ok({ esquema: r[0] });
 }
 
-/** Se archiva: quien ya estaba dentro sigue con sus mensajes. */
+/** Quien estaba dentro deja de recibir mensajes: sin su esquema no se vería por ningún lado qué le está llegando. */
 export async function borra(e: Entorno, u: Quien, id: string): Promise<R> {
+  if (!esId(id)) return mal("Ese esquema ya no existe.");
+  for (const p of await lee<any[]>(e.db.from("esquema_personas").select("*").eq("owner_id", u.id).eq("esquema_id", id).in("estado", VIVAS).limit(1000))) await termina(e, p, "fuera", null);
   await lee(e.db.from("esquemas").update({ archivado_at: iso(e.ahora()) }).eq("id", id).eq("owner_id", u.id));
   return ok();
+}
+
+/** El esquema ha cambiado: quien ya estaba dentro pasa a la versión de ahora, sin perder lo que ya ha recibido. */
+export async function actualiza(e: Entorno, u: Quien, b: any): Promise<R> {
+  const esq = (await misEsquemas(e, u.id)).find((x) => x.id === b.id), ahora = e.ahora();
+  if (!esq) return mal("Ese esquema ya no existe. Recarga la página.");
+  const gente = await lee<any[]>(e.db.from("esquema_personas").select("*").eq("owner_id", u.id).eq("esquema_id", esq.id).in("estado", VIVAS).limit(1000));
+  let hechas = 0; const fallan: { email: string; error: string }[] = [];
+  for (const p of gente) {
+    const ev = await lee<any[]>(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", p.id)), quedan = leQueda(esq.flujo, ev);
+    if (!quedan || alDia(esq.flujo, ev)) continue;
+    const v = Math.max(...ev.map((x) => x.vuelta)), l = ev.filter((x) => x.vuelta === v && x.estado !== "cancelado").sort((x, y) => x.orden - y.orden), pend = l.filter((x) => x.estado === "pendiente"), ya = l.filter((x) => x.estado !== "pendiente").pop();
+    const pasos = quedan.map((x) => { const o = pend.find((k) => k.caja === x.id); return { ...x, propio: !!o?.propio, texto: o?.propio ? o.texto : x.texto, adjuntos: x.adjuntos.map((a) => (a.quien === "persona" ? o?.adjuntos?.find((k: Adjunto) => k.quien === "persona") || a : a)) }; });
+    const falta = faltaEnEsquema({ pasos }) || (pasos.some((x) => x.adjuntos.some((a) => !a.ruta)) ? "Falta su PDF." : null), sin = datosQueFaltan({ pasos }, p.datos || {});
+    if (falta || sin.length) { fallan.push({ email: p.email, error: falta || `Falta: ${sin.join(", ")}.` }); continue; }
+    const desde = ya ? inZone(Date.parse(ya.enviado_at || ya.cuando), ZONA).day : addDays(inZone(Date.parse(pend[0].cuando), ZONA).day, -pend[0].dia), base = ya?.dia || 0;
+    const t = fechas(pasos.map((x) => ({ dia: x.dia - base })), desde, esq.hora, ahora), n = Math.max(...ev.filter((x) => x.vuelta === v).map((x) => x.orden));
+    await lee(e.db.from("esquema_envios").update({ estado: "cancelado", updated_at: iso(ahora) }).eq("persona_id", p.id).eq("estado", "pendiente"));
+    if (pasos.length) await lee(e.db.from("esquema_envios").insert(pasos.map((x, i) => filaDe(p, x, v, n + i + 1, t[i]))));
+    await cierra(e, p.id); hechas++;
+  }
+  return ok({ hechas, fallan });
 }
 
 const limpiaBusca = (q: string) => q.replace(/[^\p{L}\p{N}@._ +-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -174,6 +204,9 @@ async function misBuzones(e: Entorno, owner: string): Promise<{ id: string; emai
 
 /* ── Empezar ───────────────────────────────────────────────────────────────────────────────────── */
 
+const filaDe = (p: { id: string; owner_id: string }, x: Paso & { propio?: boolean }, vuelta: number, orden: number, t: number) => ({
+  persona_id: p.id, owner_id: p.owner_id, vuelta, orden, caja: x.id, propio: !!x.propio, tipo: x.tipo, nombre: x.nombre, dia: x.dia, texto: x.texto, adjuntos: x.adjuntos, cuando: iso(t), estado: "pendiente",
+});
 type Pdfs = Record<string, { ruta?: string; nombre?: string; bytes?: number }>;
 /** Los pasos listos para una persona: cada PDF en su sitio. */
 function pasosPara(pasos: Paso[], pdfs: Pdfs, owner: string): { pasos: Paso[] } | { falta: string } {
@@ -207,29 +240,28 @@ async function programa(e: Entorno, persona: { id: string; owner_id: string }, p
   await lee(e.db.from("esquema_envios").update({ estado: "cancelado", updated_at: iso(ahora) }).eq("persona_id", persona.id).eq("estado", "pendiente"));
   const ult = await lee<any[]>(e.db.from("esquema_envios").select("vuelta").eq("persona_id", persona.id).order("vuelta", { ascending: false }).limit(1));
   const vuelta = (ult?.[0]?.vuelta || 0) + 1, cuando = fechas(pasos, inicio, hora, ahora);
-  await lee(e.db.from("esquema_envios").insert(pasos.map((p, i) => ({
-    persona_id: persona.id, owner_id: persona.owner_id, vuelta, orden: i + 1, tipo: p.tipo, nombre: p.nombre, dia: p.dia, texto: p.texto, adjuntos: p.adjuntos, cuando: iso(cuando[i] + (p.tipo === "call" ? 0 : desfase * MIN)), estado: "pendiente",
-  }))));
+  await lee(e.db.from("esquema_envios").insert(pasos.map((p, i) => filaDe(persona, p, vuelta, i + 1, cuando[i] + (p.tipo === "call" ? 0 : desfase * MIN)))));
 }
 
-const SUELTO = { id: null as string | null, nombre: "Un mensaje", color: "k6", hora: "10:00", pide_fecha: false };
+/** Sin mensajes por delante, se apunta cuándo se da por hecho que no contesta. Con mensajes, nada. */
+async function cierra(e: Entorno, id: string) {
+  const p = await lee(e.db.from("esquema_personas").select("*").eq("id", id).maybeSingle()), ev = await lee<any[]>(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", id));
+  if (!p || p.estado !== "activo") return;
+  const quedan = ev.some((x) => ["pendiente", "enviando"].includes(x.estado)), esq = quedan ? null : (await misEsquemas(e, p.owner_id)).find((x) => x.id === p.esquema_id);
+  const x = esq && trasSilencio(esq.flujo, enQueCaja(p, ev));
+  await lee(e.db.from("esquema_personas").update({ acaba_at: quedan ? null : iso(fechas([{ dia: x ? Math.max(1, x.espera) : DIAS_SIN_CONTESTAR }], inZone(e.ahora(), ZONA).day, esq?.hora || "10:00", e.ahora())[0]) }).eq("id", id));
+}
+
 export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
   const gente = Array.isArray(b.personas) ? b.personas.slice(0, MAX_PERSONAS_A_LA_VEZ) : [];
   if (!gente.length) return mal("Elige a quién quieres escribir.");
   const aj = await prepara(e, u), ahora = e.ahora();
-  let esq: { id: string | null; nombre: string; color: string; hora: string; pide_fecha: boolean; pasos: Paso[] };
-  if (b.suelto) {
-    const l = limpiaEsquema({ nombre: SUELTO.nombre, color: SUELTO.color, hora: b.suelto.hora || SUELTO.hora, pasos: [{ ...b.suelto, dia: 0, nombre: "Tu mensaje" }] }, u.id);
-    if (l.ok === false) return mal(l.error);
-    esq = { ...SUELTO, ...l.esquema, id: null };
-  } else {
-    const x = (await misEsquemas(e, u.id)).find((t) => t.id === b.esquema_id);
-    if (!x) return mal("Ese esquema ya no existe. Recarga la página.");
-    esq = x;
-  }
-  const falta = faltaEnEsquema(esq);
+  const esq = (await misEsquemas(e, u.id)).find((t) => t.id === b.esquema_id), r0 = esq && ruta([esq], esq.id, esq.flujo.raiz);
+  if (!esq) return mal("Ese esquema ya no existe. Recarga la página.");
+  if (!r0 || r0.fin) return mal("Este esquema todavía no tiene ningún mensaje.");
+  const falta = faltaEnEsquema(r0);
   if (falta) return mal(falta);
-  if (esq.pide_fecha && !txt(b.inicio, 10)) return mal("Elige la fecha para retomarlo.");
+  if (r0.pide_fecha && !txt(b.inicio, 10)) return mal("Elige la fecha para retomarlo.");
   const inicio = inicioDe(b.inicio, ahora);
   if (!inicio) return mal("Esa fecha no vale: elige una a partir de hoy.");
   const buzones = new Set((await misBuzones(e, u.id)).map((x) => x.id));
@@ -246,9 +278,9 @@ export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
     const suyos = limpiaDatos(g.datos);
     // «Nombre» es como se le saluda (sólo el de pila); la ficha guarda el completo.
     const datos: Datos = { ...suyos, "Nombre": suyos["Nombre"] || (txt(g.nombre, 80) || h.nombre).split(" ")[0] || "", "Empresa": suyos["Empresa"] || txt(g.empresa, 80) || h.empresa, "Mi nombre": aj.mi_nombre || suyos["Mi nombre"] || "", "Enlace de reunión": aj.enlace || suyos["Enlace de reunión"] || "" };
-    const sin = datosQueFaltan(esq, datos);
+    const sin = datosQueFaltan(r0, datos);
     if (sin.length) { no(`Falta: ${sin.join(", ")}.`); continue; }
-    const pp = pasosPara(esq.pasos, (g.pdfs || {}) as Pdfs, u.id);
+    const pp = pasosPara(r0.pasos, (g.pdfs || {}) as Pdfs, u.id);
     if ("falta" in pp) { no(pp.falta); continue; }
     // Si hay conversación, siempre desde el buzón donde está; si no, desde el que elijas.
     const account = h.account_id && buzones.has(h.account_id) ? h.account_id : buzones.has(String(g.account_id)) ? String(g.account_id) : null;
@@ -256,7 +288,7 @@ export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
     const asunto = h.asunto || txt(String(g.asunto || "").replace(/[\r\n]+/g, " "), 200);
     if (!asunto) { no("Escribe el asunto: con esta persona no hay ninguna conversación."); continue; }
     const fila = {
-      owner_id: u.id, account_id: account, email, nombre: txt(g.nombre, 80) || h.nombre, empresa: datos["Empresa"], datos, esquema_id: esq.id, esquema_nombre: esq.nombre, esquema_color: esq.color,
+      owner_id: u.id, account_id: account, email, nombre: txt(g.nombre, 80) || h.nombre, empresa: datos["Empresa"], datos, esquema_id: esq.id, esquema_nombre: esq.nombre, esquema_color: esq.color, caja: r0.caja, acaba_at: null,
       estado: "activo", motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lecturas: 0, lectura: null,
       asunto, hilo_id: h.hilo_id, hilo_refs: h.hilo_refs || null, visto_at: iso(ahora), desde: iso(ahora), updated_at: iso(ahora),
     };
@@ -289,36 +321,61 @@ const pon = (e: Entorno, id: string, x: Record<string, unknown>) => lee(e.db.fro
 const pendientes = (e: Entorno, id: string): Promise<any[]> => lee(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", id).eq("estado", "pendiente").order("orden"));
 const NO_ESTA = "Ese cliente ya no está en seguimiento. Recarga la página.";
 
-export async function elige(e: Entorno, u: Quien, b: any): Promise<R> {
-  const p = await mia(e, u, b.id), ahora = e.ahora();
-  if (!p || !VIVAS.includes(p.estado)) return mal(NO_ESTA);
-  const va = txt(b.va, 40);
-  const limpio = { motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lectura: null };
-  const enviados = await lee<any[]>(e.db.from("esquema_envios").select("vuelta").eq("persona_id", p.id).in("estado", ["enviado", "hecho"]).order("vuelta", { ascending: false }));
-  const paso = { esquema_id: p.esquema_id, nombre: p.esquema_nombre, color: p.esquema_color, desde: p.desde, hasta: iso(ahora), motivo: p.motivo, dijo: txt(p.lectura?.cita || p.respuesta, 200), enviados: enviados.filter((x) => x.vuelta === enviados[0]?.vuelta).length };
-  const historial = [...(Array.isArray(p.historial) ? p.historial : []), paso].slice(-20);
-
-  if (va === "yo") { await pon(e, p.id, { ...limpio, respuesta: p.respuesta, respuesta_at: p.respuesta_at, estado: "pausado", motivo: "yo" }); return ok(); }
-  if (va === "cliente" || va === "fuera") {
-    await lee(e.db.from("esquema_envios").update({ estado: "cancelado", updated_at: iso(ahora) }).eq("persona_id", p.id).eq("estado", "pendiente"));
-    await pon(e, p.id, { ...limpio, estado: va, historial });
-    return ok();
-  }
-  const esq = (await misEsquemas(e, u.id)).find((x) => x.id === va);
-  if (!esq) return mal("Ese esquema ya no existe. Recarga la página.");
-  const falta = faltaEnEsquema(esq);
-  if (falta) return mal(falta);
-  if (esq.pide_fecha && !txt(b.inicio, 10)) return mal("Elige la fecha para retomarlo.");
-  const inicio = inicioDe(b.inicio, ahora);
-  if (!inicio) return mal("Esa fecha no vale: elige una a partir de hoy.");
+const LIMPIO = { motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lectura: null, acaba_at: null };
+/** Lo que se guarda de por dónde ha pasado. */
+async function recorrido(e: Entorno, p: any): Promise<any[]> {
+  const env = await lee<any[]>(e.db.from("esquema_envios").select("vuelta").eq("persona_id", p.id).in("estado", ["enviado", "hecho"]).order("vuelta", { ascending: false }));
+  const paso = { esquema_id: p.esquema_id, nombre: p.esquema_nombre, color: p.esquema_color, desde: p.desde, hasta: iso(e.ahora()), motivo: p.motivo, dijo: txt(p.lectura?.cita || p.respuesta, 200), enviados: env.filter((x) => x.vuelta === env[0]?.vuelta).length };
+  return [...(Array.isArray(p.historial) ? p.historial : []), paso].slice(-20);
+}
+/** Se acabó: ya es cliente, o fuera. No sale nada más. */
+async function termina(e: Entorno, p: any, estado: "cliente" | "fuera", caja: string | null, x: Partial<{ esquema_id: string; esquema_nombre: string; esquema_color: string }> = {}) {
+  await lee(e.db.from("esquema_envios").update({ estado: "cancelado", updated_at: iso(e.ahora()) }).eq("persona_id", p.id).eq("estado", "pendiente"));
+  await pon(e, p.id, { ...LIMPIO, ...x, estado, caja, historial: await recorrido(e, p) });
+}
+/** Pone a alguien en una caja y programa lo que sale de ahí. Devuelve por qué no se puede, o null. */
+async function arranca(e: Entorno, u: Quien, p: any, es: Esquema[], id: string, caja: string | null, b: any): Promise<string | null> {
+  const r = ruta(es, id, caja), esq = r && es.find((x) => x.id === r.esquema);
+  if (!r || !esq) return "Esa flecha todavía no lleva a ningún sitio. Complétala en el esquema.";
+  const suyo = { esquema_id: esq.id, esquema_nombre: esq.nombre, esquema_color: esq.color };
+  if (r.fin) { await termina(e, p, r.fin, r.caja, suyo); return null; }
+  const falta = faltaEnEsquema(r);
+  if (falta) return falta;
+  if (r.pide_fecha && !txt(b.inicio, 10)) return "Elige qué día le escribimos.";
+  const inicio = inicioDe(b.inicio, e.ahora());
+  if (!inicio) return "Esa fecha no vale: elige una a partir de hoy.";
   const aj = await prepara(e, u);
   const datos: Datos = { ...p.datos, "Mi nombre": aj.mi_nombre || p.datos?.["Mi nombre"] || "", "Enlace de reunión": aj.enlace || p.datos?.["Enlace de reunión"] || "", ...limpiaDatos(b.datos) };
-  const sin = datosQueFaltan(esq, datos);
-  if (sin.length) return mal(`Falta: ${sin.join(", ")}.`);
-  const pp = pasosPara(esq.pasos, (b.pdfs || {}) as Pdfs, u.id);
-  if ("falta" in pp) return mal(pp.falta);
+  const sin = datosQueFaltan(r, datos);
+  if (sin.length) return `Falta: ${sin.join(", ")}.`;
+  const pp = pasosPara(r.pasos, (b.pdfs || {}) as Pdfs, u.id);
+  if ("falta" in pp) return pp.falta;
+  const historial = await recorrido(e, p);
   await programa(e, p, pp.pasos, esq.hora, inicio);
-  await pon(e, p.id, { ...limpio, estado: "activo", datos, empresa: datos["Empresa"] || p.empresa, historial, esquema_id: esq.id, esquema_nombre: esq.nombre, esquema_color: esq.color, desde: iso(ahora) });
+  await pon(e, p.id, { ...LIMPIO, ...suyo, estado: "activo", caja: r.caja, datos, empresa: datos["Empresa"] || p.empresa, historial, desde: iso(e.ahora()) });
+  return null;
+}
+
+/** La persona confirma: `opcion` (qué ha dicho), `caja` (llevarlo a otra caja) o `va` (yo · cliente · fuera). */
+export async function elige(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id), va = txt(b.va, 40);
+  if (!p || !VIVAS.includes(p.estado)) return mal(NO_ESTA);
+  // Si ha llegado otra respuesta mientras decidías, primero hay que verla.
+  if (b.respuesta_id !== undefined && (b.respuesta_id || null) !== (p.respuesta_id || null)) return mal("Acaba de contestar otra vez. Mira qué dice antes de elegir.", 409);
+  if (va === "yo") { await pon(e, p.id, { ...LIMPIO, respuesta: p.respuesta, respuesta_at: p.respuesta_at, estado: "pausado", motivo: "yo" }); return ok(); }
+  if (va === "cliente" || va === "fuera") { await termina(e, p, va, null); return ok(); }
+  const es = await misEsquemas(e, u.id), esq = es.find((x) => x.id === p.esquema_id);
+  if (!esq) return mal("Su esquema ya no existe. Recarga la página.");
+  let a = txt(b.caja, 60) || null;
+  if (b.opcion) {
+    const en = enQueCaja(p, await lee<any[]>(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", p.id))), o = en && elecciones(esq.flujo, en).find((x) => x.opcion.id === b.opcion);
+    if (!o) return mal("Esa respuesta ya no está en el esquema. Recarga la página.");
+    a = o.opcion.a;
+  }
+  const no = await arranca(e, u, p, es, esq.id, a, b);
+  if (no) return mal(no);
+  // La llamada que estaba esperando ya está hecha.
+  if (p.motivo === "llamada") await lee(e.db.from("esquema_envios").update({ estado: "hecho", enviado_at: iso(e.ahora()) }).eq("persona_id", p.id).eq("tipo", "call").eq("estado", "cancelado").lte("cuando", iso(e.ahora())));
   return ok();
 }
 
@@ -343,6 +400,7 @@ export async function sigue(e: Entorno, u: Quien, b: any): Promise<R> {
   const esq = p.esquema_id ? await lee(e.db.from("esquemas").select("hora").eq("id", p.esquema_id).maybeSingle()) : null;
   await mueve(e, quedan, recoloca(quedan.map((x) => Date.parse(x.cuando)), ahora, esq?.hora || "10:00"));
   await pon(e, p.id, { estado: "activo", motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lectura: null });
+  await cierra(e, p.id);
   return ok();
 }
 async function mueve(e: Entorno, x: { id: string; cuando: string }[], t: number[]) {
@@ -371,7 +429,7 @@ export async function texto(e: Entorno, u: Quien, b: any): Promise<R> {
   if (!t) return mal("El mensaje está vacío.");
   const sin = datosDelTexto(t).filter((k) => !String(p.datos?.[k] || "").trim());
   if (sin.length) return mal(`Falta: ${sin.join(", ")}. Ponlo en «Sus datos».`);
-  const r = await lee<any[]>(e.db.from("esquema_envios").update({ texto: t, updated_at: iso(e.ahora()) }).eq("id", txt(b.envio, 40)).eq("persona_id", p.id).in("estado", ["pendiente", "error"]).select("id"));
+  const r = await lee<any[]>(e.db.from("esquema_envios").update({ texto: t, propio: true, updated_at: iso(e.ahora()) }).eq("id", txt(b.envio, 40)).eq("persona_id", p.id).in("estado", ["pendiente", "error"]).select("id"));
   return r.length ? ok() : mal("Ese mensaje ya ha salido.");
 }
 
@@ -403,17 +461,12 @@ export async function ya(e: Entorno, u: Quien, b: any): Promise<R> {
 
 /* ── Funny ─────────────────────────────────────────────────────────────────────────────────────── */
 
-async function lectura(e: Entorno, owner: string, respuesta: string, esquema_id: string | null) {
-  const todos = await misEsquemas(e, owner), actual = todos.find((x) => x.id === esquema_id) || null, hoy = inZone(e.ahora(), ZONA).day;
-  const q = preguntaLectura(respuesta, actual, todos, hoy), r = await e.ia(owner, q.system, q.user, true);
-  return r ? leeLectura(r, respuesta, q.claves, actual, hoy) : null;
-}
-/** Al añadir a alguien que ya nos ha escrito: en qué punto cree Funny que está. */
-export async function propone(e: Entorno, u: Quien, b: any): Promise<R> {
-  const email = txt(b.email, 200).toLowerCase();
-  if (!esCorreo(email)) return mal("Ese correo no está bien escrito.");
-  const h = await hiloDe(e, u.id, email);
-  return ok({ lectura: h.ultimo && h.ultimo.texto.length > 1 ? await lectura(e, u.id, h.ultimo.texto, null) : null });
+/** Qué ha querido decir y por qué flecha de las suyas iría. */
+async function lectura(e: Entorno, p: any): Promise<Lectura | null> {
+  const ev = await lee<any[]>(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", p.id)), esq = (await misEsquemas(e, p.owner_id)).find((x) => x.id === p.esquema_id), en = enQueCaja(p, ev), hoy = inZone(e.ahora(), ZONA).day;
+  const ult = ev.filter((x) => x.estado === "enviado").sort((a, b) => Date.parse(a.enviado_at) - Date.parse(b.enviado_at)).pop(), r = p.respuesta || "";
+  const q = preguntaRespuesta(r, esq && en ? elecciones(esq.flujo, en).map((x) => x.opcion) : [], ult ? rellena(ult.texto, p.datos || {}) : "", hoy), c = await e.ia(p.owner_id, q.system, q.user, true);
+  return c ? leeRespuesta(c, r, q.claves, hoy) : null;
 }
 
 export async function escribe(e: Entorno, u: Quien, b: any): Promise<R> {
@@ -467,7 +520,7 @@ export async function novedades(e: Entorno, owner: string | null = null): Promis
       await cambia({
         estado: "esperando", motivo: "respuesta", aviso: null, respuesta: (antes + nueva).slice(-4000), respuesta_at: m.received_at, respuesta_id: m.id, leida: false, lecturas: 0, lectura: null,
         hilo_id: m.message_id || p.hilo_id, hilo_refs: sumaHilo(p.hilo_refs, ...String(m.ref_chain || "").split(/[\s,]+/), m.message_id), account_id: m.account_id || p.account_id,
-      }, [`${deQuien(p)} ha contestado`, "Mira qué dice y elige por dónde seguir."]);
+      }, [`${deQuien(p)} ha contestado`, "Mira qué dice y confirma por dónde sigue."]);
     } else if (suyas.some((n) => n.que === "reunion")) {
       await cambia({ estado: "esperando", motivo: "reunion", aviso: "Ha reservado una reunión contigo.", leida: true, lectura: null }, [`${deQuien(p)} ha reservado una reunión`, "Su seguimiento se ha parado."]);
     } else if (rebote) {
@@ -480,6 +533,7 @@ export async function novedades(e: Entorno, owner: string | null = null): Promis
       // Está de vacaciones: lo que tocaba antes de que vuelva se mueve al día siguiente de su vuelta.
       const base = vuelve ? aUtc(vuelve, "23:00") : 0;
       if (vuelve && q.length && Date.parse(q[0].cuando) < base) await mueve(e, q, recoloca(q.map((x) => Date.parse(x.cuando)), base, inZone(Date.parse(q[0].cuando), ZONA).time));
+      if (vuelve && p.acaba_at && Date.parse(p.acaba_at) < base) await lee(e.db.from("esquema_personas").update({ acaba_at: iso(fechas([{ dia: DIAS_SIN_CONTESTAR }], vuelve, "10:00", e.ahora())[0]) }).eq("id", p.id));
       await cambia(p.estado === "activo" ? { aviso: vuelve ? `Está fuera hasta el ${vuelve.slice(8)}/${vuelve.slice(5, 7)}. Seguimos cuando vuelva.` : "Ha llegado una respuesta automática. Seguimos igual." } : {});
     } else await cambia({});
   }
@@ -488,9 +542,9 @@ export async function novedades(e: Entorno, owner: string | null = null): Promis
 const esAuto = (m: any): boolean => !!String(m.auto_signal || "").trim() || looksAutoSubject(String(m.subject || ""));
 
 export async function lecturas(e: Entorno): Promise<number> {
-  const q = await lee<any[]>(e.db.from("esquema_personas").select("id, owner_id, esquema_id, respuesta, respuesta_id, lecturas").eq("estado", "esperando").eq("motivo", "respuesta").eq("leida", false).order("lecturas").limit(5));
+  const q = await lee<any[]>(e.db.from("esquema_personas").select("*").eq("estado", "esperando").eq("motivo", "respuesta").eq("leida", false).order("lecturas").limit(5));
   await Promise.all(q.map(async (p) => {
-    const l = await lectura(e, p.owner_id, p.respuesta || "", p.esquema_id).catch(() => null), n = p.lecturas + 1;
+    const l = await lectura(e, p).catch(() => null), n = p.lecturas + 1;
     // Si mientras tanto ha llegado otra respuesta, esta lectura ya no vale.
     await lee(e.db.from("esquema_personas").update({ lectura: l, lecturas: n, leida: !!l || n >= MAX_LECTURAS }).eq("id", p.id).eq("respuesta_id", p.respuesta_id).eq("leida", false));
   }));
@@ -534,6 +588,7 @@ export async function manda(e: Entorno, s: any, p: any): Promise<{ ok: boolean; 
     // El siguiente nunca el mismo día ni al día siguiente por la mañana si este ha salido tarde.
     const q = await pendientes(e, p.id);
     if (q.length && Date.parse(q[0].cuando) - ahora < 20 * H) await mueve(e, q, recoloca(q.map((x) => Date.parse(x.cuando)), Math.max(ahora, Date.parse(q[0].cuando)), inZone(Date.parse(q[0].cuando), ZONA).time));
+    if (!q.length) await cierra(e, p.id);
     return { ok: true };
   }
   if (r.uncertain) return await fallo("La conexión se cortó al enviarlo y puede que le haya llegado. Míralo en Enviados antes de repetirlo.");
@@ -573,22 +628,27 @@ export async function envios(e: Entorno): Promise<number> {
   return r.filter((x) => x.ok).length;
 }
 
-/** Se acabaron los mensajes y no ha contestado: tres días laborables después, en amarillo. */
+/** Se acabaron los mensajes y no ha contestado: sigue la flecha «No contesta» hasta el final, o te pregunta si no la hay. */
 export async function finales(e: Entorno): Promise<number> {
-  const ahora = e.ahora(), limite = ahora - DIAS_SIN_CONTESTAR * 24 * H;
-  if (!dentroDeHorario(ahora)) return 0;
-  const gente = await lee<any[]>(e.db.from("esquema_personas").select("*, envios:esquema_envios(estado, enviado_at)").eq("estado", "activo").lt("updated_at", iso(limite)).order("updated_at").limit(100));
-  let n = 0;
-  for (const { envios: ev, ...p } of gente) {
-    if (ev.some((x: any) => ["pendiente", "enviando"].includes(x.estado))) continue;
-    if (ev.some((x: any) => x.enviado_at && Date.parse(x.enviado_at) > limite)) continue;
-    const esq = p.esquema_id ? await lee(e.db.from("esquemas").select(VISTA_ESQUEMA).eq("id", p.esquema_id).maybeSingle()) as Esquema | null : null;
-    const c = esq?.caminos.find((x) => x.tipo === "silencio");
-    await pon(e, p.id, { estado: "esperando", motivo: "fin", aviso: "Se han enviado todos los mensajes y no ha contestado.", leida: true, lectura: c ? { va: c.va, cita: "", quien: "", fecha: null, por: "No contesta", seguro: true } : null });
+  if (!dentroDeHorario(e.ahora())) return 0;
+  const gente = await lee<any[]>(e.db.from("esquema_personas").select("*").eq("estado", "activo").lte("acaba_at", iso(e.ahora())).order("acaba_at").limit(50));
+  for (const p of gente) {
+    const ev = await lee<any[]>(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", p.id)), es = await misEsquemas(e, p.owner_id), esq = es.find((x) => x.id === p.esquema_id), x = esq && trasSilencio(esq.flujo, enQueCaja(p, ev));
+    if (ev.some((k) => ["pendiente", "enviando"].includes(k.estado))) { await cierra(e, p.id); continue; }
+    if (x?.tipo === "fin") { await termina(e, p, "fuera", x.id); continue; }
+    let aviso = "Se han enviado todos los mensajes y no ha contestado.";
+    if (esq && x?.tipo === "otro") {
+      const o = es.find((k) => k.id === x.esquema);
+      // De un esquema a otro y vuelta sería escribirle para siempre: la segunda vez decide la persona.
+      const repite = !!o && (o.id === esq.id || (Array.isArray(p.historial) && p.historial.some((h: any) => h.esquema_id === o.id)));
+      const no = repite ? "Ya ha pasado por ahí." : await arranca(e, { id: p.owner_id, email: "" }, p, es, esq.id, x.id, {});
+      if (!no) continue;
+      aviso = `No ha contestado y tocaba pasar a «${o?.nombre || "otro esquema"}». ${no}`;
+    }
+    await pon(e, p.id, { estado: "esperando", motivo: "fin", aviso, leida: true, lectura: null, acaba_at: null });
     await e.avisa(p.owner_id, `${deQuien(p)} no ha contestado`, "Ya no quedan mensajes. Elige qué hacer.", URL_PANEL);
-    n++;
   }
-  return n;
+  return gente.length;
 }
 
 export async function repasa(e: Entorno): Promise<Record<string, number>> {
@@ -601,5 +661,5 @@ export async function repasa(e: Entorno): Promise<Record<string, number>> {
 }
 
 export const ACCIONES: Record<string, (e: Entorno, u: Quien, b: any) => Promise<R>> = {
-  carga, ajustes, guarda, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, propone, escribe,
+  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe,
 };

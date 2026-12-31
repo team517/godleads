@@ -5,19 +5,17 @@ import { CUBO_PDF, MAX_PDF, nombrePdf, type Datos, type Esquema, type Lectura, t
 export * from "../../supabase/functions/_shared/esquemas";
 
 export interface Pdf { ruta: string; nombre: string; bytes: number }
-export interface Envio extends Omit<Paso, "id"> { id: string; persona_id: string; vuelta: number; orden: number; cuando: string; estado: "pendiente" | "enviando" | "enviado" | "hecho" | "saltado" | "cancelado" | "error"; nota: string | null; enviado_at: string | null }
+export interface Envio extends Omit<Paso, "id"> { id: string; persona_id: string; vuelta: number; orden: number; cuando: string; estado: "pendiente" | "enviando" | "enviado" | "hecho" | "saltado" | "cancelado" | "error"; nota: string | null; enviado_at: string | null; caja: string | null; propio: boolean }
 export interface Antes { esquema_id: string | null; nombre: string; color: string; desde: string; hasta: string; motivo: string | null; dijo: string; enviados: number }
 export interface Persona {
   id: string; account_id: string | null; email: string; nombre: string; empresa: string; datos: Datos; esquema_id: string | null; esquema_nombre: string; esquema_color: string;
   estado: "activo" | "esperando" | "pausado" | "cliente" | "fuera"; motivo: "respuesta" | "reunion" | "llamada" | "fin" | "error" | "yo" | null; aviso: string | null;
-  respuesta: string | null; respuesta_at: string | null; respuesta_id: string | null; leida: boolean; lectura: Lectura | null; asunto: string; historial: Antes[]; desde: string; updated_at: string; envios: Envio[];
+  respuesta: string | null; respuesta_at: string | null; respuesta_id: string | null; leida: boolean; lectura: Lectura | null; asunto: string; historial: Antes[]; desde: string; updated_at: string; caja: string | null; /** Sin mensajes por delante: cuándo se da por hecho que no contesta. */ acaba_at: string | null; envios: Envio[];
 }
 export interface Ajustes { mi_nombre: string; enlace: string }
 export interface Todo { ajustes: Ajustes; esquemas: Esquema[]; personas: Persona[] }
 export interface Hallado { email: string; nombre: string; empresa: string; asunto: string; dentro: string | null }
 export interface Ficha { email: string; nombre: string; empresa: string; asunto: string; hay_hilo: boolean; ultimo: { texto: string; cuando: string } | null; buzon: string | null; buzones: { id: string; email: string }[] }
-export interface Nueva { email: string; nombre: string; empresa: string; datos: Datos; pdfs: Record<string, Pdf>; asunto?: string; account_id?: string | null }
-export interface Suelto { texto: string; tipo: "msg" | "pdf"; adjuntos: Paso["adjuntos"] }
 
 export interface ApiEsquemas {
   /** Una acción de la función `esquemas`. Si algo no puede ser, falla con la frase que se enseña. */

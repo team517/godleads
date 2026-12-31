@@ -21,8 +21,8 @@ export async function demo({ vacio = false, enlace = "https://www.funnyleads.com
   const { esquemas: es } = await pide("carga") as { esquemas: Esquema[] };
   w.t.esquemas_ajustes[0].mi_nombre = "Xavi"; w.t.esquemas_ajustes[0].enlace = "https://www.funnyleads.com/reunion";
   if (!vacio) {
-    w.t.esquemas.forEach((x) => x.pasos.forEach((p: any) => p.adjuntos.forEach((a: any) => { if (a.quien === "todos") Object.assign(a, pdf("Caso de éxito.pdf")); })));
-    const entra = (email: string, i: number, d: object = {}, x: object = {}) => pide("empieza", { esquema_id: es[i].id, personas: [{ email, nombre: GENTE[email][0], empresa: GENTE[email][1], datos: d, pdfs: Object.fromEntries(es[i].pasos.map((p) => [p.id, pdf("Contrato.pdf")])) }], ...x });
+    w.t.esquemas.forEach((x) => x.flujo.cajas.forEach((c: any) => { if (c.tipo === "pdf") c.pdf = { quien: "todos", ...pdf("Caso de éxito.pdf") }; }));
+    const entra = (email: string, i: number, d: object = {}, x: object = {}) => pide("empieza", { esquema_id: es[i].id, personas: [{ email, nombre: GENTE[email][0], empresa: GENTE[email][1], datos: d }], ...x });
     const corre = async (d: string) => { for (const h of ["10:00", "10:02", "10:04", "10:06", "10:08"]) { w.ve(d, h); await repasa(w.e); } };
     const dice = (email: string, texto: string, l: object | null) => { const id = uuid(700 + w.t.inbox_messages.length); w.t.inbox_messages.push({ id, user_id: OWNER.id, account_id: uuid(50), from_email: email, subject: "Re: Propuesta", body_text: texto, message_id: `${id}@x.test`, ref_chain: "", in_reply_to: "", received_at: w.iso(), created_at: w.iso(), auto_signal: null }); w.novedad("mensaje", id, w.iso(), email); w.ia = () => (l ? JSON.stringify({ seguro: true, ...l }) : null); };
     await entra("laura@brumavel.test", 1); await entra("nuria@albacor.test", 2);
@@ -31,7 +31,7 @@ export async function demo({ vacio = false, enlace = "https://www.funnyleads.com
     await corre("2026-12-23"); await corre("2026-12-24"); await corre("2026-12-28");
     await entra("ines@calandria.test", 3, {}, { inicio: "2027-02-01" }); await entra("clara@ovelia.test", 1);
     await corre("2026-12-29"); await corre("2026-12-30");
-    w.ve("2026-12-30", "16:20"); dice("laura@brumavel.test", "Hola Xavi, la hemos visto y nos encaja bastante.\nTengo que hablarlo con Marta, que lleva las cuentas, y te digo algo.", { punto: "E1", cita: "Tengo que hablarlo con Marta", quien: "Marta" });
+    w.ve("2026-12-30", "16:20"); dice("laura@brumavel.test", "Hola Xavi, la hemos visto y nos encaja bastante.\nTengo que hablarlo con Marta, que lleva las cuentas, y te digo algo.", { camino: "R2", entiende: "Le encaja, pero tiene que hablarlo con Marta", cita: "Tengo que hablarlo con Marta", quien: "Marta" });
     await repasa(w.e);
   }
   w.t.esquemas_ajustes[0].enlace = enlace;
