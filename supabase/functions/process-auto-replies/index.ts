@@ -348,7 +348,15 @@ serve(async (req) => {
           .in("id", mine.map((m) => m.id))
           .order("received_at", { ascending: true });
         if (msgsErr) throw new Error(msgsErr.message);
-        const messages = (msgs || []) as any[];
+        let messages = (msgs || []) as any[];
+        // Quien está en un esquema de seguimiento lo lleva una persona: el agente no le contesta (31-12-2026).
+        if (messages.length) {
+          const { data: enEsquema } = await admin.from("esquema_personas").select("email")
+            .eq("owner_id", agent.user_id).in("estado", ["activo", "esperando", "pausado"])
+            .in("email", [...new Set(messages.map((m) => String(m.from_email || "").toLowerCase()))]);
+          const suyos = new Set(((enEsquema || []) as any[]).map((x) => x.email));
+          messages = messages.filter((m) => !suyos.has(String(m.from_email || "").toLowerCase()));
+        }
         stat.candidates = messages.length;
 
         // ── d/e/f/g. per message ──────────────────────────────────────────────────────────────

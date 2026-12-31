@@ -176,11 +176,13 @@ export function SegHero({ kind }: { kind: "fu" | "mt" | "fn" }) {
   );
 }
 
-export type SegTab = "followups" | "reuniones" | "embudo";
+export type SegTab = "esquemas" | "followups" | "reuniones" | "embudo";
 
 /** Cabecera de la página: icono, título, buzón conectado, «Sincronizado hace…» y las pestañas con su cifra. */
-export function SegHeader({ mailbox, host, boxes, boxId, onBox, agoMin, tab, onTab, counts }: {
-  mailbox: string; host?: string; agoMin: number | null; tab: SegTab; onTab: (t: SegTab) => void; counts: Record<SegTab, number | null>;
+export function SegHeader({ mailbox, host, boxes, boxId, onBox, agoMin, tab, onTab, counts, esquemas }: {
+  mailbox: string; host?: string; agoMin: number | null; tab: SegTab; onTab: (t: SegTab) => void; counts: Record<Exclude<SegTab, "esquemas">, number | null> & { esquemas?: number | null };
+  /** Los esquemas sólo están en algunas cuentas (31-12-2026). */
+  esquemas?: boolean;
   /** Buzones del usuario: con más de uno se puede elegir desde cuál se trabaja. */
   boxes?: { id: string; email: string }[]; boxId?: string; onBox?: (id: string) => void;
 }) {
@@ -208,9 +210,9 @@ export function SegHeader({ mailbox, host, boxes, boxId, onBox, agoMin, tab, onT
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 18, flexWrap: "wrap" }}>
         <div role="tablist" aria-label="Seguimiento" className="seg-tabs">
-          {([["followups", "Follow-ups"], ["reuniones", "Reuniones"], ["embudo", "Embudo"]] as const).map(([k, label]) => (
+          {([...(esquemas ? [["esquemas", "Esquemas"] as const] : []), ["followups", "Follow-ups"], ["reuniones", "Reuniones"], ["embudo", "Embudo"]] as const).map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => onTab(k)}>
-              {label}<span className="seg-tab-n" data-n={counts[k] === null ? "" : String(counts[k])} aria-hidden="true" />
+              {label}<span className="seg-tab-n" data-n={counts[k] ?? ""} aria-hidden="true" />
             </button>
           ))}
         </div>

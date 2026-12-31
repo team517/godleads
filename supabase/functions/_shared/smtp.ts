@@ -349,8 +349,12 @@ export async function sendSmtpWithAttachments(opts: {
   from: string; fromName: string; to: string; subject: string; body: string;
   attachments: { filename: string; mime: string; base64: string }[];
   headerFrom?: string;
-}): Promise<{ ok: boolean; error?: string; transcript?: string[] }> {
+  /** Para seguir un hilo (esquemas de seguimiento, 31-12-2026). */
+  inReplyTo?: string | null; references?: string | null; messageId?: string;
+}): Promise<{ ok: boolean; error?: string; transcript?: string[]; uncertain?: boolean }> {
   const { host, port, username, password, from, fromName, to, subject, attachments } = opts;
+  // Verdadero desde que el mensaje empieza a salir hasta que el servidor contesta: si se corta ahí, puede haber llegado.
+  let inFlight = false;
   // Guardián de enlaces (06-10-2026): nada sale con un enlace que IONOS enruta por su servidor en Spamhaus.
   const body = fixBlockedLinks(opts.body).text;
   const visibleFrom = opts.headerFrom || from;
@@ -383,11 +387,14 @@ export async function sendSmtpWithAttachments(opts: {
     const raw = buildMimeMessage({
       from: visibleFrom, fromName, to, subject, html,
       replyTo: visibleFrom, attachments,
+      inReplyTo: opts.inReplyTo, references: opts.references, messageId: opts.messageId,
     });
+    inFlight = true;
     await s.writeAll(`${dotStuff(raw)}\r\n.\r\n`);
     const fin = (await s.read()).trim();
+    if (/^\d{3}/.test(fin)) inFlight = false;
     try { await s.cmd("QUIT"); } catch { /* */ }
-    return code2(fin) ? { ok: true } : { ok: false, error: `Envío: ${sanitizeServerText(fin, 80)}`, transcript: log };
-  } catch (e) { return { ok: false, error: sanitizeServerText((e as Error)?.message || e, 160), transcript: log }; }
+    return code2(fin) ? { ok: true } : { ok: false, error: `Envío: ${sanitizeServerText(fin, 80)}`, transcript: log, uncertain: inFlight };
+  } catch (e) { return { ok: false, error: sanitizeServerText((e as Error)?.message || e, 160), transcript: log, uncertain: inFlight }; }
   finally { sess?.close(); }
 }

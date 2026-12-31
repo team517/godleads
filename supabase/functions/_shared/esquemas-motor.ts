@@ -1,0 +1,605 @@
+// Esquemas de seguimiento (31-12-2026): lo que hace el servidor. Dos entradas: lo que pide la persona desde la web y
+// el repaso de cada minuto (mirar si han contestado, leer la respuesta, enviar lo que toca).
+// Reglas: una respuesta lo para todo; Funny sólo propone; ante la duda de si un correo salió, no se repite: se avisa.
+import { addDays, BOOKING_URL, inZone, MAIN_SLUG } from "./booking.ts";
+import { authorText } from "./classify.ts";
+import { looksAutoSubject } from "./imap-parse.ts";
+import { isBounceOrFailure, isDeliveryFailureMessage } from "./inbox-filters.ts";
+import { textToHtmlBody } from "./mime-headers.ts";
+import { cortarCita, evaluarVuelta, parseOooReturn } from "./ooo-return.ts";
+import { replyTextForClassification } from "./reply-text.ts";
+import {
+  asuntoRe, aUtc, datosDelTexto, datosQueFaltan, dentroDeHorario, esCorreo, esId, type Esquema, faltaEnEsquema, fechas, leeLectura,
+  limpiaEsquema, MAX_ESQUEMAS, MAX_PERSONAS_A_LA_VEZ, nombrePdf, plantillas, preguntaLectura, recoloca, rellena, rutaMia, SALIDAS,
+  sumaHilo, TIPOS, unDiaMas, ZONA, type Adjunto, type Datos, type Paso, type TipoPaso,
+} from "./esquemas.ts";
+
+/* deno-lint-ignore-file no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type R = { status: number; body: any };
+const ok = (body: any = { ok: true }): R => ({ status: 200, body });
+const mal = (error: string, status = 400): R => ({ status, body: { error } });
+export const VIVAS = ["activo", "esperando", "pausado"];
+const MIN = 60_000, H = 3600_000;
+export const MAX_INTENTOS = 6, MAX_LECTURAS = 6, ENVIOS_POR_VUELTA = 8, DIAS_SIN_CONTESTAR = 3;
+
+export interface Buzon { id: string; email: string; first_name: string | null; last_name: string | null; smtp_host: string; smtp_port: number; smtp_username: string; smtp_password: string }
+export interface Correo { buzon: Buzon; fromName: string; to: string; subject: string; html: string; inReplyTo: string | null; references: string | null; messageId: string; attachments: { filename: string; mime: string; base64: string }[] }
+export interface Entorno {
+  db: any;
+  ahora(): number;
+  envia(c: Correo): Promise<{ ok: boolean; error?: string; uncertain?: boolean }>;
+  /** El PDF en base64, o null si ya no está. */
+  baja(ruta: string): Promise<string | null>;
+  ia(owner: string, system: string, user: string, json: boolean): Promise<string | null>;
+  avisa(owner: string, titulo: string, texto: string, url: string): Promise<void>;
+}
+export interface Quien { id: string; email: string }
+
+const iso = (t: number) => new Date(t).toISOString();
+const txt = (v: unknown, n: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, n);
+const VISTA_ESQUEMA = "id, nombre, cuando, color, hora, pide_fecha, pasos, caminos, posicion";
+const VISTA_PERSONA = "id, account_id, email, nombre, empresa, datos, esquema_id, esquema_nombre, esquema_color, estado, motivo, aviso, respuesta, respuesta_at, respuesta_id, leida, lectura, asunto, historial, desde, updated_at";
+const VISTA_ENVIO = "id, persona_id, vuelta, orden, tipo, nombre, dia, texto, adjuntos, cuando, estado, nota, enviado_at, intentos";
+async function lee<T = any>(q: any): Promise<T> { const { data, error } = await q; if (error) throw new Error(error.message); return data as T; }
+
+/* ── Lo que ve la web ──────────────────────────────────────────────────────────────────────────── */
+
+/** La primera vez deja puestos los 4 esquemas de partida. Sólo una vez: si los borras, no vuelven. */
+async function prepara(e: Entorno, u: Quien): Promise<{ mi_nombre: string; enlace: string }> {
+  const ya = await lee(e.db.from("esquemas_ajustes").select("mi_nombre, enlace").eq("owner_id", u.id).maybeSingle());
+  if (ya) return ya;
+  const [prof, link] = await Promise.all([
+    lee(e.db.from("profiles").select("full_name, company_name").eq("user_id", u.id).maybeSingle()),
+    lee(e.db.from("booking_links").select("slug").eq("user_id", u.id).eq("active", true).order("is_main", { ascending: false }).limit(1)),
+  ]);
+  const slug = link?.[0]?.slug as string | undefined;
+  const aj = { mi_nombre: txt(prof?.full_name || prof?.company_name, 60), enlace: slug ? (slug === MAIN_SLUG ? BOOKING_URL : `${BOOKING_URL}/${slug}`) : "" };
+  const { error } = await e.db.from("esquemas_ajustes").insert({ owner_id: u.id, ...aj });
+  // Dos pestañas a la vez: sólo la que consigue la fila crea los esquemas.
+  if (!error) await lee(e.db.from("esquemas").insert(plantillas(() => crypto.randomUUID()).map((x) => ({ ...x, owner_id: u.id }))));
+  return aj;
+}
+
+const misEsquemas = (e: Entorno, owner: string): Promise<Esquema[]> =>
+  lee(e.db.from("esquemas").select(VISTA_ESQUEMA).eq("owner_id", owner).is("archivado_at", null).order("posicion").order("created_at"));
+
+export async function carga(e: Entorno, u: Quien): Promise<R> {
+  const ajustes = await prepara(e, u);
+  const [esquemas, vivas, cerradas] = await Promise.all([
+    misEsquemas(e, u.id),
+    lee<any[]>(e.db.from("esquema_personas").select(VISTA_PERSONA).eq("owner_id", u.id).in("estado", VIVAS).order("desde", { ascending: false }).limit(1000)),
+    lee<any[]>(e.db.from("esquema_personas").select(VISTA_PERSONA).eq("owner_id", u.id).in("estado", ["cliente", "fuera"]).order("updated_at", { ascending: false }).limit(60)),
+  ]);
+  const personas = [...vivas, ...cerradas], envios: any[] = [];
+  for (let i = 0; i < personas.length; i += 100) {
+    envios.push(...await lee<any[]>(e.db.from("esquema_envios").select(VISTA_ENVIO).in("persona_id", personas.slice(i, i + 100).map((p) => p.id)).order("vuelta").order("orden").limit(5000)));
+  }
+  return ok({ ajustes, esquemas, personas: personas.map((p) => ({ ...p, envios: envios.filter((x) => x.persona_id === p.id) })), ahora: iso(e.ahora()) });
+}
+
+export async function ajustes(e: Entorno, u: Quien, b: any): Promise<R> {
+  const enlace = txt(b.enlace, 300);
+  if (enlace && !/^https?:\/\/[^\s]+\.[^\s]{2,}$/i.test(enlace)) return mal("El enlace tiene que empezar por https://");
+  await prepara(e, u);
+  const a = { mi_nombre: txt(b.mi_nombre, 60), enlace };
+  await lee(e.db.from("esquemas_ajustes").update({ ...a, updated_at: iso(e.ahora()) }).eq("owner_id", u.id));
+  return ok({ ajustes: a });
+}
+
+export async function guarda(e: Entorno, u: Quien, b: any): Promise<R> {
+  const l = limpiaEsquema(b.esquema, u.id);
+  if (l.ok === false) return mal(l.error);
+  const todos = await misEsquemas(e, u.id), id = esId(b.esquema?.id) ? String(b.esquema.id) : null;
+  // Un camino a un esquema que ya no existe se cae solo.
+  const caminos = l.esquema.caminos.filter((c) => c.va in SALIDAS || (c.va !== id && todos.some((t) => t.id === c.va)));
+  const fila = { ...l.esquema, caminos };
+  if (id && todos.some((t) => t.id === id)) {
+    const r = await lee(e.db.from("esquemas").update({ ...fila, updated_at: iso(e.ahora()) }).eq("id", id).eq("owner_id", u.id).select(VISTA_ESQUEMA));
+    await lee(e.db.from("esquema_personas").update({ esquema_nombre: fila.nombre, esquema_color: fila.color }).eq("owner_id", u.id).eq("esquema_id", id).in("estado", VIVAS));
+    return ok({ esquema: r[0] });
+  }
+  if (todos.length >= MAX_ESQUEMAS) return mal(`Puedes tener ${MAX_ESQUEMAS} esquemas como mucho.`);
+  const r = await lee(e.db.from("esquemas").insert({ ...fila, owner_id: u.id, posicion: Math.max(-1, ...todos.map((t) => t.posicion)) + 1 }).select(VISTA_ESQUEMA));
+  return ok({ esquema: r[0] });
+}
+
+/** Se archiva: quien ya estaba dentro sigue con sus mensajes. */
+export async function borra(e: Entorno, u: Quien, id: string): Promise<R> {
+  await lee(e.db.from("esquemas").update({ archivado_at: iso(e.ahora()) }).eq("id", id).eq("owner_id", u.id));
+  return ok();
+}
+
+const limpiaBusca = (q: string) => q.replace(/[^\p{L}\p{N}@._ +-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+export async function busca(e: Entorno, u: Quien, b: any): Promise<R> {
+  const q = limpiaBusca(txt(b.q, 80)), como = q.replace(/_/g, "\\_");
+  let crm = e.db.from("crm_contacts").select("email, name, company, last_activity_at").eq("user_id", u.id).not("email", "is", null);
+  let cor = e.db.from("inbox_messages").select("email:from_email, name:from_name, subject, received_at").eq("user_id", u.id).eq("is_warmup", false).is("auto_signal", null).gte("received_at", iso(e.ahora() - (q ? 180 : 45) * 24 * H));
+  if (q) { crm = crm.or(`email.ilike.%${como}%,name.ilike.%${como}%,company.ilike.%${como}%`); cor = cor.or(`from_email.ilike.%${como}%,from_name.ilike.%${como}%`); }
+  else cor = cor.overlaps("labels", ["Interesado", "Pregunta"]);
+  const [a, c, dentro, mios] = await Promise.all([
+    lee<any[]>(crm.order("last_activity_at", { ascending: false, nullsFirst: false }).limit(40)), lee<any[]>(cor.order("received_at", { ascending: false }).limit(80)),
+    lee<any[]>(e.db.from("esquema_personas").select("id, email").eq("owner_id", u.id).in("estado", VIVAS).limit(1000)),
+    q ? lee<any[]>(e.db.from("email_accounts").select("email").eq("user_id", u.id).ilike("email", `%${como}%`).limit(50)) : Promise.resolve([]),
+  ]);
+  const out = new Map<string, any>(), propios = new Set(mios.map((m) => String(m.email).toLowerCase()));
+  for (const x of [...c.map((m) => ({ ...m, cuando: m.received_at })), ...a.map((m) => ({ ...m, cuando: m.last_activity_at }))]) {
+    const email = String(x.email || "").trim().toLowerCase();
+    if (!esCorreo(email) || propios.has(email) || isBounceOrFailure(email)) continue;
+    const y = out.get(email) || { email, nombre: "", empresa: "", asunto: "", cuando: x.cuando, dentro: dentro.find((d) => d.email === email)?.id || null };
+    y.nombre = y.nombre || nombreLimpio(x.name, email); y.empresa = y.empresa || txt(x.company, 80); y.asunto = y.asunto || txt(x.subject, 120);
+    out.set(email, y);
+  }
+  return ok({ personas: [...out.values()].slice(0, 40) });
+}
+const nombreLimpio = (n: unknown, email: string): string => {
+  const s = txt(n, 80).replace(/["<>]/g, "").trim();
+  return !s || s.toLowerCase() === email || s.includes("@") ? "" : s;
+};
+
+interface Hilo { account_id: string | null; asunto: string; hilo_id: string | null; hilo_refs: string; nombre: string; empresa: string; ultimo: { texto: string; cuando: string } | null }
+async function hiloDe(e: Entorno, owner: string, email: string): Promise<Hilo> {
+  const h = await lee(e.db.rpc("esquemas_hilo", { p_owner: owner, p_email: email })) || {};
+  const s = h.suyo, n = h.nuestro, ld = h.lead || {};
+  // Se contesta al último mensaje de la conversación, sea suyo o nuestro, desde el buzón donde está.
+  const ultimo = s && n ? (Date.parse(n.cuando) > Date.parse(s.cuando) && n.message_id ? n : s) : s || (n?.message_id ? n : null);
+  return {
+    account_id: s?.account_id || n?.account_id || null, asunto: asuntoRe(s?.subject || n?.subject),
+    hilo_id: ultimo?.message_id || null, hilo_refs: sumaHilo(s?.ref_chain, s?.message_id, ultimo?.message_id),
+    nombre: nombreLimpio(h.crm?.name, email) || [ld.first_name, ld.last_name].filter(Boolean).join(" ").trim() || nombreLimpio(s?.from_name, email),
+    empresa: txt(h.crm?.company || ld.company_name || ld.company || ld.organization_name, 80),
+    ultimo: s ? { texto: textoDe(s), cuando: s.cuando } : null,
+  };
+}
+const textoDe = (m: any): string => authorText(replyTextForClassification(m.body_text, m.body_html)).replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
+
+export async function ficha(e: Entorno, u: Quien, b: any): Promise<R> {
+  const email = txt(b.email, 200).toLowerCase();
+  if (!esCorreo(email)) return mal("Ese correo no está bien escrito.");
+  const [h, bz] = await Promise.all([hiloDe(e, u.id, email), misBuzones(e, u.id)]);
+  const suyo = bz.find((x) => x.id === h.account_id);
+  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz });
+}
+async function misBuzones(e: Entorno, owner: string): Promise<{ id: string; email: string }[]> {
+  const out: any[] = [];
+  for (let i = 0; i < 4000; i += 1000) {
+    const x = await lee<any[]>(e.db.from("email_accounts").select("id, email, smtp_host").eq("user_id", owner).eq("status", "connected").order("email").range(i, i + 999));
+    out.push(...x.filter((a) => a.smtp_host).map((a) => ({ id: a.id, email: a.email })));
+    if (x.length < 1000) break;
+  }
+  // Los buzones de trabajo delante de los de campaña.
+  const peso = (m: string) => (/^(team|hello|hola|info|support|equipo|contacto)@/i.test(m) ? 0 : 1);
+  return out.sort((a, b) => peso(a.email) - peso(b.email) || a.email.localeCompare(b.email));
+}
+
+/* ── Empezar ───────────────────────────────────────────────────────────────────────────────────── */
+
+type Pdfs = Record<string, { ruta?: string; nombre?: string; bytes?: number }>;
+/** Los pasos listos para una persona: cada PDF en su sitio. */
+function pasosPara(pasos: Paso[], pdfs: Pdfs, owner: string): { pasos: Paso[] } | { falta: string } {
+  const out: Paso[] = [];
+  for (const p of pasos) {
+    const adj: Adjunto[] = [];
+    for (const a of p.adjuntos) {
+      const f = a.quien === "persona" ? pdfs[p.id] : a;
+      if (!f?.ruta || !rutaMia(String(f.ruta), owner)) return { falta: `Falta el PDF de «${p.nombre}».` };
+      adj.push({ quien: a.quien, ruta: String(f.ruta), nombre: nombrePdf(f.nombre), bytes: Number(f.bytes) || 0 });
+    }
+    out.push({ ...p, adjuntos: adj });
+  }
+  return { pasos: out };
+}
+function limpiaDatos(d: any): Datos {
+  const out: Datos = {};
+  for (const [k, v] of Object.entries(d && typeof d === "object" ? d : {}).slice(0, 40)) { const c = txt(k, 40); if (c && !/[{}\n]/.test(c)) out[c] = txt(v, 500); }
+  return out;
+}
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+function inicioDe(v: unknown, ahora: number): string | null {
+  const hoy = inZone(ahora, ZONA).day, d = txt(v, 10);
+  if (!d) return hoy;
+  return DIA.test(d) && !Number.isNaN(Date.parse(d)) && d >= hoy && d <= addDays(hoy, 400) ? d : null;
+}
+
+/** Deja programados los pasos de una persona. `desfase`: minutos, para que un grupo no salga todo a la vez. */
+async function programa(e: Entorno, persona: { id: string; owner_id: string }, pasos: Paso[], hora: string, inicio: string, desfase = 0) {
+  const ahora = e.ahora();
+  await lee(e.db.from("esquema_envios").update({ estado: "cancelado", updated_at: iso(ahora) }).eq("persona_id", persona.id).eq("estado", "pendiente"));
+  const ult = await lee<any[]>(e.db.from("esquema_envios").select("vuelta").eq("persona_id", persona.id).order("vuelta", { ascending: false }).limit(1));
+  const vuelta = (ult?.[0]?.vuelta || 0) + 1, cuando = fechas(pasos, inicio, hora, ahora);
+  await lee(e.db.from("esquema_envios").insert(pasos.map((p, i) => ({
+    persona_id: persona.id, owner_id: persona.owner_id, vuelta, orden: i + 1, tipo: p.tipo, nombre: p.nombre, dia: p.dia, texto: p.texto, adjuntos: p.adjuntos, cuando: iso(cuando[i] + (p.tipo === "call" ? 0 : desfase * MIN)), estado: "pendiente",
+  }))));
+}
+
+const SUELTO = { id: null as string | null, nombre: "Un mensaje", color: "k6", hora: "10:00", pide_fecha: false };
+export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
+  const gente = Array.isArray(b.personas) ? b.personas.slice(0, MAX_PERSONAS_A_LA_VEZ) : [];
+  if (!gente.length) return mal("Elige a quién quieres escribir.");
+  const aj = await prepara(e, u), ahora = e.ahora();
+  let esq: { id: string | null; nombre: string; color: string; hora: string; pide_fecha: boolean; pasos: Paso[] };
+  if (b.suelto) {
+    const l = limpiaEsquema({ nombre: SUELTO.nombre, color: SUELTO.color, hora: b.suelto.hora || SUELTO.hora, pasos: [{ ...b.suelto, dia: 0, nombre: "Tu mensaje" }] }, u.id);
+    if (l.ok === false) return mal(l.error);
+    esq = { ...SUELTO, ...l.esquema, id: null };
+  } else {
+    const x = (await misEsquemas(e, u.id)).find((t) => t.id === b.esquema_id);
+    if (!x) return mal("Ese esquema ya no existe. Recarga la página.");
+    esq = x;
+  }
+  const falta = faltaEnEsquema(esq);
+  if (falta) return mal(falta);
+  if (esq.pide_fecha && !txt(b.inicio, 10)) return mal("Elige la fecha para retomarlo.");
+  const inicio = inicioDe(b.inicio, ahora);
+  if (!inicio) return mal("Esa fecha no vale: elige una a partir de hoy.");
+  const buzones = new Set((await misBuzones(e, u.id)).map((x) => x.id));
+  const hechas: string[] = [], fallan: { email: string; error: string }[] = [], vistos = new Set<string>();
+  for (const g of gente) {
+    const email = txt(g.email, 200).toLowerCase(), no = (error: string) => { fallan.push({ email, error }); };
+    if (!esCorreo(email)) { no("El correo no está bien escrito."); continue; }
+    if (vistos.has(email)) continue;
+    vistos.add(email);
+    const antes = await lee(e.db.from("esquema_personas").select("id, estado, historial").eq("owner_id", u.id).eq("email", email).maybeSingle());
+    if (antes && VIVAS.includes(antes.estado)) { no("Ya tiene un esquema en marcha."); continue; }
+    if (await bloqueado(e, u.id, email)) { no("Está en tu lista de no contactar."); continue; }
+    const h = await hiloDe(e, u.id, email);
+    const suyos = limpiaDatos(g.datos);
+    // «Nombre» es como se le saluda (sólo el de pila); la ficha guarda el completo.
+    const datos: Datos = { ...suyos, "Nombre": suyos["Nombre"] || (txt(g.nombre, 80) || h.nombre).split(" ")[0] || "", "Empresa": suyos["Empresa"] || txt(g.empresa, 80) || h.empresa, "Mi nombre": aj.mi_nombre || suyos["Mi nombre"] || "", "Enlace de reunión": aj.enlace || suyos["Enlace de reunión"] || "" };
+    const sin = datosQueFaltan(esq, datos);
+    if (sin.length) { no(`Falta: ${sin.join(", ")}.`); continue; }
+    const pp = pasosPara(esq.pasos, (g.pdfs || {}) as Pdfs, u.id);
+    if ("falta" in pp) { no(pp.falta); continue; }
+    // Si hay conversación, siempre desde el buzón donde está; si no, desde el que elijas.
+    const account = h.account_id && buzones.has(h.account_id) ? h.account_id : buzones.has(String(g.account_id)) ? String(g.account_id) : null;
+    if (!account) { no("Elige desde qué buzón se le escribe."); continue; }
+    const asunto = h.asunto || txt(String(g.asunto || "").replace(/[\r\n]+/g, " "), 200);
+    if (!asunto) { no("Escribe el asunto: con esta persona no hay ninguna conversación."); continue; }
+    const fila = {
+      owner_id: u.id, account_id: account, email, nombre: txt(g.nombre, 80) || h.nombre, empresa: datos["Empresa"], datos, esquema_id: esq.id, esquema_nombre: esq.nombre, esquema_color: esq.color,
+      estado: "activo", motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lecturas: 0, lectura: null,
+      asunto, hilo_id: h.hilo_id, hilo_refs: h.hilo_refs || null, visto_at: iso(ahora), desde: iso(ahora), updated_at: iso(ahora),
+    };
+    let id = antes?.id as string | undefined;
+    if (id) await lee(e.db.from("esquema_personas").update(fila).eq("id", id));
+    else {
+      const { data, error } = await e.db.from("esquema_personas").insert(fila).select("id");
+      if (error) { no(/duplicate|unique/i.test(error.message) ? "Ya tiene un esquema en marcha." : "No se ha podido guardar. Prueba otra vez."); continue; }
+      id = data[0].id as string;
+    }
+    try { await programa(e, { id: id!, owner_id: u.id }, pp.pasos, esq.hora, inicio, hechas.length * 3); hechas.push(id!); }
+    catch { await e.db.from("esquema_personas").update({ estado: "fuera", updated_at: iso(ahora) }).eq("id", id); no("No se ha podido guardar. Prueba otra vez."); }
+  }
+  if (!hechas.length) return { status: 400, body: { error: fallan[0]?.error || "No se ha podido empezar.", fallan } };
+  return ok({ hechas, fallan });
+}
+
+async function bloqueado(e: Entorno, owner: string, email: string): Promise<boolean> {
+  const dom = email.split("@")[1];
+  const r = await lee<any[]>(e.db.from("blocklist").select("id").eq("user_id", owner).in("value", [email, dom, `@${dom}`]).limit(1));
+  return r.length > 0;
+}
+
+/* ── Elegir y mover ────────────────────────────────────────────────────────────────────────────── */
+
+async function mia(e: Entorno, u: Quien, id: unknown): Promise<any | null> {
+  return esId(id) ? await lee(e.db.from("esquema_personas").select("*").eq("id", id).eq("owner_id", u.id).maybeSingle()) : null;
+}
+const pon = (e: Entorno, id: string, x: Record<string, unknown>) => lee(e.db.from("esquema_personas").update({ ...x, updated_at: iso(e.ahora()) }).eq("id", id));
+const pendientes = (e: Entorno, id: string): Promise<any[]> => lee(e.db.from("esquema_envios").select(VISTA_ENVIO).eq("persona_id", id).eq("estado", "pendiente").order("orden"));
+const NO_ESTA = "Ese cliente ya no está en seguimiento. Recarga la página.";
+
+export async function elige(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id), ahora = e.ahora();
+  if (!p || !VIVAS.includes(p.estado)) return mal(NO_ESTA);
+  const va = txt(b.va, 40);
+  const limpio = { motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lectura: null };
+  const enviados = await lee<any[]>(e.db.from("esquema_envios").select("vuelta").eq("persona_id", p.id).in("estado", ["enviado", "hecho"]).order("vuelta", { ascending: false }));
+  const paso = { esquema_id: p.esquema_id, nombre: p.esquema_nombre, color: p.esquema_color, desde: p.desde, hasta: iso(ahora), motivo: p.motivo, dijo: txt(p.lectura?.cita || p.respuesta, 200), enviados: enviados.filter((x) => x.vuelta === enviados[0]?.vuelta).length };
+  const historial = [...(Array.isArray(p.historial) ? p.historial : []), paso].slice(-20);
+
+  if (va === "yo") { await pon(e, p.id, { ...limpio, respuesta: p.respuesta, respuesta_at: p.respuesta_at, estado: "pausado", motivo: "yo" }); return ok(); }
+  if (va === "cliente" || va === "fuera") {
+    await lee(e.db.from("esquema_envios").update({ estado: "cancelado", updated_at: iso(ahora) }).eq("persona_id", p.id).eq("estado", "pendiente"));
+    await pon(e, p.id, { ...limpio, estado: va, historial });
+    return ok();
+  }
+  const esq = (await misEsquemas(e, u.id)).find((x) => x.id === va);
+  if (!esq) return mal("Ese esquema ya no existe. Recarga la página.");
+  const falta = faltaEnEsquema(esq);
+  if (falta) return mal(falta);
+  if (esq.pide_fecha && !txt(b.inicio, 10)) return mal("Elige la fecha para retomarlo.");
+  const inicio = inicioDe(b.inicio, ahora);
+  if (!inicio) return mal("Esa fecha no vale: elige una a partir de hoy.");
+  const aj = await prepara(e, u);
+  const datos: Datos = { ...p.datos, "Mi nombre": aj.mi_nombre || p.datos?.["Mi nombre"] || "", "Enlace de reunión": aj.enlace || p.datos?.["Enlace de reunión"] || "", ...limpiaDatos(b.datos) };
+  const sin = datosQueFaltan(esq, datos);
+  if (sin.length) return mal(`Falta: ${sin.join(", ")}.`);
+  const pp = pasosPara(esq.pasos, (b.pdfs || {}) as Pdfs, u.id);
+  if ("falta" in pp) return mal(pp.falta);
+  await programa(e, p, pp.pasos, esq.hora, inicio);
+  await pon(e, p.id, { ...limpio, estado: "activo", datos, empresa: datos["Empresa"] || p.empresa, historial, esquema_id: esq.id, esquema_nombre: esq.nombre, esquema_color: esq.color, desde: iso(ahora) });
+  return ok();
+}
+
+export async function pausa(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id);
+  if (!p || p.estado !== "activo") return mal(NO_ESTA);
+  await pon(e, p.id, { estado: "pausado", motivo: null, aviso: null });
+  return ok();
+}
+
+/** Seguir con el mismo esquema: después de una pausa, una respuesta, una llamada o un aviso. */
+export async function sigue(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id), ahora = e.ahora();
+  if (!p || !["esperando", "pausado"].includes(p.estado)) return mal(NO_ESTA);
+  // El paso que se quedó a medias: se repite sólo si la persona lo pide.
+  await lee(e.db.from("esquema_envios").update(b.repetir ? { estado: "pendiente", intentos: 0, nota: null, updated_at: iso(ahora) } : { estado: "saltado", updated_at: iso(ahora) }).eq("persona_id", p.id).eq("estado", "error"));
+  let quedan = await pendientes(e, p.id);
+  if (p.motivo === "llamada" && quedan[0]?.tipo === "call") {
+    await lee(e.db.from("esquema_envios").update({ estado: "hecho", enviado_at: iso(ahora), updated_at: iso(ahora) }).eq("id", quedan[0].id));
+    quedan = quedan.slice(1);
+  }
+  const esq = p.esquema_id ? await lee(e.db.from("esquemas").select("hora").eq("id", p.esquema_id).maybeSingle()) : null;
+  await mueve(e, quedan, recoloca(quedan.map((x) => Date.parse(x.cuando)), ahora, esq?.hora || "10:00"));
+  await pon(e, p.id, { estado: "activo", motivo: null, aviso: null, respuesta: null, respuesta_at: null, respuesta_id: null, leida: true, lectura: null });
+  return ok();
+}
+async function mueve(e: Entorno, x: { id: string; cuando: string }[], t: number[]) {
+  for (let i = 0; i < x.length; i++) if (Date.parse(x[i].cuando) !== t[i]) await lee(e.db.from("esquema_envios").update({ cuando: iso(t[i]), forzado: false, updated_at: iso(e.ahora()) }).eq("id", x[i].id).eq("estado", "pendiente"));
+}
+
+export async function tarde(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id);
+  if (!p || !VIVAS.includes(p.estado)) return mal(NO_ESTA);
+  const q = await pendientes(e, p.id);
+  if (!q.length) return mal("Ya no queda ningún paso.");
+  let antes = "";
+  await mueve(e, q, q.map((x) => {
+    let t = unDiaMas(Date.parse(x.cuando));
+    while (antes && inZone(t, ZONA).day <= antes) t = unDiaMas(t);
+    antes = inZone(t, ZONA).day;
+    return t;
+  }));
+  return ok();
+}
+
+/** Cambiar el mensaje de un paso sólo para esta persona. */
+export async function texto(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id), t = txt(b.texto, 6000);
+  if (!p || !VIVAS.includes(p.estado)) return mal(NO_ESTA);
+  if (!t) return mal("El mensaje está vacío.");
+  const sin = datosDelTexto(t).filter((k) => !String(p.datos?.[k] || "").trim());
+  if (sin.length) return mal(`Falta: ${sin.join(", ")}. Ponlo en «Sus datos».`);
+  const r = await lee<any[]>(e.db.from("esquema_envios").update({ texto: t, updated_at: iso(e.ahora()) }).eq("id", txt(b.envio, 40)).eq("persona_id", p.id).in("estado", ["pendiente", "error"]).select("id"));
+  return r.length ? ok() : mal("Ese mensaje ya ha salido.");
+}
+
+export async function datos(e: Entorno, u: Quien, b: any): Promise<R> {
+  const p = await mia(e, u, b.id);
+  if (!p) return mal(NO_ESTA);
+  const d = { ...p.datos, ...limpiaDatos(b.datos) }, q = await pendientes(e, p.id);
+  const sin = [...new Set(q.flatMap((x) => datosDelTexto(x.texto)))].filter((k) => !String(d[k] || "").trim());
+  if (sin.length) return mal(`Falta: ${sin.join(", ")}. Lo usa un mensaje que todavía no ha salido.`);
+  await pon(e, p.id, { datos: d, empresa: d["Empresa"] || "", ...(b.nombre !== undefined ? { nombre: txt(b.nombre, 80) } : {}) });
+  return ok();
+}
+
+/** «Enviar ahora»: sale al momento, aunque sea tarde o fin de semana, porque lo pide la persona. */
+export async function ya(e: Entorno, u: Quien, b: any): Promise<R> {
+  let p = await mia(e, u, b.id);
+  if (!p || !["activo", "pausado"].includes(p.estado)) return mal(NO_ESTA);
+  await novedades(e, u.id);
+  p = await mia(e, u, b.id);
+  if (!["activo", "pausado"].includes(p.estado)) return mal(p.motivo === "respuesta" ? "Acaba de contestar: míralo antes de escribirle." : NO_ESTA, 409);
+  const q = await pendientes(e, p.id), s = q[0];
+  if (!s) return mal("Ya no queda ningún paso.");
+  if (s.tipo === "call") return mal("Este paso es una llamada: la haces tú.");
+  if (p.estado === "pausado") await pon(e, p.id, { estado: "activo", motivo: null, aviso: null });
+  await lee(e.db.from("esquema_envios").update({ forzado: true, cuando: iso(e.ahora()) }).eq("id", s.id).eq("estado", "pendiente"));
+  const r = await manda(e, { ...s, forzado: true }, { ...p, estado: "activo" });
+  return r.ok ? ok() : mal(r.error || "No ha salido. Lo volvemos a intentar en unos minutos.", 502);
+}
+
+/* ── Funny ─────────────────────────────────────────────────────────────────────────────────────── */
+
+async function lectura(e: Entorno, owner: string, respuesta: string, esquema_id: string | null) {
+  const todos = await misEsquemas(e, owner), actual = todos.find((x) => x.id === esquema_id) || null, hoy = inZone(e.ahora(), ZONA).day;
+  const q = preguntaLectura(respuesta, actual, todos, hoy), r = await e.ia(owner, q.system, q.user, true);
+  return r ? leeLectura(r, respuesta, q.claves, actual, hoy) : null;
+}
+/** Al añadir a alguien que ya nos ha escrito: en qué punto cree Funny que está. */
+export async function propone(e: Entorno, u: Quien, b: any): Promise<R> {
+  const email = txt(b.email, 200).toLowerCase();
+  if (!esCorreo(email)) return mal("Ese correo no está bien escrito.");
+  const h = await hiloDe(e, u.id, email);
+  return ok({ lectura: h.ultimo && h.ultimo.texto.length > 1 ? await lectura(e, u.id, h.ultimo.texto, null) : null });
+}
+
+export async function escribe(e: Entorno, u: Quien, b: any): Promise<R> {
+  const tipo = (["msg", "pdf", "meet"].includes(b.tipo) ? b.tipo : "msg") as TipoPaso, pista = txt(b.pista, 400);
+  const system = `Escribes un correo CORTO de seguimiento que un comercial manda a un cliente con el que ya ha hablado. Es una plantilla: se usa con muchos clientes.
+
+Reglas:
+- Español de España, de tú, natural, como lo escribiría una persona. Entre 1 y 3 frases después del saludo.
+- Empieza con "Hola {Nombre}," en su línea y termina con "{Mi nombre}" en la última línea. Párrafos separados por una línea en blanco.
+- Datos que puedes usar, escritos exactamente así: {Nombre}, {Empresa}, {Mi nombre}${tipo === "meet" ? ", {Enlace de reunión}" : ""}, {Quién decide} (sólo si el paso va de la persona que decide). Ningún otro dato entre llaves ni corchetes.
+${tipo === "meet" ? "- Ofrece verlo en una llamada corta y pon {Enlace de reunión} tal cual.\n" : ""}${tipo === "pdf" ? "- El correo lleva un PDF adjunto: di qué es en una frase, sin inventar lo que pone dentro.\n" : ""}- Una sola pregunta o petición clara. Sin presión, sin frases hechas, sin emojis, sin guiones largos, sin negritas.
+- No inventes datos, resultados, precios ni promesas.
+Devuelve SÓLO el texto del correo, sin asunto.`;
+  const user = `Esquema: ${txt(b.esquema, 60) || "seguimiento"}${b.cuando ? ` (se usa cuando: ${txt(b.cuando, 200)})` : ""}\nPaso: ${txt(b.nombre, 60) || TIPOS[tipo]}, el día ${Number(b.dia) || 0}${pista ? `\nLo que quiere decir el comercial: ${pista}` : ""}${b.texto ? `\n\nTexto que hay ahora (mejóralo o cámbialo):\n${txt(b.texto, 2000)}` : ""}`;
+  const r = txt(await e.ia(u.id, system, user, false), 3000).replace(/^```\w*\s*|\s*```$/g, "").replace(/\*\*/g, "").replace(/^\s*asunto\s*:.*$/gim, "").replace(/^["«]|["»]$/g, "").replace(/\s*—\s*/g, ", ").replace(/\n{3,}/g, "\n\n").trim();
+  if (r.length < 10) return mal("Funny no ha podido escribirlo. Prueba otra vez.", 502);
+  return ok({ texto: r });
+}
+
+/* ── El repaso de cada minuto ──────────────────────────────────────────────────────────────────── */
+
+const URL_PANEL = "/seguimiento?tab=esquemas";
+const deQuien = (p: any): string => p.nombre || p.email;
+
+/** ¿Alguien ha contestado, ha reservado o su correo no existe? Entonces se para y se pone en amarillo. */
+export async function novedades(e: Entorno, owner: string | null = null): Promise<number> {
+  const nov = await lee<any[]>(e.db.rpc("esquemas_novedades", { p_owner: owner })) || [];
+  if (!nov.length) return 0;
+  const ids = [...new Set(nov.map((n) => n.persona_id))], mids = [...new Set(nov.map((n) => n.mensaje_id).filter(Boolean))];
+  const gente = await lee<any[]>(e.db.from("esquema_personas").select("*").in("id", ids.slice(0, 200)));
+  const msgs: any[] = [];
+  for (let i = 0; i < mids.length; i += 50) msgs.push(...await lee<any[]>(e.db.from("inbox_messages").select("id, account_id, from_email, subject, body_text, body_html, message_id, ref_chain, received_at, created_at, auto_signal").in("id", mids.slice(i, i + 50))));
+  let cambios = 0;
+  for (const p of gente) {
+    const suyas = nov.filter((n) => n.persona_id === p.id), hasta = suyas.map((n) => String(n.cuando)).sort((a, b) => Date.parse(a) - Date.parse(b)).pop()!;
+    const cambia = async (x: Record<string, unknown>, aviso?: [string, string]) => {
+      // Sólo si nadie lo ha tocado entre medias (otra pasada, o la persona eligiendo en ese momento).
+      const r = await lee<any[]>(e.db.from("esquema_personas").update({ ...x, visto_at: hasta, updated_at: iso(e.ahora()) }).eq("id", p.id).eq("visto_at", p.visto_at).in("estado", VIVAS).select("id"));
+      if (!r.length) return;
+      cambios++;
+      if (aviso) await e.avisa(p.owner_id, aviso[0], aviso[1], URL_PANEL);
+    };
+    const mens = suyas.map((n) => msgs.find((m) => m.id === n.mensaje_id)).filter(Boolean).sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at));
+    const rebote = suyas.some((n) => n.que === "rebote") || mens.some((m) => isBounceOrFailure(m.from_email) || isDeliveryFailureMessage(m));
+    const reales = mens.filter((m) => !isBounceOrFailure(m.from_email) && !isDeliveryFailureMessage(m) && !esAuto(m));
+    const auto = mens.filter((m) => esAuto(m) && !isBounceOrFailure(m.from_email)).pop();
+    const m = reales[reales.length - 1];
+    if (m) {
+      const nueva = reales.map(textoDe).filter(Boolean).join("\n\n") || "(Ha contestado sin texto. Ábrelo en el Unibox.)";
+      const antes = p.estado === "esperando" && p.motivo === "respuesta" && p.respuesta ? `${p.respuesta}\n\n` : "";
+      await cambia({
+        estado: "esperando", motivo: "respuesta", aviso: null, respuesta: (antes + nueva).slice(-4000), respuesta_at: m.received_at, respuesta_id: m.id, leida: false, lecturas: 0, lectura: null,
+        hilo_id: m.message_id || p.hilo_id, hilo_refs: sumaHilo(p.hilo_refs, ...String(m.ref_chain || "").split(/[\s,]+/), m.message_id), account_id: m.account_id || p.account_id,
+      }, [`${deQuien(p)} ha contestado`, "Mira qué dice y elige por dónde seguir."]);
+    } else if (suyas.some((n) => n.que === "reunion")) {
+      await cambia({ estado: "esperando", motivo: "reunion", aviso: "Ha reservado una reunión contigo.", leida: true, lectura: null }, [`${deQuien(p)} ha reservado una reunión`, "Su seguimiento se ha parado."]);
+    } else if (rebote) {
+      await cambia({ estado: "esperando", motivo: "error", aviso: "No le llegan los correos: su dirección ya no funciona.", leida: true, lectura: null }, [`A ${deQuien(p)} no le llegan los correos`, "Su dirección ya no funciona."]);
+    } else if (auto) {
+      const t = cortarCita(replyTextForClassification(auto.body_text, auto.body_html)), r = parseOooReturn(t, auto.received_at);
+      if (r.notVacation) { await cambia({ estado: "esperando", motivo: "respuesta", respuesta: t.slice(0, 4000), respuesta_at: auto.received_at, respuesta_id: auto.id, leida: false, lecturas: 0, lectura: null }, [`Respuesta automática de ${deQuien(p)}`, "Puede que ya no trabaje allí. Míralo."]); continue; }
+      const vuelve = evaluarVuelta(r.date, auto.received_at) === "futura" ? r.date! : null;
+      const q = p.estado === "activo" ? await pendientes(e, p.id) : [];
+      // Está de vacaciones: lo que tocaba antes de que vuelva se mueve al día siguiente de su vuelta.
+      const base = vuelve ? aUtc(vuelve, "23:00") : 0;
+      if (vuelve && q.length && Date.parse(q[0].cuando) < base) await mueve(e, q, recoloca(q.map((x) => Date.parse(x.cuando)), base, inZone(Date.parse(q[0].cuando), ZONA).time));
+      await cambia(p.estado === "activo" ? { aviso: vuelve ? `Está fuera hasta el ${vuelve.slice(8)}/${vuelve.slice(5, 7)}. Seguimos cuando vuelva.` : "Ha llegado una respuesta automática. Seguimos igual." } : {});
+    } else await cambia({});
+  }
+  return cambios;
+}
+const esAuto = (m: any): boolean => !!String(m.auto_signal || "").trim() || looksAutoSubject(String(m.subject || ""));
+
+export async function lecturas(e: Entorno): Promise<number> {
+  const q = await lee<any[]>(e.db.from("esquema_personas").select("id, owner_id, esquema_id, respuesta, respuesta_id, lecturas").eq("estado", "esperando").eq("motivo", "respuesta").eq("leida", false).order("lecturas").limit(5));
+  await Promise.all(q.map(async (p) => {
+    const l = await lectura(e, p.owner_id, p.respuesta || "", p.esquema_id).catch(() => null), n = p.lecturas + 1;
+    // Si mientras tanto ha llegado otra respuesta, esta lectura ya no vale.
+    await lee(e.db.from("esquema_personas").update({ lectura: l, lecturas: n, leida: !!l || n >= MAX_LECTURAS }).eq("id", p.id).eq("respuesta_id", p.respuesta_id).eq("leida", false));
+  }));
+  return q.length;
+}
+
+async function para(e: Entorno, p: any, aviso: string) {
+  await pon(e, p.id, { estado: "esperando", motivo: "error", aviso, leida: true, lectura: null });
+  await e.avisa(p.owner_id, `Un mensaje para ${deQuien(p)} no ha salido`, aviso, URL_PANEL);
+}
+
+/** Un envío, de principio a fin. */
+export async function manda(e: Entorno, s: any, p: any): Promise<{ ok: boolean; error?: string }> {
+  const { data: bz } = await e.db.from("email_accounts").select("id, email, first_name, last_name, smtp_host, smtp_port, smtp_username, smtp_password, status").eq("id", p.account_id || "00000000-0000-0000-0000-000000000000").eq("user_id", p.owner_id).maybeSingle();
+  const fallo = async (error: string, estado = "error") => { await lee(e.db.from("esquema_envios").update({ estado, nota: error, updated_at: iso(e.ahora()) }).eq("id", s.id)); await para(e, p, error); return { ok: false, error }; };
+  if (!bz?.smtp_host) return await fallo("El buzón desde el que le escribías ya no está conectado.");
+  if (await bloqueado(e, p.owner_id, p.email)) return await fallo("Está en tu lista de no contactar.");
+  const sin = datosDelTexto(s.texto).filter((k) => !String(p.datos?.[k] || "").trim());
+  if (sin.length) return await fallo(`Falta un dato en el mensaje: ${sin.join(", ")}.`);
+  const adj: Correo["attachments"] = [];
+  for (const a of (s.adjuntos || []) as Adjunto[]) {
+    const b64 = a.ruta && rutaMia(a.ruta, p.owner_id) ? await e.baja(a.ruta) : null;
+    if (!b64) return await fallo(`No encuentro el PDF «${a.nombre || "adjunto"}». Vuelve a subirlo.`);
+    adj.push({ filename: nombrePdf(a.nombre), mime: "application/pdf", base64: b64 });
+  }
+  // Se reclama: si otra pasada ya lo tiene, aquí no se hace nada.
+  const mid = `<${crypto.randomUUID()}@${String(bz.email).split("@")[1] || "funnyleads.com"}>`;
+  const mio = await lee<any[]>(e.db.from("esquema_envios").update({ estado: "enviando", message_id: mid, updated_at: iso(e.ahora()) }).eq("id", s.id).eq("estado", "pendiente").select("id"));
+  if (!mio.length) return { ok: false, error: "Ese mensaje ya está saliendo." };
+  // Y se vuelve a mirar en el último momento: puede haber contestado o haberse pausado hace un segundo.
+  const f = await lee(e.db.from("esquema_personas").select("estado, hilo_id, hilo_refs, datos").eq("id", p.id).maybeSingle());
+  if (f?.estado !== "activo") { await lee(e.db.from("esquema_envios").update({ estado: "pendiente", message_id: null }).eq("id", s.id).eq("estado", "enviando")); return { ok: false, error: "Se ha parado antes de enviarlo." }; }
+  const nombre = [bz.first_name, bz.last_name].filter(Boolean).join(" ").trim(), html = textToHtmlBody(rellena(s.texto, f.datos || {}));
+  const asunto = p.asunto || "Seguimiento";
+  const r = await e.envia({ buzon: bz, fromName: nombre || p.datos?.["Mi nombre"] || String(bz.email).split("@")[0], to: p.email, subject: asunto, html, inReplyTo: f.hilo_id, references: f.hilo_refs, messageId: mid, attachments: adj });
+  const ahora = e.ahora();
+  if (r.ok) {
+    await lee(e.db.from("esquema_envios").update({ estado: "enviado", enviado_at: iso(ahora), nota: null, updated_at: iso(ahora) }).eq("id", s.id));
+    await pon(e, p.id, { hilo_id: mid, hilo_refs: sumaHilo(f.hilo_refs, f.hilo_id, mid), aviso: null, ...(p.asunto ? {} : { asunto }), ...(f.hilo_id ? {} : { asunto: asuntoRe(asunto) }) });
+    try { await e.db.from("sent_emails").insert({ user_id: p.owner_id, account_id: bz.id, to_email: p.email, subject: asunto, body: html, status: "sent", sent_at: iso(ahora), smtp_message_id: mid }); } catch { /* sólo es para verlo en la conversación */ }
+    // El siguiente nunca el mismo día ni al día siguiente por la mañana si este ha salido tarde.
+    const q = await pendientes(e, p.id);
+    if (q.length && Date.parse(q[0].cuando) - ahora < 20 * H) await mueve(e, q, recoloca(q.map((x) => Date.parse(x.cuando)), Math.max(ahora, Date.parse(q[0].cuando)), inZone(Date.parse(q[0].cuando), ZONA).time));
+    return { ok: true };
+  }
+  if (r.uncertain) return await fallo("La conexión se cortó al enviarlo y puede que le haya llegado. Míralo en Enviados antes de repetirlo.");
+  if (/RCPT TO?:?\s*5\d\d|RCPT:\s*5\d\d/i.test(r.error || "")) return await fallo("Su servidor no acepta el correo: revisa que la dirección esté bien.");
+  const n = (s.intentos || 0) + 1;
+  if (n >= MAX_INTENTOS || /^Auth/i.test(r.error || "")) return await fallo(/^Auth/i.test(r.error || "") ? "El buzón no acepta la contraseña. Vuelve a conectarlo." : "No se ha podido enviar después de varios intentos.");
+  await lee(e.db.from("esquema_envios").update({ estado: "pendiente", message_id: null, intentos: n, cuando: iso(ahora + 10 * MIN), nota: "Reintentando", updated_at: iso(ahora) }).eq("id", s.id));
+  return { ok: false, error: "No ha salido a la primera. Lo volvemos a intentar en 10 minutos." };
+}
+
+export async function envios(e: Entorno): Promise<number> {
+  const ahora = e.ahora();
+  // Se quedó a medias (la función se cortó): no se sabe si salió, así que no se repite.
+  for (const s of await lee<any[]>(e.db.from("esquema_envios").select("id, persona_id").eq("estado", "enviando").lt("updated_at", iso(ahora - 10 * MIN)).limit(20))) {
+    const r = await lee<any[]>(e.db.from("esquema_envios").update({ estado: "error", nota: "Se cortó al enviarlo" }).eq("id", s.id).eq("estado", "enviando").select("id"));
+    const p = r.length ? await lee(e.db.from("esquema_personas").select("*").eq("id", s.persona_id).maybeSingle()) : null;
+    if (p && p.estado === "activo") await para(e, p, "Se cortó al enviarlo y puede que le haya llegado. Míralo en Enviados antes de repetirlo.");
+  }
+  const toca = await lee<any[]>(e.db.from("esquema_envios").select(`${VISTA_ENVIO}, forzado, owner_id, persona:esquema_personas!inner(*)`).eq("estado", "pendiente").eq("persona.estado", "activo").lte("cuando", iso(ahora)).order("cuando").order("orden").limit(200));
+  const buzones = new Set<string>(), gente = new Set<string>(), van: any[] = [];
+  for (const s of toca) {
+    const p = s.persona;
+    if (!p || gente.has(p.id)) continue;
+    gente.add(p.id); // uno por persona
+    if (s.tipo === "call") {
+      await pon(e, p.id, { estado: "esperando", motivo: "llamada", aviso: `Hoy toca llamar a ${deQuien(p)}.`, leida: true, lectura: null });
+      await e.avisa(p.owner_id, `Hoy toca llamar a ${deQuien(p)}`, `Está en «${p.esquema_nombre}».`, URL_PANEL);
+      continue;
+    }
+    if (!s.forzado && !dentroDeHorario(ahora)) continue;
+    // Uno por buzón y minuto: nunca una ráfaga desde el mismo correo.
+    if (buzones.has(p.account_id) || van.length >= ENVIOS_POR_VUELTA) continue;
+    buzones.add(p.account_id);
+    van.push(s);
+  }
+  const r = await Promise.all(van.map((s) => manda(e, s, s.persona).catch((x) => { console.error("esquemas envío", s.id, (x as Error)?.message); return { ok: false }; })));
+  return r.filter((x) => x.ok).length;
+}
+
+/** Se acabaron los mensajes y no ha contestado: tres días laborables después, en amarillo. */
+export async function finales(e: Entorno): Promise<number> {
+  const ahora = e.ahora(), limite = ahora - DIAS_SIN_CONTESTAR * 24 * H;
+  if (!dentroDeHorario(ahora)) return 0;
+  const gente = await lee<any[]>(e.db.from("esquema_personas").select("*, envios:esquema_envios(estado, enviado_at)").eq("estado", "activo").lt("updated_at", iso(limite)).order("updated_at").limit(100));
+  let n = 0;
+  for (const { envios: ev, ...p } of gente) {
+    if (ev.some((x: any) => ["pendiente", "enviando"].includes(x.estado))) continue;
+    if (ev.some((x: any) => x.enviado_at && Date.parse(x.enviado_at) > limite)) continue;
+    const esq = p.esquema_id ? await lee(e.db.from("esquemas").select(VISTA_ESQUEMA).eq("id", p.esquema_id).maybeSingle()) as Esquema | null : null;
+    const c = esq?.caminos.find((x) => x.tipo === "silencio");
+    await pon(e, p.id, { estado: "esperando", motivo: "fin", aviso: "Se han enviado todos los mensajes y no ha contestado.", leida: true, lectura: c ? { va: c.va, cita: "", quien: "", fecha: null, por: "No contesta", seguro: true } : null });
+    await e.avisa(p.owner_id, `${deQuien(p)} no ha contestado`, "Ya no quedan mensajes. Elige qué hacer.", URL_PANEL);
+    n++;
+  }
+  return n;
+}
+
+export async function repasa(e: Entorno): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  // Primero las respuestas: si no se pueden mirar, no se envía nada (mejor tarde que escribir a quien ya contestó).
+  out.novedades = await novedades(e);
+  const [env, lec, fin] = await Promise.allSettled([envios(e), lecturas(e), finales(e)]);
+  for (const [k, r] of [["envios", env], ["lecturas", lec], ["finales", fin]] as const) { if (r.status === "fulfilled") out[k] = r.value; else console.error("esquemas", k, (r.reason as Error)?.message); }
+  return out;
+}
+
+export const ACCIONES: Record<string, (e: Entorno, u: Quien, b: any) => Promise<R>> = {
+  carga, ajustes, guarda, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, propone, escribe,
+};

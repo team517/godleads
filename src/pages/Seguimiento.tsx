@@ -9,6 +9,8 @@ import { EmbudoPanel, type FunnelLead } from "@/components/seguimiento/EmbudoPan
 import { ReunionesPanel, upcomingMeetings, type GcalMeeting } from "@/components/seguimiento/ReunionesPanel";
 import { FollowupsView, cleanBody, type SegConvMsg, type SegFollowup, type SegSearchResult, type SegThread } from "@/components/seguimiento/FollowupsView";
 import { D, Ic, SegHeader, type SegTab } from "@/components/seguimiento/SegUi";
+import { EsquemasPanel } from "@/components/esquemas/Esquemas";
+import { conEsquemas } from "../../supabase/functions/_shared/esquemas";
 import { gcalCall, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 import { SegConnectCalendar } from "@/components/seguimiento/SegConnectCalendar";
 import { stateMatchesUser, useImpersonation } from "@/lib/impersonation";
@@ -37,6 +39,7 @@ export default function Seguimiento() {
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const want = new URLSearchParams(window.location.search).get("tab") || localStorage.getItem("seg-tab");
+      if (want === "esquemas") return conEsquemas(user?.email) ? want : "followups";
       return want === "reuniones" || want === "embudo" ? want : "followups";
     } catch { return "followups"; }
   });
@@ -74,10 +77,19 @@ export default function Seguimiento() {
   // el Google del cliente. Reuniones y Embudo enseñan entonces su propio aviso de «sin conectar».
   const { isAdmin } = useSubscription();
   const impersonation = useImpersonation();
-  const skipCalendarGate = isAdmin || stateMatchesUser(impersonation, user?.id);
+  const hayEsquemas = conEsquemas(user?.email); // los esquemas no necesitan el calendario
+  const skipCalendarGate = hayEsquemas || isAdmin || stateMatchesUser(impersonation, user?.id);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [, setTick] = useState(0);
-  const [counts, setCounts] = useState<{ mt: number | null; fn: number | null }>({ mt: null, fn: null });
+  const [counts, setCounts] = useState<{ mt: number | null; fn: number | null; es?: number }>({ mt: null, fn: null });
+  // Cuántos clientes te esperan en Esquemas, aunque estés en otra pestaña (al abrirla ya lo lleva ella).
+  useEffect(() => {
+    if (!hayEsquemas || !user?.id || tab === "esquemas") return;
+    let vivo = true;
+    void (supabase as any).from("esquema_personas").select("id", { count: "exact", head: true }).eq("owner_id", user.id).eq("estado", "esperando") // eslint-disable-line @typescript-eslint/no-explicit-any
+      .then(({ count }: { count: number | null }) => { if (vivo && count !== null) setCounts((c) => ({ ...c, es: count })); });
+    return () => { vivo = false; };
+  }, [hayEsquemas, user?.id, tab]);
 
   const callImap = async (payload: Record<string, unknown>, timeoutMs = 55000) => {
     // Race the invoke against a timeout so a stalled IMAP call can NEVER leave the spinner hanging.
@@ -437,9 +449,10 @@ export default function Seguimiento() {
 
   return (
     <div className="seg-root">
-      <SegHeader mailbox={mailbox.email} host={mailbox.host} boxes={boxes} boxId={box.id} onBox={(id) => { setBoxId(id); setActive(null); setConv([]); setThreads([]); setSearched(false); }} agoMin={ago} tab={tab} onTab={setTab} counts={{ followups: nProg, reuniones: counts.mt, embudo: counts.fn }} />
+      <SegHeader mailbox={mailbox.email} host={mailbox.host} boxes={boxes} boxId={box.id} onBox={(id) => { setBoxId(id); setActive(null); setConv([]); setThreads([]); setSearched(false); }} agoMin={ago} tab={tab} onTab={setTab} esquemas={hayEsquemas} counts={{ esquemas: counts.es || null, followups: nProg, reuniones: counts.mt, embudo: counts.fn }} />
 
-      {tab === "embudo" ? <EmbudoPanel key="fn" onCount={(n) => setCounts((c) => ({ ...c, fn: n }))} onFollowup={startFollowup} />
+      {tab === "esquemas" && hayEsquemas ? <EsquemasPanel key="es" onEspera={(n) => setCounts((c) => ({ ...c, es: n }))} />
+        : tab === "embudo" ? <EmbudoPanel key="fn" onCount={(n) => setCounts((c) => ({ ...c, fn: n }))} onFollowup={startFollowup} />
         : tab === "reuniones" ? <ReunionesPanel key="mt" onCount={(n) => setCounts((c) => ({ ...c, mt: n }))} onFollowup={startFollowup} />
         : (
           <FollowupsView
