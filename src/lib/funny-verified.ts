@@ -35,6 +35,7 @@ export const pct = (n: number, t: number) => (t > 0 ? Math.round((n / t) * 100) 
 
 /** «Quedan unos 2 minutos.» */
 export function queda(v: Verificacion): string {
+  if (v.status === "sending" && v.error) return v.error;
   if (v.status === "sending" || (v.percent === 0 && !v.seconds_left)) return "Empieza en unos segundos.";
   const m = Math.ceil((v.seconds_left ?? 0) / 60);
   if (!v.seconds_left) return v.percent > 90 ? "Ya casi está." : "";

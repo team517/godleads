@@ -15,12 +15,13 @@ function Fila({ v, onAbre, onBorra }: { v: Verificacion; onAbre: () => void; onB
         {va ? <Sello t={38} /> : <span className="fv-f"><Ico d={D.doc} t={18} w={1.9} /></span>}
         <span style={{ minWidth: 0 }}>
           {mal ? <span style={{ overflowWrap: "anywhere" }}>{v.name}</span> : <button type="button" className="fv-nom" onClick={onAbre}>{v.name}</button>}
-          {mal ? <span className="fv-sub ro">No se pudo verificar{v.coins_refunded > 0 ? ", coins devueltos" : ""}</span>
-            : va ? <span className="fv-sub az">Verificando<span className="fv-m"> · {v.percent} %</span>. {queda(v)}</span>
+          {mal ? <span className="fv-sub ro">{v.error?.startsWith("Cancelada") ? "Cancelada" : "No se pudo verificar"}{v.coins_refunded > 0 ? ", coins devueltos" : ""}</span>
+            : va && v.status === "sending" && v.error ? <span className="fv-sub az">En espera. Se reintenta sola.</span>
+              : va ? <span className="fv-sub az">Verificando<span className="fv-m"> · {v.percent} %</span>. {queda(v)}</span>
               : <span className="fv-sub">{cuando(v.finished_at || v.created_at)}{v.status === "stopped" ? " · Detenida" : ""}<span className="fv-m"> · {p} % válidos</span></span>}
         </span></span></th>
       <td className="fv-h" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtNum(t)}</td>
-      <td className="fv-h">{mal ? <span className="fv-s">Prueba otra vez en un rato</span> : <span style={{ display: "flex", alignItems: "center", gap: 14 }}>
+      <td className="fv-h">{mal ? <span className="fv-s">{v.error?.startsWith("Cancelada") ? "No te ha costado nada" : "Prueba otra vez en un rato"}</span> : <span style={{ display: "flex", alignItems: "center", gap: 14 }}>
         {va ? <span className="fv-lin"><i style={{ width: `${v.percent}%` }} /></span>
           : <span className="fv-bar" style={{ maxWidth: 210 }}><i className="v" style={ANCHO(c.v, t)} /><i className="d" style={ANCHO(c.d, t)} /><i className="n" style={ANCHO(c.n, t)} /></span>}
         <b style={{ fontSize: 14.5, whiteSpace: "nowrap" }}>{va ? `${v.percent} %` : `${p} % válidos`}</b></span>}</td>

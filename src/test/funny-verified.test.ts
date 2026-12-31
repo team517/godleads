@@ -2,7 +2,7 @@
 // Funny Verified: el motor de verdad contra una base de datos y un proveedor simulados. Lo importante: cobrar una sola
 // vez, devolver lo que no se comprobó, no dar por buena una lista a medias y seguir solo hasta el final.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { borra, correoLimpio, correosDe, empieza, ErrorProveedor, leerInforme, mira, para, proveedor, repasa, saldo, type Entorno, type Fichero, type Resultado } from "../../supabase/functions/_shared/funny-verified";
+import { borra, CANCELADA, correoLimpio, correosDe, empieza, ErrorProveedor, ESPERA, leerInforme, mira, para, proveedor, repasa, saldo, type Entorno, type Fichero, type Resultado } from "../../supabase/functions/_shared/funny-verified";
 import { crearDb } from "./helpers/fake-db";
 
 const ID = "11111111-1111-4111-8111-111111111111", YO = { id: "u1", email: "ana@cliente.es" };
@@ -92,15 +92,40 @@ describe("empezar", () => {
     expect(v).toMatchObject({ status: "error", coins_refunded: 10 }); expect(v.error).not.toMatch(/credit/i);
     expect(m.coins()).toBe(100); expect(m.fila().provider_error).toBe("insufficient_credits");
   });
-  it("si se corta al subir, la recupera por su nombre; y si no llegó, devuelve", async () => {
+  it("si se corta al subir, la recupera por su nombre; y si en un día no llega, devuelve", async () => {
     const m = monta(); m.prov.sube.mockRejectedValue(new ErrorProveedor("sin_conexion"));
     await empieza(m.e, YO, B); expect(m.fila().status).toBe("sending"); expect(m.coins()).toBe(90);
     await repasa(m.e); expect(m.prov.busca).not.toHaveBeenCalled();
     m.pasa(4 * 60_000); m.prov.busca.mockResolvedValueOnce(m.fich({ file_id: "88" }));
     await repasa(m.e); expect(m.fila()).toMatchObject({ status: "running", provider_file_id: "88" });
     const n = monta(); n.prov.sube.mockRejectedValue(new ErrorProveedor("sin_conexion"));
-    await empieza(n.e, YO, B); n.pasa(4 * 60_000); await repasa(n.e);
+    await empieza(n.e, YO, B); n.pasa(4 * 60_000); await repasa(n.e); expect(n.fila().status).toBe("sending");
+    n.pasa(25 * 3600_000); await repasa(n.e);
     expect(n.fila().status).toBe("error"); expect(n.coins()).toBe(100);
+  });
+});
+
+describe("el proveedor se cae (502)", () => {
+  const caido = async () => {
+    const m = monta(); m.prov.sube.mockRejectedValue(new ErrorProveedor("http_502")); m.prov.busca.mockRejectedValue(new ErrorProveedor("http_502"));
+    const v: any = (await empieza(m.e, YO, B)).body.verification;
+    expect(v).toMatchObject({ status: "sending", error: ESPERA });
+    m.pasa(4 * 60_000); await repasa(m.e); expect(m.fila()).toMatchObject({ status: "sending", error: ESPERA }); return m;
+  };
+  it("la guarda, la manda sola cuando vuelve y sólo una vez, sin volver a cobrar", async () => {
+    const m = await caido(); m.prov.sube.mockClear(); m.prov.sube.mockResolvedValue(m.fich({ percent: 0 })); m.prov.busca.mockResolvedValue(null);
+    await repasa(m.e); expect(m.prov.sube).not.toHaveBeenCalled();
+    m.pasa(4 * 60_000); await Promise.all([repasa(m.e), repasa(m.e), mira(m.e, "u1", ID)]);
+    expect(m.prov.sube).toHaveBeenCalledTimes(1); expect(m.prov.sube).toHaveBeenCalledWith(`${ID}.csv`, CORREOS);
+    expect(m.fila()).toMatchObject({ status: "running", provider_file_id: "77", error: null }); expect(m.coins()).toBe(90);
+  });
+  it("mientras espera se puede cancelar y devuelve todo", async () => {
+    const m = await caido(); expect((await para(m.e, "u1", ID)).body.verification).toMatchObject({ status: "error", error: CANCELADA, coins_refunded: 10 });
+    expect(m.coins()).toBe(100); m.pasa(9 * 60_000); await repasa(m.e); expect(m.prov.sube).toHaveBeenCalledTimes(1);
+  });
+  it("si al volver rechaza la clave, no espera un día", async () => {
+    const m = await caido(); m.prov.busca.mockRejectedValue(new ErrorProveedor("invalid_api_key")); m.pasa(4 * 60_000); await repasa(m.e);
+    expect(m.fila()).toMatchObject({ status: "error", provider_error: "invalid_api_key" }); expect(m.coins()).toBe(100);
   });
 });
 

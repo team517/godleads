@@ -158,6 +158,11 @@ async function falla(e: Entorno, f: Fila, texto: string, tecnico: string): Promi
   if (g) await devuelve(e, f, f.coins_charged);
   return g ?? (await lee(e, f.id)) ?? f;
 }
+// El proveedor se cae de vez en cuando (31-12-2026: 502 en toda su web). Eso no es un fallo de la lista: se guarda y se reintenta sola.
+const PASAJERO = /^(sin_conexion|respuesta_rara|http_(408|429|5\d\d))$/;
+const TOPE_ENVIO = 24 * 3600_000, ENTRE_ENVIOS = 3 * 60_000;
+export const ESPERA = "El sistema que comprueba los correos no responde ahora mismo. Tu lista está guardada y lo volvemos a intentar cada pocos minutos.";
+export const CANCELADA = "Cancelada antes de empezar. No te ha costado nada.";
 const NO_AHORA = "No hemos podido verificar esta lista ahora. No te ha costado nada; prueba otra vez en un rato.";
 
 const ARCHIVOS = ["original.csv.gz", "correos.csv", "resultado.csv"];
@@ -208,8 +213,8 @@ async function arranca(e: Entorno, u: { id: string; email: string }, b: Fila): P
     const p = await e.prov.sube(`${id}.csv`, correos);
     f = (await cambia(e, id, { status: "running", provider_file_id: p.file_id, provider_status: p.status, percent: Math.min(99, p.percent), seconds_left: p.seg })) ?? f;
   } catch (x) {
-    // Sin conexión puede haber llegado igual: el repaso de cada minuto la busca por su nombre antes de darla por perdida.
-    if (x instanceof ErrorProveedor && (x.message === "sin_conexion" || x.message === "respuesta_rara")) await cambia(e, id, { provider_error: x.message });
+    // Puede haber llegado igual: el repaso la busca por su nombre antes de volver a mandarla.
+    if (x instanceof ErrorProveedor && PASAJERO.test(x.message)) f = (await cambia(e, id, { provider_error: x.message, provider_status: "subiendo", error: ESPERA })) ?? f;
     else f = await falla(e, f, NO_AHORA, String((x as Error)?.message || x).slice(0, 200));
   }
   return { status: 200, body: { verification: publica(f), gratis: !paga } };
@@ -247,16 +252,27 @@ async function termina(e: Entorno, f: Fila, p: Fichero): Promise<Fila> {
   return g;
 }
 
+/** Vuelve a mandar una lista que no llegó. Sólo la manda quien gana el turno: dos envíos a la vez se pagarían dos veces. */
+async function reenvia(e: Entorno, f: Fila): Promise<Fila> {
+  const { data, error } = await e.db.from(T).update({ provider_status: "subiendo", updated_at: iso(e) }).eq("id", f.id).eq("status", "sending").eq("updated_at", f.updated_at).select("*");
+  if (error) throw new Error(error.message);
+  if (!data?.length) return (await lee(e, f.id)) ?? f;
+  const { data: blob } = await e.db.storage.from(BUCKET).download(`${f.user_id}/${f.id}/correos.csv`);
+  if (!blob) return await falla(e, f, NO_AHORA, "falta_correos");
+  const p = await e.prov!.sube(`${f.id}.csv`, correosDe(await blob.text()));
+  return (await cambia(e, f.id, { status: "running", provider_file_id: p.file_id, provider_status: p.status, provider_error: null, error: null, percent: Math.min(99, p.percent), seconds_left: p.seg })) ?? f;
+}
+
 /** Mira cómo va una lista abierta y la cierra si ha terminado. */
 export async function avanza(e: Entorno, f: Fila): Promise<Fila> {
   if (!["sending", "running"].includes(f.status) || !e.prov) return f;
-  const edad = (e.ahora ?? Date.now)() - Date.parse(f.created_at);
+  const ahora = (e.ahora ?? Date.now)(), edad = ahora - Date.parse(f.created_at);
   try {
     if (!f.provider_file_id) {
-      if (edad < 3 * 60_000) return f;      // aún puede estar subiendo
+      if (ahora - Date.parse(f.provider_status === "subiendo" ? f.updated_at : f.created_at) < ENTRE_ENVIOS) return f;      // aún puede estar subiendo
       const p = await e.prov.busca(f.id);
-      if (!p) return await falla(e, f, NO_AHORA, f.provider_error || "no_llego");
-      return (await cambia(e, f.id, { status: "running", provider_file_id: p.file_id, provider_status: p.status })) ?? f;
+      if (!p) return edad > TOPE_ENVIO ? await falla(e, f, NO_AHORA, f.provider_error || "no_llego") : await reenvia(e, f);
+      return (await cambia(e, f.id, { status: "running", provider_file_id: p.file_id, provider_status: p.status, provider_error: null, error: null })) ?? f;
     }
     const p = await e.prov.mira(f.provider_file_id);
     if (p.status === "finished" || p.status === "canceled") return await termina(e, f, p);
@@ -268,6 +284,11 @@ export async function avanza(e: Entorno, f: Fila): Promise<Fila> {
     })) ?? (await lee(e, f.id)) ?? f;
   } catch (x) {
     const m = String((x as Error)?.message || x).slice(0, 200);
+    // Sin haber llegado a empezar: si el proveedor está caído se espera (un día como mucho); si la rechaza, se dice ya.
+    if (!f.provider_file_id && x instanceof ErrorProveedor) {
+      if (edad > TOPE_ENVIO || !PASAJERO.test(m)) return await falla(e, f, NO_AHORA, m);
+      return (await cambia(e, f.id, { provider_error: m, provider_status: "subiendo", error: ESPERA })) ?? f;
+    }
     // Dos días sin conseguirlo: se devuelve todo. Antes, un fallo suelto sólo se apunta y se reintenta.
     if (edad > 48 * 3600_000) return await falla(e, f, NO_AHORA, m);
     return (await cambia(e, f.id, { provider_error: m })) ?? f;
@@ -284,6 +305,7 @@ export async function para(e: Entorno, userId: string, id: string): Promise<Resp
   let f = ID.test(id) ? await lee(e, id, userId) : null;
   if (!f) return { status: 404, body: { error: "No encontramos esa lista." } };
   f = await avanza(e, f);                     // deja apuntado lo que lleva mirado justo antes de parar
+  if (f.status === "sending" && !f.provider_file_id && f.error) f = await falla(e, f, CANCELADA, "cancelada");      // esperando a que vuelva el proveedor
   if (f.status !== "running" || !f.provider_file_id || !e.prov) return { status: 200, body: { verification: publica(f) } };
   try { await e.prov.para(f.provider_file_id); }
   catch { return { status: 502, body: { error: "No se ha podido parar. Prueba otra vez." } }; }
