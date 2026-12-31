@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asuntoRe, aUtc, conEsquemas, datosQueFaltan, dentroDeHorario, faltaEnEsquema, fechas, leeRespuesta, plantillas, preguntaRespuesta,
+  asuntoRe, aUtc, conEsquemas, datosQueFaltan, dentroDeHorario, faltaEnEsquema, fechas, leeFlecha, leeRespuesta, plantillas, preguntaRespuesta,
   primerHueco, recoloca, rellena, rutaMia, sumaHilo, trozos, unDiaMas, type Esquema,
 } from "../../supabase/functions/_shared/esquemas";
 import { alDia, caja, cambia, deLinea, derivados, limpiaFlujo, pon, ponRespuesta, puedeFecha, quita, ruta, tramo, VACIO, type Flujo, type TipoCaja, type TipoOpcion } from "../../supabase/functions/_shared/esquemas-flujo";
@@ -84,6 +84,13 @@ describe("datos y lectura", () => {
     expect(l({ camino: "R2", entiende: "Le parece caro", cita: "se nos va de presupuesto", fecha: "2020-01-01" })).toMatchObject({ opcion: os[1].id, cita: "Se nos va de presupuesto", fecha: null, seguro: true });
     expect(l({ camino: "NINGUNO", cita: "quiero comprarlo ya" })).toMatchObject({ opcion: null, cita: "" });
     expect(l({ camino: "R9" })).toBeNull(); expect(leeRespuesta("no es json", "", q.claves, "2026-12-31")).toBeNull();
+  });
+  it("Funny lee una flecha: lo que no vale se descarta y nunca se cuela un dato que no existe", () => {
+    const es = [{ id: "e1", nombre: "Consulta interna" }], l = (j: object) => leeFlecha(JSON.stringify({ claro: true, si: "Si dice que es caro.", tipo: "otra", ve: "cree que es caro.", dias: null, fecha: false, hace: "mensaje", dicho: false, esquema: "", mensaje: "Hola {Nombre},\n\n¿Lo ajustamos?\n\n{Mi nombre}", ...j }), "x", es);
+    expect(l({})).toMatchObject({ duda: null, l: { si: "Si dice que es caro", ve: "Cree que es caro", hace: "msg", mensaje: expect.stringContaining("¿Lo ajustamos?") } });
+    expect(l({ mensaje: "Hola {Nombre}, tu descuento es {Descuento}" })).toMatchObject({ l: { mensaje: "" } }); expect(l({ hace: "reunion" })).toMatchObject({ l: { hace: "meet", mensaje: "" } });
+    expect(l({ hace: "esquema", esquema: "consulta interna" })).toMatchObject({ l: { hace: "otro", esquema: "e1" } }); expect(l({ hace: "esquema", esquema: "No existe" })).toMatchObject({ l: { hace: "msg", esquema: null } });
+    expect(l({ claro: false, duda: "" })).toMatchObject({ duda: expect.stringContaining("No lo he entendido") }); expect(l({ tipo: "raro" })).toBeNull(); expect(leeFlecha("no", "x", es)).toBeNull(); expect(l({ dias: 9999 })).toMatchObject({ l: { dias: 365 } });
   });
   it("hilo: asunto con un solo Re y la cadena sin repetir, con < > siempre", () => {
     expect(asuntoRe("RE: Re: Propuesta\r\nBcc: x@y.es")).toBe("Re: Propuesta Bcc: x@y.es");

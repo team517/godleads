@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALTO, alto, ancho, caja, cambia, coloca, elecciones, ejemplo, falta, FILA, movida, ordena, otraOpcion, padre, pon, puedeUnir, quita, titulo, une, VACIO, type Flujo, type TipoCaja, type TipoOpcion } from "../../supabase/functions/_shared/esquemas-flujo";
+import { ALTO, alto, ancho, aplica, caja, cambiaTipo, entendido, enTuTexto, limpiaFlujo, quitaOpcion, salidas, cambia, coloca, elecciones, ejemplo, falta, FILA, movida, ordena, otraOpcion, padre, pon, puedeUnir, quita, titulo, une, VACIO, type Flujo, type TipoCaja, type TipoOpcion } from "../../supabase/functions/_shared/esquemas-flujo";
 
 const op = (f: Flujo, id: string, t: TipoOpcion) => ({ caja: id, opcion: caja(f, id)!.opciones.find((o) => o.tipo === t)!.id });
 const mas = (f: Flujo, id: string | null, t: TipoOpcion, tipo: TipoCaja) => pon(f, id ? op(f, id, t) : null, tipo)!;
@@ -34,9 +34,9 @@ describe("la pizarra de esquemas", () => {
   });
   it("si una caja no dice qué pasa con «Sí», vale lo de la anterior", () => {
     const a = mas(VACIO, null, "si", "msg"), b = mas(a.f, a.id, "silencio", "msg"), s = mas(b.f, a.id, "si", "meet");
-    const e = elecciones(s.f, b.id); expect(e.map((x) => [x.opcion.tipo, x.opcion.a])).toEqual([["si", s.id], ["no", null]]);
+    const e = elecciones(s.f, b.id); expect(e.map((x) => [x.opcion.tipo, x.opcion.a])).toEqual([["si", s.id]]);
     const f = otraOpcion(s.f, a.id, "Lo tiene que hablar"), g = pon(f, { caja: a.id, opcion: caja(f, a.id)!.opciones.find((o) => o.tipo === "otra")!.id }, "msg")!.f;
-    expect(elecciones(g, b.id).map((x) => x.opcion.tipo)).toEqual(["si", "otra", "no"]);
+    expect(elecciones(g, b.id).map((x) => x.opcion.tipo)).toEqual(["si", "otra"]);
     // Dentro de la rama del «Sí» no se arrastran las respuestas de antes.
     expect(elecciones(g, s.id).every((x) => x.opcion.a === null)).toBe(true);
   });
@@ -54,6 +54,38 @@ describe("la pizarra de esquemas", () => {
     const a = mas(VACIO, null, "si", "msg"), b = mas(a.f, a.id, "silencio", "msg"), f = cambia(b.f, a.id, { dx: 50, dy: 20 }), p = coloca(f).pos;
     expect(p.get(a.id)).toEqual({ x: 50, y: 20 }); expect(p.get(b.id)).toEqual({ x: 50, y: FILA + 20 }); expect(movida(f)).toBe(true);
     expect(coloca(ordena(f)).pos.get(b.id)).toEqual({ x: 0, y: FILA }); expect(ALTO).toBeLessThan(FILA);
+  });
+  describe("lo que escribes en una flecha", () => {
+    const base = mas(VACIO, null, "si", "msg"), L = { si: "Si dice que es caro", tipo: "otra" as TipoOpcion, ve: "Cree que el precio es alto", dias: null, fecha: false, hace: "msg" as TipoCaja, dicho: false, esquema: null, mensaje: "Hola {Nombre},\n\n¿Lo ajustamos?\n\n{Mi nombre}" };
+    const escribe = (f: Flujo, l: object, op = "nueva1") => { const r = aplica(otraOpcion(f, base.id, "lo que sea", op), base.id, op, { ...L, ...l }); if (typeof r === "string") throw new Error(r); return { ...r, o: caja(r.f, base.id)!.opciones.find((o) => o.id === op)! }; };
+    it("sólo se ven las flechas que has puesto tú", () => {
+      expect(salidas(caja(base.f, base.id)!)).toEqual([]); expect(coloca(base.f).flechas).toEqual([]);
+      const r = escribe(base.f, {}); expect(salidas(caja(r.f, base.id)!).map(enTuTexto)).toEqual(["Si dice que es caro"]);
+    });
+    it("Funny pone el tick, crea lo que pasa entonces y con su mensaje", () => {
+      const r = escribe(base.f, {}); expect(entendido(r.o)).toBe("Cree que el precio es alto"); expect(caja(r.f, r.nueva)).toMatchObject({ tipo: "msg", texto: L.mensaje, espera: 0 });
+      expect(entendido({ ...r.o, texto: "Si dice otra cosa" })).toBeNull();
+    });
+    it("«si no contesta en 4 días» sigue solo a los 4 días, y sólo puede haber una", () => {
+      const r = escribe(base.f, { si: "Si no contesta", tipo: "silencio", ve: "No responde", dias: 4 });
+      expect(caja(r.f, r.nueva)!.espera).toBe(4); expect(caja(r.f, base.id)!.opciones.filter((o) => o.tipo === "silencio").map((o) => o.id)).toEqual(["nueva1"]);
+      expect(() => escribe(r.f, { tipo: "silencio" }, "nueva2")).toThrow("Ya tienes otra flecha");
+      expect(caja(escribe(base.f, { tipo: "silencio", dias: 0 }).f, null)).toBeFalsy(); expect(escribe(base.f, { tipo: "silencio", dias: 0 }).f.cajas[1].espera).toBeGreaterThan(0);
+    });
+    it("cambiar la frase no toca lo que ya habías montado, salvo que digas qué hacer", () => {
+      const a = escribe(base.f, {}), f = cambia(a.f, a.nueva!, { texto: "Mi mensaje" }), va = (l: object) => { const r = aplica(f, base.id, "nueva1", { ...L, ...l }); return caja((r as { f: Flujo }).f, a.nueva)!; };
+      expect(va({ si: "Si se le va de precio" })).toMatchObject({ tipo: "msg", texto: "Mi mensaje" });
+      expect(va({ hace: "pdf", dicho: true })).toMatchObject({ tipo: "pdf", texto: "Mi mensaje" }); expect(va({ hace: "call", dicho: true }).tipo).toBe("call");
+    });
+    it("al guardar se queda lo entendido, y si la frase cambió ya no vale", () => {
+      const r = escribe(base.f, {}), g = limpiaFlujo(r.f, "yo")!; expect(entendido(caja(g, base.id)!.opciones.find((o) => o.id === "nueva1")!)).toBe(L.ve);
+      const malo = structuredClone(r.f); caja(malo, base.id)!.opciones.find((o) => o.id === "nueva1")!.texto = "Si dice otra cosa";
+      expect(caja(limpiaFlujo(malo, "yo")!, base.id)!.opciones.find((o) => o.id === "nueva1")!.lee).toBeUndefined();
+    });
+    it("quitar una flecha deja siempre la de silencio lista; una caja con cosas debajo no pasa a ser un final", () => {
+      const r = escribe(base.f, { tipo: "silencio", dias: 3 }), q = quitaOpcion(r.f, base.id, "nueva1"); expect(q.cajas).toHaveLength(1); expect(caja(q, base.id)!.opciones.filter((o) => o.tipo === "silencio")).toHaveLength(1);
+      expect(cambiaTipo(r.f, base.id, "fin")).toBe(r.f); expect(caja(cambiaTipo(r.f, r.nueva!, "fin"), r.nueva)).toMatchObject({ tipo: "fin", opciones: [] });
+    });
   });
   it("avisa de lo que falta", () => {
     const a = mas(VACIO, null, "si", "pdf"); expect(falta(caja(a.f, a.id)!)).toBe("Falta el PDF");

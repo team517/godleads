@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
         if (k === "needs_key" || !k.apiKey) return null;
         const r = await fetch(`${k.baseUrl}/chat/completions`, {
           method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k.apiKey}` }, signal: AbortSignal.timeout(25_000),
-          body: JSON.stringify({ model: k.model, temperature: json ? 0 : 0.5, max_tokens: json ? 220 : 600, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+          body: JSON.stringify({ model: k.model, temperature: json ? 0 : 0.5, max_tokens: 600, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
         });
         if (!r.ok) { console.error("esquemas ia", r.status); return null; }
         return String((await r.json())?.choices?.[0]?.message?.content || "") || null;

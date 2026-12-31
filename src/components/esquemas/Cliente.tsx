@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { caja, elecciones, enQueCaja, ruta, rotulo, sigue as envia, titulo, type Ruta } from "../../../supabase/functions/_shared/esquemas-flujo";
+import { caja, elecciones, enQueCaja, ruta, enTuTexto, sigue as envia, titulo, type Ruta } from "../../../supabase/functions/_shared/esquemas-flujo";
 import { DATOS_CRM, faltaEnEsquema, inicioHoy, type ApiEsquemas, type Datos, type Esquema, type Pdf, type Persona, type Todo } from "./comun";
 import { Archivo, Cara, cuando, D, donde, guardaFijos, Ic, intenta, Mayus, pila, PISTA, Plan, PREGUNTA, quien, SubePdf, Texto, usaDatos } from "./piezas";
 import { Fecha } from "./Anadir";
@@ -23,13 +23,13 @@ export function Cliente({ todo, es, e, p, api, antes, hecho, cierra, completa }:
 
   if (p.estado === "cliente" || p.estado === "fuera") return <Panel {...cabeza}><div className="pz-hoy"><b>{p.estado === "cliente" ? "Ya es cliente" : "Su esquema ha terminado"}</b><span>No le sale ningún mensaje más.</span></div><p className="pz-p">Para volver a escribirle, añádelo otra vez con «Añadir cliente».</p></Panel>;
 
-  const camino = <Camino key={`${sel}${mueve}`} todo={todo} es={es} p={p} api={api} r={mueve ? ruta(es, e.id, mueve) : o?.opcion.a ? ruta(es, e.id, o.opcion.a) : null} ocupado={ocupado} t={mueve ? nom(mueve) : `${rotulo(o?.opcion || { id: "", tipo: "si", texto: "", a: null })} → ${nom(o?.opcion.a || null)}`}
-    confirma={(m, g) => void confirma(mueve ? { caja: mueve } : { opcion: sel! }, m, g, `${nombre} sigue por «${mueve ? nom(mueve) : rotulo(o!.opcion)}»`)} />;
+  const camino = <Camino key={`${sel}${mueve}`} todo={todo} es={es} p={p} api={api} r={mueve ? ruta(es, e.id, mueve) : o?.opcion.a ? ruta(es, e.id, o.opcion.a) : null} ocupado={ocupado} t={mueve ? nom(mueve) : `${enTuTexto(o?.opcion || { id: "", tipo: "si", texto: "", a: null })} → ${nom(o?.opcion.a || null)}`}
+    confirma={(m, g) => void confirma(mueve ? { caja: mueve } : { opcion: sel! }, m, g, `${nombre} sigue por «${mueve ? nom(mueve) : enTuTexto(o!.opcion)}»`)} />;
   const elegir = (
     <div className="pz-cam"><label>{p.motivo === "llamada" ? "¿Qué te ha dicho?" : espera && p.motivo !== "respuesta" ? "¿Por dónde sigue?" : "¿Qué te ha dicho?"}</label>
       {ops.map(({ opcion: x, de }) => (
         <div key={x.id} className={`pz-elx o-${x.tipo} ${sel === x.id ? "on" : ""}`}>
-          <button type="button" className={`pz-el o-${x.tipo} ${sel === x.id ? "on" : ""}`} aria-pressed={sel === x.id} onClick={() => { setTocado(true); setMueve(""); setSel(sel === x.id ? null : x.id); }}><strong>{rotulo(x)}</strong><span>{nom(x.a) || "Todavía no lleva a ningún sitio"}</span>{l?.opcion === x.id && <em><Ic d={D.star} size={13} />{l.seguro ? "Funny cree que es esto" : "Funny duda, pero cree que es esto"}</em>}</button>
+          <button type="button" className={`pz-el o-${x.tipo} ${sel === x.id ? "on" : ""}`} aria-pressed={sel === x.id} onClick={() => { setTocado(true); setMueve(""); setSel(sel === x.id ? null : x.id); }}><strong>{enTuTexto(x)}</strong><span>{nom(x.a) || "Todavía no lleva a ningún sitio"}</span>{l?.opcion === x.id && <em><Ic d={D.star} size={13} />{l.seguro ? "Funny cree que es esto" : "Funny duda, pero cree que es esto"}</em>}</button>
           {sel === x.id && (x.a ? camino : <button type="button" className="ag-ghost fl-b" style={{ justifyContent: "center" }} onClick={() => completa(x.id, de)}>Elegir qué pasa entonces</button>)}
         </div>
       ))}
@@ -48,11 +48,11 @@ export function Cliente({ todo, es, e, p, api, antes, hecho, cierra, completa }:
   if (espera) return (
     <Panel {...cabeza}>
       {p.motivo === "respuesta" ? <div className="pz-dice"><small>Ha contestado</small><p>«{i < 0 ? r : <>{r.slice(0, i)}<mark>{l!.cita}</mark>{r.slice(i + l!.cita.length)}</>}»</p>
-        <div className="pz-lee" role="status"><Ic d={D.star} size={14} />{!p.leida ? "Funny la está leyendo…" : !l ? "Funny no ha podido leerla. Elige tú." : <span>{l.entiende || "Funny la ha leído."}{!propone && " No encaja en ninguna de tus respuestas."}</span>}</div></div>
+        <div className="pz-lee" role="status"><Ic d={D.star} size={14} />{!p.leida ? "Funny la está leyendo…" : !l ? "Funny no ha podido leerla. Elige tú." : <span>{l.entiende || "Funny la ha leído."}{!propone && " No está en ninguna de tus flechas."}</span>}</div></div>
         : <div className="pz-dice"><p style={{ margin: 0 }}>{p.aviso}</p>
           {p.motivo === "llamada" && <button type="button" className="fl-dark fl-b" disabled={ocupado} onClick={() => void va(() => api.pide("sigue", { id: p.id }), "Llamada hecha. Sigue su esquema.").then((ok) => { if (ok) cierra(); })}>No lo ha cogido, seguir</button>}
           {p.motivo === "error" && toca?.estado === "error" && <><button type="button" className="fl-dark fl-b" disabled={ocupado} onClick={() => void va(() => api.pide("sigue", { id: p.id, repetir: true }), "Se vuelve a intentar.")}>Volver a intentarlo</button><button type="button" className="ag-ghost fl-b" disabled={ocupado} onClick={() => void va(() => api.pide("sigue", { id: p.id }), "Pasa al siguiente mensaje.")}>Saltar este mensaje</button></>}</div>}
-      {ops.length > 0 && elegir}
+      {(ops.length > 0 || (c && envia(c.tipo))) && elegir}
       {salidas}
     </Panel>
   );

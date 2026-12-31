@@ -55,6 +55,6 @@ export function mundo() {
     if (w.roto) return { data: null, error: { message: "sin conexión" } };
     return { data: t.esquema_personas.filter((p) => ["activo", "esperando", "pausado"].includes(p.estado)).flatMap((p) => nov.filter((x) => x.email === p.email && x.cuando > p.visto_at).map((x) => ({ ...x, persona_id: p.id }))), error: null };
   };
-  w.e = { db: { from: q, rpc }, ahora: () => reloj, envia: async (c: Correo) => { w.enviados.push(c); return w.respuesta; }, baja: async () => "JVBERi0=", ia: async () => w.ia(), avisa: async (_o: string, a: string) => { w.avisos.push(a); } } as Entorno;
-  return w as { t: typeof t; e: Entorno; enviados: any[]; avisos: string[]; respuesta: any; roto: boolean; ia: () => string | null; iso: (m?: number) => string; ve: (d: string, h: string) => void; hilos: string[]; novedad: (q: string, m: string | null, c: string, email?: string) => void };
+  w.e = { db: { from: q, rpc }, ahora: () => reloj, envia: async (c: Correo) => { w.enviados.push(c); return w.respuesta; }, baja: async () => "JVBERi0=", ia: async (_o: string, sis: string, usu: string) => w.ia(sis, usu), avisa: async (_o: string, a: string) => { w.avisos.push(a); } } as Entorno;
+  return w as { t: typeof t; e: Entorno; enviados: any[]; avisos: string[]; respuesta: any; roto: boolean; ia: (sistema: string, texto: string) => string | null; iso: (m?: number) => string; ve: (d: string, h: string) => void; hilos: string[]; novedad: (q: string, m: string | null, c: string, email?: string) => void };
 }

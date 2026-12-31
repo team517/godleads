@@ -10,11 +10,11 @@ import { textToHtmlBody } from "./mime-headers.ts";
 import { cortarCita, evaluarVuelta, parseOooReturn } from "./ooo-return.ts";
 import { replyTextForClassification } from "./reply-text.ts";
 import {
-  asuntoRe, aUtc, COLORES, datosDelTexto, datosQueFaltan, dentroDeHorario, esCorreo, esId, type Esquema, faltaEnEsquema, fechas, leeRespuesta,
-  MAX_ESQUEMAS, MAX_PERSONAS_A_LA_VEZ, nombrePdf, plantillas, preguntaRespuesta, recoloca, rellena, rutaMia, sumaHilo, TIPOS, unDiaMas, ZONA,
+  asuntoRe, aUtc, COLORES, datosDelTexto, datosQueFaltan, dentroDeHorario, esCorreo, esId, type Esquema, faltaEnEsquema, fechas, leeFlecha, leeRespuesta,
+  MAX_ESQUEMAS, MAX_PERSONAS_A_LA_VEZ, nombrePdf, plantillas, preguntaFlecha, preguntaRespuesta, recoloca, rellena, rutaMia, sumaHilo, TIPOS, unDiaMas, ZONA,
   type Adjunto, type Datos, type Lectura, type Paso, type TipoPaso,
 } from "./esquemas.ts";
-import { alDia, deLinea, derivados, elecciones, enQueCaja, horaBuena, leQueda, limpiaFlujo, ruta, trasSilencio } from "./esquemas-flujo.ts";
+import { alDia, deLinea, derivados, elecciones, enQueCaja, enTuTexto, horaBuena, leQueda, limpiaFlujo, caja, hastaAqui, ruta, salidas, trasSilencio } from "./esquemas-flujo.ts";
 
 /* deno-lint-ignore-file no-explicit-any */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -469,6 +469,16 @@ async function lectura(e: Entorno, p: any): Promise<Lectura | null> {
   return c ? leeRespuesta(c, r, q.claves, hoy) : null;
 }
 
+/** Lo que la persona escribe en una flecha: Funny dice qué ha entendido. No guarda nada: eso lo hace el dibujo. */
+export async function entiende(e: Entorno, u: Quien, b: any): Promise<R> {
+  const frase = txt(b.texto, 300).replace(/\s+/g, " ").trim(), f = limpiaFlujo(b.flujo, u.id), c = f && caja(f, txt(b.caja, 60));
+  if (frase.length < 2) return mal("Escribe qué tiene que pasar.");
+  if (!f || !c) return mal("Ese esquema no se puede leer. Recarga la página.");
+  const otros = (await lee<any[]>(e.db.from("esquemas").select("id,nombre").eq("owner_id", u.id).is("archivado_at", null))).filter((x) => x.id !== b.id);
+  const q = preguntaFlecha(frase, hastaAqui(f, c.id), salidas(c).filter((o) => o.id !== b.opcion).map(enTuTexto), otros, txt(b.nombre, 60)), r = await e.ia(u.id, q.system, q.user, true), x = r ? leeFlecha(r, frase, otros) : null;
+  return x ? ok(x) : mal("Funny no ha podido leerlo. Prueba otra vez.", 502);
+}
+
 export async function escribe(e: Entorno, u: Quien, b: any): Promise<R> {
   const tipo = (["msg", "pdf", "meet"].includes(b.tipo) ? b.tipo : "msg") as TipoPaso, pista = txt(b.pista, 400);
   const system = `Escribes un correo CORTO de seguimiento que un comercial manda a un cliente con el que ya ha hablado. Es una plantilla: se usa con muchos clientes.
@@ -661,5 +671,5 @@ export async function repasa(e: Entorno): Promise<Record<string, number>> {
 }
 
 export const ACCIONES: Record<string, (e: Entorno, u: Quien, b: any) => Promise<R>> = {
-  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe,
+  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe, entiende,
 };

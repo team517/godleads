@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/hooks/useConfirm";
 import { alDia, caja, derivados, enQueCaja, falta, VACIO } from "../../../supabase/functions/_shared/esquemas-flujo";
+import type { LeeFlecha } from "../../../supabase/functions/_shared/esquemas";
 import { apiReal, HORA_DESDE, HORA_HASTA, type ApiEsquemas, type Esquema, type Persona, type Todo } from "./comun";
 import { corta, cuantos, D, Ic, intenta, pila, quien, Volver } from "./piezas";
 import { Mini, Pizarra } from "./Pizarra";
@@ -78,6 +79,7 @@ export function EsquemasPanel({ api = apiReal, onEspera }: { api?: ApiEsquemas; 
           <button type="button" className="ag-btn fl-b" disabled={!f.raiz || malas > 0} title={malas ? "Completa antes las cajas marcadas" : undefined} style={!f.raiz || malas ? { opacity: .45, boxShadow: "none" } : undefined} onClick={() => void intenta(guarda).then((ok) => { if (ok) ve({ id: e.id, v: "anade", persona: null }); })}><Ic d={D.user} size={17} sw={2} /><span className="pz-an"><i>Añadir </i>cliente</span></button></div>
         {viejos.length > 0 && <div className="pz-viejos"><span>{viejos.length === 1 ? `${pila(viejos[0])} sigue` : `${cuantos(viejos.length)} siguen`} con el esquema de antes de tus cambios.</span><button type="button" onClick={() => void intenta(async () => { await guarda(); const r = await api.pide<{ hechas: number; fallan: { email: string; error: string }[] }>("actualiza", { id: e.id }); await recarga(); if (r.fallan.length) throw new Error(`${r.fallan[0].email}: ${r.fallan[0].error}`); }, "Ya siguen el esquema nuevo")}>Pasar a este</button></div>}
         <Pizarra key={`${e.id}${w.persona || ""}`} flujo={f} esquemas={otros} gente={gente} abierto={w.persona} onCambia={(x) => cambia(e.id, { flujo: x })} subePdf={async (a) => { let r = null as Awaited<ReturnType<typeof api.subePdf>> | null; await intenta(async () => { r = await api.subePdf(a); }); if (!r) throw new Error("sin subir"); return r; }}
+          entiende={(x) => api.pide<LeeFlecha>("entiende", { id: e.id, nombre: e.nombre, ...x })}
           panel={(id, cierra, completa) => { const p = suyas.find((x) => x.id === id); return p && <Cliente key={p.id} todo={{ ...todo, esquemas: es }} es={es} e={e} p={p} api={api} antes={guarda} hecho={recarga} cierra={cierra} completa={completa} />; }} />
       </div>
     );

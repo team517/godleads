@@ -10,6 +10,15 @@ const GENTE: Record<string, [string, string]> = {
 };
 export const pdf = (nombre: string): Pdf => ({ ruta: `${OWNER.id}/demo-${Math.random().toString(36).slice(2, 12)}00.pdf`, nombre, bytes: 240_000 });
 
+/** Una Funny de mentira que entiende lo justo de las flechas; la de verdad se prueba aparte. */
+function lee(todo: string): string {
+  const t = todo.split("ESTA FLECHA:").pop()!.trim().toLowerCase(), si = `${/^si/.test(t) ? "" : "si "}${t}`.split(/,| le | en \d/)[0].trim(), dias = Number(/(\d+) d/.exec(t)?.[1] || 0) || null;
+  if (!/dice|contesta|responde|quiere|pide|caro|presupuesto|valorando|hablar|firma/.test(t)) return JSON.stringify({ claro: false, duda: "¿Qué dice o qué hace el cliente?" });
+  const [tipo, ve] = /no (contesta|responde)/.test(t) ? ["silencio", "No responde al último mensaje"] : /que no$/.test(si) ? ["no", "No le interesa o ahora no"] : /que s[ií]$/.test(si) ? ["si", "Acepta o quiere seguir adelante"] : /caro|presupuesto/.test(t) ? ["otra", "Cree que el precio es alto o se sale de presupuesto"] : ["otra", "Lo tiene que ver antes de decidir"];
+  const hace = /llam/.test(t) ? "llamada" : /reuni/.test(t) ? "reunion" : /pdf|caso/.test(t) ? "pdf" : /acaba/.test(t) ? "acaba" : "mensaje";
+  return JSON.stringify({ claro: true, si: si.replace(/^./, (c) => c.toUpperCase()).replace("que si", "que sí"), tipo, ve, dias, fecha: false, hace, dicho: /llam|reuni|pdf|caso|acaba/.test(t), esquema: "", mensaje: hace === "mensaje" ? "Hola {Nombre},\n\nLo entiendo. ¿Lo vemos juntos y lo ajustamos?\n\n{Mi nombre}" : "" });
+}
+
 export async function demo({ vacio = false, enlace = "https://www.funnyleads.com/reunion", hasta = ["2026-12-31", "11:00"] as [string, string] } = {}) {
   const w = mundo(), llamadas: [string, any][] = [];
   const pide = async (action: string, b: any = {}) => { llamadas.push([action, b]); const r = await ACCIONES[action](w.e, OWNER, structuredClone(b)); if (r.status !== 200) throw new Error(r.body.error); return structuredClone(r.body); };
@@ -36,7 +45,7 @@ export async function demo({ vacio = false, enlace = "https://www.funnyleads.com
   }
   w.t.esquemas_ajustes[0].enlace = enlace;
   w.ve(...hasta);
-  w.ia = () => "Hola {Nombre},\n\n¿Pudiste comentarlo con {Quién decide}?\n\nUn saludo,\n{Mi nombre}";
+  w.ia = (s, t) => s.includes("dibuja un esquema") ? lee(t) : "Hola {Nombre},\n\n¿Pudiste comentarlo con {Quién decide}?\n\nUn saludo,\n{Mi nombre}";
   llamadas.length = 0;
   return { w, api, llamadas };
 }
