@@ -58,6 +58,17 @@ Deno.serve(async (req) => {
     const u = await userFromRequest(req);
     if (!u) return unauthorized(cors);
     if (!conEsquemas(u.email)) return di(403, { error: "Los esquemas todavía no están activos en tu cuenta." });
+    // El buzón en vivo (IMAP), igual que Seguimiento › Follow-ups: con la sesión de la persona, así sólo ve sus buzones.
+    e.buzon = async (que, body) => {
+      const r = await fetch(`${URL_}/functions/v1/imap-conversations`, {
+        method: "POST", signal: AbortSignal.timeout(que === "search" ? 30_000 : 50_000),
+        headers: { "Content-Type": "application/json", Authorization: req.headers.get("Authorization") || "", apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "" },
+        body: JSON.stringify({ ...body, action: que }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || j.error) throw new Error(String(j?.error || r.status));
+      return j;
+    };
     const accion = Object.hasOwn(ACCIONES, String(b.action)) ? ACCIONES[String(b.action)] : null;
     if (!accion) return di(400, { error: "Acción desconocida" });
     const r = await accion(e, u, b);

@@ -20,7 +20,7 @@ type Cambio = Partial<Pick<Esquema, "nombre" | "hora" | "flujo">>;
 /** Llegar ya con alguien elegido: abre «Añadir cliente» en ese esquema. `n` cambia en cada llegada. */
 export type Entra = Inicial & { esquema_id: string; n: number };
 
-export function EsquemasPanel({ api = apiReal, onEspera, entra }: { api?: ApiEsquemas; onEspera?: (n: number) => void; entra?: Entra | null }) {
+export function EsquemasPanel({ api = apiReal, onEspera, entra, buzon }: { api?: ApiEsquemas; onEspera?: (n: number) => void; entra?: Entra | null; /** El buzón elegido arriba: se busca también en él en vivo. */ buzon?: string }) {
   const [todo, setTodo] = useState<Todo | null>(null), [error, setError] = useState(""), [w, setW] = useState<Donde>(null), [mios, setMios] = useState<{ mi_nombre: string; enlace: string } | null>(null), [borr, setBorr] = useState<Record<string, Cambio>>({}), [est, setEst] = useState<"" | "guardando" | "guardado" | "mal">(""), [creando, setCreando] = useState(false);
   const vez = useRef(0), guardadas = useRef(0), aviso = useRef(onEspera), confirma = useConfirm(); aviso.current = onEspera;
   const recarga = useCallback(async () => {
@@ -35,7 +35,7 @@ export function EsquemasPanel({ api = apiReal, onEspera, entra }: { api?: ApiEsq
   useEffect(() => {
     if (!cargado || !entra || atendida.current === entra.n) return;
     atendida.current = entra.n;
-    setIni({ email: entra.email, nombre: entra.nombre, hilo: entra.hilo }); setW({ id: entra.esquema_id, v: "anade", persona: null });
+    setIni({ email: entra.email, nombre: entra.nombre, hilo: entra.hilo, buzon: entra.buzon }); setW({ id: entra.esquema_id, v: "anade", persona: null });
   }, [cargado, entra]);
   useEffect(() => { if (w?.v !== "anade") setIni(null); }, [w?.v]);
   const leyendo = !!todo?.personas.some((p) => p.estado === "esperando" && p.motivo === "respuesta" && !p.leida);
@@ -73,7 +73,7 @@ export function EsquemasPanel({ api = apiReal, onEspera, entra }: { api?: ApiEsq
 
   if (e && w.v !== "pizarra") {
     const p = { todo: { ...todo, esquemas: es }, e, api, vuelve: () => ve({ id: e.id, v: "pizarra", persona: null }) };
-    return <div className="esq seg-body">{w.v === "anade" ? <Anadir key={ini ? `${ini.email}${ini.hilo || ""}` : "a"} {...p} inicial={ini} varios={() => ve({ ...w, v: "varios" })} dentro={(id) => { const x = todo.personas.find((k) => k.id === id); if (x) abre(x); }} hecho={async (id) => { await recarga(); ve({ id: e.id, v: "pizarra", persona: id }); }} /> : <Varios {...p} hecho={async () => { await recarga(); p.vuelve(); }} />}</div>;
+    return <div className="esq seg-body">{w.v === "anade" ? <Anadir key={ini ? `${ini.email}${ini.hilo || ""}` : "a"} {...p} inicial={ini} buzon={buzon} varios={() => ve({ ...w, v: "varios" })} dentro={(id) => { const x = todo.personas.find((k) => k.id === id); if (x) abre(x); }} hecho={async (id) => { await recarga(); ve({ id: e.id, v: "pizarra", persona: id }); }} /> : <Varios {...p} buzon={buzon} hecho={async () => { await recarga(); p.vuelve(); }} />}</div>;
   }
   if (e) {
     const suyas = todo.personas.filter((p) => p.esquema_id === e.id), dentro = suyas.filter(viva), f = e.flujo, viejos = dentro.filter((p) => !alDia(f, p.envios)), otros = es.filter((x) => x.id !== e.id), malas = f.cajas.filter((c) => falta(c, otros)).length;

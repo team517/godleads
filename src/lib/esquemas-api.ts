@@ -14,7 +14,8 @@ export interface Persona {
 }
 export interface Ajustes { mi_nombre: string; enlace: string }
 export interface Todo { ajustes: Ajustes; esquemas: Esquema[]; personas: Persona[] }
-export interface Hallado { email: string; nombre: string; empresa: string; asunto: string; dentro: string | null }
+/** `buzon`: encontrado en ese buzón en vivo (no sólo en lo guardado). */
+export interface Hallado { email: string; nombre: string; empresa: string; asunto: string; dentro: string | null; buzon?: string }
 /** Una conversación con esa persona (los mensajes con el mismo asunto). */
 export interface HiloOpc { clave: string; asunto: string; cuando: string; mensajes: number; ultimo: { texto: string; cuando: string } | null }
 /** Elegir «empezar una conversación nueva» en vez de seguir una. */

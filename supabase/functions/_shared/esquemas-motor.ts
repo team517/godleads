@@ -35,6 +35,8 @@ export interface Entorno {
   baja(ruta: string): Promise<string | null>;
   ia(owner: string, system: string, user: string, json: boolean): Promise<string | null>;
   avisa(owner: string, titulo: string, texto: string, url: string): Promise<void>;
+  /** El buzón en vivo (imap-conversations): sólo en lo que pide la persona desde la web, no en el repaso. */
+  buzon?(que: "search" | "import", body: Record<string, unknown>): Promise<any>;
 }
 export interface Quien { id: string; email: string }
 
@@ -162,6 +164,24 @@ export async function busca(e: Entorno, u: Quien, b: any): Promise<R> {
   }
   return ok({ personas: [...out.values()].slice(0, 40) });
 }
+/** Buscar en el buzón en vivo, como Follow-ups: encuentra también lo que no está guardado en la base de datos. */
+export async function buscaBuzon(e: Entorno, u: Quien, b: any): Promise<R> {
+  const q = limpiaBusca(txt(b.q, 80)), cuenta = txt(b.account_id, 40);
+  if (q.length < 3 || !esId(cuenta) || !e.buzon) return ok({ personas: [] });
+  let r: any;
+  try { r = await e.buzon("search", { query: q, account_id: cuenta }); } catch { return mal("No he podido buscar en tu buzón. Prueba otra vez."); }
+  const [dentro, mios] = await Promise.all([
+    lee<any[]>(e.db.from("esquema_personas").select("id, email").eq("owner_id", u.id).in("estado", VIVAS).limit(1000)),
+    lee<any[]>(e.db.from("email_accounts").select("email").eq("user_id", u.id).ilike("email", `%${q.replace(/_/g, "\\_")}%`).limit(50)),
+  ]);
+  const propios = new Set(mios.map((m) => String(m.email).toLowerCase())), out = new Map<string, any>();
+  for (const x of (Array.isArray(r?.results) ? r.results : [])) {
+    const email = txt(x.contact_email, 200).toLowerCase();
+    if (!esCorreo(email) || propios.has(email) || isBounceOrFailure(email) || out.has(email)) continue;
+    out.set(email, { email, nombre: nombreLimpio(x.contact_name, email), empresa: "", asunto: txt(x.subject, 120), dentro: dentro.find((d) => d.email === email)?.id || null, buzon: cuenta });
+  }
+  return ok({ personas: [...out.values()].slice(0, 40) });
+}
 const nombreLimpio = (n: unknown, email: string): string => {
   const s = txt(n, 80).replace(/["<>]/g, "").trim();
   return !s || s.toLowerCase() === email || s.includes("@") ? "" : s;
@@ -177,7 +197,35 @@ export const HILO_NUEVO = "__nueva__";
 export const claveHilo = (s: unknown): string => String(s || "").replace(/[\r\n]+/g, " ").replace(/^\s*((re|rv|fwd?|aw|sv|tr|res)\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
 export interface HiloOpc { clave: string; asunto: string; cuando: string; mensajes: number; ultimo: { texto: string; cuando: string } | null }
 interface Crudo { suyo: any | null; nuestro: any | null; n: number; asunto: string; cuando: string }
-async function conversaciones(e: Entorno, owner: string, email: string): Promise<Map<string, Crudo>> {
+type Imap = Map<string, Crudo> | null;
+/* Lo que hay en el buzón en vivo (como al importar en Follow-ups), agrupado por conversación. Se guarda un par de
+   minutos: elegir otra conversación no vuelve a abrir el buzón. Si el buzón falla, se sigue con la base de datos. */
+const memo = new Map<string, { t: number; m: Map<string, Crudo> }>();
+export async function delBuzon(e: Entorno, owner: string, email: string, cuenta: unknown): Promise<Imap> {
+  const id = txt(cuenta, 40);
+  if (!e.buzon || !esId(id)) return null;
+  const k = `${owner}|${id}|${email}`, ya = memo.get(k);
+  if (ya && e.ahora() - ya.t < 2 * MIN) return ya.m;
+  let r: any;
+  try { r = await e.buzon("import", { account_id: id, contactEmail: email }); } catch { return null; }
+  const msgs: any[] = (Array.isArray(r?.messages) ? r.messages : []).filter((m: any) => m && Number.isFinite(Number(m.date))).sort((a: any, b: any) => a.date - b.date);
+  const m = new Map<string, Crudo>(), cadena = new Map<string, string[]>();
+  for (const x of msgs) {
+    const c = claveHilo(x.subject); if (!c) continue;
+    const y = m.get(c) || { suyo: null, nuestro: null, n: 0, asunto: String(x.subject || "").trim(), cuando: "" };
+    const cuando = iso(Number(x.date)), mid = txt(x.message_id, 300) || null;
+    y.n++; y.cuando = cuando;
+    if (mid) cadena.set(c, [...(cadena.get(c) || []), mid]);
+    if (x.direction === "outbound") { if (mid) y.nuestro = { account_id: id, message_id: mid, subject: x.subject, cuando }; }
+    else if (String(x.from_addr || "").toLowerCase() === email) y.suyo = { id: null, account_id: id, message_id: mid, subject: x.subject, from_name: String(x.from || "").replace(/<[^>]*>/g, "").trim(), received_at: cuando, body_text: x.body_text || "", body_html: x.body_html || "" };
+    m.set(c, y);
+  }
+  for (const [c, y] of m) if (y.suyo) y.suyo.ref_chain = (cadena.get(c) || []).join(" ");
+  memo.set(k, { t: e.ahora(), m });
+  if (memo.size > 200) memo.delete(memo.keys().next().value!);
+  return m;
+}
+async function conversaciones(e: Entorno, owner: string, email: string, imap: Imap = null): Promise<Map<string, Crudo>> {
   const r = await lee(e.db.rpc("esquemas_hilos", { p_owner: owner, p_email: email })) || {};
   const ins: any[] = Array.isArray(r.suyos) ? r.suyos : [], env: any[] = Array.isArray(r.nuestros) ? r.nuestros : [];
   const out = new Map<string, Crudo>(), mas = (c: string, asunto: string, cuando: string) => {
@@ -194,32 +242,38 @@ async function conversaciones(e: Entorno, owner: string, email: string): Promise
     const c = claveHilo(m.subject); if (!c) continue;
     const x = mas(c, m.subject, m.cuando); if (!x.nuestro || m.cuando > x.nuestro.cuando) x.nuestro = { account_id: m.account_id, message_id: m.message_id, subject: m.subject, cuando: m.cuando };
   }
+  // Lo del buzón en vivo manda para esa conversación: está completo (también lo escrito desde otro programa).
+  for (const [c, y] of imap || []) {
+    const x = out.get(c);
+    out.set(c, !x ? y : { ...y, n: Math.max(x.n, y.n), cuando: x.cuando > y.cuando ? x.cuando : y.cuando, suyo: y.suyo || x.suyo, nuestro: y.nuestro || x.nuestro });
+  }
   return out;
 }
 /** El texto de su último mensaje en esa conversación (el cuerpo se pide sólo para ese). */
 async function textoSuyo(e: Entorno, s: any): Promise<{ texto: string; cuando: string } | null> {
-  if (!s?.id) return null;
+  if (!s) return null;
+  if (!s.id) return { texto: s.body_text || s.body_html ? textoDe(s) : "", cuando: s.received_at };
   const b = await lee(e.db.from("inbox_messages").select("body_text, body_html").eq("id", s.id).maybeSingle());
   return { texto: b?.body_text || b?.body_html ? textoDe(b) : "", cuando: s.received_at };
 }
 /** Las conversaciones con esta persona, de la más reciente a la más vieja (máx. 10). */
-export async function hilosDe(e: Entorno, owner: string, email: string): Promise<HiloOpc[]> {
+export async function hilosDe(e: Entorno, owner: string, email: string, imap: Imap = null): Promise<HiloOpc[]> {
   // Sólo las que se pueden seguir: con algún mensaje suyo, o uno nuestro con su identificador.
-  const todas = [...(await conversaciones(e, owner, email)).entries()].filter(([, x]) => x.suyo || x.nuestro?.message_id).sort((a, b) => (a[1].cuando < b[1].cuando ? 1 : -1)).slice(0, 10);
+  const todas = [...(await conversaciones(e, owner, email, imap)).entries()].filter(([, x]) => x.suyo || x.nuestro?.message_id).sort((a, b) => (a[1].cuando < b[1].cuando ? 1 : -1)).slice(0, 10);
   return Promise.all(todas.map(async ([clave, x]) => ({ clave, asunto: x.asunto.replace(/^\s*((re|rv|fwd?|aw|sv|tr|res)\s*:\s*)+/i, "").trim() || "(sin asunto)", cuando: x.cuando, mensajes: x.n, ultimo: await textoSuyo(e, x.suyo) })));
 }
 
-async function hiloDe(e: Entorno, owner: string, email: string, clave?: string | null): Promise<Hilo | null> {
+async function hiloDe(e: Entorno, owner: string, email: string, clave?: string | null, imap: Imap = null): Promise<Hilo | null> {
   const h = await lee(e.db.rpc("esquemas_hilo", { p_owner: owner, p_email: email })) || {};
   let s = h.suyo, n = h.nuestro;
   const ld = h.lead || {};
   if (clave === HILO_NUEVO) { s = null; n = null; }
   else if (clave) {
     // La conversación elegida: su último mensaje suyo y el último nuestro con ese asunto.
-    const x = (await conversaciones(e, owner, email)).get(claveHilo(clave));
+    const x = (await conversaciones(e, owner, email, imap)).get(claveHilo(clave));
     if (!x) return null;
     s = x.suyo ? { ...x.suyo, cuando: x.suyo.received_at } : null; n = x.nuestro;
-    if (s) { const b = await lee(e.db.from("inbox_messages").select("body_text, body_html").eq("id", s.id).maybeSingle()); s = { ...s, ...(b || {}) }; }
+    if (s?.id) { const b = await lee(e.db.from("inbox_messages").select("body_text, body_html").eq("id", s.id).maybeSingle()); s = { ...s, ...(b || {}) }; }
     if (!s && !n?.message_id) return null;
   }
   // Se contesta al último mensaje de la conversación, sea suyo o nuestro, desde el buzón donde está.
@@ -237,8 +291,11 @@ const textoDe = (m: any): string => authorText(replyTextForClassification(m.body
 export async function ficha(e: Entorno, u: Quien, b: any): Promise<R> {
   const email = txt(b.email, 200).toLowerCase();
   if (!esCorreo(email)) return mal("Ese correo no está bien escrito.");
-  const pedido = txt(b.hilo, 200) || null;
-  const [h0, bz, hilos, ya] = await Promise.all([hiloDe(e, u.id, email, pedido), misBuzones(e, u.id), hilosDe(e, u.id, email),
+  const imap = await delBuzon(e, u.id, email, b.buzon);
+  const hilos0 = await hilosDe(e, u.id, email, imap);
+  // Con el buzón en vivo, si no has elegido, se sigue la conversación más reciente de verdad.
+  const pedido = txt(b.hilo, 200) || (imap?.size ? hilos0[0]?.clave || null : null);
+  const [h0, bz, hilos, ya] = await Promise.all([hiloDe(e, u.id, email, pedido, imap), misBuzones(e, u.id), Promise.resolve(hilos0),
     lee(e.db.from("esquema_personas").select("id, estado").eq("owner_id", u.id).eq("email", email).maybeSingle())]);
   // Si la conversación pedida ya no se encuentra, se enseña la última (y se dice cuál).
   const h = h0 || (await hiloDe(e, u.id, email))!;
@@ -246,7 +303,7 @@ export async function ficha(e: Entorno, u: Quien, b: any): Promise<R> {
   // Cuál de la lista es la que se sigue (con asuntos muy largos la clave puede venir recortada).
   const k = claveHilo(h.asunto), cual = hilos.find((x) => x.clave === k) || hilos.find((x) => !!k && (x.clave.startsWith(k) || k.startsWith(x.clave)));
   const hilo = pedido === HILO_NUEVO ? HILO_NUEVO : h.hilo_id ? cual?.clave || null : null;
-  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz, hilos, hilo, no_encontrado: !!pedido && !h0, dentro: ya && VIVAS.includes(ya.estado) ? ya.id : null });
+  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz, hilos, hilo, no_encontrado: !!txt(b.hilo, 200) && !h0, dentro: ya && VIVAS.includes(ya.estado) ? ya.id : null });
 }
 async function misBuzones(e: Entorno, owner: string): Promise<{ id: string; email: string }[]> {
   const out: any[] = [];
@@ -332,7 +389,7 @@ export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
     const antes = await lee(e.db.from("esquema_personas").select("id, estado, historial").eq("owner_id", u.id).eq("email", email).maybeSingle());
     if (antes && VIVAS.includes(antes.estado)) { no("Ya tiene un esquema en marcha."); continue; }
     if (await bloqueado(e, u.id, email)) { no("Está en tu lista de no contactar."); continue; }
-    const h = await hiloDe(e, u.id, email, txt(g.hilo, 200) || null);
+    const h = await hiloDe(e, u.id, email, txt(g.hilo, 200) || null, await delBuzon(e, u.id, email, g.buzon));
     if (!h) { no("No encuentro esa conversación. Elige otra o empieza una nueva."); continue; }
     const suyos = limpiaDatos(g.datos);
     // «Nombre» es como se le saluda (sólo el de pila); la ficha guarda el completo.
@@ -730,5 +787,5 @@ export async function repasa(e: Entorno): Promise<Record<string, number>> {
 }
 
 export const ACCIONES: Record<string, (e: Entorno, u: Quien, b: any) => Promise<R>> = {
-  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe, entiende,
+  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, busca_buzon: buscaBuzon, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe, entiende,
 };

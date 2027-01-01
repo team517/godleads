@@ -455,7 +455,7 @@ export default function Seguimiento() {
     <div className="seg-root">
       <SegHeader mailbox={mailbox.email} host={mailbox.host} boxes={boxes} boxId={box.id} onBox={(id) => { setBoxId(id); setActive(null); setConv([]); setThreads([]); setSearched(false); }} agoMin={ago} tab={tab} onTab={setTab} esquemas={hayEsquemas} counts={{ esquemas: counts.es || null, followups: nProg, reuniones: counts.mt, embudo: counts.fn }} />
 
-      {tab === "esquemas" && hayEsquemas ? <EsquemasPanel key="es" entra={entra} onEspera={(n) => setCounts((c) => ({ ...c, es: n }))} />
+      {tab === "esquemas" && hayEsquemas ? <EsquemasPanel key="es" entra={entra} buzon={box?.id} onEspera={(n) => setCounts((c) => ({ ...c, es: n }))} />
         : tab === "embudo" ? <EmbudoPanel key="fn" onCount={(n) => setCounts((c) => ({ ...c, fn: n }))} onFollowup={startFollowup} />
         : tab === "reuniones" ? <ReunionesPanel key="mt" onCount={(n) => setCounts((c) => ({ ...c, mt: n }))} onFollowup={startFollowup} />
         : (
@@ -517,7 +517,7 @@ export default function Seguimiento() {
       </Dialog>
       {hayEsquemas && <ElegirEsquema persona={aEsquema && { email: aEsquema.contact_email, nombre: aEsquema.contact_name, asunto: aEsquema.subject }} cierra={() => setAEsquema(null)}
         crea={() => { setAEsquema(null); setEntra(null); setTab("esquemas"); }}
-        elige={(id) => { const t = aEsquema; setAEsquema(null); if (!t) return; setEntra({ esquema_id: id, email: t.contact_email, nombre: t.contact_name || "", hilo: t.subject || undefined, n: Date.now() }); setTab("esquemas"); }} />}
+        elige={(id) => { const t = aEsquema; setAEsquema(null); if (!t) return; setEntra({ esquema_id: id, email: t.contact_email, nombre: t.contact_name || "", hilo: t.subject || undefined, buzon: box?.id, n: Date.now() }); setTab("esquemas"); }} />}
     </div>
   );
 }

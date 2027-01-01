@@ -73,6 +73,52 @@ describe("esquemas: en qué conversación sigue", () => {
   });
 });
 
+/* El buzón en vivo (como Follow-ups): conversaciones que NO están guardadas en la base de datos. */
+const IMAP = (email: string) => [
+  { direction: "outbound", from: "Xavi <xavi@funny-demo.es>", from_addr: "xavi@funny-demo.es", subject: "Pedido tienda online", date: Date.parse("2026-12-10T09:00:00Z"), message_id: "<a1@funny-demo.es>", body_text: "Hola" },
+  { direction: "inbound", from: `Xavi Comm <${email}>`, from_addr: email, subject: "Re: Pedido tienda online", date: Date.parse("2026-12-11T09:00:00Z"), message_id: "<b2@ecomm.test>", body_text: "Me interesa, ¿cuánto cuesta?" },
+];
+const conBuzon = (w: ReturnType<typeof mundo>, email: string, falla = false) => {
+  const pedidas: [string, any][] = [];
+  w.e.buzon = async (que, body) => {
+    pedidas.push([que, body]);
+    if (falla) throw new Error("imap caído");
+    if (que === "search") return { results: [{ contact_email: email, contact_name: "Xavi Comm", subject: "Re: Pedido tienda online" }, { contact_email: "xavi@funny-demo.es", contact_name: "", subject: "x" }, { contact_email: "mailer-daemon@googlemail.com", subject: "fallo" }] };
+    return { messages: body.contactEmail === email ? IMAP(email) : [] };
+  };
+  return pedidas;
+};
+
+describe("esquemas: también en el buzón en vivo", () => {
+  it("la búsqueda encuentra a quien sólo está en el buzón (sin tus buzones ni rebotes)", async () => {
+    const w = mundo(); w.t.email_accounts[0].email = "xavi@funny-demo.es"; const pedidas = conBuzon(w, "compras@xaviecomm.test");
+    expect((await di(w, "busca", { q: "xaviecomm" })).body.personas).toEqual([]);
+    const r = (await di(w, "busca_buzon", { q: "xaviecomm", account_id: uuid(50) })).body.personas;
+    expect(r).toEqual([{ email: "compras@xaviecomm.test", nombre: "Xavi Comm", empresa: "", asunto: "Re: Pedido tienda online", dentro: null, buzon: uuid(50) }]);
+    expect(pedidas[0]).toEqual(["search", { query: "xaviecomm", account_id: uuid(50) }]);
+    expect((await di(w, "busca_buzon", { q: "xa", account_id: uuid(50) })).body.personas).toEqual([]);
+  });
+  it("su conversación del buzón sale en la ficha y el esquema sigue en ella", async () => {
+    const w = mundo(), email = "ventas@xaviecomm.test"; conBuzon(w, email);
+    const esq = ((await di(w, "carga")).body.esquemas as Esquema[]).find((x) => x.nombre === "Consulta interna")!;
+    w.t.esquemas_ajustes[0].enlace = "https://www.funnyleads.com/reunion"; w.t.esquemas_ajustes[0].mi_nombre = "Xavi";
+    const f = (await di(w, "ficha", { email, buzon: uuid(50) })).body;
+    expect(f).toMatchObject({ hay_hilo: true, hilo: "pedido tienda online", asunto: "Re: Pedido tienda online", buzon: uuid(50), ultimo: { texto: "Me interesa, ¿cuánto cuesta?" } });
+    expect(f.hilos).toHaveLength(1); expect(f.hilos[0].mensajes).toBe(2);
+    const r = await di(w, "empieza", { esquema_id: esq.id, personas: [{ email, nombre: "Xavi", empresa: "Xavi Comm", datos: { "Quién decide": "su socio" }, hilo: f.hilo, buzon: uuid(50) }] });
+    expect(r.status).toBe(200);
+    const p = w.t.esquema_personas.find((x) => x.email === email)!;
+    expect(p).toMatchObject({ asunto: "Re: Pedido tienda online", hilo_id: "<b2@ecomm.test>", account_id: uuid(50) });
+    expect(p.hilo_refs).toContain("<a1@funny-demo.es>"); expect(p.hilo_refs).toContain("<b2@ecomm.test>");
+  });
+  it("si el buzón falla, sigue con lo guardado sin romperse", async () => {
+    const w = mundo(); conBuzon(w, ANA, true);
+    const f = (await di(w, "ficha", { email: ANA, buzon: uuid(50) })).body;
+    expect(f).toMatchObject({ hay_hilo: true, asunto: "Re: Propuesta" });
+    expect((await di(w, "busca_buzon", { q: "brumavel", account_id: uuid(50) })).status).toBe(400);
+  });
+});
+
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T10:00:00Z") }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const PABLO = "pablo@ritmia.test";
@@ -96,6 +142,18 @@ describe("esquemas: importar desde Seguimiento", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ponerlo en marcha" }));
     await waitFor(() => expect(d.w.t.esquema_personas.find((p) => p.email === PABLO)).toMatchObject({ estado: "activo", hilo_id: "enlace@brumavel.es", asunto: "Re: Enlace de la reunión" }));
     expect(d.w.enviados).toHaveLength(antes); // nada sale al ponerlo en marcha: sale en su día
+  });
+  it("el buscador añade lo que encuentra en el buzón en vivo, como Follow-ups", async () => {
+    const d = await demo(); conBuzon(d.w, "compras@xaviecomm.test");
+    const esq = d.w.t.esquemas.find((x) => x.nombre === "Consulta interna")!;
+    render(<EsquemasPanel api={d.api} buzon={uuid(50)} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Consulta interna/ }, { timeout: 4000 }));
+    await screen.findByLabelText("Nombre del esquema"); fireEvent.click(screen.getAllByRole("button", { name: /Añadir cliente/ })[0]);
+    fireEvent.change(await screen.findByPlaceholderText("Nombre, empresa o correo"), { target: { value: "xaviecomm" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Xavi Comm/ }, { timeout: 4000 }));
+    const g = await screen.findByRole("radiogroup", { name: "Conversación en la que sigue" }, { timeout: 4000 });
+    expect(within(g).getByRole("radio", { name: /^Pedido tienda online/ })).toHaveAttribute("aria-checked", "true");
+    expect(esq).toBeTruthy();
   });
   it("si ya tiene un esquema, no se duplica: te lleva a él", async () => {
     const d = await demo();

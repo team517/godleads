@@ -13,45 +13,59 @@ export function Fecha({ v, pon, titulo = "¿Cuándo le escribes?" }: { v: string
   );
 }
 
-/** Buscar en el CRM y entre los que ya te han escrito. */
-export function Buscador({ api, elige, marcados }: { api: ApiEsquemas; elige: (h: Hallado) => void; marcados?: Set<string> }) {
-  const [q, setQ] = useState(""), [l, setL] = useState<Hallado[] | null>(null), n = useRef(0), email = q.trim().toLowerCase();
-  useEffect(() => { const yo = ++n.current, t = setTimeout(() => { void intenta(async () => { const r = await api.pide<{ personas: Hallado[] }>("busca", { q }); if (yo === n.current) setL(r.personas); }); }, q ? 300 : 0); return () => clearTimeout(t); }, [q, api]);
+/** Buscar en el CRM, entre los que ya te han escrito y, como en Follow-ups, en tu buzón en vivo. */
+export function Buscador({ api, elige, marcados, buzon }: { api: ApiEsquemas; elige: (h: Hallado) => void; marcados?: Set<string>; buzon?: string }) {
+  const [q, setQ] = useState(""), [l0, setL] = useState<Hallado[] | null>(null), [vivo, setVivo] = useState<Hallado[]>([]), [mirando, setMirando] = useState(false), n = useRef(0), email = q.trim().toLowerCase();
+  useEffect(() => {
+    const yo = ++n.current, larga = !!buzon && q.trim().length >= 3;
+    setVivo([]); setMirando(larga);
+    const t = setTimeout(() => { void intenta(async () => { const r = await api.pide<{ personas: Hallado[] }>("busca", { q }); if (yo === n.current) setL(r.personas); }); }, q ? 300 : 0);
+    // El buzón tarda más: se pregunta cuando dejas de escribir y lo que encuentra se añade debajo.
+    const t2 = larga ? setTimeout(() => {
+      void api.pide<{ personas: Hallado[] }>("busca_buzon", { q, account_id: buzon }).then((r) => { if (yo === n.current) setVivo(r.personas); }, () => undefined).finally(() => { if (yo === n.current) setMirando(false); });
+    }, 700) : undefined;
+    return () => { clearTimeout(t); clearTimeout(t2); };
+  }, [q, api, buzon]);
+  // Lo guardado primero; del buzón, sólo quien no estaba ya (y a los de la lista se les apunta el buzón).
+  const l = l0 && [...l0.map((h) => { const v = vivo.find((x) => x.email === h.email); return v ? { ...h, buzon: v.buzon, asunto: h.asunto || v.asunto } : h; }), ...vivo.filter((v) => !l0.some((h) => h.email === v.email))];
   return (
     <>
       <label className="es-find" style={{ flex: "none", width: "100%" }}><Ic d={D.search} size={17} sw={2} /><span className="fl-sr">Buscar por nombre, empresa o correo</span><input autoFocus placeholder="Nombre, empresa o correo" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="es-lista">{l === null ? <p className="es-g" style={{ padding: 14 }}>Buscando…</p> : l.map((h) => <button key={h.email} type="button" className="es-fila" aria-pressed={marcados?.has(h.email)} disabled={!!marcados && !!h.dentro} onClick={() => elige(h)}><Cara p={h} s={40} /><span className="es-dos"><b>{quien(h)}</b><span>{[h.empresa, h.nombre ? h.email : h.asunto].filter(Boolean).join(" · ")}</span></span>{h.dentro ? <span className="ag-chip es-gris">En seguimiento</span> : marcados?.has(h.email) ? <span className="ag-chip es-ok"><Ic d={D.check} size={13} sw={2.4} />Añadido</span> : <Ic d={marcados ? D.plus : D.next} size={17} />}</button>)}
-        {l?.length === 0 && !esCorreo(email) && <p className="es-g" style={{ padding: 14 }}>{q ? "No encuentro a nadie. Escribe su correo entero." : "Busca a alguien o escribe su correo."}</p>}
+        {l !== null && mirando && <p className="es-g" role="status" style={{ padding: 14 }}>Buscando también en tu buzón…</p>}
+        {l?.length === 0 && !mirando && !esCorreo(email) && <p className="es-g" style={{ padding: 14 }}>{q ? "No encuentro a nadie. Escribe su correo entero." : "Busca a alguien o escribe su correo."}</p>}
         {esCorreo(email) && !l?.some((h) => h.email === email) && <button type="button" className="es-fila" onClick={() => elige({ email, nombre: "", empresa: "", asunto: "", dentro: null })}><span className="es-ini a" style={{ width: 40, height: 40 }}><Ic d={D.plus} size={18} /></span><span className="es-dos"><b>{email}</b><span>Usar este correo</span></span></button>}</div>
     </>
   );
 }
 
 /** Quién llega ya elegido (desde Seguimiento › «Importar a un esquema») y en qué conversación. */
-export interface Inicial { email: string; nombre?: string; hilo?: string }
+export interface Inicial { email: string; nombre?: string; hilo?: string; buzon?: string }
 
 /** Poner a alguien en un esquema: lo que ya sabemos de él sale puesto y lo que falta se pide. */
-export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial }: { todo: Todo; e: Esquema; api: ApiEsquemas; vuelve: () => void; varios: () => void; hecho: (id: string) => Promise<void>; dentro: (id: string) => void; inicial?: Inicial | null }) {
+export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial, buzon: miBuzon }: { todo: Todo; e: Esquema; api: ApiEsquemas; vuelve: () => void; varios: () => void; hecho: (id: string) => Promise<void>; dentro: (id: string) => void; inicial?: Inicial | null; buzon?: string }) {
   const [f, setF] = useState<Ficha | null>(null), [cargando, setCargando] = useState(false), [nombre, setNombre] = useState(""), [puesto, setPuesto] = useState<Datos>({}), [pdfs, setPdfs] = useState<Record<string, Pdf>>({}), [fecha, setFecha] = useState(""), [asunto, setAsunto] = useState(""), [buzon, setBuzon] = useState(""), [ocupado, setOcupado] = useState(false);
-  const [hiloCargando, setHiloCargando] = useState(false), ini = useRef(false);
+  // `vivo`: el buzón donde mirar sus conversaciones en vivo (el de arriba en Seguimiento, o donde se encontró).
+  const [hiloCargando, setHiloCargando] = useState(false), ini = useRef(false), [vivo, setVivo] = useState<string | undefined>(miBuzon);
   const elige = async (h: Hallado, hilo?: string) => {
     if (h.dentro) { dentro(h.dentro); return; }
     setCargando(true);
+    const bz = h.buzon || miBuzon; setVivo(bz);
     await intenta(async () => {
-      const r = await api.pide<Ficha>("ficha", { email: h.email, ...(hilo ? { hilo } : {}) }), x = { ...r, nombre: r.nombre || h.nombre || "", empresa: r.empresa || h.empresa || "" };
+      const r = await api.pide<Ficha>("ficha", { email: h.email, ...(hilo ? { hilo } : {}), ...(bz ? { buzon: bz } : {}) }), x = { ...r, nombre: r.nombre || h.nombre || "", empresa: r.empresa || h.empresa || "" };
       if (r.dentro) { toast(`${quien(x)} ya tiene un esquema en marcha. Te lo enseño.`); dentro(r.dentro); return; }
       setF(x); setNombre(x.nombre); setPuesto({ Nombre: x.nombre.split(" ")[0], Empresa: x.empresa }); setBuzon(x.buzon || x.buzones[0]?.id || ""); setAsunto(""); setPdfs({}); setFecha("");
     });
     setCargando(false);
   };
   // Si llega ya elegido, se abre su ficha con la conversación que escogiste.
-  useEffect(() => { if (inicial && !ini.current) { ini.current = true; void elige({ email: inicial.email, nombre: inicial.nombre || "", empresa: "", asunto: "", dentro: null }, inicial.hilo); } }, [inicial]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (inicial && !ini.current) { ini.current = true; void elige({ email: inicial.email, nombre: inicial.nombre || "", empresa: "", asunto: "", dentro: null, buzon: inicial.buzon }, inicial.hilo); } }, [inicial]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Seguir en otra conversación (o empezar una nueva): lo que ya has escrito se queda. */
   const cambiaHilo = async (clave: string) => {
     if (!f || clave === f.hilo) return;
     setHiloCargando(true);
     await intenta(async () => {
-      const r = await api.pide<Ficha>("ficha", { email: f.email, hilo: clave });
+      const r = await api.pide<Ficha>("ficha", { email: f.email, hilo: clave, ...(vivo ? { buzon: vivo } : {}) });
       setF({ ...r, nombre: f.nombre, empresa: f.empresa });
       setBuzon((b) => r.buzon || (r.buzones.some((x) => x.id === b) ? b : r.buzones[0]?.id || ""));
       if (r.hay_hilo) setAsunto("");
@@ -59,7 +73,7 @@ export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial }:
     setHiloCargando(false);
   };
   const cab = (t: string) => <div className="es-top1"><Volver a={vuelve} texto="Volver al esquema" /><div style={{ flex: "1 1 200px", minWidth: 0 }}><h2 className="es-t1">{t}</h2><div className="es-g" style={{ marginTop: 2 }}>{e.nombre}</div></div><button type="button" className="ag-ghost fl-b" onClick={varios}><Ic d={D.users} size={17} />Varios a la vez</button></div>;
-  if (!f) return <>{cab("¿A quién añades?")}<section className="sg-card es-pad">{cargando || (inicial && !ini.current) ? <p className="es-g" role="status">Buscando su conversación…</p> : <Buscador api={api} elige={(h) => void elige(h)} />}</section></>;
+  if (!f) return <>{cab("¿A quién añades?")}<section className="sg-card es-pad">{cargando || (inicial && !ini.current) ? <p className="es-g" role="status">Buscando su conversación…</p> : <Buscador api={api} buzon={miBuzon} elige={(h) => void elige(h)} />}</section></>;
 
   const u = usaDatos(todo, e, puesto), falta = faltaEnEsquema(e), sinPdf = u.pdfs.filter((x) => !pdfs[x.id]), inicio = fecha || (e.pide_fecha ? "" : inicioHoy()), p = { nombre, email: f.email };
   const mal = falta || (u.faltan.length ? `Falta: ${u.faltan.join(", ")}` : sinPdf.length ? "Falta su PDF" : !inicio ? "Elige la fecha" : !f.hay_hilo && !asunto.trim() ? "Falta el asunto" : !buzon ? "No tienes ningún buzón conectado" : null), n = u.faltan.length + sinPdf.length;
@@ -68,7 +82,7 @@ export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial }:
     setOcupado(true);
     await intenta(async () => {
       await guardaFijos(api, todo, u.datos, u.fijosQueFaltan);
-      const r = await api.pide<{ hechas: string[] }>("empieza", { esquema_id: e.id, inicio, personas: [{ email: f.email, nombre, empresa: u.datos["Empresa"] || "", datos: u.datos, pdfs, asunto, account_id: buzon, ...(f.hilo ? { hilo: f.hilo } : {}) }] });
+      const r = await api.pide<{ hechas: string[] }>("empieza", { esquema_id: e.id, inicio, personas: [{ email: f.email, nombre, empresa: u.datos["Empresa"] || "", datos: u.datos, pdfs, asunto, account_id: buzon, ...(f.hilo ? { hilo: f.hilo } : {}), ...(vivo ? { buzon: vivo } : {}) }] });
       await hecho(r.hechas[0]);
     }, `${pila(p)} ya está en marcha`);
     setOcupado(false);
