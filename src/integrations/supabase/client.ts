@@ -2,6 +2,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { makeGuardedFetch } from '@/lib/auth-retry';
+import { makeResilientLock, withAuthTimeout } from '@/lib/auth-lock';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -18,7 +19,8 @@ const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 let clientRef: SupabaseClient<Database> | null = null;
 
 const guardedFetch = makeGuardedFetch({
-  fetchImpl: (input: any, init?: RequestInit) => fetch(input, init),
+  // Las llamadas de sesión (/auth/v1) con tiempo máximo: ninguna puede quedarse con el candado.
+  fetchImpl: withAuthTimeout((input: any, init?: RequestInit) => fetch(input, init)),
   refresh: async () => {
     try {
       const { data, error } = await clientRef!.auth.refreshSession();
@@ -34,6 +36,8 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     storage: localStorage,
     persistSession: true,
     autoRefreshToken: true,
+    // Candado de sesión que no se queda bloqueado si otra pestaña lo retiene (ver lib/auth-lock.ts).
+    lock: makeResilientLock({ onSteal: (name) => console.warn(`[auth] el candado ${name} estaba retenido por otra pestaña: se recupera`) }),
   },
   global: { fetch: guardedFetch },
 });
