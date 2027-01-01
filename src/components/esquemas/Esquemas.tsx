@@ -7,7 +7,7 @@ import type { LeeFlecha } from "../../../supabase/functions/_shared/esquemas";
 import { apiReal, HORA_DESDE, HORA_HASTA, type ApiEsquemas, type Esquema, type Persona, type Todo } from "./comun";
 import { corta, cuantos, D, Ic, intenta, pila, quien, Volver } from "./piezas";
 import { Mini, Pizarra } from "./Pizarra";
-import { Anadir } from "./Anadir";
+import { Anadir, type Inicial } from "./Anadir";
 import { Cliente } from "./Cliente";
 import { Varios } from "./Varios";
 import "./esquemas.css";
@@ -17,7 +17,10 @@ const HORAS = Array.from({ length: HORA_HASTA - HORA_DESDE }, (_, i) => `${Strin
 type Donde = { id: string; v: "pizarra" | "anade" | "varios"; persona: string | null } | null;
 type Cambio = Partial<Pick<Esquema, "nombre" | "hora" | "flujo">>;
 
-export function EsquemasPanel({ api = apiReal, onEspera }: { api?: ApiEsquemas; onEspera?: (n: number) => void }) {
+/** Llegar ya con alguien elegido: abre «Añadir cliente» en ese esquema. `n` cambia en cada llegada. */
+export type Entra = Inicial & { esquema_id: string; n: number };
+
+export function EsquemasPanel({ api = apiReal, onEspera, entra }: { api?: ApiEsquemas; onEspera?: (n: number) => void; entra?: Entra | null }) {
   const [todo, setTodo] = useState<Todo | null>(null), [error, setError] = useState(""), [w, setW] = useState<Donde>(null), [mios, setMios] = useState<{ mi_nombre: string; enlace: string } | null>(null), [borr, setBorr] = useState<Record<string, Cambio>>({}), [est, setEst] = useState<"" | "guardando" | "guardado" | "mal">(""), [creando, setCreando] = useState(false);
   const vez = useRef(0), guardadas = useRef(0), aviso = useRef(onEspera), confirma = useConfirm(); aviso.current = onEspera;
   const recarga = useCallback(async () => {
@@ -27,6 +30,14 @@ export function EsquemasPanel({ api = apiReal, onEspera }: { api?: ApiEsquemas; 
     catch (e) { if (yo === vez.current) setError((e as Error).message); }
   }, [api]);
   useEffect(() => { void recarga(); }, [recarga]);
+  // Viene de Seguimiento › «Importar a un esquema»: directo a añadirlo, con su conversación.
+  const [ini, setIni] = useState<Inicial | null>(null), atendida = useRef<number | null>(null), cargado = !!todo;
+  useEffect(() => {
+    if (!cargado || !entra || atendida.current === entra.n) return;
+    atendida.current = entra.n;
+    setIni({ email: entra.email, nombre: entra.nombre, hilo: entra.hilo }); setW({ id: entra.esquema_id, v: "anade", persona: null });
+  }, [cargado, entra]);
+  useEffect(() => { if (w?.v !== "anade") setIni(null); }, [w?.v]);
   const leyendo = !!todo?.personas.some((p) => p.estado === "esperando" && p.motivo === "respuesta" && !p.leida);
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) void recarga(); }, leyendo ? 5000 : 30_000); return () => clearInterval(t); }, [leyendo, recarga]);
 
@@ -62,7 +73,7 @@ export function EsquemasPanel({ api = apiReal, onEspera }: { api?: ApiEsquemas; 
 
   if (e && w.v !== "pizarra") {
     const p = { todo: { ...todo, esquemas: es }, e, api, vuelve: () => ve({ id: e.id, v: "pizarra", persona: null }) };
-    return <div className="esq seg-body">{w.v === "anade" ? <Anadir {...p} varios={() => ve({ ...w, v: "varios" })} dentro={(id) => { const x = todo.personas.find((k) => k.id === id); if (x) abre(x); }} hecho={async (id) => { await recarga(); ve({ id: e.id, v: "pizarra", persona: id }); }} /> : <Varios {...p} hecho={async () => { await recarga(); p.vuelve(); }} />}</div>;
+    return <div className="esq seg-body">{w.v === "anade" ? <Anadir key={ini ? `${ini.email}${ini.hilo || ""}` : "a"} {...p} inicial={ini} varios={() => ve({ ...w, v: "varios" })} dentro={(id) => { const x = todo.personas.find((k) => k.id === id); if (x) abre(x); }} hecho={async (id) => { await recarga(); ve({ id: e.id, v: "pizarra", persona: id }); }} /> : <Varios {...p} hecho={async () => { await recarga(); p.vuelve(); }} />}</div>;
   }
   if (e) {
     const suyas = todo.personas.filter((p) => p.esquema_id === e.id), dentro = suyas.filter(viva), f = e.flujo, viejos = dentro.filter((p) => !alDia(f, p.envios)), otros = es.filter((x) => x.id !== e.id), malas = f.cajas.filter((c) => falta(c, otros)).length;

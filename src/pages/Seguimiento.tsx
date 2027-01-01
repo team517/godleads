@@ -9,7 +9,8 @@ import { EmbudoPanel, type FunnelLead } from "@/components/seguimiento/EmbudoPan
 import { ReunionesPanel, upcomingMeetings, type GcalMeeting } from "@/components/seguimiento/ReunionesPanel";
 import { FollowupsView, cleanBody, type SegConvMsg, type SegFollowup, type SegSearchResult, type SegThread } from "@/components/seguimiento/FollowupsView";
 import { D, Ic, SegHeader, type SegTab } from "@/components/seguimiento/SegUi";
-import { EsquemasPanel } from "@/components/esquemas/Esquemas";
+import { EsquemasPanel, type Entra } from "@/components/esquemas/Esquemas";
+import { ElegirEsquema } from "@/components/esquemas/ElegirEsquema";
 import { conEsquemas } from "../../supabase/functions/_shared/esquemas";
 import { gcalCall, type GcalStatus } from "@/components/settings/GoogleCalendarCard";
 import { SegConnectCalendar } from "@/components/seguimiento/SegConnectCalendar";
@@ -46,6 +47,9 @@ export default function Seguimiento() {
   const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem("seg-tab", t); } catch { /* nada */ } };
   const [query, setQuery] = useState("");
   const [threads, setThreads] = useState<SegSearchResult[]>([]);
+  // «Importar a un esquema»: la conversación elegida y, al escoger el esquema, con qué se abre.
+  const [aEsquema, setAEsquema] = useState<SegSearchResult | null>(null), [entra, setEntra] = useState<Entra | null>(null);
+  useEffect(() => { if (tab !== "esquemas") setEntra(null); }, [tab]);
   const [searched, setSearched] = useState(false);
   const [searching, setSearching] = useState(false);
   const [active, setActive] = useState<SegSearchResult | null>(null);
@@ -451,7 +455,7 @@ export default function Seguimiento() {
     <div className="seg-root">
       <SegHeader mailbox={mailbox.email} host={mailbox.host} boxes={boxes} boxId={box.id} onBox={(id) => { setBoxId(id); setActive(null); setConv([]); setThreads([]); setSearched(false); }} agoMin={ago} tab={tab} onTab={setTab} esquemas={hayEsquemas} counts={{ esquemas: counts.es || null, followups: nProg, reuniones: counts.mt, embudo: counts.fn }} />
 
-      {tab === "esquemas" && hayEsquemas ? <EsquemasPanel key="es" onEspera={(n) => setCounts((c) => ({ ...c, es: n }))} />
+      {tab === "esquemas" && hayEsquemas ? <EsquemasPanel key="es" entra={entra} onEspera={(n) => setCounts((c) => ({ ...c, es: n }))} />
         : tab === "embudo" ? <EmbudoPanel key="fn" onCount={(n) => setCounts((c) => ({ ...c, fn: n }))} onFollowup={startFollowup} />
         : tab === "reuniones" ? <ReunionesPanel key="mt" onCount={(n) => setCounts((c) => ({ ...c, mt: n }))} onFollowup={startFollowup} />
         : (
@@ -459,6 +463,7 @@ export default function Seguimiento() {
             followups={followups} segThreads={segThreads} respondio={respondio} registro={registro}
             query={query} onQuery={setQuery} onSearch={() => void doSearch()} searching={searching} searched={searched}
             threads={threads} onCloseResults={() => { setSearched(false); setThreads([]); }} onImport={(t) => void openThread(t)}
+            onEsquema={hayEsquemas ? setAEsquema : undefined}
             active={active} conv={conv} importing={importing} onReimport={() => { if (active) void openThread(active); }} onBack={() => { setActive(null); setConv([]); }}
             composer={{ subject, setSubject, body: bodyText, setBody: setBodyText, scheduleAt, setScheduleAt, aiLoading, onPropose: (h) => void proposeAI(h), sending, onSendNow: () => void doSend(true), onSchedule: () => void doSend(false) }}
             onOpenThread={(t) => void openThread(t)} onDeleteThread={(t) => void deleteSegThread(t)}
@@ -510,6 +515,9 @@ export default function Seguimiento() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {hayEsquemas && <ElegirEsquema persona={aEsquema && { email: aEsquema.contact_email, nombre: aEsquema.contact_name, asunto: aEsquema.subject }} cierra={() => setAEsquema(null)}
+        crea={() => { setAEsquema(null); setEntra(null); setTab("esquemas"); }}
+        elige={(id) => { const t = aEsquema; setAEsquema(null); if (!t) return; setEntra({ esquema_id: id, email: t.contact_email, nombre: t.contact_name || "", hilo: t.subject || undefined, n: Date.now() }); setTab("esquemas"); }} />}
     </div>
   );
 }

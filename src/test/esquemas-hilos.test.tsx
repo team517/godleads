@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: vi.fn() }, auth: { getSession: vi.fn() }, storage: { from: vi.fn() } } }));
+vi.mock("@/hooks/useConfirm", () => ({ useConfirm: () => async () => true }));
+import { EsquemasPanel } from "@/components/esquemas/Esquemas";
+import { ElegirEsquema } from "@/components/esquemas/ElegirEsquema";
+import { HILO_NUEVO } from "@/lib/esquemas-api";
+import { ACCIONES, claveHilo } from "../../supabase/functions/_shared/esquemas-motor";
+import type { Esquema } from "../../supabase/functions/_shared/esquemas";
+import { mundo, OWNER, uuid } from "./esquemas-mundo";
+import { demo } from "./esquemas-demo";
+
+/* Elegir en qué conversación sigue un esquema (01-01-2027). Datos inventados; no sale ningún correo. */
+const ANA = "ana@brumavel.es";
+const dos = (w: ReturnType<typeof mundo>, email = ANA) => {
+  w.conversas[email] = {
+    suyos: [
+      { id: uuid(61), account_id: uuid(50), message_id: "enlace@brumavel.es", ref_chain: "", subject: "Re: Enlace de la reunión", from_name: "Ana Pons", received_at: "2026-12-30T10:00:00+00:00" },
+      { id: uuid(60), account_id: uuid(50), message_id: "m1@brumavel.es", ref_chain: "", subject: "RE: Propuesta", from_name: "Ana Pons", received_at: "2026-12-20T10:00:00+00:00" },
+    ],
+    nuestros: [{ account_id: uuid(50), message_id: "n1@funny-demo.es", subject: "Re: Propuesta", cuando: "2026-12-21T10:00:00+00:00" }],
+  };
+};
+const di = async (w: ReturnType<typeof mundo>, action: string, b: object = {}) => ACCIONES[action](w.e, OWNER, b);
+const prepara = async () => {
+  const w = mundo(); dos(w);
+  const esq = ((await di(w, "carga")).body.esquemas as Esquema[]).find((x) => x.nombre === "Consulta interna")!;
+  w.t.esquemas_ajustes[0].enlace = "https://www.funnyleads.com/reunion"; w.t.esquemas_ajustes[0].mi_nombre = "Xavi";
+  const empieza = (x: object) => di(w, "empieza", { esquema_id: esq.id, personas: [{ email: ANA, nombre: "Ana", empresa: "Brumavel", datos: { "Quién decide": "tu socio" }, ...x }] });
+  return { w, esq, empieza, p: () => w.t.esquema_personas[0] };
+};
+
+describe("esquemas: en qué conversación sigue", () => {
+  it("la clave de una conversación no depende de Re:, RV: ni mayúsculas", () => {
+    expect(["Re: Propuesta", "RE: RV: propuesta", "Fwd:  Propuesta ", "Propuesta"].map(claveHilo)).toEqual(Array(4).fill("propuesta"));
+  });
+  it("la ficha enseña todas sus conversaciones, la más reciente primero", async () => {
+    const { w } = await prepara();
+    const f = (await di(w, "ficha", { email: ANA })).body;
+    expect(f.hilos.map((h: { asunto: string; mensajes: number }) => [h.asunto, h.mensajes])).toEqual([["Enlace de la reunión", 1], ["Propuesta", 2]]);
+    const g = (await di(w, "ficha", { email: ANA, hilo: "propuesta" })).body;
+    expect(g).toMatchObject({ hilo: "propuesta", asunto: "Re: Propuesta", hay_hilo: true, no_encontrado: false, dentro: null });
+    const x = (await di(w, "ficha", { email: ANA, hilo: "Una que no existe" })).body;
+    expect(x.no_encontrado).toBe(true); expect(x.hay_hilo).toBe(true);
+  });
+  it("sigue en la conversación elegida aunque no sea la última", async () => {
+    const { empieza, p } = await prepara();
+    expect((await empieza({ hilo: "propuesta" })).status).toBe(200);
+    // Se contesta a lo último de ESA conversación (nuestro), con toda la cadena.
+    expect(p()).toMatchObject({ asunto: "Re: Propuesta", hilo_id: "n1@funny-demo.es", account_id: uuid(50) });
+    expect(p().hilo_refs).toContain("<m1@brumavel.es>"); expect(p().hilo_refs).not.toContain("enlace@");
+  });
+  it("o en la otra", async () => {
+    const { empieza, p } = await prepara();
+    await empieza({ hilo: "enlace de la reunión" });
+    expect(p()).toMatchObject({ asunto: "Re: Enlace de la reunión", hilo_id: "enlace@brumavel.es" });
+  });
+  it("conversación nueva: sin hilo, con el asunto que escribes y el buzón que eliges", async () => {
+    const { empieza, p } = await prepara();
+    expect((await empieza({ hilo: HILO_NUEVO })).status).toBe(400);
+    await empieza({ hilo: HILO_NUEVO, asunto: "Hola de nuevo", account_id: uuid(50) });
+    expect(p()).toMatchObject({ asunto: "Hola de nuevo", hilo_id: null, estado: "activo" });
+  });
+  it("una conversación que ya no está no se cambia por otra a escondidas", async () => {
+    const { empieza, w } = await prepara();
+    const r = await empieza({ hilo: "otra cosa" });
+    expect(r.status).toBe(400); expect(r.body.error).toMatch(/No encuentro esa conversación/); expect(w.t.esquema_personas).toHaveLength(0);
+  });
+  it("si ya está en un esquema, la ficha lo dice", async () => {
+    const { empieza, w, p } = await prepara();
+    await empieza({});
+    expect((await di(w, "ficha", { email: ANA })).body.dentro).toBe(p().id);
+  });
+});
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T10:00:00Z") }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+const PABLO = "pablo@ritmia.test";
+
+describe("esquemas: importar desde Seguimiento", () => {
+  it("llega con la persona y la conversación puestas; se puede cambiar y empieza en la elegida", async () => {
+    const d = await demo(), antes = d.w.enviados.length; dos(d.w, PABLO);
+    const esq = d.w.t.esquemas.find((x) => x.nombre === "Consulta interna")!;
+    render(<EsquemasPanel api={d.api} entra={{ esquema_id: esq.id, email: PABLO, nombre: "Pablo Navarro", hilo: "Re: Propuesta", n: 1 }} />);
+    const g = await screen.findByRole("radiogroup", { name: "Conversación en la que sigue" }, { timeout: 4000 });
+    expect(within(g).getByRole("radio", { name: /^Propuesta/ })).toHaveAttribute("aria-checked", "true");
+    expect(within(g).getByRole("radio", { name: /^Enlace de la reunión/ })).toHaveAttribute("aria-checked", "false");
+    // Conversación nueva: pide asunto. Y se puede volver.
+    fireEvent.click(within(g).getByRole("radio", { name: /Empezar una conversación nueva/ }));
+    expect(await screen.findByLabelText("Asunto")).toBeInTheDocument();
+    fireEvent.click(within(g).getByRole("radio", { name: /^Enlace de la reunión/ }));
+    await waitFor(() => expect(within(g).getByRole("radio", { name: /^Enlace de la reunión/ })).toHaveAttribute("aria-checked", "true"));
+    expect(screen.queryByLabelText("Asunto")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Quién decide"), { target: { value: "Marta" } });
+    if (!(screen.getByLabelText("Empresa") as HTMLInputElement).value) fireEvent.change(screen.getByLabelText("Empresa"), { target: { value: "Ritmia" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ponerlo en marcha" }));
+    await waitFor(() => expect(d.w.t.esquema_personas.find((p) => p.email === PABLO)).toMatchObject({ estado: "activo", hilo_id: "enlace@brumavel.es", asunto: "Re: Enlace de la reunión" }));
+    expect(d.w.enviados).toHaveLength(antes); // nada sale al ponerlo en marcha: sale en su día
+  });
+  it("si ya tiene un esquema, no se duplica: te lleva a él", async () => {
+    const d = await demo();
+    const esq = d.w.t.esquemas.find((x) => x.nombre === "Consulta interna")!;
+    render(<EsquemasPanel api={d.api} entra={{ esquema_id: esq.id, email: "marc@nortia.test", nombre: "Marc Vidal", hilo: "Propuesta", n: 1 }} />);
+    expect(await screen.findByLabelText("Nombre del esquema", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+  it("elegir esquema: los que aún no tienen mensajes no se pueden elegir", async () => {
+    const d = await demo(), elige = vi.fn();
+    d.w.t.esquemas.push({ ...structuredClone(d.w.t.esquemas[0]), id: uuid(999), nombre: "A medias", flujo: { cajas: [], flechas: [], raiz: null } });
+    render(<ElegirEsquema api={d.api} persona={{ email: PABLO, nombre: "Pablo Navarro", asunto: "Propuesta" }} cierra={() => undefined} elige={elige} crea={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Consulta interna/ }));
+    expect(elige).toHaveBeenCalledWith(d.w.t.esquemas.find((x) => x.nombre === "Consulta interna")!.id);
+    expect(screen.getByRole("button", { name: /^A medias/ })).toBeDisabled();
+  });
+  it("elegir esquema: si ya está en uno, lo dice en vez de dejar meterlo en otro", async () => {
+    const d = await demo(), elige = vi.fn();
+    render(<ElegirEsquema api={d.api} persona={{ email: "marc@nortia.test", nombre: "Marc Vidal", asunto: "Propuesta" }} cierra={() => undefined} elige={elige} crea={() => undefined} />);
+    expect(await screen.findByText(/Ya está en «/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pendiente de firma/ })).toBeNull();
+  });
+});

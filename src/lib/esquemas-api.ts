@@ -15,7 +15,15 @@ export interface Persona {
 export interface Ajustes { mi_nombre: string; enlace: string }
 export interface Todo { ajustes: Ajustes; esquemas: Esquema[]; personas: Persona[] }
 export interface Hallado { email: string; nombre: string; empresa: string; asunto: string; dentro: string | null }
-export interface Ficha { email: string; nombre: string; empresa: string; asunto: string; hay_hilo: boolean; ultimo: { texto: string; cuando: string } | null; buzon: string | null; buzones: { id: string; email: string }[] }
+/** Una conversación con esa persona (los mensajes con el mismo asunto). */
+export interface HiloOpc { clave: string; asunto: string; cuando: string; mensajes: number; ultimo: { texto: string; cuando: string } | null }
+/** Elegir «empezar una conversación nueva» en vez de seguir una. */
+export const HILO_NUEVO = "__nueva__";
+export interface Ficha {
+  email: string; nombre: string; empresa: string; asunto: string; hay_hilo: boolean; ultimo: { texto: string; cuando: string } | null; buzon: string | null; buzones: { id: string; email: string }[];
+  /** Todas sus conversaciones; `hilo`, la que se sigue; `no_encontrado`, si la pedida no estaba; `dentro`, si ya tiene un esquema en marcha. */
+  hilos?: HiloOpc[]; hilo?: string | null; no_encontrado?: boolean; dentro?: string | null;
+}
 
 export interface ApiEsquemas {
   /** Una acción de la función `esquemas`. Si algo no puede ser, falla con la frase que se enseña. */

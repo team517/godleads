@@ -6,6 +6,12 @@ import { ReunionesView, type GcalMeeting, type MeetingsResp } from "@/components
 import { EmbudoView, type FunnelLead } from "@/components/seguimiento/EmbudoPanel";
 import { SegHeader, type SegTab } from "@/components/seguimiento/SegUi";
 import { ultimosEnvios } from "@/lib/seguimiento-log";
+/** ?buscar=1: resultados de búsqueda con «Importar a un esquema». */
+const buscado = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("buscar");
+const ENCONTRADAS = [
+  { contact_email: "pablo@ritmia.test", contact_name: "Pablo Navarro", subject: "Re: Propuesta", count: 3, last_date: "2026-12-21T10:00:00Z" },
+  { contact_email: "pablo@ritmia.test", contact_name: "Pablo Navarro", subject: "Enlace de la reunión", count: 1, last_date: "2026-12-30T10:00:00Z" },
+];
 
 /* Sólo en desarrollo: Seguimiento con datos de ejemplo (los del diseño, inventados) para compararlo con
    capturas/Seguimiento*.jpg. /_diseno/vista/seguimiento?tab=reuniones|embudo&sel=e1 */
@@ -88,7 +94,7 @@ function Vista() {
         : tab === "embudo" ? <EmbudoView conn={CONN as any} data={FUNNEL as any} busy={null} onLoad={async () => undefined} onOutcome={noop} onMove={noop} onNoShowSend={async () => true} onSaved={noop} onFollowup={() => setTab("followups")} />
         : (
           <FollowupsView now={new Date()} followups={fus} segThreads={THREADS} respondio={RESP} registro={ultimosEnvios(fus as any)}
-            query={query} onQuery={setQuery} onSearch={noop} searching={false} searched={false} threads={[]} onCloseResults={noop} onImport={noop}
+            query={query} onQuery={setQuery} onSearch={noop} searching={false} searched={buscado} threads={buscado ? ENCONTRADAS : []} onCloseResults={noop} onImport={noop} onEsquema={buscado ? noop : undefined}
             active={null} conv={[]} importing={false} onReimport={noop} onBack={noop}
             composer={{ subject: "", setSubject: noop, body: "", setBody: noop, scheduleAt: "", setScheduleAt: noop, aiLoading: false, onPropose: noop, sending: false, onSendNow: noop, onSchedule: noop }}
             onOpenThread={noop} onDeleteThread={noop} month={month} onMonth={setMonth} onRefresh={noop} selId={sel} onSelect={setSel}

@@ -56,6 +56,8 @@ export interface FollowupsViewProps {
   // Buscar
   query: string; onQuery: (q: string) => void; onSearch: () => void; searching: boolean; searched: boolean;
   threads: SegSearchResult[]; onCloseResults: () => void; onImport: (t: SegSearchResult) => void;
+  /** «Importar a un esquema»: sólo si la cuenta tiene esquemas. */
+  onEsquema?: (t: SegSearchResult) => void;
   // Conversación importada
   active: SegSearchResult | null; conv: SegConvMsg[]; importing: boolean; onReimport: () => void; onBack: () => void;
   composer: {
@@ -183,6 +185,8 @@ export function FollowupsView(p: FollowupsViewProps) {
                       <button type="button" className={has || isActive ? "seg-add" : "seg-btn"} onClick={() => p.onImport(t)} style={{ padding: "8px 12px", fontSize: 13.5 }}>
                         {isActive ? "Abierta" : has ? "Ya en seguimiento" : "Importar y programar"}
                       </button>
+                      {p.onEsquema && <button type="button" className="seg-add" onClick={() => p.onEsquema!(t)} style={{ padding: "8px 12px", fontSize: 13.5 }} title="Elige un esquema y su flujo sigue en esta conversación">
+                        <Ic d={D.next} size={15} />Importar a un esquema</button>}
                     </div>
                   );
                 })}

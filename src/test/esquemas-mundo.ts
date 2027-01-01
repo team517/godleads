@@ -21,6 +21,8 @@ export function mundo() {
   const w: any = { t, enviados: [] as Correo[], avisos: [] as string[], respuesta: { ok: true }, roto: false, ia: (): string | null => null,
     iso: (mas = 0) => new Date(reloj + mas).toISOString(), ve: (d: string, h: string) => { reloj = aUtc(d, h); },
     hilos: ["ana@brumavel.es"] as string[],
+    /** Varias conversaciones con alguien (si no, la de «Propuesta» de `hilos`). */
+    conversas: {} as Record<string, { suyos: Fila[]; nuestros: Fila[] }>,
     novedad: (que: string, mensaje_id: string | null, cuando: string, email = "ana@brumavel.es") => { nov.push({ que, mensaje_id, cuando, email }); } };
 
   const q = (tabla: string) => {
@@ -51,10 +53,11 @@ export function mundo() {
     return b;
   };
   const rpc = async (f: string, a: Fila) => {
+    if (f === "esquemas_hilos") return { data: w.conversas[a.p_email] || { suyos: w.hilos.includes(a.p_email) ? [{ id: uuid(60), account_id: uuid(50), message_id: "m1@brumavel.es", ref_chain: "", subject: "Propuesta", from_name: "", received_at: w.iso(-864e5) }] : [], nuestros: [] }, error: null };
     if (f === "esquemas_hilo") return { data: w.hilos.includes(a.p_email) ? { suyo: { account_id: uuid(50), message_id: "m1@brumavel.es", ref_chain: "", subject: "Propuesta", body_text: "Hola", cuando: w.iso(-864e5) }, nuestro: null } : {}, error: null };
     if (w.roto) return { data: null, error: { message: "sin conexión" } };
     return { data: t.esquema_personas.filter((p) => ["activo", "esperando", "pausado"].includes(p.estado)).flatMap((p) => nov.filter((x) => x.email === p.email && x.cuando > p.visto_at).map((x) => ({ ...x, persona_id: p.id }))), error: null };
   };
   w.e = { db: { from: q, rpc }, ahora: () => reloj, envia: async (c: Correo) => { w.enviados.push(c); return w.respuesta; }, baja: async () => "JVBERi0=", ia: async (_o: string, sis: string, usu: string) => w.ia(sis, usu), avisa: async (_o: string, a: string) => { w.avisos.push(a); } } as Entorno;
-  return w as { t: typeof t; e: Entorno; enviados: any[]; avisos: string[]; respuesta: any; roto: boolean; ia: (sistema: string, texto: string) => string | null; iso: (m?: number) => string; ve: (d: string, h: string) => void; hilos: string[]; novedad: (q: string, m: string | null, c: string, email?: string) => void };
+  return w as { t: typeof t; e: Entorno; enviados: any[]; avisos: string[]; respuesta: any; roto: boolean; ia: (sistema: string, texto: string) => string | null; iso: (m?: number) => string; ve: (d: string, h: string) => void; hilos: string[]; conversas: Record<string, { suyos: Fila[]; nuestros: Fila[] }>; novedad: (q: string, m: string | null, c: string, email?: string) => void };
 }

@@ -168,15 +168,66 @@ const nombreLimpio = (n: unknown, email: string): string => {
 };
 
 interface Hilo { account_id: string | null; asunto: string; hilo_id: string | null; hilo_refs: string; nombre: string; empresa: string; ultimo: { texto: string; cuando: string } | null }
-async function hiloDe(e: Entorno, owner: string, email: string): Promise<Hilo> {
+
+/* ── Elegir la conversación (01-01-2027) ───────────────────────────────────────────────────────────
+   Con una persona puede haber varias conversaciones (la propuesta, el enlace, «¿buscamos otro hueco?»…).
+   Antes el esquema seguía siempre la ÚLTIMA; ahora se puede elegir cuál, o empezar una nueva. Una
+   conversación = los mensajes con el mismo asunto (sin «Re:», «RV:», «Fwd:»…). */
+export const HILO_NUEVO = "__nueva__";
+export const claveHilo = (s: unknown): string => String(s || "").replace(/[\r\n]+/g, " ").replace(/^\s*((re|rv|fwd?|aw|sv|tr|res)\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
+export interface HiloOpc { clave: string; asunto: string; cuando: string; mensajes: number; ultimo: { texto: string; cuando: string } | null }
+interface Crudo { suyo: any | null; nuestro: any | null; n: number; asunto: string; cuando: string }
+async function conversaciones(e: Entorno, owner: string, email: string): Promise<Map<string, Crudo>> {
+  const r = await lee(e.db.rpc("esquemas_hilos", { p_owner: owner, p_email: email })) || {};
+  const ins: any[] = Array.isArray(r.suyos) ? r.suyos : [], env: any[] = Array.isArray(r.nuestros) ? r.nuestros : [];
+  const out = new Map<string, Crudo>(), mas = (c: string, asunto: string, cuando: string) => {
+    const x = out.get(c) || { suyo: null, nuestro: null, n: 0, asunto: "", cuando: "" };
+    x.n++; if (!x.asunto) x.asunto = String(asunto || "").trim(); if (!x.cuando || cuando > x.cuando) x.cuando = cuando; out.set(c, x); return x;
+  };
+  for (const m of ins) {
+    if (!m?.received_at) continue;
+    const c = claveHilo(m.subject); if (!c) continue;
+    const x = mas(c, m.subject, m.received_at); if (!x.suyo || m.received_at > x.suyo.received_at) x.suyo = m;
+  }
+  for (const m of env) {
+    if (!m?.cuando) continue;
+    const c = claveHilo(m.subject); if (!c) continue;
+    const x = mas(c, m.subject, m.cuando); if (!x.nuestro || m.cuando > x.nuestro.cuando) x.nuestro = { account_id: m.account_id, message_id: m.message_id, subject: m.subject, cuando: m.cuando };
+  }
+  return out;
+}
+/** El texto de su último mensaje en esa conversación (el cuerpo se pide sólo para ese). */
+async function textoSuyo(e: Entorno, s: any): Promise<{ texto: string; cuando: string } | null> {
+  if (!s?.id) return null;
+  const b = await lee(e.db.from("inbox_messages").select("body_text, body_html").eq("id", s.id).maybeSingle());
+  return { texto: b?.body_text || b?.body_html ? textoDe(b) : "", cuando: s.received_at };
+}
+/** Las conversaciones con esta persona, de la más reciente a la más vieja (máx. 10). */
+export async function hilosDe(e: Entorno, owner: string, email: string): Promise<HiloOpc[]> {
+  // Sólo las que se pueden seguir: con algún mensaje suyo, o uno nuestro con su identificador.
+  const todas = [...(await conversaciones(e, owner, email)).entries()].filter(([, x]) => x.suyo || x.nuestro?.message_id).sort((a, b) => (a[1].cuando < b[1].cuando ? 1 : -1)).slice(0, 10);
+  return Promise.all(todas.map(async ([clave, x]) => ({ clave, asunto: x.asunto.replace(/^\s*((re|rv|fwd?|aw|sv|tr|res)\s*:\s*)+/i, "").trim() || "(sin asunto)", cuando: x.cuando, mensajes: x.n, ultimo: await textoSuyo(e, x.suyo) })));
+}
+
+async function hiloDe(e: Entorno, owner: string, email: string, clave?: string | null): Promise<Hilo | null> {
   const h = await lee(e.db.rpc("esquemas_hilo", { p_owner: owner, p_email: email })) || {};
-  const s = h.suyo, n = h.nuestro, ld = h.lead || {};
+  let s = h.suyo, n = h.nuestro;
+  const ld = h.lead || {};
+  if (clave === HILO_NUEVO) { s = null; n = null; }
+  else if (clave) {
+    // La conversación elegida: su último mensaje suyo y el último nuestro con ese asunto.
+    const x = (await conversaciones(e, owner, email)).get(claveHilo(clave));
+    if (!x) return null;
+    s = x.suyo ? { ...x.suyo, cuando: x.suyo.received_at } : null; n = x.nuestro;
+    if (s) { const b = await lee(e.db.from("inbox_messages").select("body_text, body_html").eq("id", s.id).maybeSingle()); s = { ...s, ...(b || {}) }; }
+    if (!s && !n?.message_id) return null;
+  }
   // Se contesta al último mensaje de la conversación, sea suyo o nuestro, desde el buzón donde está.
   const ultimo = s && n ? (Date.parse(n.cuando) > Date.parse(s.cuando) && n.message_id ? n : s) : s || (n?.message_id ? n : null);
   return {
     account_id: s?.account_id || n?.account_id || null, asunto: asuntoRe(s?.subject || n?.subject),
     hilo_id: ultimo?.message_id || null, hilo_refs: sumaHilo(s?.ref_chain, s?.message_id, ultimo?.message_id),
-    nombre: nombreLimpio(h.crm?.name, email) || [ld.first_name, ld.last_name].filter(Boolean).join(" ").trim() || nombreLimpio(s?.from_name, email),
+    nombre: nombreLimpio(h.crm?.name, email) || [ld.first_name, ld.last_name].filter(Boolean).join(" ").trim() || nombreLimpio(s?.from_name || h.suyo?.from_name, email),
     empresa: txt(h.crm?.company || ld.company_name || ld.company || ld.organization_name, 80),
     ultimo: s ? { texto: textoDe(s), cuando: s.cuando } : null,
   };
@@ -186,9 +237,16 @@ const textoDe = (m: any): string => authorText(replyTextForClassification(m.body
 export async function ficha(e: Entorno, u: Quien, b: any): Promise<R> {
   const email = txt(b.email, 200).toLowerCase();
   if (!esCorreo(email)) return mal("Ese correo no está bien escrito.");
-  const [h, bz] = await Promise.all([hiloDe(e, u.id, email), misBuzones(e, u.id)]);
+  const pedido = txt(b.hilo, 200) || null;
+  const [h0, bz, hilos, ya] = await Promise.all([hiloDe(e, u.id, email, pedido), misBuzones(e, u.id), hilosDe(e, u.id, email),
+    lee(e.db.from("esquema_personas").select("id, estado").eq("owner_id", u.id).eq("email", email).maybeSingle())]);
+  // Si la conversación pedida ya no se encuentra, se enseña la última (y se dice cuál).
+  const h = h0 || (await hiloDe(e, u.id, email))!;
   const suyo = bz.find((x) => x.id === h.account_id);
-  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz });
+  // Cuál de la lista es la que se sigue (con asuntos muy largos la clave puede venir recortada).
+  const k = claveHilo(h.asunto), cual = hilos.find((x) => x.clave === k) || hilos.find((x) => !!k && (x.clave.startsWith(k) || k.startsWith(x.clave)));
+  const hilo = pedido === HILO_NUEVO ? HILO_NUEVO : h.hilo_id ? cual?.clave || null : null;
+  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz, hilos, hilo, no_encontrado: !!pedido && !h0, dentro: ya && VIVAS.includes(ya.estado) ? ya.id : null });
 }
 async function misBuzones(e: Entorno, owner: string): Promise<{ id: string; email: string }[]> {
   const out: any[] = [];
@@ -274,7 +332,8 @@ export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
     const antes = await lee(e.db.from("esquema_personas").select("id, estado, historial").eq("owner_id", u.id).eq("email", email).maybeSingle());
     if (antes && VIVAS.includes(antes.estado)) { no("Ya tiene un esquema en marcha."); continue; }
     if (await bloqueado(e, u.id, email)) { no("Está en tu lista de no contactar."); continue; }
-    const h = await hiloDe(e, u.id, email);
+    const h = await hiloDe(e, u.id, email, txt(g.hilo, 200) || null);
+    if (!h) { no("No encuentro esa conversación. Elige otra o empieza una nueva."); continue; }
     const suyos = limpiaDatos(g.datos);
     // «Nombre» es como se le saluda (sólo el de pila); la ficha guarda el completo.
     const datos: Datos = { ...suyos, "Nombre": suyos["Nombre"] || (txt(g.nombre, 80) || h.nombre).split(" ")[0] || "", "Empresa": suyos["Empresa"] || txt(g.empresa, 80) || h.empresa, "Mi nombre": aj.mi_nombre || suyos["Mi nombre"] || "", "Enlace de reunión": aj.enlace || suyos["Enlace de reunión"] || "" };
