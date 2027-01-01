@@ -74,3 +74,4 @@
 .esq .es-mas { border: 0; background: transparent; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--t); min-height: 36px; padding: 0 8px; } @keyframes esq-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .esq .es-ini.a { background: #E9EBFF; color: #1D33FD; } .esq .es-ini.b { background: #FCE8FF; color: #8A1FA8; } .esq .es-ini.c { background: #E3F6EC; color: #0B5D35; } .esq .es-ini.d { background: #FDEBDD; color: #8F3F0A; }
 .esq .fl-in:not(.miss)::placeholder, .esq .li-ta::placeholder { color: #71717A; }
+.esq .es-globo.es-aviso { background: #FFF4D6; color: #5E3C00; }

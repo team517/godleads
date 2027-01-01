@@ -46,6 +46,14 @@ export interface Inicial { email: string; nombre?: string; hilo?: string; buzon?
 export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial, buzon: miBuzon }: { todo: Todo; e: Esquema; api: ApiEsquemas; vuelve: () => void; varios: () => void; hecho: (id: string) => Promise<void>; dentro: (id: string) => void; inicial?: Inicial | null; buzon?: string }) {
   const [f, setF] = useState<Ficha | null>(null), [cargando, setCargando] = useState(false), [nombre, setNombre] = useState(""), [puesto, setPuesto] = useState<Datos>({}), [pdfs, setPdfs] = useState<Record<string, Pdf>>({}), [fecha, setFecha] = useState(""), [asunto, setAsunto] = useState(""), [buzon, setBuzon] = useState(""), [ocupado, setOcupado] = useState(false);
   // `vivo`: el buzón donde mirar sus conversaciones en vivo (el de arriba en Seguimiento, o donde se encontró).
+  const [permitiendo, setPermitiendo] = useState(false);
+  /** Su dominio está en no contactar: se deja pasar sólo a este correo y se vuelve a mirar su ficha. */
+  const permitir = async () => {
+    if (!f) return;
+    setPermitiendo(true);
+    await intenta(async () => { await api.pide("permite", { email: f.email }); setF({ ...f, bloqueo: null }); }, `Listo: a ${f.email} sí le puedes escribir`);
+    setPermitiendo(false);
+  };
   const [hiloCargando, setHiloCargando] = useState(false), ini = useRef(false), [vivo, setVivo] = useState<string | undefined>(miBuzon);
   const elige = async (h: Hallado, hilo?: string) => {
     if (h.dentro) { dentro(h.dentro); return; }
@@ -76,7 +84,7 @@ export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial, b
   if (!f) return <>{cab("¿A quién añades?")}<section className="sg-card es-pad">{cargando || (inicial && !ini.current) ? <p className="es-g" role="status">Buscando su conversación…</p> : <Buscador api={api} buzon={miBuzon} elige={(h) => void elige(h)} />}</section></>;
 
   const u = usaDatos(todo, e, puesto), falta = faltaEnEsquema(e), sinPdf = u.pdfs.filter((x) => !pdfs[x.id]), inicio = fecha || (e.pide_fecha ? "" : inicioHoy()), p = { nombre, email: f.email };
-  const mal = falta || (u.faltan.length ? `Falta: ${u.faltan.join(", ")}` : sinPdf.length ? "Falta su PDF" : !inicio ? "Elige la fecha" : !f.hay_hilo && !asunto.trim() ? "Falta el asunto" : !buzon ? "No tienes ningún buzón conectado" : null), n = u.faltan.length + sinPdf.length;
+  const mal = f.bloqueo ? "Está en no contactar" : falta || (u.faltan.length ? `Falta: ${u.faltan.join(", ")}` : sinPdf.length ? "Falta su PDF" : !inicio ? "Elige la fecha" : !f.hay_hilo && !asunto.trim() ? "Falta el asunto" : !buzon ? "No tienes ningún buzón conectado" : null), n = u.faltan.length + sinPdf.length;
   const enseña = [...new Set(["Nombre", "Empresa", ...u.usa])].filter((k) => !(["Mi nombre", "Enlace de reunión"].includes(k) && !u.fijosQueFaltan.includes(k)));
   const empieza = async () => {
     setOcupado(true);
@@ -92,6 +100,10 @@ export function Anadir({ todo, e, api, vuelve, varios, hecho, dentro, inicial, b
       <div className="fl-2">
         <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
           <section className="sg-card" style={{ padding: "16px 18px" }}><div style={{ display: "flex", alignItems: "center", gap: 13, flexWrap: "wrap" }}><Cara p={p} s={48} /><div style={{ flex: "1 1 200px", minWidth: 0 }}><b style={{ display: "block", fontSize: 17 }}>{quien(p)}</b><span className="es-g" style={{ overflowWrap: "anywhere" }}>{f.email}</span>{f.hay_hilo && <div style={{ fontSize: 14, marginTop: 3, display: "flex", gap: 6, alignItems: "center" }}><Ic d={D.chat} size={15} /><span>Sigue la conversación «{f.asunto}»</span></div>}</div><button type="button" className="ag-ghost fl-b" onClick={() => setF(null)}>Cambiar</button></div>
+            {f.bloqueo && <div className="es-globo es-aviso" role="alert" style={{ marginTop: 12, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.5 }}>
+              {f.bloqueo === "dominio" ? <>Todo <b>{f.dominio}</b> está en tu lista de no contactar, y este correo es de ahí. Puedes permitir sólo a este: el resto de {f.dominio} sigue bloqueado.
+                <div style={{ marginTop: 10 }}><button type="button" className="ag-btn fl-b" disabled={permitiendo} onClick={() => void permitir()}>{permitiendo ? "Un momento…" : `Permitir sólo a ${f.email}`}</button></div></>
+                : <>Este correo está en tu lista de no contactar (se dio de baja o lo bloqueaste). No se le puede escribir desde un esquema.</>}</div>}
             {!!f.ultimo?.texto && <div className="es-globo" style={{ marginTop: 12, padding: "11px 14px", fontSize: 14.5, lineHeight: 1.5 }}><b>Lo último que te dijo:</b> «{corta(f.ultimo.texto, 260)}»</div>}
             {!f.hay_hilo && <><p className="es-g" style={{ margin: "12px 0 0" }}>{f.hilo === HILO_NUEVO ? "Se empieza una conversación nueva: ponle asunto." : "Con esta persona no hay ninguna conversación en tus buzones: empieza una nueva."}</p><label className="es-campo">Asunto<input className={`fl-in${asunto ? "" : " miss"}`} placeholder="Ej.: La propuesta" value={asunto} onChange={(x) => setAsunto(x.target.value)} /></label></>}
             {!f.buzon && f.buzones.length > 1 && <label className="es-campo">Se le escribe desde<select className="fl-in" value={buzon} onChange={(x) => setBuzon(x.target.value)}>{f.buzones.map((b) => <option key={b.id} value={b.id}>{b.email}</option>)}</select></label>}</section>

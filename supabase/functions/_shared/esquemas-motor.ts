@@ -297,13 +297,14 @@ export async function ficha(e: Entorno, u: Quien, b: any): Promise<R> {
   const pedido = txt(b.hilo, 200) || (imap?.size ? hilos0[0]?.clave || null : null);
   const [h0, bz, hilos, ya] = await Promise.all([hiloDe(e, u.id, email, pedido, imap), misBuzones(e, u.id), Promise.resolve(hilos0),
     lee(e.db.from("esquema_personas").select("id, estado").eq("owner_id", u.id).eq("email", email).maybeSingle())]);
+  const bl = await bloqueo(e, u.id, email);
   // Si la conversación pedida ya no se encuentra, se enseña la última (y se dice cuál).
   const h = h0 || (await hiloDe(e, u.id, email))!;
   const suyo = bz.find((x) => x.id === h.account_id);
   // Cuál de la lista es la que se sigue (con asuntos muy largos la clave puede venir recortada).
   const k = claveHilo(h.asunto), cual = hilos.find((x) => x.clave === k) || hilos.find((x) => !!k && (x.clave.startsWith(k) || k.startsWith(x.clave)));
   const hilo = pedido === HILO_NUEVO ? HILO_NUEVO : h.hilo_id ? cual?.clave || null : null;
-  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz, hilos, hilo, no_encontrado: !!txt(b.hilo, 200) && !h0, dentro: ya && VIVAS.includes(ya.estado) ? ya.id : null });
+  return ok({ email, nombre: h.nombre, empresa: h.empresa, asunto: h.asunto, hay_hilo: !!h.hilo_id, ultimo: h.ultimo, buzon: suyo?.id || null, buzones: suyo ? [suyo] : bz, hilos, hilo, no_encontrado: !!txt(b.hilo, 200) && !h0, dentro: ya && VIVAS.includes(ya.estado) ? ya.id : null, bloqueo: bl, dominio: email.split("@")[1] });
 }
 async function misBuzones(e: Entorno, owner: string): Promise<{ id: string; email: string }[]> {
   const out: any[] = [];
@@ -388,7 +389,8 @@ export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
     vistos.add(email);
     const antes = await lee(e.db.from("esquema_personas").select("id, estado, historial").eq("owner_id", u.id).eq("email", email).maybeSingle());
     if (antes && VIVAS.includes(antes.estado)) { no("Ya tiene un esquema en marcha."); continue; }
-    if (await bloqueado(e, u.id, email)) { no("Está en tu lista de no contactar."); continue; }
+    const bq = await bloqueo(e, u.id, email);
+    if (bq) { no(bq === "dominio" ? `Todo «${email.split("@")[1]}» está en tu lista de no contactar. Permite sólo a este correo para escribirle.` : "Está en tu lista de no contactar."); continue; }
     const h = await hiloDe(e, u.id, email, txt(g.hilo, 200) || null, await delBuzon(e, u.id, email, g.buzon));
     if (!h) { no("No encuentro esa conversación. Elige otra o empieza una nueva."); continue; }
     const suyos = limpiaDatos(g.datos);
@@ -422,10 +424,30 @@ export async function empieza(e: Entorno, u: Quien, b: any): Promise<R> {
   return ok({ hechas, fallan });
 }
 
-async function bloqueado(e: Entorno, owner: string, email: string): Promise<boolean> {
+/** Por qué está en «no contactar»: «correo» (él, uno a uno: baja o bloqueo tuyo) o «dominio» (todo su dominio,
+ *  p. ej. gmail.com) — o null. Una excepción (blocklist_excepciones) sólo salta el bloqueo de dominio. */
+export async function bloqueo(e: Entorno, owner: string, email: string): Promise<"correo" | "dominio" | null> {
   const dom = email.split("@")[1];
-  const r = await lee<any[]>(e.db.from("blocklist").select("id").eq("user_id", owner).in("value", [email, dom, `@${dom}`]).limit(1));
-  return r.length > 0;
+  const [r, ok] = await Promise.all([
+    lee<any[]>(e.db.from("blocklist").select("value").eq("user_id", owner).in("value", [email, dom, `@${dom}`]).limit(5)),
+    lee<any[]>(e.db.from("blocklist_excepciones").select("id").eq("user_id", owner).eq("email", email).limit(1)),
+  ]);
+  if (r.some((x) => String(x.value).toLowerCase() === email)) return "correo";
+  return r.length && !ok.length ? "dominio" : null;
+}
+const bloqueado = async (e: Entorno, owner: string, email: string) => !!(await bloqueo(e, owner, email));
+
+/** «Permitir sólo a este correo» aunque su dominio esté en no contactar. Nunca a quien se bloqueó uno a uno. */
+export async function permite(e: Entorno, u: Quien, b: any): Promise<R> {
+  const email = txt(b.email, 200).toLowerCase();
+  if (!esCorreo(email)) return mal("Ese correo no está bien escrito.");
+  const x = await bloqueo(e, u.id, email);
+  if (x === "correo") return mal("Este correo está en no contactar él solo (se dio de baja o lo bloqueaste): no se puede permitir desde aquí.");
+  if (x === "dominio") {
+    const { error } = await e.db.from("blocklist_excepciones").insert({ user_id: u.id, email });
+    if (error && !/duplicate|unique/i.test(error.message)) return mal("No se ha podido guardar. Prueba otra vez.");
+  }
+  return ok({ ok: true });
 }
 
 /* ── Elegir y mover ────────────────────────────────────────────────────────────────────────────── */
@@ -787,5 +809,5 @@ export async function repasa(e: Entorno): Promise<Record<string, number>> {
 }
 
 export const ACCIONES: Record<string, (e: Entorno, u: Quien, b: any) => Promise<R>> = {
-  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, busca_buzon: buscaBuzon, ficha, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe, entiende,
+  carga, ajustes, guarda, actualiza, borra: (e, u, b) => borra(e, u, txt(b.id, 40)), busca, busca_buzon: buscaBuzon, ficha, permite, empieza, elige, pausa, sigue, tarde, texto, datos, ya, escribe, entiende,
 };

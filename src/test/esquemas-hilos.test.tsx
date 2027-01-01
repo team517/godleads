@@ -177,3 +177,30 @@ describe("esquemas: importar desde Seguimiento", () => {
     expect(screen.queryByRole("button", { name: /^Pendiente de firma/ })).toBeNull();
   });
 });
+
+describe("esquemas: no contactar y excepciones", () => {
+  const BLOQ = "alguien@gmail.test";
+  it("dominio entero bloqueado: se puede permitir sólo a ese correo, y el resto sigue bloqueado", async () => {
+    const { w, esq } = await prepara();
+    w.t.blocklist.push({ id: "d", user_id: OWNER.id, entry_type: "domain", value: "gmail.test" });
+    const f = (await di(w, "ficha", { email: BLOQ })).body;
+    expect(f).toMatchObject({ bloqueo: "dominio", dominio: "gmail.test" });
+    const persona = (email: string) => ({ esquema_id: esq.id, personas: [{ email, nombre: "A", empresa: "B", datos: { "Quién decide": "x" }, asunto: "Hola", account_id: uuid(50) }] });
+    const r = await di(w, "empieza", persona(BLOQ));
+    expect(r.status).toBe(400); expect(r.body.error).toMatch(/gmail\.test/);
+    expect((await di(w, "permite", { email: BLOQ.toUpperCase() })).status).toBe(200);
+    expect(w.t.blocklist_excepciones).toEqual([expect.objectContaining({ user_id: OWNER.id, email: BLOQ })]);
+    expect((await di(w, "ficha", { email: BLOQ })).body.bloqueo).toBeNull();
+    expect((await di(w, "empieza", persona(BLOQ))).status).toBe(200);
+    expect((await di(w, "ficha", { email: "otro@gmail.test" })).body.bloqueo).toBe("dominio");
+    // La lista de no contactar no se toca.
+    expect(w.t.blocklist).toHaveLength(1);
+  });
+  it("quien está bloqueado él solo (baja) no se puede permitir", async () => {
+    const { w } = await prepara();
+    w.t.blocklist.push({ id: "d", user_id: OWNER.id, entry_type: "domain", value: "gmail.test" }, { id: "e", user_id: OWNER.id, entry_type: "email", value: BLOQ });
+    expect((await di(w, "ficha", { email: BLOQ })).body.bloqueo).toBe("correo");
+    const r = await di(w, "permite", { email: BLOQ });
+    expect(r.status).toBe(400); expect(w.t.blocklist_excepciones).toHaveLength(0);
+  });
+});

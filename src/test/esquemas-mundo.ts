@@ -11,7 +11,7 @@ export function mundo() {
   let reloj = NOW, n = 1000;
   const nov: Fila[] = [];
   const t: Record<string, Fila[]> = {
-    esquemas: [], esquemas_ajustes: [], esquema_personas: [], esquema_envios: [], sent_emails: [], blocklist: [], booking_links: [], profiles: [{ user_id: OWNER.id, full_name: "Xavi" }], crm_contacts: [],
+    esquemas: [], esquemas_ajustes: [], esquema_personas: [], esquema_envios: [], sent_emails: [], blocklist: [], blocklist_excepciones: [], booking_links: [], profiles: [{ user_id: OWNER.id, full_name: "Xavi" }], crm_contacts: [],
     inbox_messages: [{ id: uuid(60), message_id: "m1@brumavel.es", user_id: OWNER.id, from_email: "ana@brumavel.es" }],
     email_accounts: [{ id: uuid(50), user_id: OWNER.id, email: "xavi@funny-demo.es", first_name: "Xavi", last_name: "R", smtp_host: "smtp.x.es", smtp_port: 587, status: "connected" }],
   };

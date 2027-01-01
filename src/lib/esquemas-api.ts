@@ -24,6 +24,8 @@ export interface Ficha {
   email: string; nombre: string; empresa: string; asunto: string; hay_hilo: boolean; ultimo: { texto: string; cuando: string } | null; buzon: string | null; buzones: { id: string; email: string }[];
   /** Todas sus conversaciones; `hilo`, la que se sigue; `no_encontrado`, si la pedida no estaba; `dentro`, si ya tiene un esquema en marcha. */
   hilos?: HiloOpc[]; hilo?: string | null; no_encontrado?: boolean; dentro?: string | null;
+  /** En «no contactar»: él solo («correo», no se puede saltar) o todo su dominio («dominio», se puede permitir sólo a él). */
+  bloqueo?: "correo" | "dominio" | null; dominio?: string;
 }
 
 export interface ApiEsquemas {
