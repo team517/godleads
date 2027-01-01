@@ -4,11 +4,15 @@ import {
   type Caja, type Flecha, type Flujo, type Hueco, type Opcion, type Punto, type TipoCaja,
 } from "../../../supabase/functions/_shared/esquemas-flujo";
 import { nuevoId, type LeeFlecha } from "../../../supabase/functions/_shared/esquemas";
-import { Cara, D, Ic, quien } from "./piezas";
+import { Cara, D, Ic, pila, quien } from "./piezas";
 import "./pizarra.css";
 
 /** Un cliente encima de la pizarra. */
 export interface Ficha { id: string; nombre: string; email: string; caja: string; espera: boolean }
+/** Quien ha contestado (o tras una llamada): en las flechas de su caja se elige por dónde sigue. `propone`: la de Funny. */
+export interface Decide { id: string; nombre: string; email: string; caja: string; propone: string | null; seguro: boolean; /** Las flechas entre las que elige (las de su caja y las de la línea de la que cuelga). */ ops: string[] }
+/** La vía marcada (en amarillo) de un cliente, para que el panel y la pizarra digan lo mismo. */
+export interface Marca { op: string | null; pon: (op: string | null) => void }
 type Sel = { k: "caja" | "gente"; id: string } | null;
 interface Sitio { x: number; y: number; z: number }
 interface Menu extends Sitio { en: Hueco }
@@ -17,7 +21,7 @@ interface Edita { caja: string; op: string; t: string; nuevo: boolean }
 /** Cómo va la lectura de Funny en cada flecha: leyendo, una duda suya o que no ha podido. */
 type Lectura = { k: "lee" } | { k: "duda" | "mal"; t: string };
 
-const P = { ...D, ok: "M5 12.500l4.500 4.500L19 7.500", fin: "M7 7h10v10H7z", salta: "M5 12h13M13 6l6 6-6 6", une: "M9 15l6-6M8 12l-2.500 2.500a4 4 0 0 0 5.700 5.700L13 18M16 12l2.500-2.500a4 4 0 0 0-5.700-5.700L11 6", mas: "M12 5v14M5 12h14", menos: "M5 12h14", todo: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", atras: "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3", orden: "M12 4v5M5 20v-5h14v5M12 9v6" };
+const P = { ...D, play: "M8 5.500v13l10.500-6.500z", ok: "M5 12.500l4.500 4.500L19 7.500", fin: "M7 7h10v10H7z", salta: "M5 12h13M13 6l6 6-6 6", une: "M9 15l6-6M8 12l-2.500 2.500a4 4 0 0 0 5.700 5.700L13 18M16 12l2.500-2.500a4 4 0 0 0-5.700-5.700L11 6", mas: "M12 5v14M5 12h14", menos: "M5 12h14", todo: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", atras: "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3", orden: "M12 4v5M5 20v-5h14v5M12 9v6" };
 const VE: Record<TipoCaja, { i: string; t: string; s: string }> = {
   msg: { i: P.mail, t: "Follow-up", s: "Un mensaje" }, pdf: { i: P.pdf, t: "Enviar PDF", s: "Mensaje y archivo" }, meet: { i: P.video, t: "Reunión", s: "Con tu enlace" }, call: { i: P.phone, t: "Llamarle", s: "Te aviso y llamas" },
   cliente: { i: P.ok, t: "Ya es cliente", s: "" }, fin: { i: P.fin, t: "Se acaba", s: "" }, otro: { i: P.salta, t: "Otro esquema", s: "" },
@@ -42,16 +46,20 @@ export function Mini({ f }: { f: Flujo }) {
   );
 }
 
-export function Pizarra({ flujo, onCambia, gente, esquemas = [], subePdf, entiende, panel, abierto = null }: {
+export function Pizarra({ flujo, onCambia, gente, esquemas = [], subePdf, entiende, panel, abierto = null, decide = [], inicia }: {
   flujo: Flujo; onCambia: (f: Flujo) => void; gente: Ficha[]; esquemas?: { id: string; nombre: string }[]; subePdf: (f: File) => Promise<{ ruta: string; nombre: string; bytes: number }>;
   /** Funny lee lo que has escrito en una flecha y dice qué ha entendido. */
   entiende: (x: { flujo: Flujo; caja: string; opcion: string; texto: string }) => Promise<LeeFlecha>;
   /** Lo que se abre al tocar a un cliente. `completa` lleva al dibujo: a una respuesta suya, o a escribir una nueva. */
-  panel: (id: string, cierra: () => void, completa: (opcion: string | null, caja: string) => void) => ReactNode; abierto?: string | null;
+  panel: (id: string, cierra: () => void, completa: (opcion: string | null, caja: string) => void, marca: Marca) => ReactNode; abierto?: string | null;
+  /** Quien espera que elijas. `inicia`: arrancar esa vía ya (o "abre" si antes falta algo y hay que abrir su panel). */
+  decide?: Decide[]; inicia?: (persona: string, opcion: string) => Promise<"abre" | void>;
 }) {
   const [sel, setSel] = useState<Sel>(abierto ? { k: "gente", id: abierto } : null), [menu, setMenu] = useState<Menu | null>(null), [dias, setDias] = useState<(Sitio & { id: string }) | null>(null), [edita, setEdita] = useState<Edita | null>(null), [lect, setLect] = useState<Record<string, Lectura>>({}), [uniendo, setUniendo] = useState<Hueco>(null), [atras, setAtras] = useState<Flujo[]>([]);
   const [v, setV] = useState(ESQUINA), [suave, setSuave] = useState(false), [arrastra, setArrastra] = useState<{ id: string; dx: number; dy: number } | null>(null), [nueva, setNueva] = useState(""), [encaja, setEncaja] = useState(0);
   const hoja = useRef<HTMLDivElement>(null), vr = useRef(v), dedos = useRef(new Map<number, Punto>()), gesto = useRef<{ t: "hoja" | "caja"; id: string; ini: Punto; v: typeof ESQUINA; dx: number; dy: number; mov: boolean; va?: { dx: number; dy: number } } | null>(null), pinza = useRef<{ d: number; v: typeof ESQUINA; c: Punto } | null>(null), tecla = useRef("");
+  // La vía en amarillo de cada cliente que espera (si no la has tocado, la de Funny) y la que se está iniciando.
+  const [marca, setMarca] = useState<Record<string, string | null>>({}), [yendo, setYendo] = useState("");
   const fr = useRef(flujo), er = useRef(edita), vivo = useRef(true);
   vr.current = v; fr.current = flujo; er.current = edita;
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
@@ -173,6 +181,15 @@ export function Pizarra({ flujo, onCambia, gente, esquemas = [], subePdf, entien
     setSel(sigue(t) || t === "otro" ? { k: "caja", id: r.id } : null);
   };
 
+  const marcada = (d: Decide) => (d.id in marca ? marca[d.id] : d.propone);
+  /** Quién decide en esa flecha: el cliente abierto si puede elegirla; si no, el primero que espera. */
+  const quienDecide = (op: string) => { const ds = decide.filter((d) => d.ops.includes(op)); return { d: ds.find((d) => sel?.k === "gente" && sel.id === d.id) || ds[0], n: ds.length }; };
+  const arranca = async (d: Decide, op: string) => {
+    if (!inicia || yendo) return;
+    setMarca((m) => ({ ...m, [d.id]: op })); setYendo(`${d.id} ${op}`);
+    try { if ((await inicia(d.id, op)) === "abre" && vivo.current) { fuera(); setSel({ k: "gente", id: d.id }); enseña(flujo, d.caja); } }
+    finally { if (vivo.current) setYendo(""); }
+  };
   const cSel = sel?.k === "caja" ? caja(flujo, sel.id) : undefined, gSel = sel?.k === "gente" ? gente.find((g) => g.id === sel.id) : undefined, raiz = caja(flujo, flujo.raiz), pr = raiz && L.pos.get(raiz.id);
   const enCaja = (id: string) => gente.filter((g) => g.caja === id);
   const mundo: CSSProperties = { transform: `translate(${v.x}px,${v.y}px) scale(${v.z})` };
@@ -189,10 +206,12 @@ export function Pizarra({ flujo, onCambia, gente, esquemas = [], subePdf, entien
         {raiz && pr && <Tramo m={{ x: pr.x, y: (pr.y - 84) / 2 }} c={raiz} dias={(e) => abreDias(raiz.id, e)} mas={(e) => abre(null, e)} />}
         {L.flechas.map((x) => {
           const c = caja(flujo, x.a), ed = edita?.op === x.o.id ? edita : null, l = lect[x.o.id];
+          const { d, n } = x.o.tipo === "silencio" ? { d: undefined, n: 0 } : quienDecide(x.o.id), m = !!d && marcada(d) === x.o.id;
           return (
-            <div key={x.o.id} className={`pz-cond o-${x.o.tipo} ${ed ? "ed" : ""}`} style={{ left: x.t.x, top: x.t.y - 24 }}>
+            <div key={x.o.id} className={`pz-cond o-${x.o.tipo} ${ed ? "ed" : ""} ${m ? "marca" : ""}`} style={{ left: x.t.x, top: x.t.y - 24 }}>
               {ed ? <Escribe t={ed.t} nuevo={ed.nuevo} cambia={(t) => setEdita({ ...ed, t })} acaba={acaba} quita={() => { er.current = null; setEdita(null); pide(quitaOpcion(flujo, x.de, x.o.id)); }} />
-                : <Dicho o={x.o} l={l} edita={() => { fuera(); setUniendo(null); setEdita({ caja: x.de, op: x.o.id, t: enTuTexto(x.o), nuevo: false }); }} otra={() => void lee(x.de, x.o.id, x.o.texto)} />}
+                : <Dicho o={x.o} l={l} edita={() => { fuera(); setUniendo(null); setEdita({ caja: x.de, op: x.o.id, t: enTuTexto(x.o), nuevo: false }); }} otra={() => void lee(x.de, x.o.id, x.o.texto)}
+                  via={d && inicia ? { marca: m, funny: d.propone === x.o.id, seguro: d.seguro, quien: n > 1 ? pila(d) : "", yendo: yendo === `${d.id} ${x.o.id}`, ocupado: !!yendo, elige: () => setMarca((k) => ({ ...k, [d.id]: x.o.id })), inicia: () => void arranca(d, x.o.id) } : undefined} />}
               {c && !ed && <div className="pz-tramo">{!x.otra && conDias(flujo, c) && <BotonDias c={c} dias={(e) => abreDias(c.id, e)} />}<Mas mas={(e) => abre({ caja: x.de, opcion: x.o.id }, e)} /></div>}
             </div>
           );
@@ -239,7 +258,7 @@ export function Pizarra({ flujo, onCambia, gente, esquemas = [], subePdf, entien
 
       {menu && <Elige menu={menu} hoja={hoja.current!} enMedio={!!enHueco(flujo, menu.en)} hayOtros={esquemas.length > 0} puedeUnirse={!!menu.en && flujo.cajas.some((c) => puedeUnir(flujo, menu.en, c.id))} mete={mete} une={() => { setUniendo(menu.en); setMenu(null); setSel(null); }} cierra={() => setMenu(null)} opcion={menu.en ? caja(flujo, menu.en.caja)?.opciones.find((o) => o.id === menu.en!.opcion) : undefined} />}
       {cSel && <PanelCaja key={cSel.id} f={flujo} c={cSel} esquemas={esquemas} pide={pide} subePdf={subePdf} cierra={() => setSel(null)} une={() => { const p = padre(flujo, cSel.id); if (!p) return; pide(quita(flujo, cSel.id)); setSel(null); setUniendo({ caja: p.caja.id, opcion: p.opcion.id }); }} />}
-      {gSel && panel(gSel.id, () => setSel(null), completa)}
+      {gSel && (() => { const d = decide.find((x) => x.id === gSel.id); return panel(gSel.id, () => setSel(null), completa, { op: d ? marcada(d) : null, pon: (op) => setMarca((k) => ({ ...k, [gSel.id]: op })) }); })()}
       {dias && caja(flujo, dias.id) && <Dias s={dias} hoja={hoja.current!} f={flujo} c={caja(flujo, dias.id)!} pon={(x) => pide(cambia(flujo, dias.id, x), `d${dias.id}`)} cierra={fuera} />}
     </div>
   );
@@ -252,9 +271,23 @@ const Mas = ({ mas }: { mas: (e: Toca) => void }) => <button type="button" class
 /** La primera flecha: cuántos días se espera desde que añades a alguien. */
 const Tramo = ({ m, c, dias, mas }: { m: Punto; c: Caja; dias: (e: Toca) => void; mas: (e: Toca) => void }) => <div className="pz-tramo suelto" style={{ left: m.x, top: m.y }}><BotonDias c={c} dias={dias} /><Mas mas={mas} /></div>;
 
-/** Lo que has escrito en una flecha y, debajo, si Funny lo ha entendido. */
-function Dicho({ o, l, edita, otra }: { o: Opcion; l?: Lectura; edita: () => void; otra: () => void }) {
+/** Con un cliente esperando en esa caja: elegir esta vía (se pone en amarillo) e iniciarla. */
+interface Via { marca: boolean; funny: boolean; seguro: boolean; quien: string; yendo: boolean; ocupado: boolean; elige: () => void; inicia: () => void }
+
+/** Lo que has escrito en una flecha y, debajo, si Funny lo ha entendido (o, si alguien espera, elegir e iniciar esta vía). */
+function Dicho({ o, l, edita, otra, via }: { o: Opcion; l?: Lectura; edita: () => void; otra: () => void; via?: Via }) {
   const ve = entendido(o);
+  if (via) return (
+    <div className={`pz-dicho via ${via.marca ? "marca" : ""}`}>
+      <button type="button" onClick={via.elige} aria-pressed={via.marca} aria-label={`${enTuTexto(o)}. ${via.marca ? "Es la elegida" : "Elegir esta vía"}`} title={via.marca ? enTuTexto(o) : "Elegir esta vía"}><b>{enTuTexto(o)}</b>
+        {(via.funny || via.marca) && <small className="pz-fun">{via.funny ? <><Ic d={P.star} size={12} />{via.seguro ? "Funny cree que es esta" : "Funny duda, pero cree que es esta"}</> : "La eliges tú"}</small>}</button>
+      <div className="pz-via">
+        <span />
+        <button type="button" className="pz-lapiz" onClick={edita} aria-label={`Cambiar el texto de «${enTuTexto(o)}»`} title="Cambiar el texto"><Ic d={P.edit} size={13} sw={2.2} /></button>
+        <button type="button" className="pz-inicia" disabled={via.ocupado} onClick={via.inicia} title={via.quien ? `Con ${via.quien}` : "Sale ya el mensaje de esta vía y empieza su flujo"}>{via.yendo ? "Enviando…" : <><Ic d={P.play} size={12} sw={2.2} />Iniciar esta vía{via.quien ? ` (${via.quien})` : ""}</>}</button>
+      </div>
+    </div>
+  );
   return (
     <div className={`pz-dicho ${l?.k || (ve ? "ok" : "")}`}>
       <button type="button" onClick={edita} aria-label={`${enTuTexto(o)}. Cambiar`} title={enTuTexto(o)}><b>{enTuTexto(o)}</b></button>

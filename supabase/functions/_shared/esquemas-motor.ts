@@ -494,7 +494,8 @@ async function arranca(e: Entorno, u: Quien, p: any, es: Esquema[], id: string, 
   return null;
 }
 
-/** La persona confirma: `opcion` (qué ha dicho), `caja` (llevarlo a otra caja) o `va` (yo · cliente · fuera). */
+/** La persona confirma: `opcion` (qué ha dicho), `caja` (llevarlo a otra caja) o `va` (yo · cliente · fuera).
+ *  `ya` («Iniciar esta vía» en la pizarra): además, el primer mensaje de esa vía sale en el momento. */
 export async function elige(e: Entorno, u: Quien, b: any): Promise<R> {
   const p = await mia(e, u, b.id), va = txt(b.va, 40);
   if (!p || !VIVAS.includes(p.estado)) return mal(NO_ESTA);
@@ -514,6 +515,14 @@ export async function elige(e: Entorno, u: Quien, b: any): Promise<R> {
   if (no) return mal(no);
   // La llamada que estaba esperando ya está hecha.
   if (p.motivo === "llamada") await lee(e.db.from("esquema_envios").update({ estado: "hecho", enviado_at: iso(e.ahora()) }).eq("persona_id", p.id).eq("tipo", "call").eq("estado", "cancelado").lte("cuando", iso(e.ahora())));
+  if (b.ya === true) {
+    const s = (await pendientes(e, p.id))[0], q = await mia(e, u, p.id);
+    // Una llamada no se «envía»: se queda para su día y te aviso. Si se acaba o es cliente, no hay nada que mandar.
+    if (!s || s.tipo === "call" || q?.estado !== "activo") return ok({ enviado: false, error: null });
+    await lee(e.db.from("esquema_envios").update({ forzado: true, cuando: iso(e.ahora()) }).eq("id", s.id).eq("estado", "pendiente"));
+    const r = await manda(e, { ...s, forzado: true }, q);
+    return ok({ enviado: r.ok, error: r.ok ? null : r.error || "No ha salido. Lo volvemos a intentar en unos minutos." });
+  }
   return ok();
 }
 

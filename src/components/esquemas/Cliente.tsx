@@ -6,14 +6,18 @@ import { Fecha } from "./Anadir";
 import { Panel } from "./Pizarra";
 
 /** Lo que se abre al tocar a un cliente: qué ha dicho y por dónde sigue. Nada se mueve sin «Confirmar». */
-export function Cliente({ todo, es, e, p, api, antes, hecho, cierra, completa }: {
+export function Cliente({ todo, es, e, p, api, antes, hecho, cierra, completa, marca, marcar }: {
   todo: Todo; es: Esquema[]; e: Esquema; p: Persona; api: ApiEsquemas; antes: () => Promise<void>; hecho: () => Promise<void>; cierra: () => void; completa: (opcion: string | null, caja: string) => void;
+  /** La vía en amarillo en la pizarra: lo que eliges aquí se ve allí y al revés. */
+  marca?: string | null; marcar?: (op: string | null) => void;
 }) {
   const f = e.flujo, en = enQueCaja(p, p.envios), c = caja(f, en), l = p.lectura, ops = useMemo(() => (c && envia(c.tipo) ? elecciones(f, c.id).filter((x) => x.opcion.tipo !== "otra" || x.opcion.texto.trim()) : []), [f, c]);
   const propone = ops.find((x) => x.opcion.id === l?.opcion)?.opcion.id || null, nombre = pila(p);
-  const [sel, setSel] = useState<string | null>(propone), [tocado, setTocado] = useState(false), [mueve, setMueve] = useState(""), [ocupado, setOcupado] = useState(false), [edita, setEdita] = useState<string | null>(null), [d, setD] = useState<Datos | null>(null);
+  const [sel, setSel] = useState<string | null>(marca !== undefined ? marca : propone), [tocado, setTocado] = useState(false), [mueve, setMueve] = useState(""), [ocupado, setOcupado] = useState(false), [edita, setEdita] = useState<string | null>(null), [d, setD] = useState<Datos | null>(null);
   // Funny puede tardar unos segundos: cuando la lee, se marca la suya si aún no has elegido.
-  useEffect(() => { if (!tocado) setSel(propone); }, [propone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!tocado && marca == null) setSel(propone); }, [propone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Si la eliges en la pizarra, aquí se abre esa.
+  useEffect(() => { if (marca !== undefined && marca !== sel) { setTocado(true); setMueve(""); setSel(marca); } }, [marca]); // eslint-disable-line react-hooks/exhaustive-deps
   const va = async (g: () => Promise<unknown>, bien: string) => { setOcupado(true); const ok = await intenta(g, bien); await hecho(); setOcupado(false); return ok; };
   const nom = (id: string | null) => { const h = caja(f, id); return !h ? "" : h.tipo === "otro" ? es.find((x) => x.id === h.esquema)?.nombre || titulo(f, h) : titulo(f, h); };
   const o = ops.find((x) => x.opcion.id === sel), espera = p.estado === "esperando", { toca } = donde(p), r = p.respuesta || "", i = l?.cita ? r.indexOf(l.cita) : -1;
@@ -29,7 +33,7 @@ export function Cliente({ todo, es, e, p, api, antes, hecho, cierra, completa }:
     <div className="pz-cam"><label>{p.motivo === "llamada" ? "¿Qué te ha dicho?" : espera && p.motivo !== "respuesta" ? "¿Por dónde sigue?" : "¿Qué te ha dicho?"}</label>
       {ops.map(({ opcion: x, de }) => (
         <div key={x.id} className={`pz-elx o-${x.tipo} ${sel === x.id ? "on" : ""}`}>
-          <button type="button" className={`pz-el o-${x.tipo} ${sel === x.id ? "on" : ""}`} aria-pressed={sel === x.id} onClick={() => { setTocado(true); setMueve(""); setSel(sel === x.id ? null : x.id); }}><strong>{enTuTexto(x)}</strong><span>{nom(x.a) || "Todavía no lleva a ningún sitio"}</span>{l?.opcion === x.id && <em><Ic d={D.star} size={13} />{l.seguro ? "Funny cree que es esto" : "Funny duda, pero cree que es esto"}</em>}</button>
+          <button type="button" className={`pz-el o-${x.tipo} ${sel === x.id ? "on" : ""}`} aria-pressed={sel === x.id} onClick={() => { const n = sel === x.id ? null : x.id; setTocado(true); setMueve(""); setSel(n); marcar?.(n); }}><strong>{enTuTexto(x)}</strong><span>{nom(x.a) || "Todavía no lleva a ningún sitio"}</span>{l?.opcion === x.id && <em><Ic d={D.star} size={13} />{l.seguro ? "Funny cree que es esto" : "Funny duda, pero cree que es esto"}</em>}</button>
           {sel === x.id && (x.a ? camino : <button type="button" className="ag-ghost fl-b" style={{ justifyContent: "center" }} onClick={() => completa(x.id, de)}>Elegir qué pasa entonces</button>)}
         </div>
       ))}

@@ -106,3 +106,17 @@
 @media (max-width:760px) { .esq.pz-hoja { height:calc(100dvh - 148px);min-height:440px } .esq .pz-cab { scroll-margin-top:80px } }
 @media (max-width:760px) { .esq .pz-cab:has(.fl-name) { flex-wrap:wrap } .esq .pz-cab .fl-name { flex:1 1 calc(100% - 60px) } .esq .pz-cab .pz-hora { margin-right:auto } }
 @media (max-width:760px) { .esq .pz-dicho textarea { font-size:16px } }
+/* Elegir la vía de quien ha contestado (02-01-2027): la de Funny (o la que eliges) en amarillo, con «Iniciar esta vía». */
+.esq .pz-cond.marca { z-index:11 }
+.esq .pz-dicho.via>button { cursor:pointer }
+.esq .pz-dicho.marca { border-color:#E8B33A;box-shadow:0 0 0 4px rgba(232,179,58,.28),0 8px 20px rgba(24,24,27,.10) }
+.esq .pz-dicho.marca>button { background:#FFF6DC;color:#5C4A1C }
+.esq .pz-via { display:flex;align-items:center;gap:4px;min-height:34px;box-sizing:border-box;padding:4px 5px 5px 10px;font-size:12px;line-height:1.2;color:#60606B }
+.esq .pz-dicho.marca .pz-via { background:#FFF6DC;color:#5C4A1C }
+.esq .pz-via>span { flex:1;min-width:0;display:flex;align-items:center;gap:4px;font-weight:700 }
+.esq .pz-lapiz { flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:#71717A;cursor:pointer } .esq .pz-lapiz:hover { background:#F1F1F6;color:#18181B }
+.esq .pz-inicia { flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid #DEDEE9;border-radius:999px;background:#FFFFFF;color:#18181B;font:inherit;font-size:12.5px;font-weight:700;padding:5px 10px;cursor:pointer;white-space:nowrap }
+.esq .pz-inicia:hover:not(:disabled) { border-color:#18181B }
+.esq .pz-dicho.marca .pz-inicia { background:#18181B;border-color:#18181B;color:#FFFFFF }
+.esq .pz-inicia:disabled { opacity:.55;cursor:default }
+.esq .pz-fun { display:flex;align-items:center;gap:4px;margin-top:3px;font-size:12px;font-weight:700;line-height:1.2;color:#8A5A00 }
