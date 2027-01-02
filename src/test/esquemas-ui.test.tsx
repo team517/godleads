@@ -104,10 +104,36 @@ describe("esquemas: pantallas", () => {
     fireEvent.change(await screen.findByRole("searchbox").catch(() => screen.getByRole("textbox")), { target: { value: "ana@funny-demo.test" } });
     fireEvent.click(await screen.findByRole("button", { name: /ana@funny-demo\.test/ }));
     await screen.findByText(/^Datos de/);
+    // No hay ninguna conversación con ella: se entra por «Es el primer correo». También se puede seguir sin él.
+    expect(screen.getByRole("radio", { name: /^Es el primer correo/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /^Ya he hablado con él/ }));
     expect(screen.queryByRole("button", { name: "Ponerlo en marcha" })).toBeNull();
     pon("Nombre", "Ana"); pon("Empresa", "Lumbre"); pon("Quién decide", "Iker"); if (screen.queryByLabelText("Asunto")) pon("Asunto", "La propuesta");
     clic("Ponerlo en marcha");
     await waitFor(() => expect(w.t.esquema_personas.find((p) => p.email === "ana@funny-demo.test")).toMatchObject({ estado: "activo", esquema_nombre: "Consulta interna" }));
+  });
+  it("el primer correo: con su asunto y su PDF, sale al momento y se queda guardado para el siguiente", async () => {
+    const { w, esq } = await abre(), antes = w.enviados.length, entra = async (email: string) => {
+      clic(/Añadir cliente/); fireEvent.change(await screen.findByRole("searchbox").catch(() => screen.getByRole("textbox")), { target: { value: email } });
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(email) })); await screen.findByText(/^Datos de/);
+    };
+    clic(/^Pendiente de firma/); await screen.findByLabelText("Nombre del esquema"); await entra("ana@funny-demo.test");
+    pon("Nombre", "Ana"); pon("Empresa", "Lumbre"); pon("Asunto", "Lo de {Empresa}");
+    expect(screen.getByRole("button", { name: "Falta su PDF" })).toBeDisabled();
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["%PDF-"], "Propuesta Lumbre.pdf", { type: "application/pdf" })] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar y ponerlo en marcha" }));
+    await waitFor(() => expect(w.enviados).toHaveLength(antes + 1));
+    expect(w.enviados[antes]).toMatchObject({ to: "ana@funny-demo.test", subject: "Lo de Lumbre", inReplyTo: null, attachments: [{ filename: "Propuesta Lumbre.pdf" }] });
+    expect(await screen.findByText("Ya tiene tu primer correo")).toBeInTheDocument();
+    await waitFor(() => expect(esq("Pendiente de firma").flujo.inicio).toMatchObject({ asunto: "Lo de {Empresa}", pdf: { quien: "persona" } }), { timeout: 4000 });
+    await entra("eva@funny-demo.test"); expect(screen.getByLabelText("Asunto")).toHaveValue("Lo de {Empresa}");
+  });
+  it("el primer correo se escribe también en la pizarra, tocando el principio", async () => {
+    const { esq } = await abre(); clic(/^Pendiente de firma/); await screen.findByLabelText("Nombre del esquema");
+    clic(/Añades a un cliente/); clic("Escribir el primer correo"); pon("Asunto", "Hola {Nombre}"); await guardado();
+    expect(esq("Pendiente de firma").flujo.inicio!.asunto).toBe("Hola {Nombre}");
+    expect(screen.getByRole("button", { name: /Primer correo: Hola Nombre/ })).toBeInTheDocument();
+    clic("Quitar el primer correo"); await waitFor(() => expect(esq("Pendiente de firma").flujo.inicio).toBeUndefined(), { timeout: 4000 });
   });
   it("en un cliente: cambiar el texto sólo para él, pausar y seguir", async () => {
     const { w, persona } = await abre();

@@ -76,7 +76,7 @@ export function trozos(t: string, d: Datos): { t: string; k: "" | "dato" | "falt
 
 /* ── Las fechas ────────────────────────────────────────────────────────────────────────────────── */
 
-const laborable = (dia: string): string => { let d = dia; while (isoWeekday(d) > 5) d = addDays(d, 1); return d; };
+export const laborable = (dia: string): string => { let d = dia; while (isoWeekday(d) > 5) d = addDays(d, 1); return d; };
 export function aUtc(dia: string, hora: string, tz = ZONA): number {
   const t = Date.parse(`${dia}T${hora}:00Z`);
   const a = t - offsetMin(t, tz) * 60_000;
@@ -93,9 +93,10 @@ export function primerHueco(t: number, hora: string, tz = ZONA): number {
   const hoy = isoWeekday(day) <= 5 && Number(time.slice(0, 2)) < HORA_DESDE;
   return aUtc(laborable(hoy ? day : addDays(day, 1)), hora, tz);
 }
-/** Cuándo sale cada paso: nunca en fin de semana, nunca dos el mismo día y nunca en el pasado. */
-export function fechas(pasos: Pick<Paso, "dia">[], inicio: string, hora: string, ahora: number, tz = ZONA): number[] {
-  let ultimo = "";
+/** Cuándo sale cada paso: nunca en fin de semana, nunca dos el mismo día y nunca en el pasado. `tras`: el día del
+ *  correo anterior (el primero de todos), para que lo siguiente nunca caiga ese mismo día. */
+export function fechas(pasos: Pick<Paso, "dia">[], inicio: string, hora: string, ahora: number, tz = ZONA, tras = ""): number[] {
+  let ultimo = tras;
   return pasos.map((p) => {
     let dia = laborable(addDays(inicio, p.dia));
     if (ultimo && dia <= ultimo) dia = laborable(addDays(ultimo, 1));

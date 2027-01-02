@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/hooks/useConfirm";
 import { toast } from "sonner";
-import { alDia, caja, derivados, elecciones, enQueCaja, enTuTexto, falta, ruta, VACIO } from "../../../supabase/functions/_shared/esquemas-flujo";
+import { alDia, caja, derivados, elecciones, enInicio, enQueCaja, enTuTexto, falta, INICIO, PRIMERO, ruta, VACIO } from "../../../supabase/functions/_shared/esquemas-flujo";
 import type { LeeFlecha } from "../../../supabase/functions/_shared/esquemas";
 import { apiReal, faltaEnEsquema, HORA_DESDE, HORA_HASTA, type ApiEsquemas, type Esquema, type Persona, type Todo } from "./comun";
 import { corta, cuantos, D, Ic, intenta, pila, quien, usaDatos, Volver } from "./piezas";
-import { Mini, Pizarra, type Decide } from "./Pizarra";
+import { Mini, Panel, Pizarra, type Decide } from "./Pizarra";
+import { Redacta } from "./Primero";
 import { Anadir, type Inicial } from "./Anadir";
 import { Cliente } from "./Cliente";
 import { Varios } from "./Varios";
@@ -73,12 +74,12 @@ export function EsquemasPanel({ api = apiReal, onEspera, entra, buzon }: { api?:
   const e = w && es.find((x) => x.id === w.id), vivas = todo.personas.filter(viva);
 
   if (e && w.v !== "pizarra") {
-    const p = { todo: { ...todo, esquemas: es }, e, api, vuelve: () => ve({ id: e.id, v: "pizarra", persona: null }) };
+    const p = { todo: { ...todo, esquemas: es }, e, api, vuelve: () => ve({ id: e.id, v: "pizarra", persona: null }), guardaPrimero: (i: NonNullable<Esquema["flujo"]["inicio"]>) => cambia(e.id, { flujo: { ...e.flujo, inicio: i } }) };
     return <div className="esq seg-body">{w.v === "anade" ? <Anadir key={ini ? `${ini.email}${ini.hilo || ""}` : "a"} {...p} inicial={ini} buzon={buzon} varios={() => ve({ ...w, v: "varios" })} dentro={(id) => { const x = todo.personas.find((k) => k.id === id); if (x) abre(x); }} hecho={async (id) => { await recarga(); ve({ id: e.id, v: "pizarra", persona: id }); }} /> : <Varios {...p} buzon={buzon} hecho={async () => { await recarga(); p.vuelve(); }} />}</div>;
   }
   if (e) {
     const suyas = todo.personas.filter((p) => p.esquema_id === e.id), dentro = suyas.filter(viva), f = e.flujo, viejos = dentro.filter((p) => !alDia(f, p.envios)), otros = es.filter((x) => x.id !== e.id), malas = f.cajas.filter((c) => falta(c, otros)).length;
-    const gente = suyas.flatMap((p) => { const c = enQueCaja(p, p.envios), k = c && caja(f, c) ? c : viva(p) ? f.raiz : null; return k ? [{ id: p.id, nombre: p.nombre, email: p.email, caja: k, espera: p.estado === "esperando" }] : []; });
+    const gente = suyas.flatMap((p) => { const c = enQueCaja(p, p.envios), k = p.estado !== "esperando" && viva(p) && enInicio(p.envios) ? PRIMERO : c && caja(f, c) ? c : viva(p) ? f.raiz : null; return k ? [{ id: p.id, nombre: p.nombre, email: p.email, caja: k, espera: p.estado === "esperando" }] : []; });
     // Quien ha contestado (y Funny ya lo ha leído) o tras una llamada: en sus flechas eliges la vía y la inicias.
     const decide: Decide[] = suyas.flatMap((p) => {
       const k = enQueCaja(p, p.envios), c = k && caja(f, k);
@@ -114,7 +115,11 @@ export function EsquemasPanel({ api = apiReal, onEspera, entra, buzon }: { api?:
           <button type="button" className="pz-x" onClick={() => void borra()} aria-label="Borrar el esquema" title="Borrar el esquema"><Ic d={D.trash} size={18} /></button>
           <button type="button" className="ag-btn fl-b" disabled={!f.raiz || malas > 0} title={malas ? "Completa antes las cajas marcadas" : undefined} style={!f.raiz || malas ? { opacity: .45, boxShadow: "none" } : undefined} onClick={() => void intenta(guarda).then((ok) => { if (ok) ve({ id: e.id, v: "anade", persona: null }); })}><Ic d={D.user} size={17} sw={2} /><span className="pz-an"><i>Añadir </i>cliente</span></button></div>
         {viejos.length > 0 && <div className="pz-viejos"><span>{viejos.length === 1 ? `${pila(viejos[0])} sigue` : `${cuantos(viejos.length)} siguen`} con el esquema de antes de tus cambios.</span><button type="button" onClick={() => void intenta(async () => { await guarda(); const r = await api.pide<{ hechas: number; fallan: { email: string; error: string }[] }>("actualiza", { id: e.id }); await recarga(); if (r.fallan.length) throw new Error(`${r.fallan[0].email}: ${r.fallan[0].error}`); }, "Ya siguen el esquema nuevo")}>Pasar a este</button></div>}
-        <Pizarra key={`${e.id}${w.persona || ""}`} flujo={f} esquemas={otros} gente={gente} abierto={w.persona} decide={decide} inicia={inicia} onCambia={(x) => cambia(e.id, { flujo: x })} subePdf={async (a) => { let r = null as Awaited<ReturnType<typeof api.subePdf>> | null; await intenta(async () => { r = await api.subePdf(a); }); if (!r) throw new Error("sin subir"); return r; }}
+        <Pizarra key={`${e.id}${w.persona || ""}`} flujo={f} primero={(cierra) => { const i = f.inicio; return (
+          <Panel titulo="Primer correo" sub="Para quien todavía no has escrito" tipo="meet" cierra={cierra} icono={<span className="pz-ic"><Ic d={D.send} size={18} sw={2} /></span>}>
+            {i ? <><Redacta v={i} pon={(x) => cambia(e.id, { flujo: { ...f, inicio: x } })} api={api} /><p className="pz-p">Sale al añadir a un cliente si eliges «Es el primer correo». Ahí lo puedes retocar para él.</p><button type="button" className="pz-quita" onClick={() => { const { inicio: _, ...o } = f; cierra(); cambia(e.id, { flujo: o }); }}><Ic d={D.trash} size={16} sw={1.9} />Quitar el primer correo</button></>
+              : <><p className="pz-p">Escríbelo una vez y sirve para todos: cada uno lo recibe con su nombre y su empresa. Los follow-ups van detrás, en el mismo hilo.</p><button type="button" className="ag-btn fl-b" style={{ justifyContent: "center" }} onClick={() => cambia(e.id, { flujo: { ...f, inicio: INICIO } })}><Ic d={D.edit} size={16} sw={2} />Escribir el primer correo</button><p className="pz-p">Si ya has hablado con el cliente no hace falta: se sigue vuestra conversación.</p></>}
+          </Panel>); }} esquemas={otros} gente={gente} abierto={w.persona} decide={decide} inicia={inicia} onCambia={(x) => cambia(e.id, { flujo: x })} subePdf={async (a) => { let r = null as Awaited<ReturnType<typeof api.subePdf>> | null; await intenta(async () => { r = await api.subePdf(a); }); if (!r) throw new Error("sin subir"); return r; }}
           entiende={(x) => api.pide<LeeFlecha>("entiende", { id: e.id, nombre: e.nombre, ...x })}
           panel={(id, cierra, completa, m) => { const p = suyas.find((x) => x.id === id); return p && <Cliente key={p.id} todo={{ ...todo, esquemas: es }} es={es} e={e} p={p} api={api} antes={guarda} hecho={recarga} cierra={cierra} completa={completa} marca={m.op} marcar={m.pon} />; }} />
       </div>

@@ -8,3 +8,4 @@ export function enMeses(n: number, ahora = Date.now()): string {
   return `${t.toISOString().slice(0, 8)}${String(Math.min(d, fin)).padStart(2, "0")}`;
 }
 export { addDays };
+export { laborable } from "../../../supabase/functions/_shared/esquemas";

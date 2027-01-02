@@ -75,3 +75,17 @@
 .esq .es-ini.a { background: #E9EBFF; color: #1D33FD; } .esq .es-ini.b { background: #FCE8FF; color: #8A1FA8; } .esq .es-ini.c { background: #E3F6EC; color: #0B5D35; } .esq .es-ini.d { background: #FDEBDD; color: #8F3F0A; }
 .esq .fl-in:not(.miss)::placeholder, .esq .li-ta::placeholder { color: #71717A; }
 .esq .es-globo.es-aviso { background: #FFF4D6; color: #5E3C00; }
+/* Las dos formas de empezar con un cliente y el primer correo (02-01-2027). */
+.esq .ep-2 { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px }
+.esq .ep-op { position:relative;display:flex;align-items:center;gap:14px;text-align:left;border:1.5px solid #E1E1EA;border-radius:20px;background:#FFFFFF;color:#18181B;font:inherit;padding:14px 38px 14px 14px;transition:border-color .15s,box-shadow .15s }
+.esq .ep-op:hover { border-color:#B9AEF5 } .esq .ep-op.on { border-color:#5A1EFD;box-shadow:0 0 0 4px rgba(106,27,253,.13) }
+.esq .ep-op b { display:block;font-size:16.5px;letter-spacing:-.01em;line-height:1.25 } .esq .ep-op small { display:block;font-size:13.5px;line-height:1.4;color:#60606B;margin-top:4px;overflow-wrap:anywhere }
+.esq .ep-op>i { position:absolute;right:12px;top:12px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;border:1.5px solid #CFCFDD;display:inline-flex;align-items:center;justify-content:center;color:#FFFFFF } .esq .ep-op.on>i { background:#5A1EFD;border-color:#5A1EFD }
+.esq .ep-dib { flex:none } .esq .ep-dib .l { stroke:#D8D4F5;stroke-width:3 } .esq .ep-dib .g { fill:#E4E4EC } .esq .ep-dib .p { fill:#5A1EFD } .esq .ep-dib .w { stroke:#FFFFFF;stroke-width:3.5;stroke-linecap:round } .esq .ep-dib .r { fill:#FF6B6E } .esq .ep-dib .f { fill:#E9E3FF } .esq .ep-dib .ft { stroke:#8F6BFF;stroke-width:3.5;stroke-linecap:round }
+.esq .ep-red { display:flex;flex-direction:column;gap:10px } .esq .ep-red .es-campo { margin-top:0 } .esq .ep-red .li-ta { min-height:190px } .esq .ep-tinta { display:block;margin-top:7px;min-height:190px }
+.esq .ep-fun { align-self:flex-start } .esq .ep-pide { display:flex;gap:8px;flex-wrap:wrap } .esq .ep-pide .fl-in { flex:1 1 220px }
+.esq .ep-pdf { display:flex;flex-direction:column;align-items:flex-start;gap:8px } .esq .ep-pdf .fl-file { width:100%;box-sizing:border-box } .esq .ep-fila { display:flex;align-items:center;gap:6px;width:100%;flex-wrap:wrap }
+.esq .ep-ojo { margin:0;background:#FFF4D6;color:#5E3C00;border-radius:10px;padding:8px 11px;font-size:13.5px;line-height:1.4 }
+.esq .ep-llega { border:1px solid #E6E6EF;border-radius:16px;overflow:hidden;margin-top:14px;background:#FFFFFF } .esq .ep-llega header { background:#F7F7FB;padding:11px 15px } .esq .ep-llega header b { display:block;font-size:15px;line-height:1.35;overflow-wrap:anywhere } .esq .ep-llega header small { display:block;font-size:12.5px;color:#60606B;overflow-wrap:anywhere } .esq .ep-llega .es-msg { font-size:14.5px;padding:13px 15px } .esq .ep-llega footer { display:flex;align-items:center;gap:8px;margin:0 15px 14px;font-size:13.5px;font-weight:600;overflow-wrap:anywhere }
+.esq .ep-sale { margin-top:16px } .esq .ep-sale>b { font-size:14.5px } .esq .ep-sale>div { display:flex;gap:8px;flex-wrap:wrap;margin-top:8px } .esq .ep-t { margin:20px 0 0;font-size:14.5px;font-weight:700 } .esq .es-nd1 { background:#5A1EFD;border-color:#5A1EFD;color:#FFFFFF }
+@media (max-width:620px) { .esq .ep-2 { grid-template-columns:minmax(0,1fr) } .esq .ep-op { padding-top:11px;padding-bottom:11px } .esq .ep-dib { width:66px;height:78px } }

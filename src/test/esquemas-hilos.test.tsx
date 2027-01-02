@@ -131,11 +131,14 @@ describe("esquemas: importar desde Seguimiento", () => {
     const g = await screen.findByRole("radiogroup", { name: "Conversación en la que sigue" }, { timeout: 4000 });
     expect(within(g).getByRole("radio", { name: /^Propuesta/ })).toHaveAttribute("aria-checked", "true");
     expect(within(g).getByRole("radio", { name: /^Enlace de la reunión/ })).toHaveAttribute("aria-checked", "false");
-    // Conversación nueva: pide asunto. Y se puede volver.
-    fireEvent.click(within(g).getByRole("radio", { name: /Empezar una conversación nueva/ }));
-    expect(await screen.findByLabelText("Asunto")).toBeInTheDocument();
-    fireEvent.click(within(g).getByRole("radio", { name: /^Enlace de la reunión/ }));
-    await waitFor(() => expect(within(g).getByRole("radio", { name: /^Enlace de la reunión/ })).toHaveAttribute("aria-checked", "true"));
+    // Empezar de cero es la otra opción: «Es el primer correo». Y se puede volver.
+    expect(screen.getByRole("radio", { name: /^Ya he hablado con él/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /^Es el primer correo/ }));
+    expect(screen.getByLabelText("Asunto")).toBeInTheDocument(); expect(screen.queryByRole("radiogroup", { name: "Conversación en la que sigue" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /^Ya he hablado con él/ }));
+    const g2 = screen.getByRole("radiogroup", { name: "Conversación en la que sigue" });
+    fireEvent.click(within(g2).getByRole("radio", { name: /^Enlace de la reunión/ }));
+    await waitFor(() => expect(within(g2).getByRole("radio", { name: /^Enlace de la reunión/ })).toHaveAttribute("aria-checked", "true"));
     expect(screen.queryByLabelText("Asunto")).toBeNull();
     fireEvent.change(screen.getByLabelText("Quién decide"), { target: { value: "Marta" } });
     if (!(screen.getByLabelText("Empresa") as HTMLInputElement).value) fireEvent.change(screen.getByLabelText("Empresa"), { target: { value: "Ritmia" } });
@@ -151,8 +154,8 @@ describe("esquemas: importar desde Seguimiento", () => {
     await screen.findByLabelText("Nombre del esquema"); fireEvent.click(screen.getAllByRole("button", { name: /Añadir cliente/ })[0]);
     fireEvent.change(await screen.findByPlaceholderText("Nombre, empresa o correo"), { target: { value: "xaviecomm" } });
     fireEvent.click(await screen.findByRole("button", { name: /Xavi Comm/ }, { timeout: 4000 }));
-    const g = await screen.findByRole("radiogroup", { name: "Conversación en la que sigue" }, { timeout: 4000 });
-    expect(within(g).getByRole("radio", { name: /^Pedido tienda online/ })).toHaveAttribute("aria-checked", "true");
+    // Con una sola conversación no hay nada que elegir: la opción ya dice cuál es.
+    expect(await screen.findByRole("radio", { name: /^Ya he hablado con él.*Pedido tienda online/ }, { timeout: 4000 })).toHaveAttribute("aria-checked", "true");
     expect(esq).toBeTruthy();
   });
   it("si ya tiene un esquema, no se duplica: te lleva a él", async () => {

@@ -19,7 +19,8 @@
 .esq .t-otro { --c:#6A1BFD;--s:#F1ECFF;--t:#4A1FE0 } .dark .esq .t-otro { --s:#2A2150;--t:#C9B8FF }
 .esq .pz-ic { display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:10px;background:var(--s);color:var(--t) }
 
-.esq .pz-ini { position:absolute;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;white-space:nowrap;background:#111118;color:#FFFFFF;border-radius:999px;font-size:14px;font-weight:700;padding:8px 15px }
+.esq .pz-ini { position:absolute;transform:translateX(-50%);width:236px;height:56px;box-sizing:border-box;display:flex;align-items:center;gap:11px;text-align:left;border:0;background:#111118;color:#FFFFFF;border-radius:18px;font:inherit;padding:0 15px;cursor:pointer } .esq .pz-ini svg { flex:none } .esq .pz-ini>span { min-width:0;flex:1 } .esq .pz-ini b { display:block;font-size:14px;line-height:1.25 } .esq .pz-ini small { display:block;font-size:12.5px;line-height:1.3;color:#C9C6FF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.esq .pz-ini:hover, .esq .pz-ini.on { box-shadow:0 0 0 4px rgba(106,27,253,.28) } .dark .esq .pz-ini { background:#ECECF6;color:#14182A } .dark .esq .pz-ini small { color:#4A1FE0 }
 .esq .pz-caja { position:absolute }
 .esq .pz-toca { position:relative;height:100%;box-sizing:border-box;display:grid;grid-template-columns:32px minmax(0,1fr);gap:7px 10px;align-content:start;background:#FFFFFF;border:1.5px solid #DEDEE9;border-radius:18px;padding:12px;box-shadow:0 1px 2px rgba(24,24,27,.05);cursor:pointer;outline:none;transition:border-color .15s,box-shadow .15s }
 .esq .pz-toca:hover { border-color:var(--c) } .esq .pz-caja.on .pz-toca, .esq .pz-toca:focus-visible { border-color:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 20%,transparent) }

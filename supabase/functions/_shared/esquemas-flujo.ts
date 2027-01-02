@@ -1,6 +1,6 @@
 // El esquema como una pizarra (31-12-2026): cajas unidas por flechas «Sí», «No» y «No contesta».
 // Parte pura: poner, quitar, unir y colocar las cajas. La usan la web y las pruebas.
-import { esId, HORA_DESDE, HORA_HASTA, nombrePdf, nuevoId, rutaMia, type Esquema, type Paso } from "./esquemas.ts";
+import { datosDelTexto, esId, HORA_DESDE, HORA_HASTA, nombrePdf, nuevoId, rutaMia, type Esquema, type Paso } from "./esquemas.ts";
 
 export type TipoCaja = "msg" | "pdf" | "meet" | "call" | "cliente" | "otro" | "fin";
 export type TipoOpcion = "si" | "no" | "silencio" | "otra";
@@ -10,7 +10,11 @@ export interface Lee { de: string; ve: string }
 export interface Opcion { id: string; tipo: TipoOpcion; texto: string; a: string | null; lee?: Lee }
 /** `espera`: días desde lo anterior. `dx`/`dy`: cuánto la ha movido la persona (arrastra también lo que cuelga). */
 export interface Caja { id: string; tipo: TipoCaja; espera: number; fecha?: boolean; texto: string; pdf?: { quien: "todos" | "persona"; ruta?: string; nombre?: string; bytes?: number }; esquema?: string; opciones: Opcion[]; dx?: number; dy?: number }
-export interface Flujo { raiz: string | null; cajas: Caja[] }
+/** El primer correo (02-01-2027): con el que nace la conversación cuando todavía no habéis hablado. Es una plantilla. */
+export interface Inicio { asunto: string; texto: string; pdf?: Caja["pdf"] }
+export interface Flujo { raiz: string | null; cajas: Caja[]; inicio?: Inicio }
+/** La «caja» de ese primer correo en los envíos: no está en el dibujo, va antes de la primera. */
+export const PRIMERO = "inicio";
 /** El sitio donde se pone una caja: el principio (null) o una opción de otra caja. */
 export type Hueco = { caja: string; opcion: string } | null;
 
@@ -48,7 +52,7 @@ function cadena(f: Flujo, id: string): Caja[] {
 export function hastaAqui(f: Flujo, id: string): { nombre: string; texto: string }[] {
   const r: Caja[] = []; let c = caja(f, id);
   while (c && !r.includes(c)) { r.unshift(c); c = padre(f, c.id)?.caja; }
-  return r.map((x) => ({ nombre: titulo(f, x), texto: x.tipo === "call" ? "" : x.texto }));
+  return [...(f.inicio?.texto ? [{ nombre: "Primer correo", texto: f.inicio.texto }] : []), ...r.map((x) => ({ nombre: titulo(f, x), texto: x.tipo === "call" ? "" : x.texto }))];
 }
 /** «Follow-up 2», «Mensaje»… nadie tiene que ponerle nombre a nada. */
 export function titulo(f: Flujo, c: Caja): string {
@@ -68,6 +72,15 @@ export const minEspera = (f: Flujo, id: string) => (padre(f, id)?.opcion.tipo ==
 /** ¿Tiene sentido esperar antes de esta caja? Un final después de un «Sí» es al momento. */
 export const conDias = (f: Flujo, c: Caja) => sigue(c.tipo) || minEspera(f, c.id) === 1;
 export const cuandoSale = (c: Caja) => (c.fecha ? "El día que te diga" : c.espera <= 0 ? "Enseguida" : `${c.espera} ${c.espera === 1 ? "día" : "días"} después`);
+
+/** Con lo que se empieza a escribir el primer correo: la propuesta de cada uno. */
+export const INICIO: Inicio = { asunto: "Propuesta para {Empresa}", texto: "Hola {Nombre},\n\nTe envío la propuesta para {Empresa}. Mírala con calma y me dices qué te parece.\n\n{Mi nombre}", pdf: { quien: "persona" } };
+export const pasoInicio = (i: Inicio): Paso => ({ id: PRIMERO, dia: 0, tipo: i.pdf ? "pdf" : "msg", nombre: "Primer correo", texto: i.texto, adjuntos: i.pdf ? [i.pdf.quien === "persona" ? { quien: "persona" } : { ...i.pdf, quien: "todos" }] : [] });
+/** Lo que falta por escribir, antes de mirar a quién va. */
+export const faltaInicio = (i: Inicio): string | null => (!i.asunto.trim() ? "Falta el asunto" : !i.texto.trim() ? "Falta el mensaje" : i.pdf?.quien === "todos" && !i.pdf.ruta ? "Falta el PDF" : null);
+export const datosInicio = (i: Inicio) => [...new Set([...datosDelTexto(i.asunto), ...datosDelTexto(i.texto)])];
+/** ¿El mensaje habla de un documento y no lleva ninguno? */
+export const olvidaPdf = (i: Inicio) => !i.pdf && /\badjunt|\b(te|os) (env[ií]o|paso|mando|dejo) (la|el|una|un|nuestra|tu|vuestra) (propuesta|presupuesto|documento|pdf|dossier|contrato|presentaci[oó]n)/i.test(i.texto);
 
 const TEXTOS = [
   "Hola {Nombre},\n\n¿Has podido ver la propuesta?\n\n{Mi nombre}",
@@ -107,7 +120,7 @@ const limpia = (f: Flujo): Flujo => { const v = cuelga(f, f.raiz); return { ...f
 export function quita(f: Flujo, id: string): Flujo {
   const c = caja(f, id); if (!c) return f;
   const sig = c.opciones.find((o) => o.tipo === "silencio")?.a ?? null;
-  return limpia({ raiz: f.raiz === id ? sig : f.raiz, cajas: f.cajas.filter((x) => x.id !== id).map((x) => ({ ...x, opciones: x.opciones.map((o) => (o.a === id ? { ...o, a: sig } : o)) })) });
+  return limpia({ ...f, raiz: f.raiz === id ? sig : f.raiz, cajas: f.cajas.filter((x) => x.id !== id).map((x) => ({ ...x, opciones: x.opciones.map((o) => (o.a === id ? { ...o, a: sig } : o)) })) });
 }
 /** ¿Se puede unir este hueco con esa caja? Nunca hacia atrás: sería escribirle en bucle. */
 export const puedeUnir = (f: Flujo, en: Hueco, id: string) => !!en && enHueco(f, en) === null && !!caja(f, id) && !cuelga(f, id).has(en.caja);
@@ -182,7 +195,7 @@ export const cabeOtra = (c: Caja) => sigue(c.tipo) && c.opciones.length < MAX_OP
 export interface Punto { x: number; y: number }
 /** `t`: donde va lo que has escrito, justo encima de la caja a la que llega (o del hueco, si `q` no es una caja). */
 export interface Flecha { de: string; o: Opcion; a: string | null; p: Punto; t: Punto; q: Punto; otra?: boolean }
-export const HUECO = "op:";
+export const HUECO = "op:", Y_INICIO = -138;
 /** Dónde va cada caja (centro de arriba) y cada flecha. Lo que cuelga nunca se pisa. */
 export function coloca(f: Flujo): { pos: Map<string, Punto>; flechas: Flecha[]; caja: { x0: number; x1: number; y0: number; y1: number } } {
   const visto = new Set<string>();
@@ -216,7 +229,9 @@ export function coloca(f: Flujo): { pos: Map<string, Punto>; flechas: Flecha[]; 
     for (const o of c.opciones) { const h = pos.get(HUECO + o.id); if (h) pos.set(HUECO + o.id, { x: h.x + dx, y: h.y + dy }); if (o.a) mueve(o.a, dx, dy, v); }
   };
   if (f.raiz) mueve(f.raiz, 0, 0, new Set());
-  const flechas: Flecha[] = [], b = { x0: -ANCHO / 2, x1: ANCHO / 2, y0: -124, y1: 60 };
+  // Donde empieza todo: encima de la primera caja.
+  const r0 = f.raiz && pos.get(f.raiz); if (r0) pos.set(PRIMERO, { x: r0.x, y: Y_INICIO });
+  const flechas: Flecha[] = [], b = { x0: -ANCHO / 2, x1: ANCHO / 2, y0: Y_INICIO - 14, y1: 60 };
   for (const c of f.cajas) {
     const p = pos.get(c.id); if (!p) continue;
     b.x0 = Math.min(b.x0, p.x - ancho(c) / 2); b.x1 = Math.max(b.x1, p.x + ancho(c) / 2); b.y1 = Math.max(b.y1, p.y + alto(c) + 34);
@@ -264,7 +279,11 @@ export const pideFecha = (f: Flujo, id: string | null = f.raiz) => { const c = c
 export const puedeFecha = (f: Flujo, id: string) => { const p = padre(f, id); return !p || p.opcion.tipo !== "silencio"; };
 
 export interface Hecho { caja?: string | null; vuelta: number; orden: number; dia: number; tipo: string; texto: string; adjuntos: { quien: string; ruta?: string }[]; estado: string; propio?: boolean; cuando: string; enviado_at?: string | null }
-const deAhora = <T extends Hecho>(e: T[]): T[] => { const v = Math.max(0, ...e.map((x) => x.vuelta)); return e.filter((x) => x.vuelta === v && x.estado !== "cancelado").sort((a, b) => a.orden - b.orden); };
+const vueltaDe = <T extends Hecho>(e: T[]): T[] => { const v = Math.max(0, ...e.map((x) => x.vuelta)); return e.filter((x) => x.vuelta === v && x.estado !== "cancelado").sort((a, b) => a.orden - b.orden); };
+// El primer correo no es una caja del dibujo: para saber dónde está alguien no cuenta.
+const deAhora = <T extends Hecho>(e: T[]): T[] => vueltaDe(e).filter((x) => x.caja !== PRIMERO);
+/** Está en el primer correo: le tiene que llegar, o ya le ha llegado y todavía ningún follow-up. */
+export const enInicio = (envios: Hecho[]) => { const l = vueltaDe(envios); return l[0]?.caja === PRIMERO && !l.slice(1).some((x) => ["enviando", "enviado", "hecho", "saltado", "error"].includes(x.estado)); };
 /** En qué caja está alguien: la del último mensaje que le ha llegado; antes del primero, la primera. */
 export function enQueCaja(p: { caja?: string | null; estado?: string; motivo?: string | null }, envios: Hecho[]): string | null {
   if (p.estado === "cliente" || p.estado === "fuera") return p.caja ?? null;
@@ -318,7 +337,9 @@ export function limpiaFlujo(x: unknown, dueno: string): Flujo | null {
   const raiz = f.raiz === null ? null : id(f.raiz); if (raiz && !ids.has(raiz)) return null;
   for (const c of cajas) for (const o of c.opciones) if (o.a && !ids.has(o.a)) return null;
   // Un círculo sería escribirle para siempre.
-  const g: Flujo = { raiz, cajas }, est = new Map<string, 1 | 2>();
+  const i = f.inicio, asunto = t(i?.asunto, 200).replace(/\s+/g, " ").trim(), cuerpo = t(i?.texto, 6000), ip = i?.pdf;
+  const pdf0 = ip?.quien === "persona" ? { quien: "persona" as const } : ip?.ruta && rutaMia(String(ip.ruta), dueno) ? { quien: "todos" as const, ruta: String(ip.ruta), nombre: nombrePdf(ip.nombre), bytes: num(ip.bytes, 0, 1e9) } : null;
+  const g: Flujo = { raiz, cajas, ...(asunto || cuerpo.trim() ? { inicio: { asunto, texto: cuerpo, ...(pdf0 ? { pdf: pdf0 } : {}) } } : {}) }, est = new Map<string, 1 | 2>();
   const circulo = (i: string): boolean => { if (est.get(i) === 1) return true; if (est.get(i) === 2) return false; est.set(i, 1); const r = caja(g, i)!.opciones.some((o) => o.a && circulo(o.a)); est.set(i, 2); return r; };
   if (raiz && circulo(raiz)) return null;
   const l = limpia(g);

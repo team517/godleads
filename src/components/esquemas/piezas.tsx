@@ -43,10 +43,10 @@ export const PdfTag = () => <span className="fl-pdf">PDF</span>;
 export const Texto = ({ t, d }: { t: string; d: Datos }) => <>{trozos(t, d).map((x, i) => (x.k ? <span key={i} className={x.k === "dato" ? "es-dato" : "es-hueco"}>{x.t}</span> : x.t))}</>;
 
 /** Los pasos en vertical, con su fecha. */
-export function Plan({ e, desde, ahora }: { e: Pick<Esquema, "pasos" | "hora">; desde: string; ahora?: number }) {
-  const f = fechas(e.pasos, desde, e.hora, ahora ?? Date.now());
+export function Plan({ e, desde, ahora, primero }: { e: Pick<Esquema, "pasos" | "hora">; desde: string; ahora?: number; /** El primer correo: cuándo sale (null = ahora) y si lleva PDF. Lo demás va siempre después. */ primero?: { t: number | null; pdf: boolean } }) {
+  const hoy = ahora ?? Date.now(), f = fechas(e.pasos, desde, e.hora, hoy, ZONA, primero ? fClave.format(primero.t ?? hoy) : "");
   return (
-    <ol className="es-v">{e.pasos.map((s, i) => (
+    <ol className="es-v">{primero && <li key="0"><span className="es-nd es-nd1"><Ic d={D.send} size={16} /></span><span className="es-dos"><b>Primer correo</b><span>{primero.t === null ? "Ahora mismo" : Mayus(cuando(primero.t))}</span></span>{primero.pdf && <PdfTag />}</li>}{e.pasos.map((s, i) => (
       <li key={s.id}><span className="es-nd"><Ic d={icono[s.tipo]} size={16} /></span><span className="es-dos"><b>{s.nombre}</b><span>{s.tipo === "call" ? `${Mayus(dia(f[i]))}, le llamas tú` : Mayus(cuando(f[i]))}</span></span>{s.adjuntos.length > 0 && <PdfTag />}</li>
     ))}</ol>
   );
